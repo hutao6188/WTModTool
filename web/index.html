@@ -5651,6 +5651,7 @@ async function crossNationDialog(){
   });
   bindRm();
   $('#cn_go').onclick=async()=>{
+    try{
     const country=$('#cn_country').value;
     const newId=($('#cn_id').value||'').trim();
     const rank=($('#cn_rank').value||'').trim();
@@ -5660,6 +5661,7 @@ async function crossNationDialog(){
     const j=await post('/api/save',{changes:[ch]});
     if(j.ok){ appliedChanges++; updateDirtyBadge(); toast('已复制 → '+esc(j.results[0].crossId)+'（装机后生效）',7000); crossNationDialog(); }
     else toast('失败：'+esc(j.results?.[0]?.error||j.error));
+    }catch(e){ toast('复制出错：'+esc(e.message||e)); }
   };
 }
 $('#btnCross').onclick=crossNationDialog;
