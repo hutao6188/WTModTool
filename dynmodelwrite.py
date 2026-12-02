@@ -227,3 +227,57 @@ def shift_buffer_positions(res, idx, delta):
         else:
             raise ValueError("不支持的位置通道类型 %d" % ty)
     return replace_buffer_vertices(res, idx, bytes(buf))
+# ============================================================ 可变顶点数（Blender 网格入口）
+
+def set_buffer_vertices(res, idx, vertices, vertex_count, indices=None):
+    """替换第 idx 个缓冲的顶点（**可以改变顶点数**），可选同时换索引。
+
+    vertices : 顶点字节（必须 = vertex_count × stride）
+    indices  : None=沿用原索引；否则给新的索引字节（非打包格式）
+    其余缓冲/表项/LOD/材质原样保留。
+    """
+    payload, parts = unpack_vertex_payload(res)
+    offs = buffer_offsets(payload, parts["vertex"]["head_len"])
+    if idx >= len(offs):
+        raise ValueError("buffer 序号越界")
+    o = offs[idx]
+    table_at = struct.unpack_from("<I", payload, 16)[0]
+    vc, w1, w2, flags, decl_at, decl_count = struct.unpack_from(
+        "<6I", payload, table_at + idx * 32)
+    stride = w1 & 0xFF
+    if len(vertices) != vertex_count * stride:
+        raise ValueError("顶点字节数 %d != %d×%d" % (len(vertices), vertex_count, stride))
+    # 索引
+    if indices is None:
+        index_data = payload[o["i_at"]:o["i_at"] + o["i_len"]]
+        new_flags, new_w1, new_w2 = flags, w1, w2
+    else:
+        if flags & DM.FLAG_INDEX_PACKED:
+            raise ValueError("该缓冲是 meshopt 打包索引，暂不支持换索引（只支持换顶点）")
+        wide = bool(flags & DM.FLAG_INDEX_32) or (vertex_count > 65536 and not (flags & DM.FLAG_INDEX_16))
+        need = len(indices)
+        if wide:
+            new_flags = flags | DM.FLAG_INDEX_32
+            new_w2 = (w2 & 0xF0000000) | (need & 0x0FFFFFFF)
+        else:
+            new_flags = flags & ~DM.FLAG_INDEX_32
+            new_w2 = (w2 & 0xF0000000) | (need & 0x0FFFFFFF)
+        new_w1 = w1
+        index_data = indices
+    newp = (payload[:o["v_at"]] + vertices + index_data
+            + payload[o["i_at"] + o["i_len"]:])
+    p = bytearray(newp)
+    struct.pack_into("<I", p, table_at + idx * 32, vertex_count)
+    struct.pack_into("<I", p, table_at + idx * 32 + 4, new_w1)
+    struct.pack_into("<I", p, table_at + idx * 32 + 8, new_w2)
+    struct.pack_into("<I", p, table_at + idx * 32 + 12, new_flags)
+    return join_regions(parts, new_vertex_block=pack_vertex_payload(bytes(p)))
+
+
+def duplicate_buffer_vertices(res, idx, times=2):
+    """自检用：把某个缓冲的顶点整段重复 times 次（索引不变），验证可变顶点数写回。"""
+    payload, parts = unpack_vertex_payload(res)
+    offs = buffer_offsets(payload, parts["vertex"]["head_len"])
+    o = offs[idx]
+    vbytes = payload[o["v_at"]:o["v_at"] + o["v_len"]]
+    return set_buffer_vertices(res, idx, vbytes * times, o["vertex_count"] * times)
