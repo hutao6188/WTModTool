@@ -3820,13 +3820,21 @@ class Store:
                         tmpl = presets[0]
                     new_preset = W.copy.deepcopy(tmpl)
                     W.set_str(new_preset, "name", new_id)
-                    for wnode in W.all_of(new_preset, "Weapon"):
-                        if isinstance(wnode, dict) and W.gvt(wnode, "blk"):
-                            W.set_str(wnode, "blk", new_rel)
-                            W.set_str(wnode, "trigger", trig)
-                    # 该预设里新弹药挂几发 → wpcost custom_presets 的数量
-                    mount_count = sum(1 for w in W.all_of(new_preset, "Weapon")
-                                      if isinstance(w, dict) and W.gvt(w, "blk") == new_rel)
+                    # 「＋弹药」= 挂 1 发新弹药到 1 个挂点。不能照抄模板的全部 Weapon
+                    # （否则把模板 4 枚炸弹全换成 4 发导弹）。只保留第一个 Weapon 作骨架。
+                    wnodes = [w for w in W.all_of(new_preset, "Weapon") if isinstance(w, dict)]
+                    if not wnodes:
+                        raise KeyError(f"模板预设 {W.gvt(tmpl,'name')} 没有 Weapon 节点")
+                    one = W.copy.deepcopy(wnodes[0])
+                    for _bad in ("slot", "preset"):
+                        try:
+                            one.pop(Name.of(_bad), None)
+                        except Exception:
+                            pass
+                    W.set_str(one, "blk", new_rel)
+                    W.set_str(one, "trigger", trig)
+                    new_preset[Name.of("Weapon")] = [one]
+                    mount_count = 1
                     cur = list(slot.get(Name.of("WeaponPreset")) or [])
                     slot[Name.of("WeaponPreset")] = cur + [new_preset]
                     attached = f"WeaponSlots[{slot_index}]"
