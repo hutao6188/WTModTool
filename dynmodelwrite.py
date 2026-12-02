@@ -153,3 +153,77 @@ def rename_nodes(res, mapping):
     parts = dict(parts)
     parts["names"] = bytes(nd)
     return join_regions(parts)
+# ============================================================ 顶点数据替换
+
+def buffer_offsets(payload, head_len):
+    """返回每个 buffer 的顶点/索引在 payload 里的位置。"""
+    table_at, count = struct.unpack_from("<2I", payload, 16)[0:2]
+    pos = head_len
+    out = []
+    for i in range(count):
+        vc, w1, w2, flags = struct.unpack_from("<4I", payload, table_at + i * 32)
+        stride = w1 & 0xFF
+        vb = vc * stride
+        ib = DM._index_bytes(w1, w2, flags)
+        out.append({"v_at": pos, "v_len": vb, "i_at": pos + vb, "i_len": ib,
+                    "vertex_count": vc, "stride": stride})
+        pos += vb + ib
+    return out
+
+
+def replace_buffer_vertices(res, idx, new_vertices):
+    """替换第 idx 个 buffer 的顶点数据（长度必须一致），重压写回。"""
+    payload, parts = unpack_vertex_payload(res)
+    offs = buffer_offsets(payload, parts["vertex"]["head_len"])
+    if idx >= len(offs):
+        raise ValueError("buffer 序号越界")
+    o = offs[idx]
+    if len(new_vertices) != o["v_len"]:
+        raise ValueError("顶点数据长度不符：要 %d，给 %d" % (o["v_len"], len(new_vertices)))
+    newp = payload[:o["v_at"]] + new_vertices + payload[o["v_at"] + o["v_len"]:]
+    return join_regions(parts, new_vertex_block=pack_vertex_payload(newp))
+
+
+def _pos_channel(payload, table_at, idx):
+    _vc, _w1, _w2, _fl, decl_at, decl_count = struct.unpack_from(
+        "<6I", payload, table_at + idx * 32)
+    off = 0
+    for k in range(decl_count):
+        ty, usage, index = struct.unpack_from("<IIH", payload, decl_at + k * 12)
+        ty >>= 16
+        if usage == 0:
+            return off, ty
+        off += DM.CHANNEL_BYTES[ty]
+    return None, None
+
+
+def shift_buffer_positions(res, idx, delta):
+    """把某个 buffer 的顶点整体平移 (dx,dy,dz) 世界单位。"""
+    payload, parts = unpack_vertex_payload(res)
+    offs = buffer_offsets(payload, parts["vertex"]["head_len"])
+    o = offs[idx]
+    pos_offset = list(struct.unpack_from("<3f", parts["lods"], 0x28))
+    pos_scale = list(struct.unpack_from("<3f", parts["lods"], 0x38))
+    table_at = struct.unpack_from("<I", payload, 16)[0]
+    base, ty = _pos_channel(payload, table_at, idx)
+    if ty is None:
+        raise ValueError("该 buffer 没有位置通道")
+    buf = bytearray(payload[o["v_at"]:o["v_at"] + o["v_len"]])
+    for v in range(o["vertex_count"]):
+        at = v * o["stride"] + base
+        if ty == DM.SHORT4N:
+            x, y, z = struct.unpack_from("<3h", buf, at)
+            ws = [x / 32767.0 * pos_scale[0] + pos_offset[0],
+                  y / 32767.0 * pos_scale[1] + pos_offset[1],
+                  z / 32767.0 * pos_scale[2] + pos_offset[2]]
+            out = []
+            for i in range(3):
+                nw = ws[i] + delta[i]
+                out.append(max(-32767, min(32767, int(round((nw - pos_offset[i]) / pos_scale[i] * 32767)))))
+            struct.pack_into("<3h", buf, at, *out)
+        elif ty in (DM.FLOAT3, DM.FLOAT4):
+            x, y, z = struct.unpack_from("<3f", buf, at)
+            struct.pack_into("<3f", buf, at, x + delta[0], y + delta[1], z + delta[2])
+        else:
+            raise ValueError("不支持的位置通道类型 %d" % ty)
+    return replace_buffer_vertices(res, idx, bytes(buf))
