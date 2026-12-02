@@ -252,9 +252,11 @@ def fast_repack(arch, edited, extended=False, checked=False):
     from vromfs.vromfs.common import NamesData
 
     items = []
+    seen = set()
     for info in arch.info_map.values():
         rel = _Path(str(info.path))
         key = rel.as_posix()
+        seen.add(key)
         if key in edited:
             t = edited[key]
             if isinstance(t, (bytes, bytearray)):
@@ -267,6 +269,20 @@ def fast_repack(arch, edited, extended=False, checked=False):
             buf = io.BytesIO()
             arch.unpack_into(rel, buf)
             bs = buf.getvalue()
+        items.append((rel, bs))
+    # 关键修复：put_new 登记的新成员（原名录里没有的文件，如 <id>.blk / <名>_user.blk）
+    # 只进了 edited，不在 arch.info_map 里。这里必须补进来，否则装机时被静默丢弃
+    # →「实装成功、重新读不到、游戏内不生效」。
+    for key, t in edited.items():
+        if key in seen:
+            continue
+        rel = _Path(key)
+        if isinstance(t, (bytes, bytearray)):
+            bs = bytes(t)
+        elif isinstance(t, str):
+            bs = t.encode("utf-8")
+        else:
+            bs = enc(t)
         items.append((rel, bs))
     dmap = {p.as_posix(): d for p, d in items}
     rpaths = [p for p, _ in items]

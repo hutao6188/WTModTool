@@ -237,6 +237,21 @@ AMMO_COUNTRY_RE = re.compile(r"^([a-z]{2,4})_")
 AMMO_USER_RE = re.compile(r"^(rocketguns|bombguns|torpedoes)_(.+)$")
 
 
+def wpcost_weapon_key(blk_rel):
+    """武器 blk 相对路径 → wpcost weapons 里的键名。
+
+    与客户端 getWpcostWeaponNameFromBlkPath 完全一致：整段路径小写、去掉 .blk，
+    取「倒数第二段目录名 + '_' + 文件名」。游戏凭这个约定把 wpcost 条目和 aces 的
+    Weapon.blk 对应起来，写错 = 这件弹药在游戏里「没有定义」（挂载不生效）。
+    例：gamedata/weapons/rocketguns/us_aim7e2.blk → rocketguns_us_aim7e2
+    """
+    low = str(blk_rel or "").lower()
+    if low.endswith(".blk"):
+        low = low[:-4]
+    parts = low.split("/")
+    return f"{parts[-2]}_{parts[-1]}" if len(parts) > 1 else parts[0]
+
+
 def ammo_country(stem):
     """弹药文件名（不带目录/.blk）→ 国别。前缀形如 us_xxx / swd_xxx；或 bomb_<cc>_xxx
     （实测 bomb_de_375mm_erika / bomb_it_bas / bomb_uk_hedgehog 把国别嵌在 bomb_ 后）。
@@ -1173,6 +1188,43 @@ class Store:
                         "caliber": info["caliber"], "mass": info["mass"],
                         "speed": info["speed"], "explosiveMass": info["explosiveMass"],
                     })
+        # 追加：独立武器文件（rocketguns 导弹/火箭、bombguns 炸弹、torpedoes 鱼雷）。
+        # 这些不是「炮 + bullet 弹链」结构，而是每个文件一发武器（rocket / bomb 块）；
+        # 原先只扫描 gun/cannon 目录，导致添加弹药时找不到大量空空弹。
+        for p in self.aces.paths():
+            low = p.lower()
+            if not low.endswith(".blk"):
+                continue
+            if not (low.startswith("gamedata/weapons/rocketguns/")
+                    or low.startswith("gamedata/weapons/bombguns/")
+                    or low.startswith("gamedata/weapons/torpedoes/")):
+                continue
+            try:
+                tree = self.aces.load(p)
+            except Exception:
+                continue
+            node = W.rocket_of(tree)
+            if node is None:
+                b = W.first(tree, "bomb")
+                node = b if isinstance(b, dict) else None
+            if node is None:                 # 挂架/容器（无 rocket/bomb 块）不算弹药
+                continue
+            bt = W.gvt(node, "bulletType") or ""
+            if not bt:
+                continue
+            name = W.gvt(node, "bulletName") or p.rsplit("/", 1)[-1][:-4]
+            key = (bt.lower(), name)
+            if key in seen:
+                continue
+            seen.add(key)
+            grp, sub = BC.classify_bullettype(bt)
+            info = W.bullet_info(0, node)
+            by_sub.setdefault(grp, {}).setdefault(sub, []).append({
+                "name": name, "bulletType": bt, "sub": sub, "group": grp,
+                "blk": p, "belt": None, "index": None,
+                "caliber": info["caliber"], "mass": info["mass"],
+                "speed": info["speed"], "explosiveMass": info["explosiveMass"],
+            })
         groups = []
         for grp in ("ap", "he", "other"):
             if grp not in by_sub:
@@ -1848,17 +1900,22 @@ class Store:
         if not blk:
             return {"path": None, "exists": False, "category": "other",
                     "categoryCn": W.WEAPON_CATEGORY_CN["other"], "rocket": None,
+                    "bomb": None, "torpedo": None,
                     "stats": {}, "belts": [], "error": None}
         grel = self.aces.resolve(blk)
+        if not grel and "//" in str(blk):        # 原生数据里有 containers//xxx 双斜杠，兜底解析
+            grel = self.aces.resolve(str(blk).replace("//", "/"))
         if not grel:
             return {"path": blk, "exists": False, "category": "other",
                     "categoryCn": W.WEAPON_CATEGORY_CN["other"], "rocket": None,
+                    "bomb": None, "torpedo": None,
                     "stats": {}, "belts": [], "error": None}
         try:
             gun = self.aces.load(grel)
         except Exception as e:
             return {"path": grel, "exists": True, "category": "other",
                     "categoryCn": W.WEAPON_CATEGORY_CN["other"], "rocket": None,
+                    "bomb": None, "torpedo": None,
                     "stats": {}, "belts": [], "error": repr(e)}
         cat = W.weapon_category(gun, grel)
         rnode = W.rocket_of(gun)
@@ -1903,8 +1960,9 @@ class Store:
                 continue
             presets = {}
             for k in slot.keys():
-                if str(k) == "index":
-                    continue
+                if str(k) in ("index", "BannedWeaponPreset", "DependentWeaponPreset",
+                              "banedBannedWeaponPreset"):
+                    continue          # 互斥/依赖声明块（含游戏里拼错的变体），不是预设名
                 e = W.first(slot, k)
                 if isinstance(e, dict):
                     presets[str(k)] = {str(kk): W.num_plain(W.gv(e, kk))
@@ -1919,6 +1977,7 @@ class Store:
         target = None
         own_dragcx = None
         ref_info = None
+        ref = None
         is_container = d["exists"] and d["category"] == "container"
         if is_container:
             grel = self.aces.resolve(blk)
@@ -1945,8 +2004,8 @@ class Store:
             name = d["path"].rsplit("/", 1)[-1][:-4]
         if target and target["rocket"] and target["rocket"].get("bulletName"):
             name = target["rocket"]["bulletName"]
-        rocket = target["rocket"] if target else d["rocket"]
-        bomb = target["bomb"] if target else d["bomb"]
+        rocket = target["rocket"] if target else d.get("rocket")
+        bomb = target.get("bomb") if target else d.get("bomb")
         length = None
         caliber = None
         for node in (rocket, bomb):
@@ -1975,11 +2034,28 @@ class Store:
                     except Exception:
                         pass
                 cn_name = base_cn + (f" ×{n_bullets}" if n_bullets else "")
+        # 小图标：rocket/bomb 块或顶层 iconType，退化到文件名（前端用 /api/icon/<icon> 取图）
+        icon = ""
+        try:
+            grel_i = self.aces.resolve(blk)
+            if grel_i:
+                gt = self.aces.load(grel_i)
+                rn_i = W.rocket_of(gt)
+                bn_i = W.first(gt, "bomb")
+                tn_i = W.first(gt, "torpedo")
+                icon = (W.gvt(rn_i, "iconType") if isinstance(rn_i, dict) else "") \
+                    or (W.gvt(bn_i, "iconType") if isinstance(bn_i, dict) else "") \
+                    or (W.gvt(tn_i, "iconType") if isinstance(tn_i, dict) else "") \
+                    or W.gvt(gt, "iconType") or ""
+        except Exception:
+            icon = ""
+        if not icon:
+            icon = blk.rsplit("/", 1)[-1][:-4]
         return {"blk": blk, "path": d["path"], "exists": d["exists"],
                 "category": target["category"] if target else d["category"],
                 "categoryCn": target["categoryCn"] if target else d["categoryCn"],
                 "name": name, "cnName": cn_name, "bullets": bullets,
-                "rocket": rocket, "bomb": bomb,
+                "rocket": rocket, "bomb": bomb, "icon": icon,
                 "length": length, "caliber": caliber,
                 "container": is_container, "ownDragCx": own_dragcx,
                 "ref": ref_info}
@@ -2042,6 +2118,9 @@ class Store:
                                        for w in wp["weapons"] if w["blk"]]}
                             for wp in s["presets"]],
                 "items": items,
+                "maxLen": max([it["length"] for it in items
+                               if isinstance(it, dict) and it.get("length") is not None],
+                              default=None),   # 该挂点原有弹药的最大长度（尺寸上限参考）
                 "customKeys": custom_keys,
             })
         for p in W.weapon_presets_old(tree):
@@ -3245,6 +3324,7 @@ class Store:
             _k, urel = self.unit_rel(unit)
             tree = self.aces.load(urel)
             attached = None
+            mount_count = 1                  # 该预设里新弹药挂几发（旧格式分支按 Weapon 节点数覆盖）
             ws = W.first(tree, "WeaponSlots")
             if slot_index is not None and isinstance(ws, dict):
                 for slot in W.all_of(ws, "WeaponSlot"):
@@ -3255,12 +3335,29 @@ class Store:
                     presets = W.all_of(slot, "WeaponPreset")
                     if not presets or not isinstance(presets[0], dict):
                         continue
-                    new_preset = W.copy.deepcopy(presets[0])
+                    # 模板优先取「当前就装着源弹药的那个预设」（图标/改装件/挂点数量才对得上），
+                    # 取不到才退回第一个预设。
+                    tmpl = None
+                    for pr in presets:
+                        if not isinstance(pr, dict):
+                            continue
+                        for w in W.all_of(pr, "Weapon"):
+                            if isinstance(w, dict) and W.gvt(w, "blk") == src_blk:
+                                tmpl = pr
+                                break
+                        if tmpl is not None:
+                            break
+                    if tmpl is None:
+                        tmpl = presets[0]
+                    new_preset = W.copy.deepcopy(tmpl)
                     W.set_str(new_preset, "name", new_id)
                     for wnode in W.all_of(new_preset, "Weapon"):
                         if isinstance(wnode, dict) and W.gvt(wnode, "blk"):
                             W.set_str(wnode, "blk", new_rel)
                             W.set_str(wnode, "trigger", trig)
+                    # 该预设里新弹药挂几发 → wpcost custom_presets 的数量
+                    mount_count = sum(1 for w in W.all_of(new_preset, "Weapon")
+                                      if isinstance(w, dict) and W.gvt(w, "blk") == new_rel)
                     cur = list(slot.get(Name.of("WeaponPreset")) or [])
                     slot[Name.of("WeaponPreset")] = cur + [new_preset]
                     attached = f"WeaponSlots[{slot_index}]"
@@ -3293,6 +3390,7 @@ class Store:
                             continue
                     if tmpl_weapon is None:
                         raise KeyError(f"{unit} 找不到可复制的 Weapon 模板 preset")
+                    mount_count = 1
                     # 改 Weapon：blk = 新武器文件、trigger = 源武器类别对应值；容器则 emitter = 容器第一个 emitter
                     W.set_str(tmpl_weapon, "blk", new_rel)
                     W.set_str(tmpl_weapon, "trigger", trig)
@@ -3327,14 +3425,18 @@ class Store:
                 u = W.first(wc, wkey)
                 ws2 = W.first(u, "weapons")
                 if isinstance(ws2, dict):
-                    src_entry = None
-                    for k in ws2.keys():
-                        e = W.first(ws2, k)
-                        if isinstance(e, dict) and bool(W.gv(e, "isWeaponForCustomSlot")):
-                            src_entry = e
-                            break
-                    if src_entry is not None and W.first(ws2, new_id) is None:
-                        ws2[Name.of(new_id)] = [W.copy.deepcopy(src_entry)]
+                    new_key = wpcost_weapon_key(new_rel)      # <目录>_<文件名>，游戏按它反查
+                    src_key = wpcost_weapon_key(src_rel)
+                    # 优先深拷贝「源弹药自己的」wpcost 条目（质量/伤害/mask/改装件才对得上）
+                    src_entry = W.first(ws2, src_key) if src_key != new_key else None
+                    if not isinstance(src_entry, dict):
+                        for k in ws2.keys():
+                            e = W.first(ws2, k)
+                            if isinstance(e, dict) and bool(W.gv(e, "isWeaponForCustomSlot")):
+                                src_entry = e
+                                break
+                    if isinstance(src_entry, dict) and W.first(ws2, new_key) is None:
+                        ws2[Name.of(new_key)] = [W.copy.deepcopy(src_entry)]
                     cp = W.first(ws2, "custom_presets")
                     if isinstance(cp, dict) and slot_index is not None:
                         for slot in W.all_of(cp, "slot"):
@@ -3351,9 +3453,31 @@ class Store:
                                 nsub = W.copy.deepcopy(W.first(slot, subname))
                                 for kk in list(nsub.keys()):
                                     del nsub[kk]
-                                nsub[Name.of(new_id)] = [Int(1)]
+                                # 数量 = 该预设里这个 ammoKey 的份数（= 挂了几发）
+                                nsub[Name.of(new_key)] = [Int(max(1, mount_count))]
                                 slot[Name.of(new_id)] = [nsub]
                             break
+                    # 旧格式单位（无 custom_presets）：游戏挂载列表来自 wpcost 的「整机预设」
+                    # 条目（带 sum_weapons）。没有它，新预设根本不会出现在游戏挂载界面。
+                    if attached and str(attached).startswith("weapon_presets/") \
+                            and W.first(ws2, new_id) is None:
+                        tmpl = None
+                        for k in ws2.keys():
+                            e = W.first(ws2, k)
+                            if not isinstance(e, dict):
+                                continue
+                            if bool(W.gv(e, "isWeaponForCustomSlot")):
+                                continue
+                            if isinstance(W.first(e, "sum_weapons"), dict):
+                                tmpl = e
+                                break
+                        if isinstance(tmpl, dict):
+                            np = W.copy.deepcopy(tmpl)
+                            sw = W.first(np, "sum_weapons")
+                            for kk in list(sw.keys()):
+                                del sw[kk]
+                            sw[Name.of(new_key)] = [Int(max(1, mount_count))]
+                            ws2[Name.of(new_id)] = [np]
                 self.char.put(W.WPC, wc)
             return {"blk": src_rel, "newRel": new_rel, "newId": new_id,
                     "attached": attached, "wpcost": wkey}
@@ -3433,7 +3557,7 @@ class Store:
                         wps[Name.of("preset")] = [p for p in cur
                                                    if not (isinstance(p, dict) and W.gvt(p, "name") in removed)]
             self.aces.put(urel, tree)
-            # wpcost custom 条目
+            # wpcost 同步：删预设条目 + 删该预设里的弹药引用 + 无人引用时删弹药条目
             if removed or blk:
                 wkey = self.wpcost_key(unit)
                 if wkey:
@@ -3441,17 +3565,34 @@ class Store:
                     u = W.first(wc, wkey)
                     ws2 = W.first(u, "weapons")
                     if isinstance(ws2, dict):
+                        names = {str(x) for x in removed}
+                        if preset_name:
+                            names.add(str(preset_name))
+                        akey = wpcost_weapon_key(blk) if blk else ""
                         cp = W.first(ws2, "custom_presets")
                         if isinstance(cp, dict):
                             for slot in W.all_of(cp, "slot"):
                                 if not isinstance(slot, dict):
                                     continue
-                                for k in list(slot.keys()):
+                                for nm in list(names):          # 整条预设删掉
+                                    if nm and nm != "index" and W.first(slot, nm) is not None:
+                                        slot.pop(Name.of(nm), None)
+                                for k in list(slot.keys()):     # 预设里的弹药引用（派生键）
                                     if str(k) == "index":
                                         continue
                                     sub = W.first(slot, k)
-                                    if isinstance(sub, dict) and blk and W.first(sub, blk) is not None:
-                                        del sub[Name.of(blk)]
+                                    if isinstance(sub, dict) and akey and W.first(sub, akey) is not None:
+                                        del sub[Name.of(akey)]
+                            used = False                        # 还有别的预设引用它吗
+                            for slot in W.all_of(cp, "slot"):
+                                for k in slot.keys():
+                                    if str(k) == "index":
+                                        continue
+                                    sub = W.first(slot, k)
+                                    if isinstance(sub, dict) and akey and W.first(sub, akey) is not None:
+                                        used = True
+                            if akey and not used:
+                                ws2.pop(Name.of(akey), None)
                     self.char.put(W.WPC, wc)
             return {"blk": urel, "removed": removed,
                     "removedWeapons": sn}
@@ -3514,7 +3655,54 @@ class Store:
             if replaced == 0:
                 raise KeyError(f"没找到 oldBlk={old_blk}")
             self.aces.put(urel, tree)
-            return {"blk": urel, "old": old_blk, "new": new_blk, "replaced": replaced}
+            # ---- 同步 wpcost：ammoKey 改名 + 补新弹药条目
+            # 否则游戏仍按旧 ammoKey 解析 → 改了等于没改。
+            old_key = wpcost_weapon_key(old_blk)
+            new_key = wpcost_weapon_key(new_blk)
+            wkey = self.wpcost_key(unit)
+            if wkey and old_key != new_key:
+                wc = self.char.load(W.WPC)
+                u = W.first(wc, wkey)
+                ws2 = W.first(u, "weapons") if isinstance(u, dict) else None
+                if isinstance(ws2, dict):
+                    base = W.first(ws2, old_key)
+                    if not isinstance(base, dict):
+                        base = W.first(ws2, new_key)
+                    if isinstance(base, dict) and W.first(ws2, new_key) is None:
+                        ws2[Name.of(new_key)] = [W.copy.deepcopy(base)]
+                    cp = W.first(ws2, "custom_presets")
+                    if isinstance(cp, dict) and slot_index is not None:
+                        for slot in W.all_of(cp, "slot"):
+                            if not isinstance(slot, dict):
+                                continue
+                            if W.num_plain(W.gv(slot, "index")) != slot_index:
+                                continue
+                            for pname in list(slot.keys()):
+                                if str(pname) == "index":
+                                    continue
+                                sub = W.first(slot, pname)
+                                if not isinstance(sub, dict):
+                                    continue
+                                if preset_name and str(pname) != preset_name:
+                                    continue
+                                cnt = W.num_plain(W.gv(sub, old_key))
+                                if cnt is not None:
+                                    sub[Name.of(new_key)] = [Int(int(cnt))]
+                                    sub.pop(Name.of(old_key), None)   # 旧的 ammoKey 清掉，避免被算成两份
+                            break
+                    # 旧格式/整机预设：把 sum_weapons 里的旧弹药键改名（否则整机预设还指向旧弹）
+                    for k in ws2.keys():
+                        e = W.first(ws2, k)
+                        if not isinstance(e, dict) or bool(W.gv(e, "isWeaponForCustomSlot")):
+                            continue
+                        sw = W.first(e, "sum_weapons")
+                        if not isinstance(sw, dict) or W.first(sw, old_key) is None:
+                            continue
+                        sw[Name.of(new_key)] = list(sw.get(Name.of(old_key)) or [])
+                        sw.pop(Name.of(old_key), None)
+                self.char.put(W.WPC, wc)
+            return {"blk": urel, "old": old_blk, "new": new_blk, "replaced": replaced,
+                    "oldKey": old_key, "newKey": new_key}
 
         if kind == "rack_set_ammo":
             """改复合挂架（container）引用的弹药 = 改 container blk 的 blk 字段。
@@ -3533,7 +3721,34 @@ class Store:
             old = W.gvt(tree, "blk")
             W.set_str(tree, "blk", ar)
             self.aces.put(rel, tree)
-            return {"rack": rel, "old": old, "ammo": ar}
+            # ---- 同步该挂架在 wpcost 里的账目（数量/质量/类别位），否则统计全是旧的
+            synced = None
+            unit = ch.get("unit")
+            wkey = self.wpcost_key(unit) if unit else None
+            if wkey:
+                try:
+                    key = wpcost_weapon_key(rack_blk)   # 要更新的是「挂架容器」的账目，不是弹药自己的
+                    wc = self.char.load(W.WPC)
+                    u = W.first(wc, wkey)
+                    ws2 = W.first(u, "weapons") if isinstance(u, dict) else None
+                    entry = W.first(ws2, key) if isinstance(ws2, dict) else None
+                    if isinstance(entry, dict):
+                        d = self._weapon_detail(ar)
+                        node = d.get("bomb") or d.get("rocket") or {}
+                        one_mass = node.get("mass") if isinstance(node, dict) else None
+                        n = W.num_plain(W.gv(tree, "bullets")) or 1
+                        mask = {"bomb": 8, "rocket": 32, "atgm": 64, "aam": 128,
+                                "guided_bomb": 512, "gunpod": 1024}.get(d.get("category"))
+                        W.set_int(entry, "totalBombCount", int(n))
+                        if one_mass:
+                            W.set_float(entry, "totalBombRocketMass", float(one_mass) * n)
+                        if mask:
+                            W.set_int(entry, "weaponmask", mask)
+                        self.char.put(W.WPC, wc)
+                        synced = {"key": key, "count": int(n), "mask": mask}
+                except Exception as _e:
+                    synced = {"error": repr(_e)}
+            return {"rack": rel, "old": old, "ammo": ar, "wpcost": synced}
 
         if kind == "bullet_add":
             """按弹种分类添加弹药：把全局弹药库里的任意一发原版弹复制进当前载具的

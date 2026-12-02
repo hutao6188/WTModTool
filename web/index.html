@@ -305,7 +305,13 @@ th,td{border-bottom:1px solid var(--color-border-subtle)}
 .hp-row:first-child{border-top:0}
 .hp-row .hp-idx{font-family:Consolas,monospace;font-weight:600;min-width:56px}
 .hp-chips{display:flex;gap:5px;flex-wrap:wrap}
-.hp-chip{display:inline-block;padding:2px 7px;border-radius:99px;font-size:11px;background:#e2e8f0;color:#334155;border:1px solid transparent;cursor:default}
+.hp-chip{display:inline-flex;align-items:center;gap:2px;padding:2px 7px;border-radius:99px;font-size:11px;background:#e2e8f0;color:#334155;border:1px solid transparent;cursor:default;max-width:100%}
+.hp-ico{width:24px;height:18px;object-fit:contain;flex:none;margin-right:4px;vertical-align:-4px}
+/* 预设编组：紧凑图标行（游戏挂载界面风格） */
+.hp-icons{display:inline-flex;align-items:center;gap:3px;flex-wrap:wrap;max-width:100%}
+.hp-mini{display:inline-flex;align-items:center;gap:1px;padding:1px 4px;border:1px solid var(--line);border-radius:4px;background:var(--color-bg-surface)}
+.hp-mini img{width:20px;height:14px;object-fit:contain}
+.hp-mini b{font-size:10px;color:var(--dim);font-weight:600}
 .hp-chip.missile_aam,.hp-chip.missile_agm,.hp-chip.missile_atgm,.hp-chip.missile{background:#fef3c7;color:#92400e}
 .hp-chip.rocket{background:#e0f2fe;color:#075985}
 .hp-chip.bomb{background:#fee2e2;color:#991b1b}
@@ -539,7 +545,7 @@ td input:not([data-f="class"]):not([data-f="name"]){text-align:right}
 <body>
 <div id="wm" data-notice="本模组为免费创作，任何收费售卖均为诈骗，谨防上当受骗" aria-hidden="true"></div>
 <header>
-  <h1>WT 改模工具 <span class="badge">v2.0.1</span></h1>
+  <h1>WT 改模工具 <span class="badge">v2.0.2</span></h1>
   <span id="st" class="badge warn">连接中…</span>
   <span id="cnt" class="badge"></span>
   <input id="q" placeholder="搜索载具名或 ID…" style="width:210px">
@@ -3403,15 +3409,20 @@ function avionicsHtml(d){
     return `<optgroup label="${esc(g.cn)}">${opts}</optgroup>`;
   }).join('');
   const rwrSel=(d.rwrCatalog||[]).map(it=>`<option value="${esc(it.stem)}"${rwr.current&&rwr.current.stem===it.stem?' selected':''}>${esc(it.name)}</option>`).join('');
+  const FC_CN={haveCCIPForGun:'CCIP 对地命中点',haveCCIPForRocket:'CCIP 火箭',
+    haveCCIPForBombs:'CCIP 炸弹',haveCCRPForGun:'EEGS 对空自动提前量',
+    haveCCRPForBombs:'CCRP 投放点',haveCCRPForRocket:'CCRP 火箭',
+    havePointOfInterestDesignator:'目标点指示',hasAimingPointsMemory:'瞄准点记忆',
+    isBwOpticSight:'光电瞄准具',gyroSight:'陀螺瞄准具',ilsLCOSS:'ILS 瞄准'};
   const fcOn=Object.keys(fc.flags||{}).filter(k=>fc.flags[k]);
-  const fcDetail=fc.equipped?('已开 '+fc.count+' 项：'+fcOn.join('、')):'未装';
+  const fcDetail=fc.equipped?('已开 '+fc.count+' 项：'+fcOn.map(k=>FC_CN[k]||k).join('、')):'未装';
   const radarDetail=radar?esc(radar.name+' · '+radar.categoryCn):'未装';
   return `<div class="card"><h3>航电注入 <span class="sub">直接改 ${esc(d.unit)} 的 blk（火控/RWR/雷达）</span></h3>
     <div class="alert warn">${esc(d.note||'')}</div>
     <div class="ee-grid">
-      <label class="ee-item" title="CCIP/CCRP 弹道解算 + 陀螺瞄准具 + 瞄准点指示（顶层布尔）">
+      <label class="ee-item" title="顶层布尔：CCIP（对地连续计算命中点）、CCRP（连续计算投放点）、EEGS（传感器锁定后自动计算机炮提前量）、陀螺/光电瞄准具。需有可锁定的传感器才生效。">
         <input type="checkbox" data-av="fire_control" ${fc.equipped?'checked':''}>
-        <span class="ee-label">火控计算机（弹道计算机）</span>
+        <span class="ee-label">火控计算机（CCIP / CCRP / EEGS 机炮前置量）</span>
         <span class="ee-detail">${fcDetail}</span>
       </label>
       <label class="ee-item" title="雷达告警接收机（顶层 rwrIndicator + rwr sensor 条目）">
@@ -4024,7 +4035,8 @@ function _hpChip(it){
   const cat=it.category||'other';
   const lenTag=it.length!=null?` <span class="hint">L${num(it.length)}m</span>`:'';
   const disp = it.cnName || wname(it.name, it.categoryCn);
-  return `<span class="hp-chip ${esc(cat)}" title="${esc(it.blk||'')}${it.categoryCn?(' · '+esc(it.categoryCn)):''}${it.length!=null?(' · 长 '+num(it.length)+'m'):''}">${esc(disp)}${it.bullets!=null?(' ×'+num(it.bullets)):''}${lenTag}</span>`;
+  const ico = it.icon ? `<img class="hp-ico" src="/api/icon/${encodeURIComponent(it.icon)}" loading="lazy" alt="" onerror="this.style.visibility='hidden'">` : '';
+  return `<span class="hp-chip ${esc(cat)}" title="${esc(it.blk||'')}${it.categoryCn?(' · '+esc(it.categoryCn)):''}${it.length!=null?(' · 长 '+num(it.length)+'m'):''}">${ico}${esc(disp)}${it.bullets!=null?(' ×'+num(it.bullets)):''}${lenTag}</span>`;
 }
 function rackDragEditorHtml(it){
   const ownVal=(it.ownDragCx!=null)?num(it.ownDragCx):'';
@@ -4059,7 +4071,7 @@ function hardpointRow(h){
     const ref = it.ref;
     const sub = (ref && ref.blk)
       ? `<div class="hp-sub">
-          <span class="hp-chip missile_aam">${esc(wname(ref.blk))}</span>
+          <span class="hp-chip missile_aam"><img class="hp-ico" src="/api/icon/${encodeURIComponent(ref.blk.split('/').pop().replace(/\.blk$/,''))}" loading="lazy" alt="" onerror="this.style.visibility='hidden'">${esc(wname(ref.blk))}</span>
           <span class="hp-ops">
             <button class="sm" data-rack-set="${esc(it.path||it.blk||'')}">替换</button>
             <button class="sm" data-mod="${esc(ref.blk)}">修改</button>
@@ -4084,9 +4096,19 @@ function hardpointRow(h){
   // 旧格式预设（weaponPresets/<名>.blk）里是「第 N 个挂点选它的哪个 WeaponPreset」，这里还原出来给人看
   const assigns=(h.assignments&&h.assignments.length)
     ?`<div class="hint" style="margin:2px 0 4px">${h.assignments.map(a=>`挂点 #${a.slot} ← ${esc(wname(a.preset,a.preset))}${a.blks.length>1?' ×'+a.blks.length:''}`).join(' · ')}</div>`:'';
-  return `<details class="hp-group" open data-hp-idx="${esc(h.index==null?h.name:h.index)}">
+  // 紧凑图标行：每个挂载一个小图标（+数量），一行看清这个预设装了什么（对应游戏挂载界面）
+  const iconStrip = items.length
+    ? `<span class="hp-icons">${items.map(it=>{
+        const ic = it.icon || (it.blk ? it.blk.split('/').pop().replace(/\.blk$/,'') : '');
+        const n = it.bullets!=null ? `<b>×${num(it.bullets)}</b>` : '';
+        const tip = (it.cnName || it.name || '') + (it.categoryCn ? (' · '+it.categoryCn) : '');
+        return `<span class="hp-mini" title="${esc(tip)}"><img src="/api/icon/${encodeURIComponent(ic)}" loading="lazy" alt="" onerror="this.style.visibility='hidden'">${n}</span>`;
+      }).join('')}</span>`
+    : `<span class="hint">（无挂载）</span>`;
+  return `<details class="hp-group" data-hp-idx="${esc(h.index==null?h.name:h.index)}">
     <summary class="hp-group-head">
       <span class="hp-idx">${label}</span>
+      ${iconStrip}
       ${h.reqModification?`<span class="hint">需改装 ${esc(h.reqModification)}</span>`:''}
       <span class="sp"></span>
       ${h.kind==='slot'?`<button class="sm" data-hp-add="${h.index}" title="从弹药库选一个弹药，复制武器文件（改名 _user）挂到这个挂点。挂第一个弹药时会自动新建预设编组">+ 弹药</button><button class="sm ghost" data-hp-rack="${h.index}" title="从挂架库选一个复合挂架（container）挂到这个挂点">+ 挂架</button>`:
@@ -4213,8 +4235,14 @@ function newHardpointAmmoDialog(slotIndex){
     const boxes=CATS.map(c=>{
       const items=shown.filter(it=>it.cat===c.id);
       if(!items.length) return '';
-      const rows=items.map(it=>`<div class="hp-pick"><button class="sm ${sel&&sel.blk===it.blk?'on':''}" data-pick="${esc(it.blk)}">${esc(it.name||it.stem)}</button>
-          <span class="hint">${esc(it.categoryCn||'')} · ${esc(it.stem||'')}${it.length!=null?(' · 长 '+num(it.length)+'m'):''}</span></div>`).join('');
+      const _mh=(slotIndex!=null)?((M.hardpoints||[]).find(h=>h.kind==='slot'&&h.index===slotIndex)||null):null;
+      const slotMaxLen=_mh?_mh.maxLen:null;
+      const rows=items.map(it=>{
+        // 尺寸上限：该挂点原有弹药的最大长度，超出即标红并禁选（小挂点挂大炸弹会穿模）
+        const over = slotMaxLen!=null && it.length!=null && it.length > slotMaxLen*1.02;
+        return `<div class="hp-pick${over?' over':''}"><button class="sm ${sel&&sel.blk===it.blk?'on':''}" data-pick="${esc(it.blk)}" ${over?'disabled title="超出该挂点尺寸上限"':''}>${esc(it.name||it.stem)}</button>
+          <span class="hint">${esc(it.categoryCn||'')} · ${esc(it.stem||'')}${it.length!=null?(' · 长 '+num(it.length)+'m'):''}${over?` · <b style="color:var(--bad)">超出上限 ${num(slotMaxLen)}m</b>`:''}</span></div>`;
+      }).join('');
       return `<details class="ammo-drawer" ${q?'open':''}>
         <summary>${c.icon} ${c.cn} <span class="cnt">${items.length} 个</span></summary>
         <div class="ammo-shells">${rows}</div></details>`;
@@ -5039,6 +5067,13 @@ $('#btnBackups').onclick=async()=>{
 function showChangelog(){
   $('#dlg').innerHTML=`<h3>WT 改模工具 · 更新日志</h3>
     <div class="changelog">
+      <h4>v2.0.2</h4>
+      <ul>
+        <li>修复：挂载改动不生效（新增弹药未打包、挂点账本键名错误、替换未同步、删除残留）。</li>
+        <li>修复：F-4 系列挂载页打不开。</li>
+        <li>新增：挂点尺寸上限提示、挂载预设图标行。</li>
+        <li>优化：火控计算机区分 CCIP／CCRP／EEGS（对空机炮前置量）。</li>
+      </ul>
       <h4>v2.0.1</h4>
       <ul>
         <li>新增：科技树界面。</li>

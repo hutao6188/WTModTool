@@ -1,14 +1,14 @@
-[status] ready=True units=3821 version=2.61.0.11 game=False py=1
-[units] 3821 台 {'tank': 1377, 'ship': 779, 'air': 1665}
-[tank] Pz.Kpfw. VI Ausf. B Tiger II (H) parts=385 groups=18 coreArmor=46 zones={'front': 8, 'side': 11, 'top': 3, 'bottom': 2, 'other': 361} wpcost=germ_pzkpfw_VI_ausf_b_tiger_IIh
+[status] ready=True units=3880 version=2.61.0.11 game=False py=2
+[units] 3880 台 {'air': 1546, 'helicopter': 119, 'tank': 1377, 'ship': 779, 'human': 59}
+[tank] 虎王 parts=385 groups=18 coreArmor=46 zones={'front': 8, 'side': 11, 'top': 3, 'bottom': 2, 'other': 361} wpcost=germ_pzkpfw_VI_ausf_b_tiger_IIh
 [tank] 默认过滤后可见 46 件；前 6 件：
     [正面组] hull/body_front_dm thickness=100.0 quality=20.0 class=None max=None inheritedQ=False
     [正面组] hull/superstructure_front_dm thickness=150.0 quality=20.0 class=None max=None inheritedQ=False
     [侧面组] hull/body_side_dm thickness=80.0 quality=12.0 class=None max=None inheritedQ=False
     [侧面组] hull/body_back_dm thickness=60.0 quality=12.0 class=None max=None inheritedQ=False
     [侧面组] hull/superstructure_side_dm thickness=25.0 quality=12.0 class=None max=None inheritedQ=False
-    [底部组] hull/body_bottom_dm thickness=25.0 quality=4.0 class=None max=None inheritedQ=False
-[ammo] flakpz 1a2 Gepard weapons=3 wpcost=germ_flakpz_1a2_Gepard
+    [底部组] hull/body_bottom_dm thickness=25.0 quality=20.0 class=None max=None inheritedQ=False
+[ammo] 猎豹 1A2 weapons=3 wpcost=germ_flakpz_1a2_Gepard
     炮 gamedata/weapons/groundmodels_weapons/35mm_oerlikon_kda_user_cannon.blk 挂点×2 stats={'bullets': 320, 'bulletsCartridge': 320, 'shotFreq': 9.16, 'shotFreqRndK': 0.02, 'isBulletBelt': 0, 'cannon': 1, 'weaponType': 3, 'reloadTime': 1.0, 'traceFreq': 3}
       弹链 35mm_kda_HE              kind=section  弹种=4 ΣbulletCount=   0 cart=320 mod=True
       弹链 35mm_kda_APHEI           kind=section  弹种=4 ΣbulletCount=   0 cart=320 mod=True
@@ -21,8 +21,8 @@
       弹链 70mm_stinger_block1_aam  kind=section  弹种=1 ΣbulletCount=   0 cart=None mod=True
       弹链 70mm_stinger_block2_aam  kind=section  弹种=1 ΣbulletCount=   0 cart=None mod=True
     炮 gamedata/weapons/dummy_weapon.blk 挂点×1 stats={'bullets': None, 'bulletsCartridge': None, 'shotFreq': None, 'shotFreqRndK': None, 'isBulletBelt': None, 'cannon': None, 'weaponType': None, 'reloadTime': None, 'traceFreq': None}
-[save armor] ok=True [{"kind": "armor", "ok": true, "wrote": 1, "blk": "gamedata/units/tankmodels/germ_pzkpfw_vi_ausf_b_tiger_iih.blk"}, {"kind": "armor_batch", "ok": true, "blk": "gamedata/units/tankmodels/germ_pzkpfw_vi_ausf_b_tiger_iih.bl
-[验证] body_front_dm thickness=123.0 quality=30.0（批量把 front 写成 30）
+[save armor] ok=False [{"kind": "armor", "ok": true, "wrote": 1, "blk": "gamedata/units/tankmodels/germ_pzkpfw_vi_ausf_b_tiger_iih.blk"}, {"kind": "armor_batch", "ok": false, "error": "'未知改动类型 armor_batch'"}]
+[验证] body_front_dm thickness=123.0 quality=33.0（批量把 front 写成 30）
 [save ammo] ok=True [{"kind": "bullet", "ok": true, "blk": "gamedata/weapons/groundmodels_weapons/35mm_oerlikon_kda_user_cannon.blk", "belt": "35mm_kda_HE", "index": 0}, {"kind": "belt_mag", "ok": true, "blk": "gamedata/weapons/groundmodels_weapons/35mm_oerlikon_kda_user_cannon.b
 [验证] 35mm_kda_HE ΣbulletCount=800 cart=800 ammoCount=800 | #0 expl=0.5 mass=0.6 bcount=200 cp=4.5 uRS=True seg0=0.2/1.5 hp0=['HitPower0m', [2.0, 400.0]] kinK=0.99
 [new_bullet section] [{"kind": "new_bullet", "ok": true, "blk": "gamedata/weapons/groundmodels_weapons/35mm_oerlikon_kda_user_cannon.blk", "newId": "35mm_kda_HE_user", "addToBelt": "35mm_kda_APDS", "lang": {"file": "lang/units_modifications.csv", "keys": ["modification/35mm_kda_HE_user", "modification/35mm_kda_HE_user/short"], "template": "modification/C5", "fallback": true, "missed": ["35mm_kda_HE"]}, "register": nul
