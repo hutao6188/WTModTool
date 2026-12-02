@@ -3768,7 +3768,13 @@ class Store:
             src_tree = self.aces.load(src_rel)
             new_rel = src_rel.rsplit("/", 1)[0] + "/" + new_id + ".blk"
             if self.aces.resolve(new_rel):
-                raise KeyError(f"{new_rel} 已存在")
+                # 同一种弹药加多次时自动换名（_user → _user2 → _user3…），别报错打断操作
+                _base = new_id
+                _n = 2
+                while self.aces.resolve(src_rel.rsplit("/", 1)[0] + "/" + f"{_base}{_n}" + ".blk"):
+                    _n += 1
+                new_id = f"{_base}{_n}"
+                new_rel = src_rel.rsplit("/", 1)[0] + "/" + new_id + ".blk"
             nt = W.copy.deepcopy(src_tree)
             rn = W.rocket_of(nt)
             if rn is not None:
@@ -4400,7 +4406,13 @@ class Store:
             src_tree = self.aces.load(src_rel)
             new_rel = src_rel.rsplit("/", 1)[0] + "/" + new_id + ".blk"
             if self.aces.resolve(new_rel):
-                raise KeyError(f"{new_rel} 已存在")
+                # 同一种弹药加多次时自动换名（_user → _user2 → _user3…），别报错打断操作
+                _base = new_id
+                _n = 2
+                while self.aces.resolve(src_rel.rsplit("/", 1)[0] + "/" + f"{_base}{_n}" + ".blk"):
+                    _n += 1
+                new_id = f"{_base}{_n}"
+                new_rel = src_rel.rsplit("/", 1)[0] + "/" + new_id + ".blk"
             nt = W.copy.deepcopy(src_tree)
             rn = W.rocket_of(nt)
             if rn is not None:

@@ -4806,10 +4806,19 @@ function replaceAmmoDialog(oldBlk, slot, kind){
   };
   api('/api/ammo-catalog').then(cat=>{
     allItems=[];const seen=new Set();
-    (cat.groups||[]).forEach(g=>{(g.countries||[]).forEach(c=>{(c.items||[]).forEach(it=>{
+    const _push=it=>{
       const key=(it.blk||it.stem||'').toLowerCase(); if(!key||seen.has(key))return; seen.add(key);
-      allItems.push({name:it.name,stem:it.stem,blk:it.blk,categoryCn:g.cn||'',cat:catOf(g.id),length:(it.rocket||{}).length||(it.bomb||{}).length||null});
-    });});});
+      allItems.push({name:it.name,stem:it.stem,blk:it.blk,categoryCn:it.categoryCn||'',
+                     cat:(it.category==='mod')?'mod':catOf(it.category||it.bulletType),
+                     length:(it.rocket||{}).length||(it.bomb||{}).length||null});
+    };
+    const _walk=o=>{
+      if(!o||typeof o!=='object') return;
+      if(Array.isArray(o)){ o.forEach(_walk); return; }
+      if(o.blk){ _push(o); return; }
+      for(const k in o) _walk(o[k]);
+    };
+    _walk(cat.groups||[]);
     renderList();
   }).catch(e=>{$('#rp_list').innerHTML='<div class="alert">弹药库读取失败：'+esc(e.message||e)+'</div>'});
   $('#rp_q').oninput=()=>renderList();
@@ -4857,10 +4866,19 @@ function rackSetAmmoDialog(rackBlk){
   };
   api('/api/ammo-catalog').then(cat=>{
     allItems=[];const seen=new Set();
-    (cat.groups||[]).forEach(g=>{(g.countries||[]).forEach(c=>{(c.items||[]).forEach(it=>{
+    const _push=it=>{
       const key=(it.blk||it.stem||'').toLowerCase(); if(!key||seen.has(key))return; seen.add(key);
-      allItems.push({name:it.name,stem:it.stem,blk:it.blk,categoryCn:g.cn||'',cat:catOf(g.id),length:(it.rocket||{}).length||(it.bomb||{}).length||null});
-    });});});
+      allItems.push({name:it.name,stem:it.stem,blk:it.blk,categoryCn:it.categoryCn||'',
+                     cat:(it.category==='mod')?'mod':catOf(it.category||it.bulletType),
+                     length:(it.rocket||{}).length||(it.bomb||{}).length||null});
+    };
+    const _walk=o=>{
+      if(!o||typeof o!=='object') return;
+      if(Array.isArray(o)){ o.forEach(_walk); return; }
+      if(o.blk){ _push(o); return; }
+      for(const k in o) _walk(o[k]);
+    };
+    _walk(cat.groups||[]);
     renderList();
   }).catch(e=>{$('#rs_list').innerHTML='<div class="alert">弹药库读取失败：'+esc(e.message||e)+'</div>'});
   $('#rs_q').oninput=()=>renderList();
