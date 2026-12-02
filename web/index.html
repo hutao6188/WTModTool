@@ -5578,6 +5578,7 @@ $('#btnInstall').onclick=async()=>{
       toast('安装成功　sha=('+Object.entries(rep.sha||{}).map(([k,v])=>k+':'+v.slice(0,8)).join(' ')+
         ')　完整性 [OK] '+(rep.integrity?.ok_lines??'?')+' 项',12000);
       V3=null; V3SHOWN=null;
+      await loadUnits();                      // 刷新载具列表/科技树（装机可能改了 shop/wpcost，避免显示旧数据）
       if(mode==='ammo'){ AMMO_CAT=null; renderAmmoCatalog(); }
       else if(curUnit) await openUnit(curUnit);
     }else{
