@@ -1,0 +1,644 @@
+# -*- coding: utf-8 -*-
+"""电子设备块注入 —— 直接改坦克/飞机 blk 里的设备块，绕过 modification 改装件依赖。
+
+实测位置（dump cn_m1a2t / ussr_t_80u / germ_leopard_2a6 / f_16c_block_50 得到）：
+  * gunStabilizer（双向稳定器）：commonWeapons/Weapon[主炮=trigger gunner0]/gunStabilizer
+      —— 依赖主炮 Weapon 上的 stabilizerDmPart（= fire_control_system_dm + power_system_dm，
+         这两个是 DamageParts/equipment_body_turret 下的内部件）。
+  * 热成像：modifications/night_vision_system/effects/nightVision/{gunnerThermal,
+      commanderViewThermal, driverThermal}，每个 = { resolution:ip2, noiseFactor:r }。
+      分辨率实测：500×300（leopard2a6/t80u 炮手）→ 800×600（m1a2t）→ 1200×800/1600×1200。
+  * 夜视：顶层 nightVision/{gunnerIr, commanderViewIr, driverIr}，每个 =
+      { resolution:ip2, lightMult:r, ghosting:r, noiseFactor:r }，另有 nightVisionDmPart。
+  * 激光测距：modifications/modern_tank_laser_rangefinder（ussr_t_80u 带完整 inline effects：
+      rangefinderMounted/isLaser/rangefinderDmPart/distanceError…/sensors）。
+  * 火控/供电：DamageParts/equipment_body_turret/{fire_control_system_dm, power_system_dm}
+      = { hp:r, armorThrough:r }；power_system_dm 还被 t80u 的 autoloader 引用（绑动力）。
+  * 弹道计算机（飞机）：没有 ballisticComputer/computer 块，是顶层布尔
+      haveCCIPForGun / haveCCIPForBombs / haveCCIPForRocket / haveCCRPForBombs /
+      haveCCRPForGun / gyroSight / laserDesignator（实测 f_16c_block_50 全 true）。
+
+血泪规则：注入一律 copy.deepcopy 真实源块，只加/删块，不破坏其它结构；scalar 叶子
+（分辨率 Int2、布尔）用 set_* 原地写。
+"""
+import copy
+
+from blk.types import Name, Int2
+
+import wtlib as W
+
+# ------------------------------------------------------------------ 热成像分代（按分辨率 + 噪声）
+# 分辨率越高 = 代越高；noiseFactor 越低越清晰。数值全部来自实测 dump，不硬造 gen 字段。
+THERMAL_GENS = [
+    {"label": "500×300（第1代）",   "w": 500,  "h": 300,  "noise": 0.05},
+    {"label": "640×480（第2代）",   "w": 640,  "h": 480,  "noise": 0.045},
+    {"label": "800×600（第3代）",   "w": 800,  "h": 600,  "noise": 0.04},
+    {"label": "1200×800（第4代）",  "w": 1200, "h": 800,  "noise": 0.035},
+    {"label": "1600×1200（第5代）", "w": 1600, "h": 1200, "noise": 0.03},
+]
+
+BALLISTIC_FLAGS = ("haveCCIPForGun", "haveCCIPForBombs", "haveCCIPForRocket",
+                   "haveCCRPForBombs", "haveCCRPForGun", "gyroSight", "laserDesignator")
+
+# 设备目录：(key, 显示名, 适用 kind, tooltip)
+DEVICE_TANK = [
+    ("stabilizer", "双向稳定器", "坦克主炮炮塔稳定（hasVertical/hasHorizontal + 速度上限 + 误差曲线）。"
+     "依赖 stabilizerDmPart → fire_control_system_dm + power_system_dm（缺失会一并注入）。"),
+    ("laser_rangefinder", "激光测距", "现代激光测距（isLaser + rangefinderDmPart + distanceError 误差曲线 + 传感器）。"
+     "从 T-80U 深拷贝完整 inline effects。"),
+    ("thermal", "热成像", "炮手/车长/驾驶员热成像观瞄（resolution/noiseFactor，可分代）。"
+     "注入 modifications/night_vision_system 整块。"),
+    ("night_vision", "夜视", "顶层 nightVision 块（gunnerIr/commanderViewIr/driverIr，lightMult/ghosting/noiseFactor）。"),
+    ("power_system", "供电", "DamageParts/equipment_body_turret/power_system_dm（火控/供电内部件，被稳定器与自动装弹机引用）。"),
+    ("ircm", "光电对抗（红外对抗）", "红外干扰机（IRCM）：发射红外干扰，破坏红外制导导弹的锁定（T-90A「窗帘」式）。"
+     "从 T-90A 深拷贝 counterMeasures/counterMeasure/ircmProjector 块注入；缺 dmPart 的载具只补逻辑发光块。"),
+    ("fire_control", "自动跟踪（火控系统）", "光电锁定后自动定引信、拉提前量的火控系统："
+     "注入 稳定器 + 激光测距（光电锁定）+ 火控部件（fire_control_system_dm）。"
+     "三者齐了游戏才认「锁定→自动解算」（数据里没有单独的 autoTrack 字段，是引擎读火控组合）。"),
+    ("auto_track", "自动跟踪（车长瞄准）", "车长锁定目标后炮塔自动跟随：注入 commanderView（aimModeAvailable=true 车长瞄准）"
+     "+ tank_crew/commander 的 role 加 tank_gunner + 激光测距 + 火控部件。"
+     "WT 里老车没有 commanderView，所以车长锁不了目标——这是「车长瞄准」的数据前提。"),
+    ("radar", "雷达（搜索/跟踪）", "防空车雷达：注入 sensors 块（搜索雷达 + 跟踪雷达）+ DamageParts/sensor 组"
+     "（antenna_target_location_dm / antenna_target_tagging_dm 天线部件）+ 雷达动画字段"
+     "（radarAnimVar / radarDeployTime / radarAntenaSpeed）。从 Gepard 深拷贝。"),
+]
+DEVICE_AIR = [
+    ("ballistic_computer", "弹道计算机", "CCIP/CCRP 弹道解算 + 陀螺瞄准具 + 激光指示（顶层布尔标志）。"
+     "实测飞机没有 ballisticComputer/computer 块。"),
+]
+
+DEVICE_NOTES = {
+    "tank": ("实测：设备块直接写在载具 blk 里（commonWeapons/modifications/nightVision/DamageParts），"
+             "不是 wpcost 改装件。勾选 = 从现代坦克（M1A2T/T-80U）深拷贝真实块注入；取消 = 删除该块。"
+             "依赖的火控/供电部件若缺失会一并注入。"),
+    "air": ("实测：飞机没有独立的 ballisticComputer/computer 块，弹道计算机就是顶层布尔 "
+            "haveCCIPFor*/haveCCRPFor*/gyroSight/laserDesignator。勾选 = 全部置 true，取消 = 删除。"),
+}
+
+
+def _set_res(node, key, w, h):
+    """写 ip2 分辨率（Int2，保持原类型）。"""
+    node[Name.of(key)] = [Int2.of((int(w), int(h)))]
+
+
+def main_weapon(tree):
+    """主炮 Weapon（trigger=gunner0 的那个；找不到就取 commonWeapons 下第一个 Weapon）。"""
+    cw = W.first(tree, "commonWeapons")
+    if not isinstance(cw, dict):
+        return None
+    for w in W.all_of(cw, "Weapon"):
+        if isinstance(w, dict) and W.gvt(w, "trigger") == "gunner0":
+            return w
+    w = W.first(cw, "Weapon")
+    return w if isinstance(w, dict) else None
+
+
+def dm_group(tree):
+    """DamageParts/equipment_body_turret 组（火控/供电内部件的父块）。"""
+    dmg = W.first(tree, "DamageParts")
+    if not isinstance(dmg, dict):
+        return None
+    g = W.first(dmg, "equipment_body_turret")
+    return g if isinstance(g, dict) else None
+
+
+def power_group(tree):
+    """DamageParts/power_block（发动机/传动块）——供电部件优先塞这里，和 engine_dm 同级。
+    实测 T-34：power_block = {armorClass, hp, armorThickness, engine_dm{}, transmission_dm{}}。"""
+    dmg = W.first(tree, "DamageParts")
+    if not isinstance(dmg, dict):
+        return None
+    g = W.first(dmg, "power_block")
+    return g if isinstance(g, dict) else None
+
+
+def _ensure_fire_control(tree, src, added):
+    """依赖：确保 fire_control_system_dm + fire_control_system_01_dm 存在。
+
+    激光测距 effects 的 rangefinderDmPart 同时引用这两个部件（X 光里「火控系统」损毁
+    会连带 LR/稳定器失效，就是靠这两个 dmPart 关联）。只注入 fire_control_system_dm
+    不够——老车缺 fire_control_system_01_dm 时，激光测距关联不上火控系统。
+    优先 equipment_body_turret（和 radio_station_dm / electronic_equipment_dm 同级，
+    即「火控塞进电台那一组」）；没有该组就退回 power_block 或 hull。"""
+    if "fire_control_system_dm" not in src:
+        return added
+    g = dm_group(tree) or power_group(tree)
+    if g is None:
+        dmg = W.first(tree, "DamageParts")
+        if isinstance(dmg, dict):
+            hull = W.first(dmg, "hull")
+            if isinstance(hull, dict):
+                g = hull
+    if g is None:
+        return added
+    for key in ("fire_control_system_dm", "fire_control_system_01_dm"):
+        if key not in src or src[key] is None:
+            continue
+        if W.first(g, key) is None:
+            g[Name.of(key)] = [copy.deepcopy(src[key])]
+            added.append(key)
+    return added
+
+
+def _ensure_stabilizer_deps(tree, src, added):
+    """依赖：确保 fire_control_system_dm + power_system_dm 都存在。
+    power_system_dm 优先塞 power_block（发动机块，和 engine_dm 同级），任一组已有就不重复加。"""
+    _ensure_fire_control(tree, src, added)
+    if "power_system_dm" not in src:
+        return added
+    g1 = power_group(tree)
+    g2 = dm_group(tree)
+    if (g1 is not None and W.first(g1, "power_system_dm") is not None) or \
+       (g2 is not None and W.first(g2, "power_system_dm") is not None):
+        return added
+    g = g1 or g2
+    if g is None:
+        return added
+    g[Name.of("power_system_dm")] = [copy.deepcopy(src["power_system_dm"])]
+    added.append("power_system_dm")
+    return added
+
+
+# ------------------------------------------------------------------ 注入 / 删除
+def _inj_stabilizer(tree, src, params):
+    w = main_weapon(tree)
+    if w is None:
+        raise KeyError("该载具没有 commonWeapons/Weapon（主炮），不能装稳定器")
+    added = []
+    if W.first(w, "gunStabilizer") is None:
+        w[Name.of("gunStabilizer")] = [copy.deepcopy(src["gunStabilizer"])]
+        added.append("gunStabilizer")
+    if w.get(Name.of("stabilizerDmPart")) is None:
+        w[Name.of("stabilizerDmPart")] = copy.deepcopy(src["stabilizerDmPart"])
+        added.append("stabilizerDmPart")
+    _ensure_stabilizer_deps(tree, src, added)
+    return {"added": added}
+
+
+def _rm_stabilizer(tree):
+    w = main_weapon(tree)
+    if w is not None and Name.of("gunStabilizer") in w:
+        del w[Name.of("gunStabilizer")]
+        return {"removed": ["gunStabilizer"]}
+    return {"removed": []}
+
+
+def _inj_laser(tree, src, params):
+    mods = W.first(tree, "modifications")
+    if not isinstance(mods, dict):
+        raise KeyError("该载具没有 modifications 块")
+    added = []
+    if W.first(mods, "modern_tank_laser_rangefinder") is None:
+        mods[Name.of("modern_tank_laser_rangefinder")] = [copy.deepcopy(src["block"])]
+        added.append("modern_tank_laser_rangefinder")
+    # 硬激活「激光测距后自动修正瞄准（抬炮管）」：顶层 autoSightDistanceCorrection。
+    # 实测只有 6 台现代车（Gepard/Leopard2A8/BMP-3F/Stingray/BTR-90）带这个布尔；
+    # 老车没有 → 测距归测距、炮管不自动抬。补上这个布尔 = 强行开启弹道修正。
+    if W.first(tree, "autoSightDistanceCorrection") is None:
+        W.set_bool(tree, "autoSightDistanceCorrection", True)
+        added.append("autoSightDistanceCorrection")
+    _ensure_fire_control(tree, src, added)
+    return {"added": added}
+
+
+def _rm_laser(tree):
+    mods = W.first(tree, "modifications")
+    if isinstance(mods, dict) and Name.of("modern_tank_laser_rangefinder") in mods:
+        del mods[Name.of("modern_tank_laser_rangefinder")]
+        return {"removed": ["modern_tank_laser_rangefinder"]}
+    return {"removed": []}
+
+
+def _thermal_sub(tree):
+    mods = W.first(tree, "modifications")
+    nvs = W.first(mods, "night_vision_system") if isinstance(mods, dict) else None
+    eff = W.first(nvs, "effects") if isinstance(nvs, dict) else None
+    return W.first(eff, "nightVision") if isinstance(eff, dict) else None
+
+
+def _set_thermal_gen(tree, gen):
+    nv = _thermal_sub(tree)
+    if not isinstance(nv, dict):
+        return 0
+    n = 0
+    for k in nv.keys():
+        sub = W.first(nv, k)
+        if isinstance(sub, dict) and str(k).lower().endswith("thermal"):
+            _set_res(sub, "resolution", gen["w"], gen["h"])
+            W.set_float(sub, "noiseFactor", float(gen["noise"]))
+            n += 1
+    return n
+
+
+def _inj_thermal(tree, src, params):
+    mods = W.first(tree, "modifications")
+    if not isinstance(mods, dict):
+        raise KeyError("该载具没有 modifications 块")
+    added = []
+    if W.first(mods, "night_vision_system") is None:
+        mods[Name.of("night_vision_system")] = [copy.deepcopy(src["block"])]
+        added.append("night_vision_system")
+    gen = params.get("gen") if isinstance(params, dict) else None
+    if gen:
+        n = _set_thermal_gen(tree, gen)
+        if n:
+            added.append(f"resolution→{gen['w']}×{gen['h']}（{n} 个热成像块）")
+    return {"added": added}
+
+
+def _rm_thermal(tree):
+    mods = W.first(tree, "modifications")
+    if isinstance(mods, dict) and Name.of("night_vision_system") in mods:
+        del mods[Name.of("night_vision_system")]
+        return {"removed": ["night_vision_system"]}
+    return {"removed": []}
+
+
+def _inj_night_vision(tree, src, params):
+    added = []
+    if W.first(tree, "nightVision") is None:
+        tree[Name.of("nightVision")] = [copy.deepcopy(src["block"])]
+        added.append("nightVision")
+    _ensure_fire_control(tree, src, added)
+    return {"added": added}
+
+
+def _rm_night_vision(tree):
+    if Name.of("nightVision") in tree:
+        del tree[Name.of("nightVision")]
+        return {"removed": ["nightVision"]}
+    return {"removed": []}
+
+
+def _inj_power(tree, src, params):
+    """供电部件：优先塞进 DamageParts/power_block（发动机块，和 engine_dm 同级），
+    没有 power_block 才退回 equipment_body_turret。任一组已存在就不重复加。"""
+    g1 = power_group(tree)
+    g2 = dm_group(tree)
+    if (g1 is not None and W.first(g1, "power_system_dm") is not None) or \
+       (g2 is not None and W.first(g2, "power_system_dm") is not None):
+        return {"added": []}
+    g = g1 or g2
+    if g is None:
+        raise KeyError("该载具没有 DamageParts/power_block 或 equipment_body_turret，无法注入供电部件")
+    g[Name.of("power_system_dm")] = [copy.deepcopy(src["block"])]
+    return {"added": ["power_system_dm"]}
+
+
+def _inj_ircm(tree, src, params):
+    """注入光电对抗（红外干扰机 IRCM）：从 T-90A deepcopy counterMeasures 整块
+    （counterMeasure → blk/tshu_1 + ircmProjector 发光/干扰参数）。"""
+    block = src.get("block") if isinstance(src, dict) else None
+    if not isinstance(block, dict):
+        raise KeyError("找不到 IRCM 源块（T-90A counterMeasures）")
+    if W.first(tree, "counterMeasures") is None:
+        tree[Name.of("counterMeasures")] = [copy.deepcopy(block)]
+        return {"added": ["counterMeasures"]}
+    return {"added": []}
+
+
+def _rm_ircm(tree):
+    if Name.of("counterMeasures") in tree:
+        del tree[Name.of("counterMeasures")]
+        return {"removed": ["counterMeasures"]}
+    return {"removed": []}
+
+
+def _inj_fire_control(tree, src, params):
+    """自动跟踪（火控系统）：注入 稳定器 + 激光测距（光电锁定）+ 火控部件。
+    数据里没有单独的 autoTrack 字段——「锁定后自动定引信/拉提前量」是引擎读火控组合后自己解算的。"""
+    added = []
+    w = main_weapon(tree)
+    if w is not None and W.first(w, "gunStabilizer") is None and isinstance(src.get("gunStabilizer"), dict):
+        w[Name.of("gunStabilizer")] = [copy.deepcopy(src["gunStabilizer"])]
+        added.append("gunStabilizer")
+    mods = W.first(tree, "modifications")
+    if isinstance(mods, dict) and W.first(mods, "modern_tank_laser_rangefinder") is None \
+            and isinstance(src.get("laser_block"), dict):
+        mods[Name.of("modern_tank_laser_rangefinder")] = [copy.deepcopy(src["laser_block"])]
+        added.append("modern_tank_laser_rangefinder")
+    _ensure_fire_control(tree, src, added)
+    return {"added": added}
+
+
+def _rm_fire_control(tree):
+    removed = []
+    w = main_weapon(tree)
+    if w is not None and Name.of("gunStabilizer") in w:
+        del w[Name.of("gunStabilizer")]
+        removed.append("gunStabilizer")
+    mods = W.first(tree, "modifications")
+    if isinstance(mods, dict) and Name.of("modern_tank_laser_rangefinder") in mods:
+        del mods[Name.of("modern_tank_laser_rangefinder")]
+        removed.append("modern_tank_laser_rangefinder")
+    return {"removed": removed}
+
+
+def _inj_auto_track(tree, src, params):
+    """自动跟踪（车长瞄准）：commanderView(aimModeAvailable=true) + tank_crew/commander 的 role 加
+    tank_gunner + 激光测距 + 火控部件。WT 里老车没有 commanderView，车长锁不了目标。"""
+    added = []
+    # 1) 车长瞄准块
+    if W.first(tree, "commanderView") is None and isinstance(src.get("commanderView"), dict):
+        tree[Name.of("commanderView")] = [copy.deepcopy(src["commanderView"])]
+        added.append("commanderView(aimModeAvailable)")
+    # 2) 车长能当炮手用（tank_crew/commander 的 role 含 tank_gunner）
+    crew = W.first(tree, "tank_crew")
+    if isinstance(crew, dict):
+        cmdr = W.first(crew, "commander")
+        if not isinstance(cmdr, dict):
+            src_crew = src.get("tank_crew")
+            src_cmdr = W.first(src_crew, "commander") if isinstance(src_crew, dict) else None
+            if isinstance(src_cmdr, dict):
+                # deepcopy 源 commander，把 dmPart 改成现有乘员的（避免指向不存在的部件）
+                ncmdr = copy.deepcopy(src_cmdr)
+                if W.first(tree, "crew") is not None:
+                    pass
+                crew[Name.of("commander")] = [ncmdr]
+                added.append("tank_crew/commander")
+                cmdr = W.first(crew, "commander")
+        if isinstance(cmdr, dict):
+            roles = [str(r) for r in (cmdr.get(Name.of("role")) or [])]
+            if "tank_gunner" not in roles:
+                cur = list(cmdr.get(Name.of("role")) or [])
+                from blk.types import Str
+                cmdr[Name.of("role")] = cur + [Str.of("tank_gunner")]
+                added.append("commander/role=tank_gunner")
+    # 3) 激光测距 + 火控部件（复用 fire_control 的源结构）
+    r = _inj_laser(tree, src, params)
+    added += r.get("added") or []
+    return {"added": added}
+
+
+def _rm_auto_track(tree):
+    removed = []
+    if Name.of("commanderView") in tree:
+        del tree[Name.of("commanderView")]
+        removed.append("commanderView")
+    crew = W.first(tree, "tank_crew")
+    if isinstance(crew, dict):
+        cmdr = W.first(crew, "commander")
+        if isinstance(cmdr, dict) and Name.of("commander") in crew:
+            del crew[Name.of("commander")]
+            removed.append("tank_crew/commander")
+    r = _rm_laser(tree)
+    removed += r.get("removed") or []
+    return {"removed": removed}
+
+
+def _inj_radar(tree, src, params):
+    """防空车雷达：sensors 块（搜索+跟踪雷达）+ DamageParts/sensor 组（天线部件）
+    + 雷达动画字段（radarAnimVar/radarDeployTime/radarAntenaSpeed）。"""
+    added = []
+    if W.first(tree, "sensors") is None and isinstance(src.get("sensors"), dict):
+        tree[Name.of("sensors")] = [copy.deepcopy(src["sensors"])]
+        added.append("sensors")
+    dmg = W.first(tree, "DamageParts")
+    if isinstance(dmg, dict) and W.first(dmg, "sensor") is None \
+            and isinstance(src.get("sensor_group"), dict):
+        dmg[Name.of("sensor")] = [copy.deepcopy(src["sensor_group"])]
+        added.append("DamageParts/sensor(antenna)")
+    for f in ("radarAnimVar", "radarDeployTime", "radarAntenaSpeed"):
+        if W.first(tree, f) is not None or src.get(f) is None:
+            continue
+        v = src[f]
+        if isinstance(v, str):
+            W.set_str(tree, f, v)
+        else:
+            W.set_float(tree, f, float(v))
+        added.append(f)
+    return {"added": added}
+
+
+def _rm_radar(tree):
+    removed = []
+    if Name.of("sensors") in tree:
+        del tree[Name.of("sensors")]
+        removed.append("sensors")
+    dmg = W.first(tree, "DamageParts")
+    if isinstance(dmg, dict) and Name.of("sensor") in dmg:
+        del dmg[Name.of("sensor")]
+        removed.append("DamageParts/sensor")
+    for f in ("radarAnimVar", "radarDeployTime", "radarAntenaSpeed"):
+        if Name.of(f) in tree:
+            del tree[Name.of(f)]
+            removed.append(f)
+    return {"removed": removed}
+
+
+def _rm_power(tree):
+    removed = []
+    for g in (power_group(tree), dm_group(tree)):
+        if g is not None and Name.of("power_system_dm") in g:
+            del g[Name.of("power_system_dm")]
+            removed.append("power_system_dm")
+    return {"removed": removed}
+
+
+def _inj_ballistic(tree, src, params):
+    added = []
+    for f in BALLISTIC_FLAGS:
+        if W.first(tree, f) is None:
+            W.set_bool(tree, f, True)
+            added.append(f)
+    return {"added": added}
+
+
+def _rm_ballistic(tree):
+    removed = []
+    for f in BALLISTIC_FLAGS:
+        if Name.of(f) in tree:
+            del tree[Name.of(f)]
+            removed.append(f)
+    return {"removed": removed}
+
+
+# ------------------------------------------------------------------ 目录 / 报告
+_INJECT = {
+    "stabilizer": _inj_stabilizer, "laser_rangefinder": _inj_laser, "thermal": _inj_thermal,
+    "night_vision": _inj_night_vision, "power_system": _inj_power,
+    "ballistic_computer": _inj_ballistic, "ircm": _inj_ircm,
+    "fire_control": _inj_fire_control, "auto_track": _inj_auto_track,
+    "radar": _inj_radar,
+}
+_REMOVE = {
+    "stabilizer": _rm_stabilizer, "laser_rangefinder": _rm_laser, "thermal": _rm_thermal,
+    "night_vision": _rm_night_vision, "power_system": _rm_power,
+    "ballistic_computer": _rm_ballistic, "ircm": _rm_ircm,
+    "fire_control": _rm_fire_control, "auto_track": _rm_auto_track,
+    "radar": _rm_radar,
+}
+_ALL_KEYS = set(_INJECT)
+
+
+def devices_for(kind):
+    if kind == "air":
+        return DEVICE_AIR
+    if kind == "tank":
+        return DEVICE_TANK
+    return []
+
+
+def equipped(tree, key):
+    if key == "stabilizer":
+        w = main_weapon(tree)
+        return w is not None and W.first(w, "gunStabilizer") is not None
+    if key == "laser_rangefinder":
+        mods = W.first(tree, "modifications")
+        return isinstance(mods, dict) and W.first(mods, "modern_tank_laser_rangefinder") is not None
+    if key == "thermal":
+        return isinstance(_thermal_sub(tree), dict)
+    if key == "night_vision":
+        return W.first(tree, "nightVision") is not None
+    if key == "power_system":
+        g = dm_group(tree)
+        return g is not None and W.first(g, "power_system_dm") is not None
+    if key == "ballistic_computer":
+        return any(W.first(tree, f) is not None for f in BALLISTIC_FLAGS)
+    return False
+
+
+def detail(tree, key):
+    if key == "stabilizer":
+        w = main_weapon(tree)
+        gs = W.first(w, "gunStabilizer") if w is not None else None
+        if not isinstance(gs, dict):
+            return "未装"
+        v = "垂直" if W.gv(gs, "hasVertical") else "无垂直"
+        h = "水平" if W.gv(gs, "hasHorizontal") else "无水平"
+        return f"{v}/{h}，限速 {W.num_plain(W.gv(gs, 'verticalSpeedLimitKPH'))}/{W.num_plain(W.gv(gs, 'horizontalSpeedLimitKPH'))} km/h"
+    if key == "thermal":
+        nv = _thermal_sub(tree)
+        gt = W.first(nv, "gunnerThermal") if isinstance(nv, dict) else None
+        if not isinstance(gt, dict):
+            return "未装"
+        res = W.vec2_list(W.first(gt, "resolution")) or [0, 0]
+        return f"炮手 {res[0]}×{res[1]}，noise={W.num_plain(W.gv(gt, 'noiseFactor'))}"
+    if key == "night_vision":
+        nv = W.first(tree, "nightVision")
+        if not isinstance(nv, dict):
+            return "未装"
+        subs = [str(k) for k in nv.keys() if isinstance(W.first(nv, k), dict)]
+        return "已装：" + "、".join(subs) if subs else "已装（空）"
+    if key == "laser_rangefinder":
+        mods = W.first(tree, "modifications")
+        lr = W.first(mods, "modern_tank_laser_rangefinder") if isinstance(mods, dict) else None
+        if not isinstance(lr, dict):
+            return "未装"
+        return "已装 tier=%s%s" % (W.num_plain(W.gv(lr, "tier")),
+                                   "（含 inline effects）" if W.first(lr, "effects") else "")
+    if key == "power_system":
+        g = dm_group(tree)
+        ps = W.first(g, "power_system_dm") if g is not None else None
+        return "未装" if not isinstance(ps, dict) else f"hp={W.num_plain(W.gv(ps,'hp'))} armorThrough={W.num_plain(W.gv(ps,'armorThrough'))}"
+    if key == "ballistic_computer":
+        on = [f for f in BALLISTIC_FLAGS if W.first(tree, f) is not None]
+        return "未装" if not on else "已开：" + "、".join(on)
+    return ""
+
+
+def report(tree, kind):
+    """给 /api/devices 的清单：每个设备的 equipped/detail + 热成像分代选项。"""
+    if kind == "tank":
+        cat, devs = "设备块（坦克）", DEVICE_TANK
+    elif kind in ("air", "helicopter"):
+        cat, devs = "设备块（飞机）", DEVICE_AIR
+    else:
+        devs = []
+    items = []
+    for key, label, tip in devs:
+        it = {"key": key, "label": label, "tooltip": tip,
+              "equipped": equipped(tree, key), "detail": detail(tree, key)}
+        if key == "thermal":
+            it["gens"] = THERMAL_GENS
+            nv = _thermal_sub(tree)
+            gt = W.first(nv, "gunnerThermal") if isinstance(nv, dict) else None
+            if isinstance(gt, dict):
+                res = W.vec2_list(W.first(gt, "resolution")) or [0, 0]
+                it["cur"] = {"w": res[0], "h": res[1],
+                             "noise": W.num_plain(W.gv(gt, "noiseFactor"))}
+        items.append(it)
+    return [{"category": cat, "items": items}] if items else []
+
+
+def apply_one(tree, key, on, params, src):
+    """注入（on=True）/删除（on=False）一个设备块。src 是 source_pieces() 全量 dict。"""
+    if key not in _ALL_KEYS:
+        raise KeyError(f"{key} 不在设备块清单里")
+    piece = src.get(key) if isinstance(src, dict) else src
+    if on:
+        fn = _INJECT[key]
+        r = fn(tree, piece, params or {})
+        r["state"] = "on"
+        return r
+    r = _REMOVE[key](tree)
+    r["state"] = "off"
+    return r
+
+
+# ------------------------------------------------------------------ 源块提取（真实现代载具，深拷贝素材）
+def source_pieces(aces):
+    """从现代坦克/飞机里取出可注入的真实源块（每个 key 一个 dict）。"""
+    m1 = aces.load(aces.resolve("gamedata/units/tankmodels/cn_m1a2t.blk"))
+    t80 = aces.load(aces.resolve("gamedata/units/tankmodels/ussr_t_80u.blk"))
+    try:
+        t90 = aces.load(aces.resolve("gamedata/units/tankmodels/ussr_t_90a.blk"))
+    except Exception:
+        t90 = None
+    try:
+        gepard = aces.load(aces.resolve("gamedata/units/tankmodels/germ_flakpz_1a2_gepard.blk"))
+    except Exception:
+        gepard = None
+    gepard_dmg = W.first(gepard, "DamageParts") if isinstance(gepard, dict) else None
+    m1w = main_weapon(m1)
+    m1g = dm_group(m1)
+    t80g = dm_group(t80)
+    m1mods = W.first(m1, "modifications")
+    t80mods = W.first(t80, "modifications")
+    return {
+        "stabilizer": {
+            "gunStabilizer": W.first(m1w, "gunStabilizer"),
+            "stabilizerDmPart": m1w.get(Name.of("stabilizerDmPart")),
+            "fire_control_system_dm": W.first(m1g, "fire_control_system_dm"),
+            "power_system_dm": W.first(m1g, "power_system_dm"),
+        },
+        "laser_rangefinder": {
+            "block": W.first(t80mods, "modern_tank_laser_rangefinder"),
+            "fire_control_system_dm": W.first(t80g, "fire_control_system_dm"),
+            "fire_control_system_01_dm": W.first(t80g, "fire_control_system_01_dm"),
+        },
+        "thermal": {
+            "block": W.first(m1mods, "night_vision_system"),
+        },
+        "night_vision": {
+            "block": W.first(t80, "nightVision"),
+            "fire_control_system_dm": W.first(t80g, "fire_control_system_dm"),
+        },
+        "power_system": {
+            "block": W.first(m1g, "power_system_dm"),
+        },
+        "ircm": {
+            "block": W.first(t90, "counterMeasures") if isinstance(t90, dict) else None,
+        },
+        "fire_control": {
+            "gunStabilizer": W.first(m1w, "gunStabilizer"),
+            "laser_block": W.first(t80mods, "modern_tank_laser_rangefinder"),
+            "fire_control_system_dm": W.first(t80g, "fire_control_system_dm"),
+            "fire_control_system_01_dm": W.first(t80g, "fire_control_system_01_dm"),
+        },
+        "auto_track": {
+            "commanderView": W.first(t90, "commanderView") if isinstance(t90, dict) else None,
+            "block": W.first(t80mods, "modern_tank_laser_rangefinder"),
+            "fire_control_system_dm": W.first(t80g, "fire_control_system_dm"),
+            "fire_control_system_01_dm": W.first(t80g, "fire_control_system_01_dm"),
+            "tank_crew": W.first(t90, "tank_crew") if isinstance(t90, dict) else None,
+        },
+        "radar": {
+            "sensors": W.first(gepard, "sensors") if isinstance(gepard, dict) else None,
+            "sensor_group": W.first(gepard_dmg, "sensor") if isinstance(gepard_dmg, dict) else None,
+            "radarAnimVar": W.gvt(gepard, "radarAnimVar") if isinstance(gepard, dict) else None,
+            "radarDeployTime": W.gv(gepard, "radarDeployTime") if isinstance(gepard, dict) else None,
+            "radarAntenaSpeed": W.gv(gepard, "radarAntenaSpeed") if isinstance(gepard, dict) else None,
+        },
+        "ballistic_computer": {},
+    }

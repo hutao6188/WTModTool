@@ -1,0 +1,2820 @@
+"""WTModTool 核心库 —— 战争雷霆离线版 vromfs/blk 读写、打包装机、完整性校验。
+
+================================================================ 血泪规则（改代码前必读）
+1. **只原地改叶子节点**：`node[Name.of("k")] = [Float(v)]`。
+   绝不能 `p = first(parent, "x")` → 改 p → `parent[Name.of("x")] = [p]`：
+   父节点取出再赋回会让 `serialize_fat` **静默截断整个 blk**
+   （实测 char/shop.blk 2,930 条 → 709 条、10 国别 → 4）。
+2. **新增“块”节点必须 copy.deepcopy 一个真实存在的同类节点**。
+   裸 `{}` 拼出来的节点：内存回读正常、digest 自检也过，但打包后**静默丢弃**
+   → “文件里有、游戏里没有”。（补“标量叶子”，如给部件补 armorThickness，
+   直接 set_float/set_int 是安全的。）
+3. **同一父节点下的重名键在 blk 里就是 list**：`Weapon`×N、`bullet`×N、`segment`×5、
+   `armorArrayHull`×N。给 `bullet` 赋 dict（而不是 list）会把该段清空。
+4. **改包前确认没有别的 python 在跑**（别的脚本会删共享 work 目录 → build 中途
+   FileNotFoundError）。因此本工具用**独立工作目录**
+   `<工具目录>\\.wttool-<tag>-<pid>-<时间戳>`，绝不使用 `work/_bigmod`。
+5. **装机顺序固定**：build → digest 自检 → 备份 → 双写（aces 还要写 client-base）
+   → 清单 SHA256 → 七项完整性校验。
+6. **p2 字段**（`p2 = a, b`）读出来是 `Float2`/`Int2` 元组，回写必须
+   `type(cur).of((a, b))`，换成别的类型会写错编码。
+7. `useRealShatters` 是 `Bool`（int 子类），不要用 Float 写。
+8. **清单键名大小写不能重复**：`acesSHA256` / `charSHA256` /
+   `resourceBase.baseAcesSHA256`；同时存在 `baseAcesSha256` 会让
+   `ConvertFrom-Json` 报重复键，校验脚本直接崩。
+9. `armorThickness` 只影响 X 光显示的“厚度”；**真正决定抗穿的是 `armorQuality`**。
+10. 飞机 `Thrust` 单位是牛顿（5000 kgf = 49000 N）；`ThrustMax` 是按高度/速度的**表**，
+    不能写成标量；`Mode0..4/ThrustMult` 会影响实际输出，改 `Thrust` 要把倍率设为 1.0。
+================================================================
+
+命令行自测：
+  python wtlib.py digest                    # 只解包/重打包/摘要比对，不装机
+  python wtlib.py read <unit>               # 读某台载具的装甲/动力字段
+  python wtlib.py ammo <unit>               # 读某台载具的武器与弹链
+  python wtlib.py hp <unit> <value>         # 改坦克马力并装机
+"""
+import sys, io, os, json, copy, time, shutil, hashlib, subprocess, threading, re, zipfile
+
+from pathlib import Path
+
+from gameloc import GAME
+for _rel in ("work/python-libs", "work/vromfs-tool/src", "work/blk-tool/src"):
+    sys.path.insert(0, str(GAME / _rel))
+
+import construct as ct
+ct.stream_seek  = lambda s, o, w=0, p=None: s.seek(o, w)
+ct.stream_tell  = lambda s, p=None: s.tell()
+ct.stream_read  = lambda s, l, p=None: s.read(l)
+ct.stream_write = lambda s, d, p=None: s.write(d)
+
+from vromfs.bin import BinFile, PlatformType
+from vromfs.vromfs import VromfsFile
+from blk.binary import (BlkType, compose_partial_fat, compose_partial_fat_zst,
+                        compose_partial_slim, compose_partial_slim_zst, serialize_fat)
+from blk.types import (Name, Float, Int, Str, Bool, Float2, Int2, Color,
+                        DictSection, Float3, Float4, Float12, Int3, Int4, Long)
+
+__all__ = [
+    "GAME", "ACES", "CHAR", "LANG", "BASE_ACES", "MANIFEST", "VERSION",
+    "Package", "Installer", "Session", "edits_none",
+    "dec", "enc", "txt", "first", "all_of", "gv", "gvt",
+    "set_float", "set_int", "set_str", "set_bool", "set_vec2",
+    "unit_blk", "unit_rel", "armor_parts", "armor_group_rows", "apply_armor_batch",
+    "zone_of", "is_non_armor", "gun_belts", "bullet_info", "set_bullet",
+    "weapons_of_unit", "armor_render_tree", "lang_csv_rows", "lang_add_rows",
+    "lang_add_key", "lang_rows", "LANG_MODS", "LANG_WEAPONRY",
+    "read_tank", "set_tank_hp", "work_dir", "backups", "restore", "VERSION",
+    "is_countermeasure_blk", "countermeasure_summary", "set_countermeasure",
+    "COUNTERMEASURE_FIELDS", "COUNTERMEASURE_ROCKET_FIELDS",
+    "air_fuel_info", "set_air_fuel",
+    "EXPLOSIVE_BLK", "explosive_types", "set_explosive_type",
+]
+
+ACES      = GAME / "client/aces.vromfs.bin"
+CHAR      = GAME / "client/char.vromfs.bin"
+LANG      = GAME / "client/lang.vromfs.bin"
+BASE_ACES = GAME / "data/client-base/2.61.0.11/aces.vromfs.bin"
+MANIFEST  = GAME / "data/client-build.json"
+INTEGRITY = GAME / "Check-ClientIntegrity.ps1"
+
+# 本工具自己的工作根（与游戏的 work/_bigmod 完全隔离，别的脚本删不到）。
+# 默认放工具同目录，可解压到任意位置直接用；也可用环境变量 WT_WORK_HOME 覆盖。
+WT_HOME = Path(os.environ.get("WT_WORK_HOME") or Path(__file__).resolve().parent)
+WPC = "config/wpcost.blk"
+MODS = "config/modifications.blk"
+LANG_WEAPONRY = "lang/units_weaponry.csv"
+
+
+def _manifest():
+    try:
+        return json.loads(MANIFEST.read_text(encoding="utf-8-sig"))
+    except Exception:
+        return {}
+
+
+def _version():
+    v = str(_manifest().get("clientVersion") or "2.61.0.11")
+    try:
+        a, b, c, d = (v.split(".") + ["0", "0", "0"])[:4]
+        return (int(a), int(b), int(c), int(d))
+    except Exception:
+        return (2, 61, 0, 11)
+
+
+VERSION = _version()
+
+# 工具自身版本号（正式版 v1.1.2）
+TOOL_VERSION = "1.1.2"
+
+
+def work_dir(tag="tool", keep=2):
+    """在 WT_HOME 下开一个独立工作目录（保留最近 keep 个，其余清掉）。"""
+    WT_HOME.mkdir(parents=True, exist_ok=True)
+    d = WT_HOME / f".wttool-{tag}-{os.getpid()}-{time.strftime('%Y%m%d-%H%M%S')}"
+    d.mkdir(parents=True, exist_ok=True)
+    olds = sorted([p for p in WT_HOME.glob(".wttool-*") if p.is_dir() and p != d],
+                  key=lambda p: p.stat().st_mtime, reverse=True)
+    for old in olds[keep:]:
+        try:
+            shutil.rmtree(old, ignore_errors=True)
+        except Exception:
+            pass
+    return d
+
+
+# ------------------------------------------------------------------ blk 编解码
+# 文本 blk 的类型标签 → 类型（WT 文本 blk 用 :t/:b/:i/:r/:p2… 标注字段类型）
+_TEXT_TYPES = {
+    "b": Bool, "t": Str, "i": Int, "i64": Long, "r": Float,
+    "ip2": Int2, "ip3": Int3, "ip4": Int4, "c": Color,
+    "p2": Float2, "p3": Float3, "p4": Float4, "m": Float12,
+}
+_TEXT_BOOL_TRUE = {"yes", "true", "on", "1"}
+_TEXT_BOOL_FALSE = {"no", "false", "off", "0"}
+
+
+def _unquote(s):
+    s = s.strip()
+    if len(s) >= 2 and s[0] == '"' and s[-1] == '"':
+        return s[1:-1]
+    return s
+
+
+def _strip_text_comment(s):
+    out, inq, i = [], False, 0
+    while i < len(s):
+        c = s[i]
+        if c == '"':
+            inq = not inq
+            out.append(c)
+        elif c == '/' and i + 1 < len(s) and s[i + 1] == '/' and not inq:
+            break
+        else:
+            out.append(c)
+        i += 1
+    return "".join(out)
+
+
+def _parse_text_value(tag, s):
+    cls = _TEXT_TYPES.get(tag)
+    if cls is None:
+        return None
+    if cls is Str:
+        return Str(_unquote(s))
+    if cls is Bool:
+        low = s.strip().lower()
+        if low in _TEXT_BOOL_TRUE:
+            return Bool(1)
+        if low in _TEXT_BOOL_FALSE:
+            return Bool(0)
+        return None
+    if cls in (Int, Long):
+        try:
+            return cls(int(s.strip(), 0))
+        except ValueError:
+            return None
+    if cls is Float:
+        try:
+            return cls(float(s.strip()))
+        except ValueError:
+            return None
+    if cls in (Int2, Int3, Int4, Color, Float2, Float3, Float4, Float12):
+        parts = [p.strip() for p in s.split(",") if p.strip() != ""]
+        try:
+            if cls in (Int2, Int3, Int4, Color):
+                nums = [int(p, 0) for p in parts]
+            else:
+                nums = [float(p) for p in parts]
+            return cls(tuple(nums))
+        except (ValueError, TypeError):
+            return None
+    return None
+
+
+def parse_text_blk(text):
+    """解析 WT 文本格式 blk（部分新载具如 germ_leopard_2a8.blk 是纯文本，不是二进制
+    FAT/SLIM）。返回与二进制解析一致的 DictSection（Name → [值]）。"""
+    root = DictSection()
+    stack = [root]
+    for raw in text.splitlines():
+        line = _strip_text_comment(raw).strip()
+        if not line:
+            continue
+        if line == "}":
+            if len(stack) > 1:
+                stack.pop()
+            continue
+        if line.endswith("{"):
+            name = _unquote(line[:-1].strip())
+            block = DictSection()
+            stack[-1].append(Name.of(name), block)
+            stack.append(block)
+            continue
+        m = re.match(r'^(.+?):([a-z0-9]+)\s*=\s*(.*)$', line)
+        if not m:
+            continue
+        name = _unquote(m.group(1).strip())
+        val = _parse_text_value(m.group(2), m.group(3).strip())
+        if val is None:
+            continue
+        stack[-1].append(Name.of(name), val)
+    return root
+
+
+def dec(raw, arch):
+    kind = BlkType.from_byte(raw[:1])
+    st = io.BytesIO(raw[1:])
+    if kind == BlkType.FAT:     return compose_partial_fat(st)
+    if kind == BlkType.FAT_ZST: return compose_partial_fat_zst(st, arch.dctx)
+    if kind == BlkType.SLIM:    return compose_partial_slim(arch.nm, st)
+    if kind in (BlkType.SLIM_ZST, BlkType.SLIM_ZST_DICT):
+        return compose_partial_slim_zst(arch.nm, st, arch.dctx)
+    # OTHER（首字节是可见字符）= 文本 blk，按文本解析
+    return parse_text_blk(raw.decode("utf-8", "replace"))
+
+
+def enc(tree):
+    o = io.BytesIO()
+    serialize_fat(tree, o)
+    return o.getvalue()
+
+
+def fast_repack(arch, edited, extended=False, checked=False):
+    """内存重打包 vromfs：从原容器按成员读字节（内存解压，约 0.2s）+
+    edited 覆盖 → 直接组装新容器字节，**不经过磁盘 tree**。
+    原 VromfsFile.pack_into 需要先 unpack_all 到 26343 个磁盘小文件再读回来，
+    Windows 上光磁盘 IO 就要 2 分钟；这里全程内存，把安装从 4 分钟降到几秒。
+    默认 extended=False/checked=False（与原版 _build 的 pack_into 默认一致，游戏可读）。
+    注意：extended=True 时 digests_header 的 begin 是 Int16ul，容器大了会溢出——不要开。
+    """
+    import hashlib
+    from pathlib import Path as _Path
+    from vromfs.vromfs.common import NamesData
+
+    items = []
+    for info in arch.info_map.values():
+        rel = _Path(str(info.path))
+        key = rel.as_posix()
+        if key in edited:
+            t = edited[key]
+            if isinstance(t, (bytes, bytearray)):
+                bs = bytes(t)
+            elif isinstance(t, str):
+                bs = t.encode("utf-8")
+            else:
+                bs = enc(t)
+        else:
+            buf = io.BytesIO()
+            arch.unpack_into(rel, buf)
+            bs = buf.getvalue()
+        items.append((rel, bs))
+    dmap = {p.as_posix(): d for p, d in items}
+    rpaths = [p for p, _ in items]
+    rpaths.sort(key=lambda p: p.as_posix().encode("utf-8"))
+    try:
+        i = rpaths.index(_Path("nm"))
+        if i != len(rpaths) - 1:
+            rpaths.append(rpaths.pop(i))
+    except ValueError:
+        pass
+    count = len(rpaths)
+
+    ostream = io.BytesIO()
+    names_info_offset = 0x30 if extended else 0x20
+    names_header_con = ct.Aligned(16, ct.Struct(
+        "offset" / ct.Int32ul, "count" / ct.Int32ul))
+    names_header_con.build_stream(dict(offset=names_info_offset, count=count), ostream)
+    data_header_offset = 0x10
+    digests_header_offset = 0x20
+    names_info_con = ct.Aligned(16, ct.Int64ul[count])
+    names_data_offset = names_info_offset + names_info_con.sizeof()
+    ct.stream_seek(ostream, names_data_offset)
+    offsets = []
+    names_data_con = ct.Aligned(16, NamesData(offsets))
+    names_data_con.build_stream(rpaths, ostream)
+    data_info_offset = ct.stream_tell(ostream)
+    ct.stream_seek(ostream, data_header_offset)
+    data_header_con = ct.Aligned(16, ct.Struct(
+        "offset" / ct.Int32ul, "count" / ct.Int32ul))
+    data_header_con.build_stream(dict(offset=data_info_offset, count=count), ostream)
+    ct.stream_seek(ostream, names_info_offset)
+    names_info_con.build_stream(offsets, ostream)
+    data_info_con = ct.Aligned(16, ct.Aligned(16, ct.Struct(
+        "offset" / ct.Int32ul, "size" / ct.Int32ul))[count])
+    if checked:
+        digest_size = 20
+        digests_data_con = ct.Aligned(16, ct.Bytes(digest_size)[count])
+        digests_data_offset = data_info_offset + data_info_con.sizeof()
+        data_offset = digests_data_offset + digests_data_con.sizeof()
+        digests_data = []
+    else:
+        data_offset = data_info_offset + data_info_con.sizeof()
+
+    ct.stream_seek(ostream, data_offset)
+    data_info = []
+    for rpath in rpaths:
+        bs = dmap[rpath.as_posix()]
+        size = len(bs)
+        offset = ct.stream_tell(ostream)
+        data_info.append(dict(offset=offset, size=size))
+        if checked:
+            digests_data.append(hashlib.sha1(bs).digest())
+        ct.Aligned(16, ct.Bytes(size)).build_stream(bs, ostream)
+    ct.stream_seek(ostream, data_info_offset)
+    data_info_con.build_stream(data_info, ostream)
+    if checked:
+        ct.stream_seek(ostream, digests_data_offset)
+        digests_data_con.build_stream(digests_data, ostream)
+    if extended:
+        if checked:
+            begin, end = digests_data_offset, digests_data_offset + digest_size * count
+        else:
+            begin, end = 0, data_offset
+        ct.stream_seek(ostream, digests_header_offset)
+        digests_header_con = ct.Aligned(16, ct.Struct(
+            "end" / ct.Int64ul, "begin" / ct.Int16ul))
+        digests_header_con.build_stream(dict(end=end, begin=begin), ostream)
+    ct.stream_seek(ostream, 0, 2)
+    wanted = {p.as_posix(): hashlib.sha1(dmap[p.as_posix()]).hexdigest() for p in rpaths}
+    return ostream.getvalue(), wanted
+
+
+def txt(tree):
+    from blk import serialize_text
+    sio = io.StringIO()
+    serialize_text(tree, sio)
+    return sio.getvalue()
+
+
+# ------------------------------------------------------------------ Excel 导出
+def build_xlsx(sheets):
+    """生成最小 .xlsx（zip + inline-string XML，纯标准库，不依赖 openpyxl）。
+
+    sheets = [(title, [ [cell, ...], ... ])]，每 sheet 第一行当表头加粗。
+    数字(int/float)写成数值单元格，其余写成字符串。
+    """
+    from xml.sax.saxutils import escape
+
+    def col_name(i):
+        s = ""
+        while i >= 0:
+            s = chr(ord('A') + i % 26) + s
+            i = i // 26 - 1
+        return s
+
+    def cell_xml(v, ri, ci):
+        ref = f"{col_name(ci)}{ri + 1}"
+        if isinstance(v, bool):
+            v = "是" if v else "否"
+        if isinstance(v, (int, float)):
+            return f'<c r="{ref}"><v>{v}</v></c>'
+        txt_ = escape(str(v if v is not None else ""))
+        return f'<c r="{ref}" t="inlineStr"><is><t>{txt_}</t></is></c>'
+
+    def row_xml(ri, row, bold):
+        cells = "".join(cell_xml(c, ri, ci) for ci, c in enumerate(row))
+        st = ' s="1"' if bold else ""
+        return f'<row r="{ri + 1}"{st}>{cells}</row>'
+
+    sheets_xml = []
+    content_overrides = []
+    rel_entries = []
+    for si, (title, rows) in enumerate(sheets):
+        body = "".join(row_xml(ri, r, ri == 0) for ri, r in enumerate(rows))
+        sheets_xml.append(
+            f'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            f'<sheetData>{body}</sheetData></worksheet>')
+        content_overrides.append(
+            f'<Override PartName="/xl/worksheets/sheet{si + 1}.xml" '
+            f'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>')
+        rel_entries.append(
+            f'<Relationship Id="rId{si + 1}" '
+            f'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" '
+            f'Target="worksheets/sheet{si + 1}.xml"/>')
+
+    def sheet_entries():
+        return "".join(
+            f'<sheet name="{escape(str(t))}" sheetId="{i + 1}" r:id="rId{i + 1}"/>'
+            for i, (t, _) in enumerate(sheets))
+
+    content_types = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/>'
+        '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+        '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+        + "".join(content_overrides) + '</Types>')
+    root_rels = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+        '</Relationships>')
+    workbook = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+        '<sheets>' + sheet_entries() + '</sheets></workbook>')
+    workbook_rels = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+        + "".join(rel_entries) + '</Relationships>')
+    styles = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        '<fonts><font><sz val="11"/><name val="Calibri"/></font>'
+        '<font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
+        '<fills><fill><patternFill patternType="none"/></fill>'
+        '<fill><patternFill patternType="gray125"/></fill></fills>'
+        '<borders><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+        '<cellStyleXfs count="1"><xf/></cellStyleXfs>'
+        '<cellXfs count="2"><xf/><xf fontId="1" applyFont="1"/></cellXfs>'
+        '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
+        '</styleSheet>')
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", content_types)
+        z.writestr("_rels/.rels", root_rels)
+        z.writestr("xl/workbook.xml", workbook)
+        z.writestr("xl/_rels/workbook.xml.rels", workbook_rels)
+        z.writestr("xl/styles.xml", styles)
+        for i, x in enumerate(sheets_xml):
+            z.writestr(f"xl/worksheets/sheet{i + 1}.xml", x)
+    return buf.getvalue()
+
+
+# ------------------------------------------------------------------ 字段读写
+def first(node, key):
+    """blk 节点的值统一是列表，这里取第一个元素。"""
+    if not isinstance(node, dict):
+        return None
+    v = node.get(Name.of(key))
+    if v is None:
+        return None
+    return v[0] if isinstance(v, (list, tuple)) else v
+
+
+def all_of(node, key):
+    """取重名键的全部元素（Weapon×N / bullet×N / segment×5）。"""
+    if not isinstance(node, dict):
+        return []
+    v = node.get(Name.of(key))
+    if v is None:
+        return []
+    return list(v) if isinstance(v, (list, tuple)) else [v]
+
+
+def gv(node, key):
+    v = first(node, key)
+    return getattr(v, "value", v)
+
+
+def gvt(node, key):
+    """取文本字段（Name/Str 都会转成 str）。"""
+    v = first(node, key)
+    v = getattr(v, "value", v)
+    return None if v is None else str(v)
+
+
+def set_float(node, key, value):
+    """原地写浮点字段（不存在则新增一个标量叶子，安全）。"""
+    node[Name.of(key)] = [Float(float(value))]
+
+
+def set_int(node, key, value):
+    node[Name.of(key)] = [Int(int(value))]
+
+
+def set_str(node, key, value):
+    node[Name.of(key)] = [Str(str(value))]
+
+
+def set_bool(node, key, value):
+    node[Name.of(key)] = [Bool(bool(value))]
+
+
+def set_vec2(node, key, x, y):
+    """写 p2 字段。必须沿用原类型（Float2 / Int2），否则编码错。"""
+    cur = first(node, key)
+    cls = type(cur) if isinstance(cur, tuple) and hasattr(cur, "of") else Float2
+    try:
+        node[Name.of(key)] = [cls.of((float(x), float(y)))]
+    except Exception:
+        node[Name.of(key)] = [Float2.of((float(x), float(y)))]
+
+
+def vec2_list(v):
+    """把 p2 读成 [x, y]（给 JSON 用）。"""
+    if isinstance(v, (tuple, list)):
+        return [num_plain(x) for x in v]
+    v = getattr(v, "value", v)
+    if isinstance(v, (tuple, list)):
+        return [num_plain(x) for x in v]
+    return None
+
+
+def num_plain(x):
+    x = getattr(x, "value", x)
+    if isinstance(x, bool):
+        return bool(x)
+    if isinstance(x, str):
+        return str(x)
+    if isinstance(x, float):
+        return round(x, 6)
+    if isinstance(x, int):
+        return int(x)
+    return x
+
+
+# ------------------------------------------------------------------ 包（容器）
+class Package:
+    """一个 .vromfs.bin 容器：**只打开、按需读成员**（不整包解包，启动秒开）。
+
+    读某个成员 = 直接从归档里取出该成员解压 → 解码 blk；结果进缓存。
+    编辑过的树留在 `self.edited`，装机时才整包解包、覆盖、重打包。
+    """
+
+    def __init__(self, key, container, cache=192):
+        self.key = key
+        self.container = Path(container)
+        self.cache = cache
+        self.packed = None
+        self.arch = None
+        self._paths = None
+        self._lower = None
+        self._trees = {}
+        self.edited = {}
+        self.lock = threading.RLock()
+
+    # ---- 生命周期
+    def open(self):
+        with self.lock:
+            if self.arch is not None:
+                return self
+            self.packed = BinFile(self.container)
+            self.arch = VromfsFile(self.packed)
+            self._paths = [str(i.path).replace("\\", "/") for i in self.arch.info_map.values()]
+            self._lower = {}
+            for p in self._paths:
+                self._lower.setdefault(p.lower(), p)
+        return self
+
+    def close(self):
+        with self.lock:
+            try:
+                if self.arch is not None:
+                    self.arch.close()
+            except Exception:
+                pass
+            try:
+                if self.packed is not None:
+                    self.packed.close()
+            except Exception:
+                pass
+            self.arch = self.packed = None
+
+    def __enter__(self):
+        return self.open()
+
+    def __exit__(self, *a):
+        self.close()
+
+    # ---- 路径
+    def paths(self):
+        self.open()
+        return self._paths
+
+    def resolve(self, rel):
+        """大小写不敏感地解析成员路径（aces 里 `groundModels_weapons` 与
+        磁盘上的 `groundmodels_weapons` 就是大小写不同的）。"""
+        self.open()
+        rel = str(rel).replace("\\", "/").lstrip("/")
+        if rel in self._paths:
+            return rel
+        return self._lower.get(rel.lower())
+
+    # ---- 读
+    def raw(self, rel):
+        self.open()
+        act = self.resolve(rel)
+        if act is None:
+            raise FileNotFoundError(f"{self.key}:{rel} 不在包里")
+        with self.lock:
+            return self.arch.unpack_into(Path(act), io.BytesIO()).getvalue()
+
+    def member_bytes(self, rel):
+        """读成员的当前字节：**已编辑过就返回内存里的版本**（不会被归档旧值覆盖）。"""
+        act = self.resolve(rel)
+        if act is None:
+            raise FileNotFoundError(f"{self.key}:{rel} 不在包里")
+        cur = self.edited.get(act)
+        if isinstance(cur, (bytes, bytearray)):
+            return bytes(cur)
+        if isinstance(cur, str):
+            return cur.encode("utf-8")
+        return self.raw(act)
+
+    def load(self, rel):
+        """读成 blk 树（带缓存；编辑过的成员永远留在缓存里）。"""
+        act = self.resolve(rel)
+        if act is None:
+            raise FileNotFoundError(f"{self.key}:{rel} 不在包里")
+        if act in self._trees:
+            return self._trees[act]
+        with self.lock:
+            t = dec(self.raw(act), self.arch)
+            if len(self._trees) >= self.cache:
+                for k in [k for k in self._trees if k not in self.edited][:64]:
+                    self._trees.pop(k, None)
+            self._trees[act] = t
+        return t
+
+    # ---- 写（只进内存，装机时才落盘）
+    def put(self, rel, tree):
+        act = self.resolve(rel)
+        if act is None:
+            raise FileNotFoundError(f"{self.key}:{rel} 不在包里")
+        with self.lock:
+            self._trees[act] = tree
+            self.edited[act] = tree
+
+    def put_new(self, rel, tree):
+        """登记一个**新的**成员（归档里还没有）。装机时整包解包后写入新文件再打包。
+
+        rel 用正斜杠、不带前导斜杠（与 paths() 一致）。返回登记后的键。
+        同时登记进 _paths/_lower，这样 resolve()/load()/paths() 立刻能看到这个新成员
+        （子弹药变体、复制武器等都靠它，否则内存里的新文件无法被解析/列出）。
+        """
+        rel = str(rel).replace("\\", "/").lstrip("/")
+        self.open()
+        with self.lock:
+            self._trees[rel] = tree
+            self.edited[rel] = tree
+            if rel not in self._paths:
+                self._paths.append(rel)
+            self._lower.setdefault(rel.lower(), rel)
+        return rel
+
+    def remove_new(self, rel):
+        """撤销一个 put_new 登记的新成员（装机前删除，从 _trees/edited/_paths/_lower 移除）。
+        只用于「新加的成员」，原容器里已有的成员不能这样删（要用 edited 标记）。"""
+        rel = str(rel).replace("\\", "/").lstrip("/")
+        self.open()
+        with self.lock:
+            self._trees.pop(rel, None)
+            self.edited.pop(rel, None)
+            if rel in self._paths:
+                self._paths.remove(rel)
+            self._lower.pop(rel.lower(), None)
+        return rel
+
+    def dirty(self):
+        return sorted(self.edited)
+
+    # ---- 整包解包（装机用；约 20~30 秒）
+    def unpack_all(self, tree):
+        tree.mkdir(parents=True, exist_ok=True)
+        with self.lock:
+            for _ in self.arch.unpack_iter(path=tree):
+                pass
+        return tree
+
+
+def edits_none(*pkgs):
+    return not any(p.edited for p in pkgs)
+
+
+# ------------------------------------------------------------------ 装机
+def _set_manifest(manifest, dotted, value):
+    """写清单字段，去掉大小写重复键（否则 ConvertFrom-Json 会崩）。"""
+    if "." in dotted:
+        head, tail = dotted.split(".", 1)
+        sub = manifest.setdefault(head, {})
+        for k in [k for k in sub if k.lower() == tail.lower() and k != tail]:
+            sub.pop(k, None)
+        sub[tail] = value
+    else:
+        for k in [k for k in manifest if k.lower() == dotted.lower() and k != dotted]:
+            manifest.pop(k, None)
+        manifest[dotted] = value
+
+
+def proc_running(image):
+    """tasklist 判断进程是否在跑（aces.exe 运行时会锁住 aces.vromfs.bin）。"""
+    try:
+        out = subprocess.run(f'tasklist /FI "IMAGENAME eq {image}" /FO CSV /NH',
+                             shell=True, capture_output=True, text=True, timeout=20).stdout or ""
+    except Exception:
+        return None
+    low = out.lower()
+    if "no tasks" in low or "没有运行" in out or "信息:" in low:
+        return False
+    return f'"{image.lower()}"' in low or image.lower() in low
+
+
+def python_running():
+    """还有几个别的 python 进程（别的脚本会删共享 work 目录 → build 中途 FileNotFoundError）。"""
+    try:
+        out = subprocess.run('tasklist /FI "IMAGENAME eq python.exe" /FO CSV /NH',
+                             shell=True, capture_output=True, text=True, timeout=20).stdout or ""
+    except Exception:
+        return 0
+    n = sum(1 for ln in out.splitlines() if ln.lower().startswith('"python.exe"'))
+    return max(0, n - 1)
+
+
+class Installer:
+    """把各容器的改动打回包 → digest 自检 → 备份 → 双写 → 清单 → 七项完整性。"""
+
+    def __init__(self, packages, tag="webtool", progress=None):
+        self.packages = list(packages)
+        self.tag = tag
+        self.progress = progress or (lambda msg, **kw: None)
+        self.report = {"ok": False, "steps": [], "sha": {}, "backup": None,
+                       "integrity": None, "work": None, "error": None}
+
+    def _step(self, msg, **kw):
+        self.report["steps"].append(msg)
+        try:
+            self.progress(msg, **kw)
+        except Exception:
+            pass
+
+    # ---- 0) 预检：游戏没退、文件被占时直接拒绝，绝不半途失败
+    def _preflight(self):
+        for img in ("aces.exe", "aces_x64.exe"):
+            if proc_running(img):
+                raise RuntimeError(f"{img} 还在运行：完全退出游戏再安装"
+                                   f"（运行中的游戏锁着 aces.vromfs.bin，写不进去）")
+        for pkg in self.packages:
+            if not pkg.container.exists():
+                raise RuntimeError(f"找不到容器 {pkg.container}")
+        self._step("预检通过（游戏未运行）")
+
+    # ---- 1) 打包 + 摘要自检
+    def _build(self, pkg, wd):
+        out = wd / pkg.key / f"{pkg.key}.next"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        # 关键：重新读磁盘上的容器，而不是 boot 时打开的旧句柄——
+        # 其他插件若在工具运行期间改过该容器，旧句柄会丢掉它们的改动。
+        pkg.close()
+        pkg.open()
+        # 内存重打包：从原容器按成员读字节（约 0.2s）+ edited 覆盖，
+        # 不再 unpack_all 到 26343 个磁盘小文件再读回来（Windows 上光 IO 就要 2 分钟）。
+        t0 = time.time()
+        raw_bytes, wanted = fast_repack(pkg.arch, pkg.edited, extended=False, checked=False)
+        size = len(raw_bytes)
+        self._step(f"[{pkg.key}] 内存重打包 {size/1048576:.1f} MB（{time.time()-t0:.1f}s）")
+        raw = io.BytesIO(raw_bytes)
+        with out.open("wb") as f:
+            BinFile.pack_into(raw, f, PlatformType.PC, VERSION, True, True, size)
+            with pkg.container.open("rb") as tr:      # 末尾 256 字节原样追加（少了游戏不认）
+                tr.seek(-256, 2)
+                f.write(tr.read(256))
+        # digest 自检：从新容器逐个成员读回算 sha1，对照源数据（内存，约 0.2s）
+        with BinFile(out) as bp, VromfsFile(bp) as ap:
+            actual = {}
+            for info in ap.info_map.values():
+                rp = Path(str(info.path))
+                buf = io.BytesIO()
+                ap.unpack_into(rp, buf)
+                actual[rp.as_posix()] = hashlib.sha1(buf.getvalue()).hexdigest()
+        if actual != wanted:
+            diff = [k for k in set(actual) | set(wanted) if actual.get(k) != wanted.get(k)]
+            raise RuntimeError(f"[{pkg.key}] 摘要不一致，拒绝装机：{diff[:8]}")
+        self._step(f"[{pkg.key}] digest 自检通过（{len(actual)} 个成员）")
+        return out
+
+    # ---- 2) 备份
+    def _backup(self, pkgs):
+        bak = GAME / f"work/_before-{self.tag}-{time.strftime('%Y%m%d-%H%M%S')}"
+        bak.mkdir(parents=True, exist_ok=True)
+        for pkg in pkgs:
+            shutil.copy2(pkg.container, bak / pkg.container.name)
+        if MANIFEST.exists():
+            shutil.copy2(MANIFEST, bak / "client-build.json")
+        self.report["backup"] = str(bak)
+        self._step(f"已备份 → {bak}")
+        return bak
+
+    # ---- 3) 装机
+    def _install(self, pkgs, built):
+        for pkg in pkgs:
+            out = built[pkg.key]
+            out = Path(out)
+            shutil.copy2(out, pkg.container)
+            if pkg.key == "aces" and BASE_ACES.parent.exists():
+                shutil.copy2(out, BASE_ACES)      # aces 必须双写，否则完整性对不上
+                self._step("aces 双写：client/ + data/client-base/")
+            self.report["sha"][pkg.key] = hashlib.sha256(out.read_bytes()).hexdigest()
+        m = _manifest()
+        if "aces" in self.report["sha"]:
+            _set_manifest(m, "acesSHA256", self.report["sha"]["aces"])
+            _set_manifest(m, "resourceBuild.baseAcesSHA256", self.report["sha"]["aces"])
+        if "char" in self.report["sha"]:
+            _set_manifest(m, "charSHA256", self.report["sha"]["char"])
+        tmp = MANIFEST.with_suffix(".tmp")
+        tmp.write_text(json.dumps(m, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp, MANIFEST)
+        self._step("清单已更新：" + ", ".join(f"{k}={v[:12]}…" for k, v in self.report["sha"].items()))
+
+    # ---- 4) 七项完整性
+    def _integrity(self, wd):
+        log = wd / "integrity.log"
+        cmd = ('powershell -NoProfile -ExecutionPolicy Bypass -File "%s" -Root "%s" '
+               '> "%s" 2>&1' % (INTEGRITY, GAME, log))
+        try:
+            subprocess.run(cmd, shell=True, timeout=600,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        except Exception as e:
+            self._step(f"完整性脚本调用失败：{e!r}")
+        text = ""
+        if log.exists():
+            raw = log.read_bytes()
+            for cod in ("utf-8-sig", "utf-8", "gbk", "cp936"):
+                try:
+                    text = raw.decode(cod)
+                    break
+                except Exception:
+                    continue
+            else:
+                text = raw.decode("utf-8", "replace")
+        ok = text.count("[OK]")
+        bad = text.count("[不符]") + text.count("[缺失]")
+        self.report["integrity"] = {"ok": bad == 0 and ok >= 7, "ok_lines": ok,
+                                    "bad_lines": bad, "log": str(log), "text": text}
+        self._step(f"完整性校验：[OK] {ok} 项，异常 {bad} 项")
+        return self.report["integrity"]
+
+    # ---- 主流程
+    def run(self):
+        t0 = time.time()
+        pkgs = [p for p in self.packages if p.edited]
+        if not pkgs:
+            raise RuntimeError("没有待写入的改动")
+        wd = work_dir(self.tag)
+        self.report["work"] = str(wd)
+        try:
+            self._preflight()
+            built = {}
+            for pkg in pkgs:                       # 先全部打包自检通过，再碰客户端
+                built[pkg.key] = self._build(pkg, wd)
+            # Windows 上文件被占用时覆盖会失败/读到半截 → 先关句柄再覆盖
+            for pkg in self.packages:
+                pkg.close()
+            try:
+                self._backup(pkgs)
+                self._install(pkgs, built)
+                integ = self._integrity(wd)
+            finally:
+                for pkg in self.packages:
+                    try:
+                        pkg.open()
+                        pkg._trees.clear()
+                        if pkg.key == "aces":
+                            refresh_rel_cache(pkg)
+                    except Exception as e:
+                        self._step(f"重新打开 {pkg.key} 失败：{e!r}")
+            self.report["ok"] = bool(integ and integ["ok"])
+            if not self.report["ok"]:
+                integ = self.report.get("integrity") or {}
+                bad_lines = [l.strip() for l in (integ.get("text") or "").splitlines()
+                             if "[不符]" in l or "[缺失]" in l]
+                detail = "；".join(bad_lines[:6]) if bad_lines else "（无详细，见 integrity.log）"
+                self.report["error"] = f"完整性校验未全绿：{detail}（可用备份回滚）"
+            for pkg in pkgs:
+                pkg.edited.clear()
+            self._step(f"完成，用时 {time.time()-t0:.0f}s")
+        except Exception as e:
+            self.report["ok"] = False
+            self.report["error"] = str(e)
+            self._step(f"失败：{e!r}")
+        return self.report
+
+
+# ------------------------------------------------------------------ 载具基础
+def unit_rel(unit, kind=None):
+    """unit id → 载具 blk 成员路径。会自动判断是坦克还是飞机。"""
+    for rel, k in ((f"gamedata/units/tankmodels/{unit}.blk", "tank"),
+                   (f"gamedata/units/ships/{unit}.blk", "ship"),
+                   (f"gamedata/flightmodels/{unit}.blk", "air")):
+        if kind and k != kind:
+            continue
+        if rel.lower() in _REL_CACHE:
+            return rel
+    return None
+
+
+_REL_CACHE = set()
+
+
+def refresh_rel_cache(aces):
+    global _REL_CACHE
+    _REL_CACHE = {p.lower() for p in aces.paths()}
+
+
+def unit_blk(unit):
+    """兼容旧代码：坦克 blk 路径。"""
+    return f"gamedata/units/tankmodels/{unit}.blk"
+
+
+# ------------------------------------------------------------------ 装甲
+# 内部件分组：改了没意义（弹药架/乘员/设备/油箱），UI 默认隐藏
+INTERNAL_GROUPS = {
+    "ammo", "crew", "equipment_body_turret", "fuel_tanks", "fuel_tanks_exterior",
+    "power_block", "engine", "transmission", "sensor",
+}
+# 舰船内部/结构组：这些不是"装甲"，是舱室/炮座/设备（薄结构钢），改了没意义，UI 默认隐藏。
+# （实测 germ_battleship_bismarck / jp_battleship_yamato 的 DamageParts 40 组里，
+#   armor=ship_RHA/ship_RGA 的才是真装甲带：citadel_armor / belt_armor_plates / turret_armor /
+#   gun_masks / hull_armor / superstructures / bulkheads / cover / hull_construction / bulges。）
+SHIP_INTERNAL_GROUPS = {
+    "crew_compartments", "control_compartments",
+    "ammo_storages_shells", "ammo_storages_charges", "ammo_storages_auxiliary",
+    "ammo_first_stage", "elevators", "boiler_rooms", "engine_rooms", "shafts",
+    "pumps", "fire_control", "radiolocation", "steering_gear", "fuel_tanks",
+    "coal_bunkers", "masts", "funnels", "aircrafts", "torpedo_tubes",
+    "turrets_main_caliber", "turrets_aux_caliber", "turrets_aa_caliber",
+    "gun_main_caliber", "gun_aux_caliber", "gun_aa_caliber", "gun_barrels",
+    "torpedoes",
+}
+
+# 非装甲件前缀：改了会污染 X 光显示/没有实际抗穿
+SKIP_PREFIXES = ("track_", "wheel_", "ex_armor_", "gun_barrel", "decor_")
+
+ZONE_LABEL = {"front": "正面组", "side": "侧面组", "top": "顶部组", "bottom": "底部组",
+              "other": "其他"}
+
+
+def is_non_armor(name, skip_ex_armor=True):
+    n = str(name).lower()
+    for p in SKIP_PREFIXES:
+        if p == "ex_armor_" and not skip_ex_armor:
+            continue
+        if n.startswith(p):
+            return True
+    return False
+
+
+def zone_of(name):
+    """按名字猜位置分组：front/mask/shield/trunnion → 正面，side/back → 侧面，
+    top → 顶部，bottom → 底部。"""
+    n = str(name).lower()
+    if any(k in n for k in ("front", "mask", "shield", "trunnion")):
+        return "front"
+    if "bottom" in n or "belly" in n:
+        return "bottom"
+    if any(k in n for k in ("side", "back", "rear")):
+        return "side"
+    if "top" in n:
+        return "top"
+    return "other"
+
+
+ARMOR_FIELDS = ("armorThickness", "armorQuality", "armorClass",
+                "armorEffectiveThicknessMax", "variableThickness", "hp",
+                 "genericArmorQuality", "cumulativeArmorQuality",
+                 "kineticProtectionEquivalent", "cumulativeProtectionEquivalent")
+
+
+def _node_fields(node):
+    out = {}
+    for f in ARMOR_FIELDS:
+        if Name.of(f) in node:
+            out[f] = num_plain(gv(node, f))
+    return out
+
+
+def armor_groups(dmg_root):
+    """遍历 DamageParts：返回 [{group, node, defaults, parts:[{name,node,own}]}]。"""
+    out = []
+    if not isinstance(dmg_root, dict):
+        return out
+    for gk in dmg_root.keys():
+        gnode = first(dmg_root, gk)
+        if not isinstance(gnode, dict):
+            continue
+        parts = []
+        for pk in gnode.keys():
+            pnode = first(gnode, pk)
+            if not isinstance(pnode, dict):
+                continue
+            parts.append({"name": str(pk), "node": pnode, "own": _node_fields(pnode)})
+        out.append({"group": str(gk), "node": gnode, "defaults": _node_fields(gnode),
+                    "parts": parts})
+    return out
+
+
+def armor_render_tree(tree):
+    """给前端「X 光式部件树」用的结构（按 hull/turret/mask/其它 分组）。"""
+    dmg = first(tree, "DamageParts")
+    groups = armor_groups(dmg)
+    top = {"hull": [], "turret": [], "mask": [], "other": []}
+    for g in groups:
+        name = g["group"].lower()
+        bucket = "hull" if name.startswith("hull") else \
+                 "turret" if name.startswith("turret") else \
+                 "mask" if name.startswith("mask") else "other"
+        top[bucket].append(g["group"])
+    return top, groups
+
+
+def armor_parts(tree, kind="tank"):
+    """给 API 用：展平的部件清单（含继承值、位置组、非装甲标记）。
+
+    kind 为 "ship" 时用舰船自己的内部组清单（舱室/炮座/设备），其余与坦克同构。
+    """
+    top, groups = armor_render_tree(tree)
+    out = []
+    for g in groups:
+        gdef = g["defaults"]
+        gl = g["group"].lower()
+        internal = gl in INTERNAL_GROUPS or (kind == "ship" and gl in SHIP_INTERNAL_GROUPS)
+        for p in g["parts"]:
+            name = p["name"]
+            own = p["own"]
+            th = own.get("armorThickness", gdef.get("armorThickness"))
+            qu = own.get("armorQuality", gdef.get("armorQuality"))
+            cl = own.get("armorClass", gdef.get("armorClass"))
+            mx = own.get("armorEffectiveThicknessMax", gdef.get("armorEffectiveThicknessMax"))
+            hp = own.get("hp", gdef.get("hp"))
+            ke = own.get("genericArmorQuality", gdef.get("genericArmorQuality"))
+            ce = own.get("cumulativeArmorQuality", gdef.get("cumulativeArmorQuality"))
+            ke_era = own.get("kineticProtectionEquivalent", gdef.get("kineticProtectionEquivalent"))
+            ce_era = own.get("cumulativeProtectionEquivalent", gdef.get("cumulativeProtectionEquivalent"))
+            out.append({
+                "group": g["group"], "name": name, "zone": zone_of(name),
+                "zoneLabel": ZONE_LABEL[zone_of(name)],
+                "thickness": th, "quality": qu, "class": cl, "max": mx, "hp": hp,
+                "ke": ke, "ce": ce, "keEra": ke_era, "ceEra": ce_era,
+                "own": own, "groupDefaults": gdef,
+                "inherited": {
+                    "thickness": "armorThickness" not in own,
+                    "quality": "armorQuality" not in own,
+                    "class": "armorClass" not in own,
+                    "max": "armorEffectiveThicknessMax" not in own,
+                    "hp": "hp" not in own,
+                    "ke": "genericArmorQuality" not in own,
+                    "ce": "cumulativeArmorQuality" not in own,
+                    "keEra": "kineticProtectionEquivalent" not in own,
+                    "ceEra": "cumulativeProtectionEquivalent" not in own,
+                },
+                "internal": internal,
+                "nonArmor": is_non_armor(name),
+                "variableThickness": bool(own.get("variableThickness", False)),
+            })
+    return top, groups, out
+
+
+def apply_armor_batch(tree, zones, skip_non_armor=True, write_group_defaults=False,
+                      field="armorQuality"):
+    """按位置批量写 quality（或 thickness）。返回 {wrote, skipped, groups}。"""
+    dmg = first(tree, "DamageParts")
+    groups = armor_groups(dmg)
+    wrote = skipped = 0
+    touched_groups = []
+    for g in groups:
+        gname = g["group"].lower()
+        if gname in INTERNAL_GROUPS:
+            skipped += len(g["parts"])
+            continue
+        gvals = {}
+        for p in g["parts"]:
+            if skip_non_armor and is_non_armor(p["name"]):
+                skipped += 1
+                continue
+            z = zone_of(p["name"])
+            if z not in zones:
+                skipped += 1
+                continue
+            val = float(zones[z])
+            if field == "armorThickness":
+                set_float(p["node"], "armorThickness", val)
+            else:
+                set_float(p["node"], "armorQuality", val)
+            gvals[z] = val
+            wrote += 1
+        if write_group_defaults and gvals:
+            # 组节点上的同名标量是该组子件缺省值，顺手一起改（只改标量叶子，安全）
+            if len(gvals) == 1:
+                val = next(iter(gvals.values()))
+                if field == "armorThickness":
+                    set_float(g["node"], "armorThickness", val)
+                else:
+                    set_float(g["node"], "armorQuality", val)
+                touched_groups.append(g["group"])
+    return {"wrote": wrote, "skipped": skipped, "groups": touched_groups}
+
+
+# ------------------------------------------------------------------ 弹药 / 弹链
+# 舰船 commonWeapons 里 Weapon/triggerGroup 的分组（实测 bismarck/yamato + 全库枚举）
+SHIP_TRIGGER_CN = {
+    "primary": "主炮", "secondary": "副炮", "machinegun": "防空",
+    "special": "特殊", "rockets": "火箭", "rockets_secondary": "火箭(副)",
+    "rockets_tertiary": "火箭(三)", "depth_charge": "深弹", "mortar": "迫击炮",
+}
+
+
+def weapons_of_unit(tree):
+    """载具 blk → 武器条目（坦克/舰船读 commonWeapons，飞机还要读 WeaponSlots；
+    旧格式舰船读顶层 weapon×N；旧格式飞机（me-262）读 weapon_presets）。
+
+    返回 [{i, blk, source, bullets, speedYaw, speedPitch, triggerGroup,
+           slotIndex, tier, external, separate, order, preset}]；
+    同一炮文件出现多次时由调用方按 blk 合并（一架飞机的 4 门 MK108 共用同一份炮文件）。
+    """
+    out = []
+
+    def add(wnode, source, **meta):
+        if not isinstance(wnode, dict):
+            return
+        blk = gvt(wnode, "blk") or ""
+        if not blk:                 # {slot, preset} 这种占位项没有 blk，真实武器在 WeaponSlots 里
+            return
+        e = {"i": len(out), "source": source, "blk": blk,
+             "bullets": num_plain(gv(wnode, "bullets")),
+             "speedYaw": num_plain(gv(wnode, "speedYaw")),
+             "speedPitch": num_plain(gv(wnode, "speedPitch")),
+             "recoilMultiplier": num_plain(gv(wnode, "recoilMultiplier")),
+             "triggerGroup": gvt(wnode, "triggerGroup"),
+             "preset": gvt(wnode, "preset"),
+             "slotIndex": None, "tier": None, "external": None,
+             "separate": None, "order": None}
+        e.update(meta)
+        out.append(e)
+
+    cw = first(tree, "commonWeapons")
+    if isinstance(cw, dict):
+        for wnode in all_of(cw, "Weapon"):
+            add(wnode, "commonWeapons", slotIndex=0, external=False)
+    if not out:
+        # 旧格式舰船（germ_dd_z28 / germ_bb_tirpitz / ijn_bb_yamato …）：顶层 weapon×N
+        for wnode in all_of(tree, "weapon"):
+            add(wnode, "topLevel")
+    # 飞机：机体 WeaponSlots/WeaponSlot[N]/WeaponPreset/Weapon
+    ws = first(tree, "WeaponSlots")
+    if isinstance(ws, dict):
+        for si, slot in enumerate(all_of(ws, "WeaponSlot")):
+            if not isinstance(slot, dict):
+                continue
+            idx = num_plain(gv(slot, "index"))
+            tier = num_plain(gv(slot, "tier"))
+            for wp in all_of(slot, "WeaponPreset"):
+                if not isinstance(wp, dict):
+                    continue
+                for wnode in all_of(wp, "Weapon"):
+                    add(wnode, f"WeaponSlots[{si}]/{gvt(wp, 'name') or ''}",
+                        slotIndex=idx if idx is not None else si, tier=tier,
+                        external=bool(gv(wnode, "external") or False),
+                        separate=bool(gv(wnode, "separate") or False),
+                        order=num_plain(gv(wnode, "order")))
+    # 旧格式飞机（me-262a-1a）：weapon_presets/preset/weaponConfig/Weapon/blk（外部挂载）
+    for p in weapon_presets_old(tree):
+        for w in p["weapons"]:
+            if w["blk"]:
+                add({"blk": w["blk"]}, f"weapon_presets/{p['name']}",
+                    slotIndex=None, tier=None, external=True, preset=p["name"])
+    return out
+
+
+def gun_belts(gun):
+    """炮文件 → 弹链列表。
+
+    地面/舰炮（`*_user_cannon.blk`）：**每个具名顶层 section 就是一条弹链**
+      "35mm_kda_HE" { bulletsCartridge:320  bullet {…} bullet {…} … }
+    飞机机炮（`cannon*.blk`）：整个文件是平的，顶层 `bullet` 列表就是那条弹链。
+    """
+    out = []
+    for k in gun.keys():
+        if str(k) == "bullet":      # 顶层 bullet = 默认弹链，交给下面的分支
+            continue
+        node = first(gun, k)
+        if not isinstance(node, dict):
+            continue
+        bl = node.get(Name.of("bullet"))
+        if bl is None:
+            continue
+        bullets = list(bl) if isinstance(bl, (list, tuple)) else [bl]
+        out.append({"id": str(k), "kind": "section", "node": node,
+                    "bullets": bullets,
+                    "bulletsCartridge": num_plain(gv(node, "bulletsCartridge")),
+                    "bulletCount_sum": sum(int(gv(b, "bulletCount") or 0) for b in bullets)})
+    if not out:
+        bl = gun.get(Name.of("bullet"))
+        if bl is not None:
+            bullets = list(bl) if isinstance(bl, (list, tuple)) else [bl]
+            out.append({"id": "<default>", "kind": "default", "node": gun,
+                        "bullets": bullets,
+                        "bulletsCartridge": num_plain(gv(gun, "bulletsCartridge")),
+                        "bulletCount_sum": sum(int(gv(b, "bulletCount") or 0) for b in bullets)})
+    return out
+
+
+KINETIC_FIELDS = ("damageType", "demarrePenetrationK", "demarreSpeedPow",
+                  "demarreMassPow", "demarreCaliberPow")
+
+
+def _damage_root(bnode):
+    """弹的伤害块可能在 `bullet/damage`，也可能在 `bullet/testProperties/damage`。
+    返回 (damage_node, 路径字符串) 或 (None, "")。"""
+    d = first(bnode, "damage")
+    if isinstance(d, dict):
+        return d, "damage"
+    tp = first(bnode, "testProperties")
+    if isinstance(tp, dict):
+        d = first(tp, "damage")
+        if isinstance(d, dict):
+            return d, "testProperties/damage"
+    return None, ""
+
+
+def _shatter_root(bnode):
+    """找 shatter 块：HE 在 `bullet/damage/shatter`，AP/APDS 在 `bullet/testProperties/damage/shatter`
+    （实测 88mm_Kwk43 AP 弹 testProperties/damage/shatter 有 5 段，damage 里只有 kinetic）。
+    返回 (damage_node, 路径字符串) 或 (None, "")，优先找真正带 shatter 的那一层。"""
+    for path in ("damage", "testProperties/damage"):
+        node = bnode
+        ok = True
+        for seg in path.split("/"):
+            node = first(node, seg)
+            if not isinstance(node, dict):
+                ok = False
+                break
+        if ok and isinstance(first(node, "shatter"), dict):
+            return node, path
+    return None, ""
+
+
+def hitpower_pairs(bnode):
+    hp = first(bnode, "hitpower")
+    out = []
+    if isinstance(hp, dict):
+        for k in hp.keys():
+            out.append([str(k), vec2_list(first(hp, k))])
+    return out
+
+
+def shatter_info(bnode):
+    dmg, path = _shatter_root(bnode)
+    if dmg is None:
+        return None
+    sh = first(dmg, "shatter")
+    if not isinstance(sh, dict):
+        return None
+    segs = []
+    for seg in all_of(sh, "segment"):
+        if not isinstance(seg, dict):
+            continue
+        segs.append({
+            "countPortion": num_plain(gv(seg, "countPortion")),
+            "penetrationScale": num_plain(gv(seg, "penetrationScale")),
+            "radiusScale": num_plain(gv(seg, "radiusScale")),
+            "damageScale": num_plain(gv(seg, "damageScale")),
+            "angles": vec2_list(first(seg, "angles")),
+        })
+    return {
+        "path": path,
+        "useRealShatters": bool(gv(sh, "useRealShatters") or False),
+        "countPortion": num_plain(gv(sh, "countPortion")),
+        "realShattersSplicing": num_plain(gv(sh, "realShattersSplicing")),
+        "segments": segs,
+    }
+
+
+def kinetic_info(bnode):
+    dmg, path = _damage_root(bnode)
+    if dmg is None:
+        return {}
+    kin = first(dmg, "kinetic")
+    if not isinstance(kin, dict):
+        return {}
+    return {"path": path, **{f: num_plain(gv(kin, f)) for f in KINETIC_FIELDS
+                             if Name.of(f) in kin}}
+
+
+def bullet_info(idx, bnode):
+    """一发弹的完整摘要（前端弹种行 + 展开编辑器都用它）。"""
+    return {
+        "i": idx,
+        "bulletName": gvt(bnode, "bulletName") or "",
+        "bulletType": gvt(bnode, "bulletType") or "",
+        "explosiveType": gvt(bnode, "explosiveType") or "",
+        "mass": num_plain(gv(bnode, "mass")),
+        "explosiveMass": num_plain(gv(bnode, "explosiveMass")),
+        "caliber": num_plain(gv(bnode, "caliber")),
+        "speed": num_plain(gv(bnode, "speed")),
+        "Cx": num_plain(gv(bnode, "Cx")),
+        "maxDistance": num_plain(gv(bnode, "maxDistance")),
+        "recoilMultiplier": num_plain(gv(bnode, "recoilMultiplier")),
+        "bulletCount": num_plain(gv(bnode, "bulletCount")),
+        "explosionPatchRadius": num_plain(gv(bnode, "explosionPatchRadius")),
+        "rendinstDamageRadius": num_plain(gv(bnode, "rendinstDamageRadius")),
+        "hitpower": hitpower_pairs(bnode),
+        "shatter": shatter_info(bnode),
+        "kinetic": kinetic_info(bnode),
+    }
+
+
+def set_bullet(bnode, fields=None, shatter=None, hitpower=None, kinetic=None):
+    """原地改一发弹。只碰叶子节点；缺失的标量叶子才新建。
+
+    fields    : {explosiveMass, mass, speed, Cx, caliber, recoilMultiplier,
+                 explosionPatchRadius, rendinstDamageRadius, bulletCount, bulletName, bulletType}
+    shatter   : {countPortion, useRealShatters, realShattersSplicing,
+                 segments:[{countPortion,penetrationScale,radiusScale,damageScale,angles:[a,b]}]}
+    hitpower  : [[key,[x,y]], …]   （p2 沿用原类型回写）
+    kinetic   : {demarrePenetrationK, demarreSpeedPow, demarreMassPow, demarreCaliberPow, damageType}
+    """
+    fields = fields or {}
+    for k, v in fields.items():
+        if v is None or v == "":
+            continue
+        if k in ("bulletName", "bulletType", "explosiveType"):
+            set_str(bnode, k, v)
+        elif k == "bulletCount":
+            set_int(bnode, k, int(float(v)))
+        else:
+            set_float(bnode, k, float(v))
+    if hitpower:
+        hp = first(bnode, "hitpower")
+        if not isinstance(hp, dict):
+            raise KeyError("该弹没有 hitpower 块，先复制一个真实节点再改")
+        for key, xy in hitpower:
+            if not xy or len(xy) != 2:
+                continue
+            set_vec2(hp, key, xy[0], xy[1])
+    dmg, path = _damage_root(bnode)
+    if kinetic:
+        kin = first(dmg, "kinetic") if dmg is not None else None
+        if isinstance(kin, dict):
+            for k, v in kinetic.items():
+                if v is None or v == "":
+                    continue
+                if k == "damageType":
+                    set_str(kin, k, v)
+                else:
+                    set_float(kin, k, float(v))
+    if shatter:
+        sdmg, spath = _shatter_root(bnode)
+        sh = first(sdmg, "shatter") if sdmg is not None else None
+        if not isinstance(sh, dict):
+            raise KeyError("该弹没有 damage/shatter 块（AP 弹在 testProperties/damage/shatter），先复制一个带 shatter 的弹种")
+        for f in ("countPortion", "realShattersSplicing"):
+            if shatter.get(f) not in (None, ""):
+                set_float(sh, f, float(shatter[f]))
+        if shatter.get("useRealShatters") is not None:
+            set_bool(sh, "useRealShatters", bool(shatter["useRealShatters"]))
+        segs = all_of(sh, "segment")
+        for i, s in enumerate(shatter.get("segments") or []):
+            if i >= len(segs) or not isinstance(segs[i], dict):
+                break
+            for f in ("countPortion", "penetrationScale", "radiusScale", "damageScale"):
+                if s.get(f) not in (None, ""):
+                    set_float(segs[i], f, float(s[f]))
+            if s.get("angles") and len(s["angles"]) == 2:
+                set_vec2(segs[i], "angles", s["angles"][0], s["angles"][1])
+    return bnode
+
+
+# ------------------------------------------------------------------ 装药类型（爆炸物能量密度表）
+# 实测 gamedata/damage_model/explosive.blk → explosiveTypes/<name>/strengthEquivalent
+# （相对 TNT 的强度，tnt=1.0 / rdx=1.6 / comp_b=1.31 / torpex=1.6）+ brisanceEquivalent
+# （相对 TNT 的猛度）。bullet 的 explosiveType 值（h10/h5/fp02/…）都在这张表里有对应项。
+EXPLOSIVE_BLK = "gamedata/damage_model/explosive.blk"
+OVERHEAT_BLK = "gamedata/flightmodels/dm/overheat.blk"
+
+
+def explosive_types(tree):
+    """explosive.blk → [{name, strengthEquivalent, brisanceEquivalent, strengthEquivalentUnderwater}]。"""
+    out = []
+    et = first(tree, "explosiveTypes")
+    if not isinstance(et, dict):
+        return out
+    for k in et.keys():
+        e = first(et, k)
+        if not isinstance(e, dict):
+            continue
+        out.append({
+            "name": str(k),
+            "strengthEquivalent": num_plain(gv(e, "strengthEquivalent")),
+            "brisanceEquivalent": num_plain(gv(e, "brisanceEquivalent")),
+            "strengthEquivalentUnderwater": num_plain(gv(e, "strengthEquivalentUnderwater")),
+        })
+    out.sort(key=lambda x: x["name"])
+    return out
+
+
+def set_explosive_type(tree, name, fields):
+    """原地改 explosiveTypes/<name>/ 的强度/猛度系数（全局表，改一处影响所有用该装药的弹药）。"""
+    et = first(tree, "explosiveTypes")
+    if not isinstance(et, dict):
+        raise KeyError("explosive.blk 里没有 explosiveTypes 表")
+    e = first(et, name)
+    if not isinstance(e, dict):
+        raise KeyError(f"装药类型不存在：{name}")
+    wrote = []
+    for f in ("strengthEquivalent", "brisanceEquivalent", "strengthEquivalentUnderwater"):
+        if fields.get(f) not in (None, ""):
+            set_float(e, f, float(fields[f]))
+            wrote.append(f)
+    return wrote
+
+
+# ------------------------------------------------------------------ wpcost 挂载预设（飞机/舰船）
+def wpcost_presets(node):
+    """wpcost/<unit>/weapons → 挂载预设清单（含 sum_weapons / weaponmask / 炸弹火箭计数等）。
+
+    实测 fw-190d-9 / me-262a-1a 三种条目：
+      * 默认预设（如 fw-190d-9_default）：只有 image / mass_per_sec / weaponmask，无 sum_weapons；
+      * 挂载预设（如 fw_190d_4xsc50）：weaponmask + sum_weapons{bombguns_*: n} +
+        totalBombCount / totalBombRocketMass / mass_per_sec / value；
+      * 挂点定义（如 bombguns_de_sc50_default）：isWeaponForCustomSlot=true +
+        weaponmask + totalBombCount + reqModification（单独的炸弹/火箭挂点）。
+    """
+    out = []
+    ws = first(node, "weapons")
+    if not isinstance(ws, dict):
+        return out
+    for k in ws.keys():
+        e = first(ws, k)
+        if not isinstance(e, dict):
+            continue
+        sw = first(e, "sum_weapons")
+        out.append({
+            "name": str(k),
+            "weaponmask": num_plain(gv(e, "weaponmask")),
+            "sum_weapons": {str(kk): num_plain(gv(sw, kk)) for kk in sw.keys()}
+                           if isinstance(sw, dict) else {},
+            "totalBombCount": num_plain(gv(e, "totalBombCount")),
+            "totalBombRocketMass": num_plain(gv(e, "totalBombRocketMass")),
+            "totalNapalmBombMass": num_plain(gv(e, "totalNapalmBombMass")),
+            "image": gvt(e, "image"),
+            "value": num_plain(gv(e, "value")),
+            "mass_per_sec": num_plain(gv(e, "mass_per_sec")),
+            "reqModification": gvt(e, "reqModification"),
+            "isWeaponForCustomSlot": bool(gv(e, "isWeaponForCustomSlot") or False),
+            "maxCount": num_plain(gv(e, "maxCount")),
+            "validIfBought": bool(gv(e, "validIfBought") or False),
+        })
+    return out
+
+
+# ------------------------------------------------------------------ 导弹 / 火箭 / 挂点
+# 实测字段（dump gamedata/weapons/rocketguns/jp_aam3.blk、us_agm_65b.blk、
+# us_hellfire_agm_114_b.blk、de_r4m.blk、su_rs82.blk）：
+#   * 导弹/火箭都是 `rocketGun:b=true` + 顶层 `rocket` 块（不是炮的 `bullet` 列表）。
+#   * 可承受过载 = rocket/loadFactorMax（只导弹有，火箭没有）：jp_aam3=40、jp_aam4=32、
+#     us_agm_65b=5、uk_sraam=20。
+#   * 动力段时长 = rocket/timeFire（秒）：jp_aam3=5.2、jp_aam4=4.0、hellfire=3.0、de_r4m=0.7。
+#   * 阻力系数 = rocket/dragCx（+ rocket/CxK 阻力修正）：jp_aam3 dragCx=0.018 CxK=2.85、
+#     us_agm_65b dragCx=0.0035、de_r4m dragCx=0.04。
+#   * 引导 = rocket/guidanceType("optical"/"radar"/"laser") + rocket/guidance 块（含
+#     opticalSeeker/radarSeeker/laserSeeker/inertialGuidance）+ rocket/bulletType
+#     ("aam"/"atgm_tank"/"atgm_tandem_tank"/"rocket_tank")。
+#   * 区分：导弹有 guidance 块/guidanceType + loadFactorMax；火箭无（bulletType=rocket_tank）。
+ROCKET_EDIT_FIELDS = (
+    "dragCx", "CxK", "timeFire", "loadFactorMax", "force",
+    "mass", "massEnd", "endSpeed", "startSpeed", "machMax",
+    "maxDistance", "rangeMax", "timeLife", "explosiveMass",
+    "warheadMass", "maxDeltaAngle", "caliber", "length",
+)
+
+# 导引头相关字符串字段（guidanceType=寻的方式 optical/radar/saclos/laser/sns，
+# guidanceSfx=锁定/跟踪告警音）。set_rocket 会自动按类型写 str。
+ROCKET_STR_FIELDS = ("guidanceType", "guidanceSfx")
+
+# 导引头（guidance 块）可编辑标量：seeker 子块通用字段。
+SEEKER_FIELDS = ("rangeMax", "fov", "gateWidth", "lockAngleMax", "angleMax", "rateMax",
+                 "minAngleToSun", "sideLobesAttenuation", "angleGateRate", "lockDistance",
+                 "prolongationTimeMax", "targetRadiusMin")
+
+# guidance 块顶层（seeker 外）可编辑标量。
+GUIDANCE_TOP_FIELDS = ("breakLockMaxTime", "warmUpTime", "workTime", "lockTimeOut")
+
+
+def seeker_summary(rnode):
+    """guidance 块的导引头可编辑标量 → 扁平 dict（跨 radar/optical/laser seeker 合并）。
+
+    顶层 guidance 字段 + seeker 子块的通用标量；同名字段只出现一次。
+    """
+    out = {}
+    gd = first(rnode, "guidance")
+    if not isinstance(gd, dict):
+        return out
+    for f in GUIDANCE_TOP_FIELDS:
+        if Name.of(f) in gd:
+            out[f] = num_plain(gv(gd, f))
+    for sk in ("radarSeeker", "opticalSeeker", "laserSeeker"):
+        s = first(gd, sk)
+        if isinstance(s, dict):
+            for f in SEEKER_FIELDS:
+                if Name.of(f) in s:
+                    out[f] = num_plain(gv(s, f))
+    return out
+
+
+def set_seeker(rnode, fields):
+    """原地写导引头可编辑叶子（guidance 顶层 + seeker 子块的标量）。
+
+    字段名先按 guidance 顶层匹配，再按 seeker 子块（哪个 seeker 有这个字段就写哪个）。
+    """
+    wrote = []
+    gd = first(rnode, "guidance")
+    if not isinstance(gd, dict):
+        return wrote
+    for f, v in (fields or {}).items():
+        if v in (None, ""):
+            continue
+        if f in GUIDANCE_TOP_FIELDS and Name.of(f) in gd:
+            set_float(gd, f, float(v))
+            wrote.append(f)
+            continue
+        done = False
+        for sk in ("radarSeeker", "opticalSeeker", "laserSeeker"):
+            s = first(gd, sk)
+            if isinstance(s, dict) and Name.of(f) in s:
+                set_float(s, f, float(v))
+                wrote.append(f)
+                done = True
+                break
+        if not done:
+            raise KeyError(f"不支持的导引头字段 {f}")
+    return wrote
+
+WEAPON_CATEGORY_CN = {
+    "missile_aam": "空空导弹 AAM",
+    "missile_agm": "空地导弹 AGM",
+    "missile_atgm": "反坦克导弹 ATGM",
+    "missile": "制导武器",
+    "rocket": "火箭",
+    "bomb": "炸弹",
+    "guided_bomb": "制导炸弹",
+    "cannon": "机炮/火炮",
+    "gun": "机枪",
+    "container": "挂载容器",
+    "drop_tank": "副油箱",
+    "torpedo": "鱼雷",
+    "countermeasure": "干扰物",
+    "countermeasure_pod": "干扰物吊舱",
+    "targeting_pod": "瞄准吊舱",
+    "gunpod": "航炮吊舱",
+    "other": "其他",
+}
+
+# 武器用途大类（给弹药管理视图分组）：
+#   对空 = 空空导弹；对地 = 空地/反坦克导弹/火箭/炸弹；吊舱 = 瞄准吊舱/航炮吊舱/干扰物吊舱；其它 = 鱼雷等。
+WEAPON_PURPOSE_CN = {
+    "air": "对空武器",
+    "ground": "对地武器",
+    "pod": "吊舱",
+    "other": "其它武器",
+}
+WEAPON_PURPOSE_ORDER = ("air", "ground", "pod", "other")
+
+
+def weapon_purpose(cat):
+    """武器用途大类：按 weapon_category 归对空/对地/吊舱/其它。"""
+    if cat == "missile_aam":
+        return "air"
+    if cat in ("missile_agm", "missile_atgm", "missile", "rocket", "bomb"):
+        return "ground"
+    if cat in ("targeting_pod", "gunpod", "countermeasure_pod"):
+        return "pod"
+    return "other"
+
+
+def rocket_of(gun):
+    """gun blk → rocket 块（导弹/火箭都是 rocketGun 结构）。无则返回 None。"""
+    r = first(gun, "rocket")
+    return r if isinstance(r, dict) else None
+
+
+# 制导方式（中文）展示顺序。
+GUIDANCE_ORDER = ("红外", "电视", "激光", "GPS", "半自动瞄准线", "半主动雷达", "主动雷达", "光学")
+
+
+def guidance_kinds(gun, blk=""):
+    """该武器的制导方式列表（中文，去重，按 GUIDANCE_ORDER 排）。复合制导返回多个。
+
+    依据 guidanceType + guidance 块里的 seeker 类型 + 文件名 ir/tv 关键词：
+      激光 / GPS / 半自动瞄准线 / 主动雷达 / 半主动雷达 / 红外 / 电视 / 光学。
+    复合（如 laserSeeker + opticalSeeker 同时存在）会返回多个，供调用方重复排列。
+    """
+    r = rocket_of(gun)
+    if r is None:
+        r = first(gun, "bomb")
+    if not isinstance(r, dict):
+        return []
+    stem = (blk or "").rsplit("/", 1)[-1].lower()
+    gt = (gvt(r, "guidanceType") or "").lower()
+    gd = first(r, "guidance")
+    kinds = set()
+
+    def opt_kind():
+        # 优先看 opticalSeeker：designationSourceType=camera→电视，=sensor→红外（实测 R-73/Maverick）
+        os = first(gd, "opticalSeeker") if isinstance(gd, dict) else None
+        if isinstance(os, dict):
+            dst = (gvt(os, "designationSourceType") or "").lower()
+            tst = (gvt(os, "targetSignatureType") or "").lower()
+            if dst == "camera" or tst == "optic":
+                return "电视"
+            if dst == "sensor":
+                return "红外"
+        if "ir" in stem:
+            return "红外"
+        if "tv" in stem:
+            return "电视"
+        return "光学"
+
+    def radar_kind(rs):
+        active = isinstance(rs, dict) and (gvt(rs, "active") or "").lower() == "true"
+        return "主动雷达" if active else "半主动雷达"
+
+    if gt == "laser":
+        kinds.add("激光")
+    elif gt == "sns":
+        kinds.add("GPS")
+    elif gt == "saclos":
+        kinds.add("半自动瞄准线")
+    elif gt == "radar":
+        rs = first(gd, "radarSeeker") if isinstance(gd, dict) else None
+        kinds.add(radar_kind(rs))
+    elif gt == "optical":
+        kinds.add(opt_kind())
+
+    # guidance 块里的 seeker（复合制导：同时有 laserSeeker + opticalSeeker 等）
+    if isinstance(gd, dict):
+        for k in gd.keys():
+            ks = str(k).lower()
+            if ks == "laserseeker":
+                kinds.add("激光")
+            elif ks == "radarseeker":
+                kinds.add(radar_kind(first(gd, k)))
+            elif ks == "opticalseeker":
+                kinds.add(opt_kind())
+
+    return [k for k in GUIDANCE_ORDER if k in kinds]
+
+
+# 反潜深弹/深水炸弹/反潜刺猬弹：文件名（stem）里这些词 → 归「其他」，不当炸弹。
+_DEPTH_CHARGE_WORDS = ("depth_charge", "hedgehog", "limbo", "erika", "_bas", "mbu",
+                       "rbm", "rgb", "rku", "guiraud", "btg", "bb1", "bm1", "wbd",
+                       "wbf", "wbg", "flower", "mk_vii")
+
+
+def weapon_category(gun, blk=""):
+    """按「文件路径 + 块内容」给武器分类。
+
+    判定依据（实测字段）：
+      * 有 rocket 块 → 导弹/火箭：bulletType=="aam"→AAM；bulletType 以 "atgm" 开头→
+        AGM/ATGM（tandem=串联战斗部）；有 guidance 块/guidanceType→制导武器；否则火箭。
+      * 路径 bombguns/→炸弹、containers/→容器、drop_tank→副油箱、torpedoes/→鱼雷、
+        groundmodels_weapons|navalmodels_weapons→火炮、cannon*→机炮、gun*→机枪。
+    """
+    bl = (blk or "").lower()
+    # 瞄准吊舱（gamedata/weapons/equipment/*_targeting_pod*）先按路径判，避免被 rocket 块误判成导弹。
+    if "targeting_pod" in bl:
+        return "targeting_pod"
+    # 航炮吊舱（*_gunpod / *_gun_pod / *_pod_gun，如 cannondefa553_gunpod / cannongsh_6_23m_gun_pod）单独成类。
+    if "gunpod" in bl or "gun_pod" in bl or "pod_gun" in bl:
+        return "gunpod"
+    # 干扰物吊舱（countermeasure/chaff/flare *_pod，先于 rocket 块判，避免被误判成火箭）。
+    if ("countermeasure" in bl or "chaff" in bl or "flare" in bl) and "pod" in bl:
+        return "countermeasure_pod"
+    if "/bombguns/" in bl:
+        # 反潜深弹/深水炸弹 → 其他武器（不是炸弹）。
+        stem = bl.rsplit("/", 1)[-1][:-4]
+        if "depth_charge" in stem or any(k in stem for k in _DEPTH_CHARGE_WORDS):
+            return "other"
+        # SRBOC 等舰载诱饵发射系统 → 干扰物（不是炸弹）。
+        if "srboc" in stem or "decoy" in stem:
+            return "countermeasure"
+        # AGM-130 / AGM-62 / AGM-154 等虽在 bombguns/ 目录、但名字带 agm → 空地导弹，不是炸弹。
+        if "agm" in stem:
+            return "missile_agm"
+        # 炸弹/制导炸弹：先按路径判（rocket-boosted 制导炸弹如 AASM/PGM 也有 rocket 块，
+        # 但路径在 bombguns/ 就归炸弹；引导看 bomb 块或 rocket 块的 guidanceType/guidance）。
+        b = first(gun, "bomb")
+        r = rocket_of(gun)
+        guided = False
+        if isinstance(b, dict):
+            guided = bool(gvt(b, "guidanceType")) or isinstance(first(b, "guidance"), dict)
+        if not guided and r is not None:
+            guided = bool(gvt(r, "guidanceType")) or isinstance(first(r, "guidance"), dict)
+        return "guided_bomb" if guided else "bomb"
+    r = rocket_of(gun)
+    if r is not None:
+        bt = (gvt(r, "bulletType") or "").lower()
+        icon = (gvt(r, "iconType") or "").lower()
+        gd = first(r, "guidance")
+        gt = gvt(r, "guidanceType")
+        guided = isinstance(gd, dict) or bool(gt)
+        if "air_to_air" in icon:
+            return "missile_aam"   # 星痕等地对空/空空弹：icon 是空空图标，按 icon 判
+        if bt == "aam" and guided:
+            return "missile_aam"
+        if "helfire" in icon or "air_to_surface" in icon:
+            return "missile_agm"   # 直升机AGM（地狱火）/反舰导弹（Ki-148）：icon 是空地/反舰图标
+        if bt.startswith("atgm"):
+            return "missile_atgm"   # 其余 atgm（含 atgm_tank / atgm_tandem）都是反坦克导弹
+        if guided:
+            return "missile_agm"   # rocket_tank 等地面制导弹归空地导弹（原「制导武器」并入）
+        return "rocket"
+    if "/containers/" in bl:
+        return "container"
+    if "/drop_tank" in bl:
+        return "drop_tank"
+    if "/torpedoes/" in bl:
+        return "torpedo"
+    if "countermeasure" in bl:
+        return "countermeasure"
+    if "/rocketguns/" in bl:
+        return "rocket"
+    if "/groundmodels_weapons/" in bl or "/navalmodels_weapons/" in bl:
+        return "cannon"
+    if bl.startswith("gamedata/weapons/cannon") or "_cannon" in bl:
+        return "cannon"
+    if bl.startswith("gamedata/weapons/gun"):
+        return "gun"
+    return "other"
+
+
+def weapon_trigger(gun, blk=""):
+    """按武器类别给「挂载 Weapon 块」的 trigger 字段取值。
+
+    Weapon 块的 trigger 必须和武器类型匹配，否则游戏里不识别/不发射：
+      空空导弹→aam，空地/反坦克导弹→atgm，火箭→rockets，炸弹→bombs，
+      副油箱→fuel tanks，鱼雷→torpedoes，容器→按引用弹药递归。
+    实测（全库 WeaponSlots 枚举）：AIM-120 等 trigger=aam；火箭 trigger=rockets；
+    炸弹 trigger=bombs；制导炸弹 trigger="guided bombs"；副油箱 trigger="fuel tanks"。
+    """
+    cat = weapon_category(gun, blk)
+    if cat == "container":
+        ref = gvt(gun, "blk") or ""
+        if ref:
+            try:
+                # 由调用方传入的 gun 可能是 container 文件树，引用弹药需另载；
+                # 这里只按 rocket 块或 bomb 块兜底（若 container 自身无这些块则按 aam）。
+                r = rocket_of(gun)
+                if r is not None:
+                    bt = (gvt(r, "bulletType") or "").lower()
+                    if bt == "aam":
+                        return "aam"
+                    if bt.startswith("atgm"):
+                        return "atgm"
+                    return "rockets"
+                b = first(gun, "bomb")
+                if isinstance(b, dict):
+                    return "bombs"
+            except Exception:
+                pass
+        return "aam"
+    return {
+        "missile_aam": "aam",
+        "missile_agm": "atgm",
+        "missile_atgm": "atgm",
+        "missile": "aam",
+        "rocket": "rockets",
+        "bomb": "bombs",
+        "drop_tank": "fuel tanks",
+        "torpedo": "torpedoes",
+    }.get(cat, "bombs")
+
+
+def rocket_summary(rnode):
+    """rocket 块 → 摘要 dict（给 API/前端）。含可编辑标量 + 引导/弹型标识。"""
+    out = {}
+    for f in ROCKET_EDIT_FIELDS:
+        if Name.of(f) in rnode:
+            out[f] = num_plain(gv(rnode, f))
+    out["bulletType"] = gvt(rnode, "bulletType") or ""
+    out["bulletName"] = gvt(rnode, "bulletName") or ""
+    out["guidanceType"] = gvt(rnode, "guidanceType") or ""
+    out["guidanceSfx"] = gvt(rnode, "guidanceSfx") or ""
+    out["iconType"] = gvt(rnode, "iconType") or ""
+    out["seeker"] = seeker_summary(rnode)
+    g = first(rnode, "guidance")
+    if isinstance(g, dict):
+        out["guidance"] = {
+            "seekers": [str(k) for k in g.keys()
+                        if isinstance(first(g, k), dict) and "eeker" in str(k)],
+            "warmUpTime": num_plain(gv(g, "warmUpTime")),
+            "workTime": num_plain(gv(g, "workTime")),
+        }
+    return out
+
+
+def set_rocket(rnode, fields):
+    """原地改 rocket 块的可编辑标量叶子（只白名单字段，字符串字段自动写 str，其余写 float）。"""
+    wrote = []
+    for f, v in (fields or {}).items():
+        if v in (None, ""):
+            continue
+        if f in ROCKET_STR_FIELDS:
+            set_str(rnode, f, str(v))
+        elif f in ROCKET_EDIT_FIELDS:
+            set_float(rnode, f, float(v))
+        else:
+            raise KeyError(f"不支持的导弹/火箭字段 {f}")
+        wrote.append(f)
+    return wrote
+
+
+def weapon_slots(tree):
+    """飞机 WeaponSlots → [{index, tier, order, defaultCommon,
+    presets:[{name, weapons:[{blk,bullets,external,separate,order,trigger,slot,preset}]}]}]。
+
+    实测 fw-190d-9 / f_4e / mig_21：slot index=0 且预设名 "default_common" = 内置机炮；
+    其余 slot = 外部挂点（tier/order 是挂架层级/顺序），Weapon 节点带 external 标志。
+    """
+    out = []
+    ws = first(tree, "WeaponSlots")
+    if not isinstance(ws, dict):
+        return out
+    for si, slot in enumerate(all_of(ws, "WeaponSlot")):
+        if not isinstance(slot, dict):
+            continue
+        presets = []
+        default_common = False
+        for wp in all_of(slot, "WeaponPreset"):
+            if not isinstance(wp, dict):
+                continue
+            name = gvt(wp, "name") or ""
+            if name == "default_common":
+                default_common = True
+            weapons = []
+            for wnode in all_of(wp, "Weapon"):
+                if not isinstance(wnode, dict):
+                    continue
+                weapons.append({
+                    "blk": gvt(wnode, "blk") or "",
+                    "bullets": num_plain(gv(wnode, "bullets")),
+                    "external": bool(gv(wnode, "external") or False),
+                    "separate": bool(gv(wnode, "separate") or False),
+                    "order": num_plain(gv(wnode, "order")),
+                    "trigger": gvt(wnode, "trigger"),
+                    "slot": gvt(wnode, "slot"),
+                    "preset": gvt(wnode, "preset"),
+                    "emitter": gvt(wnode, "emitter"),
+                    "dm": gvt(wnode, "dm"),
+                })
+            presets.append({"name": name, "weapons": weapons})
+        out.append({
+            "index": num_plain(gv(slot, "index")),
+            "tier": num_plain(gv(slot, "tier")),
+            "order": num_plain(gv(slot, "order")),
+            "defaultCommon": default_common,
+            "presets": presets,
+        })
+    return out
+
+
+def weapon_presets_old(tree):
+    """飞机 weapon_presets（旧格式，实测 me-262a-1a）→ [{name, blk, reqModification,
+    weapons:[{blk, amountPerTier, iconType}]}]。
+
+    默认预设（name 含 _default）指向内置机炮 preset 文件；其余是外部挂载（火箭）。
+    """
+    out = []
+    wp = first(tree, "weapon_presets")
+    if not isinstance(wp, dict):
+        return out
+    for p in all_of(wp, "preset"):
+        if not isinstance(p, dict):
+            continue
+        name = gvt(p, "name") or ""
+        blk = gvt(p, "blk") or ""
+        weapons = []
+        wc = first(p, "weaponConfig")
+        if isinstance(wc, dict):
+            for wnode in all_of(wc, "Weapon"):
+                if not isinstance(wnode, dict):
+                    continue
+                weapons.append({
+                    "blk": gvt(wnode, "blk") or "",
+                    "amountPerTier": num_plain(gv(wnode, "amountPerTier")),
+                    "iconType": gvt(wnode, "iconType"),
+                })
+        out.append({"name": name, "blk": blk,
+                    "reqModification": gvt(p, "reqModification"), "weapons": weapons})
+    return out
+
+
+def container_target(gun, blk=""):
+    """容器（containers/*.blk，`container:b=true` + `blk` 引用真实武器）→ 被引用武器 blk。
+
+    用于挂点视图：把 `aero_3b_aim9l` 这类容器解析成真正挂的导弹 us_aim9l_sidewinder。
+    非容器返回 None。
+    """
+    if bool(gv(gun, "container") or False):
+        ref = gvt(gun, "blk") or ""
+        if ref:
+            return ref
+    return None
+
+
+# ------------------------------------------------------------------ 复合挂架（containers/*.blk）
+# 实测 gamedata/weapons/containers/*.blk（共 905 个）：
+#   "container":b=true, "mesh":t（挂架 3D 模型）, "emitter":t ×N（子挂点位置，重名键=列表）、
+#   "blk":t（引用真实武器）、"bullets":i（挂弹数量）、"amountPerTier":i、
+#   "dragCx":r（仅 145 个顶层有，其余没有）。
+# 命名规律：mer_*=MER 多弹、ter_*=TER 三联、aero_3b_*=双联、aero_6a/7a_*=火箭巢。
+RACK_CATEGORY_CN = {
+    "mer": "MER 复合挂架（多弹）",
+    "ter": "TER 三联挂架（3枚）",
+    "aero3b": "AERO-3B 双联挂架（2枚）",
+    "rocket_pod_6": "AERO-6A 火箭巢（7管）",
+    "rocket_pod_7": "AERO-7A 火箭巢（19管）",
+    "other": "其它挂架",
+}
+RACK_CATEGORY_ORDER = ("mer", "ter", "aero3b", "rocket_pod_6", "rocket_pod_7", "other")
+
+# 挂架用途大类（按引用弹药的 weapon_category 归）：
+#   对空 = 空空导弹；对地 = 空地/反坦克导弹/火箭/炸弹；吊舱 = 瞄准吊舱/航炮吊舱；其它 = 鱼雷/干扰物/副油箱等。
+RACK_PURPOSE_CN = {
+    "air": "对空挂架",
+    "ground": "对地挂架",
+    "pod": "吊舱",
+    "other": "其它挂架",
+}
+RACK_PURPOSE_ORDER = ("air", "ground", "pod", "other")
+
+
+def rack_purpose(ref_cat, rack_cat=""):
+    """挂架用途：按引用弹药类别 + 挂架类型归对空/对地/吊舱/其它。
+
+    对空 = 空空导弹；对地 = 空地/反坦克导弹/炸弹/火箭（非吊舱类挂架）；
+    吊舱 = 火箭巢 + 瞄准吊舱/航炮吊舱；其它 = 鱼雷/干扰物/副油箱等。
+    """
+    if ref_cat == "missile_aam":
+        return "air"
+    if rack_cat.startswith("rocket_pod"):
+        return "pod"                      # 火箭巢属于吊舱
+    if ref_cat in ("targeting_pod", "gunpod"):
+        return "pod"
+    if ref_cat in ("missile_agm", "missile_atgm", "missile", "rocket", "bomb"):
+        return "ground"
+    return "other"
+
+
+def rack_category(stem):
+    """container 文件名（不带目录、不带 .blk）→ 挂架分类 id。"""
+    s = str(stem).lower()
+    if s.startswith("mer_"):
+        return "mer"
+    if s.startswith("ter_"):
+        return "ter"
+    if s.startswith("aero_3b_"):
+        return "aero3b"
+    if s.startswith("aero_6a"):
+        return "rocket_pod_6"
+    if s.startswith("aero_7a"):
+        return "rocket_pod_7"
+    return "other"
+
+
+def container_summary(tree):
+    """container blk → 摘要（顶层标量 + emitters 列表 + 引用武器 blk + 顶层 dragCx）。"""
+    emitters = [str(getattr(e, "value", e)) for e in all_of(tree, "emitter")]
+    return {
+        "container": bool(gv(tree, "container") or False),
+        "mesh": gvt(tree, "mesh") or "",
+        "emitters": emitters,
+        "blk": gvt(tree, "blk") or "",
+        "bullets": num_plain(gv(tree, "bullets")),
+        "amountPerTier": num_plain(gv(tree, "amountPerTier")),
+        "dragCx": num_plain(gv(tree, "dragCx")),
+    }
+
+
+def weapon_dragcx_path(gun):
+    """被引用武器的 dragCx 所在节点与该字段名。
+
+    实测：导弹/火箭 → rocket/dragCx；炸弹 → bomb/dragCx（炸弹不是顶层！dump
+    us_500lb_mk_82_ldgp.blk：顶层没有 dragCx，bomb 块里 dragCx=0.0257）；
+    干扰物/嵌套容器/其它 → 顶层 dragCx。炮/机枪的阻力在 bullet 的 Cx（本函数返回顶层，
+    仅用于 containers 引用武器；containers 从不引用炮，见全库枚举）。
+    """
+    r = rocket_of(gun)
+    if r is not None:
+        return r, "dragCx"
+    b = first(gun, "bomb")
+    if isinstance(b, dict):
+        return b, "dragCx"
+    return gun, "dragCx"
+
+
+def weapon_dragcx(gun):
+    """被引用武器的 dragCx 当前值（无则 None）。"""
+    node, key = weapon_dragcx_path(gun)
+    return num_plain(gv(node, key))
+
+
+def set_weapon_dragcx(gun, value):
+    """原地写被引用武器的 dragCx（新建标量叶子是安全的）。返回写的字段名。"""
+    node, key = weapon_dragcx_path(gun)
+    if node is None or not isinstance(node, dict):
+        raise KeyError("该武器没有可编辑的 dragCx")
+    set_float(node, key, float(value))
+    return key
+
+
+# ------------------------------------------------------------------ 炸弹（bomb 块）
+# 实测 gamedata/weapons/bombguns/de_sc50.blk：顶层 bombGun:b=true + bomb 块，
+# 装药在 bomb/explosiveType（如 fp60_40）+ bomb/explosiveMass；弹型 bomb/bulletType=he_bomb。
+# 炸弹不是炮的 bullet 列表（gun_belts 返回空），所以单独提供编辑入口。
+BOMB_EDIT_FIELDS = ("explosiveType", "explosiveMass", "mass", "caliber", "length",
+                    "dragCx", "bulletType", "warheadMass")
+
+
+def bomb_of(gun):
+    """gun blk → bomb 块。无则返回 None。"""
+    b = first(gun, "bomb")
+    return b if isinstance(b, dict) else None
+
+
+def bomb_summary(bnode):
+    """bomb 块 → 可编辑摘要（字符串字段用 gvt，标量用 num_plain）。"""
+    out = {}
+    for f in BOMB_EDIT_FIELDS:
+        if Name.of(f) in bnode:
+            out[f] = gvt(bnode, f) if f in ("explosiveType", "bulletType") else num_plain(gv(bnode, f))
+    out["guidanceType"] = gvt(bnode, "guidanceType") or ""
+    out["iconType"] = gvt(bnode, "iconType") or ""
+    out["seeker"] = seeker_summary(bnode)
+    return out
+
+
+def set_bomb(bnode, fields):
+    """原地改 bomb 块的可编辑叶子（explosiveType/bulletType 是字符串，其余浮点）。"""
+    wrote = []
+    for f, v in (fields or {}).items():
+        if v in (None, ""):
+            continue
+        if f not in BOMB_EDIT_FIELDS:
+            raise KeyError(f"不支持的炸弹字段 {f}")
+        if f in ("explosiveType", "bulletType"):
+            set_str(bnode, f, str(v))
+        else:
+            set_float(bnode, f, float(v))
+        wrote.append(f)
+    return wrote
+
+
+# ------------------------------------------------------------------ 干扰物发射器（热焰弹/箔条）
+# 实测 dump gamedata/weapons/rocketguns/countermeasure_*.blk（f-4e / a_10a_late / mig-21_bis）：
+#   * 结构是「炮/弹链」结构（顶层 bullet 列表），**不是** rocket 块（rocket_of 返回 None）。
+#   * 干扰物数量 = 顶层 `bullets`（Int，实测 90 = 热焰弹+箔条总数）。
+#   * 其余标量：bulletsCluster（Int，每簇数量，chaff_only=0 / split_launcher=1）、
+#     shotFreq（Float，100）、dragCx（Float，5e-05）、mass（Float，chaff_only=0.15 / split_launcher_jet=0.0）、
+#     reloadTime（Float，48.0）。
+#   * 飞机通过 WeaponSlots/WeaponPreset/Weapon/blk 引用；Weapon.bullets 是每挂点配额
+#     （实测 f-4e=15/30、a_10a_late=120、mig-21_bis=32），发射器文件 bullets=90 是发射器本身容量。
+COUNTERMEASURE_FIELDS = ("bullets", "bulletsCluster", "shotFreq", "dragCx", "mass", "reloadTime")
+
+# 口径/长度不在顶层，而在 bullet[0]/rocket 子块里（实测 countermeasure_chaff_only.blk：
+#   bullet{bulletType=chff, rocket{caliber=0.026, length=0.08, bulletType=flare}}）。
+# 即「大口径」与「普通」的核心差异 = bullet/rocket/caliber（0.026 vs 0.05，单位 m）
+# + bullet/rocket/length（0.08 vs 0.2）。
+COUNTERMEASURE_ROCKET_FIELDS = ("caliber", "length")
+
+
+def is_countermeasure_blk(blk):
+    """blk 路径是否是干扰物发射器（countermeasure_*.blk）。"""
+    return "countermeasure" in str(blk or "").lower()
+
+
+def _countermeasure_rocket(gun):
+    """countermeasure_*.blk → 第一个 bullet 的 rocket 子块（口径/长度所在）。无则返回 None。
+
+    bullet 是重名 list（可能有多个），口径/长度取 bullet[0] 的 rocket 子块。
+    """
+    bullets = all_of(gun, "bullet")
+    if not bullets or not isinstance(bullets[0], dict):
+        return None
+    r = first(bullets[0], "rocket")
+    return r if isinstance(r, dict) else None
+
+
+def countermeasure_summary(gun):
+    """countermeasure_*.blk → 可编辑标量摘要。
+
+    顶层 6 字段（bullets/bulletsCluster/shotFreq/dragCx/mass/reloadTime）+
+    bullet[0]/rocket 子块里的 caliber（口径，m）/ length（长度，m）。
+    """
+    out = {f: num_plain(gv(gun, f)) for f in COUNTERMEASURE_FIELDS if Name.of(f) in gun}
+    r = _countermeasure_rocket(gun)
+    if r is not None:
+        for f in COUNTERMEASURE_ROCKET_FIELDS:
+            if Name.of(f) in r:
+                out[f] = num_plain(gv(r, f))
+    return out
+
+
+def set_countermeasure(gun, fields):
+    """原地改干扰物发射器的标量叶子。
+
+    顶层 bullets/bulletsCluster 是 Int、其余顶层是 Float；
+    caliber/length 在 bullet[0]/rocket 子块里（Float，单位 m），只改叶子不重赋父节点。
+    """
+    wrote = []
+    for f, v in (fields or {}).items():
+        if v in (None, ""):
+            continue
+        if f in COUNTERMEASURE_ROCKET_FIELDS:
+            r = _countermeasure_rocket(gun)
+            if r is None:
+                raise KeyError(f"该干扰物发射器没有 bullet/rocket 子块（找不到 {f}）")
+            set_float(r, f, float(v))
+            wrote.append(f)
+            continue
+        if f not in COUNTERMEASURE_FIELDS:
+            raise KeyError(f"不支持的干扰物字段 {f}")
+        if f in ("bullets", "bulletsCluster"):
+            set_int(gun, f, int(float(v)))
+        else:
+            set_float(gun, f, float(v))
+        wrote.append(f)
+    return wrote
+
+
+# ------------------------------------------------------------------ 飞机
+# 飞机三块数据（实测 me-262a-1a / fw-190d-9 定位）：
+#   ① 装甲：   gamedata/flightmodels/<unit>.blk 的 DamageParts —— 分组名 = 材质类
+#              （armor10 / steel_pilot / glass90 …），部件名 = <name>_dm（字段 hp /
+#              genericDamageMult / fireProtectionHp）；材质类的 armorThickness /
+#              armorThrough / armorQuality 等在共享库 gamedata/flightmodels/dm/
+#              armorclasses.blk（全局，改一处影响所有用该材质的飞机）。
+#   ② 安定面/舵面系数：gamedata/flightmodels/fm/<unit>.blk 顶层 + Areas / Focus /
+#              Aerodynamics（Stab / Fin / Fuselage）。
+#   ③ 蒙皮等效厚度：dural / dural2 / dural3 / dural40 等“蒙皮”材质类（armorclasses.blk），
+#              机身/机翼蒙皮在 c_dural7 组、舵面在 c_dural3 组、翼梁在 dural40 组。
+AIR_ARMORCLASS = "gamedata/flightmodels/dm/armorclasses.blk"
+
+
+def air_fm_rel(unit):
+    return f"gamedata/flightmodels/fm/{unit}.blk"
+
+
+def gplain(node, key):
+    """取标量或 p2 字段的纯值：元组转 list，标量转 number（给 JSON 用）。"""
+    v = first(node, key)
+    v = getattr(v, "value", v)
+    if isinstance(v, (tuple, list)):
+        return [num_plain(x) for x in v]
+    return num_plain(v)
+
+
+# 材质类里跟“装甲/损伤”相关的字段（armorclasses.blk 每个材质类都可能带其中一部分）
+ARMORCLASS_FIELDS = (
+    "armorThickness", "armorThrough", "armorQuality",
+    "genericArmorQuality", "shatterArmorQuality", "explosionArmorQuality",
+    "restrainDamage", "ricochetAngle", "ricochetCosinePower", "ricochetDamage",
+    "genericEffectiveThicknessMax", "shatterEffectiveThicknessMax",
+    "explosionEffectiveThicknessMax",
+)
+
+
+def armorclass_info(ac, name):
+    """从 armorclasses.blk 取某材质类的信息。
+    装甲类返回 {name, kind:'armor', armorThickness, armorThrough, …}；
+    复合类（如 c_dural3 {dural:0.9, dural3:0.1}）返回 {name, kind:'composite', mix:{…}}。"""
+    node = first(ac, name)
+    if not isinstance(node, dict):
+        return None
+    info = {"name": str(name), "kind": "armor"}
+    for f in ARMORCLASS_FIELDS:
+        if Name.of(f) in node:
+            info[f] = num_plain(gv(node, f))
+    if "armorThickness" not in info and "armorThrough" not in info:
+        info["kind"] = "composite"
+        mix = {}
+        for k in node.keys():
+            v = first(node, k)
+            if v is None or isinstance(v, (dict, list, tuple)):
+                continue
+            mix[str(k)] = num_plain(v)
+        info["mix"] = mix
+    return info
+
+
+AIR_PART_FIELDS = ("hp", "genericDamageMult", "fireProtectionHp")
+
+
+def air_damage_groups(tree):
+    """飞机 DamageParts → [{group, node, parts:[{name, node, hp, genericDamageMult,
+    fireProtectionHp}]}]。分组名就是 armorclasses.blk 里的材质类名。"""
+    dmg = first(tree, "DamageParts")
+    out = []
+    if not isinstance(dmg, dict):
+        return out
+    for gk in dmg.keys():
+        gnode = first(dmg, gk)
+        if not isinstance(gnode, dict):
+            continue
+        parts = []
+        for pk in gnode.keys():
+            pnode = first(gnode, pk)
+            if not isinstance(pnode, dict):
+                continue
+            parts.append({"name": str(pk), "node": pnode,
+                          "hp": gplain(pnode, "hp"),
+                          "genericDamageMult": gplain(pnode, "genericDamageMult"),
+                          "fireProtectionHp": gplain(pnode, "fireProtectionHp")})
+        out.append({"group": str(gk), "node": gnode, "parts": parts})
+    return out
+
+
+# ---- 安定面/舵面系数（fm blk）
+AIR_TOP_FIELDS = (
+    "AileronEffectiveSpeed", "RudderEffectiveSpeed", "ElevatorsEffectiveSpeed",
+    "AileronPowerLoss", "RudderPowerLoss", "ElevatorPowerLoss",
+    "AileronSens", "RudderSens", "ElevatorSens",
+    "AileronAngles", "ElevatorAngles", "RudderAngles",
+    "Wingspan", "Length", "StabWidth", "FinHeight",
+    "SweptWingAngle", "WingTaperRatio", "WingAngle", "StabAngle", "KeelAngle",
+)
+AIR_AREAS_FIELDS = ("Aileron", "Stabilizer", "Elevator", "Keel", "Rudder", "Fuselage")
+AIR_FOCUS_FIELDS = ("Stabilizer", "Keel", "Rudder", "FocusOffset", "WingV")
+AIR_AERO_TOP_FIELDS = ("OswaldsEfficiencyNumber", "lineClCoeff", "StabFlowInertia",
+                       "VertStabFlowInertia", "DownwashType", "DownwashCoeff", "ClToCmCoeff")
+AIR_SURFACE_FIELDS = ("OswaldsEfficiencyNumber", "lineClCoeff", "Cl0",
+                      "alphaCritHigh", "alphaCritLow", "ClCritHigh", "ClCritLow",
+                      "CdMin", "AfterCritParabAngle", "AfterCritDeclineCoeff")
+
+
+def _scalar_dict(node, fields):
+    out = {}
+    for f in fields:
+        if node is not None and Name.of(f) in node:
+            out[f] = gplain(node, f)
+    return out
+
+
+def air_aero_info(fm):
+    """fm blk → 安定面/舵面系数字段（顶层标量/p2 + Areas/Focus/Aerodynamics 子块）。"""
+    aero = first(fm, "Aerodynamics")
+    return {
+        "top": _scalar_dict(fm, AIR_TOP_FIELDS),
+        "areas": _scalar_dict(first(fm, "Areas"), AIR_AREAS_FIELDS),
+        "focus": _scalar_dict(first(fm, "Focus"), AIR_FOCUS_FIELDS),
+        "aerodynamics": _scalar_dict(aero, AIR_AERO_TOP_FIELDS),
+        "stab": _scalar_dict(first(aero, "Stab"), AIR_SURFACE_FIELDS),
+        "fin": _scalar_dict(first(aero, "Fin"), AIR_SURFACE_FIELDS),
+        "fuselage": _scalar_dict(first(aero, "Fuselage"), AIR_SURFACE_FIELDS),
+    }
+
+
+def set_scalar_or_vec(node, key, value):
+    """按现有值类型回写标量/p2：元组 → vec2，bool → bool，int → int，否则 float。
+    只原地改叶子，安全。"""
+    cur = first(node, key)
+    curv = getattr(cur, "value", cur)
+    if isinstance(curv, (tuple, list)):
+        if isinstance(value, (tuple, list)) and len(value) == 2:
+            set_vec2(node, key, value[0], value[1])
+        else:
+            set_vec2(node, key, float(value), float(value))
+    elif isinstance(curv, bool):
+        set_bool(node, key, bool(value))
+    elif isinstance(curv, int):
+        set_int(node, key, int(float(value)))
+    else:
+        set_float(node, key, float(value))
+
+
+_AERO_BUCKETS = (("top", None), ("areas", "Areas"), ("focus", "Focus"),
+                 ("aerodynamics", "Aerodynamics"), ("stab", "Aerodynamics/Stab"),
+                 ("fin", "Aerodynamics/Fin"), ("fuselage", "Aerodynamics/Fuselage"))
+
+
+def set_air_aero(fm, buckets):
+    """按 bucket 写回 fm 气动字段。buckets 里的 key 只能是上面白名单里的名字。"""
+    wrote = 0
+    for bname, path in _AERO_BUCKETS:
+        vals = buckets.get(bname) or {}
+        if not vals:
+            continue
+        node = fm
+        for seg in (path or "").split("/"):
+            if seg:
+                node = first(node, seg)
+                if node is None:
+                    break
+        if node is None:
+            continue
+        for k, v in vals.items():
+            if v is None or v == "":
+                continue
+            if Name.of(k) not in node:
+                continue          # 只改已有叶子；不存在的字段不凭空造（避免字段名打错）
+            set_scalar_or_vec(node, k, v)
+            wrote += 1
+    return wrote
+
+
+def air_material_apply(ac, material, fields):
+    """改 armorclasses.blk 里某个材质类的标量叶子（armorThickness/armorThrough/…）。
+    这是**全局**材质库，改一处影响所有用该材质的飞机。返回写了几个字段。"""
+    node = first(ac, material)
+    if not isinstance(node, dict):
+        raise KeyError(f"armorclasses.blk 里没有材质 {material}")
+    wrote = 0
+    for f, v in (fields or {}).items():
+        if v is None or v == "":
+            continue
+        if f not in ARMORCLASS_FIELDS:
+            raise KeyError(f"不支持的材质字段 {f}")
+        set_float(node, f, float(v))
+        wrote += 1
+    return wrote
+
+
+# ---- 出击油量（起飞油量）＝ fm blk 的 Mass 块油箱容量（kg）
+# 实测 dump fw-190d-9 / me-262a-1a 的 gamedata/flightmodels/fm/<unit>.blk：
+#   Mass/MaxFuelMass0              = 满油总量（kg）：fw-190d-9=388、me-262=1950
+#   Mass/Parts/tankN_capacity      = 各油箱容量（kg），之和 = MaxFuelMass0
+#   Mass/Parts/tankN_external      = 是否外挂（副油箱，Bool，可能缺省）
+#   Mass/Parts/tankN_priority      = 供油优先级（Int）
+#   Mass/EmptyMass / Mass/Takeoff  = 空重 / 起飞重量（kg，只读展示）
+#   Mass/SeparateFuelTanks         = 是否分箱供油（Bool）
+# 而出击界面「最低/20分钟/30分钟/满油」选的是**占总油量的比例**，实际油量由
+# 上述总量 + 发动机 FuelConsumptionOn* 换算；wpcost 里**没有**按预设的油量数值
+# （全库只搜到 modifications/<fuel_type> 燃油牌号改装件 + 副油箱挂载，都不是油量）。
+AIR_FUEL_TANK_RE = __import__("re").compile(r"^tank(\d+)_capacity$")
+
+
+def air_fuel_info(fm):
+    """fm blk → 出击油量摘要：满油总量 MaxFuelMass0 + 各油箱 tankN_capacity。
+
+    返回 {maxFuelMass0, emptyMass, takeoff, separateFuelTanks, advancedMass,
+          tanks:[{name, capacity, external, priority, system}]}。"""
+    mass = first(fm, "Mass")
+    if not isinstance(mass, dict):
+        return {"maxFuelMass0": None, "tanks": []}
+    parts = first(mass, "Parts")
+    tanks = []
+    if isinstance(parts, dict):
+        for k in sorted(parts.keys(), key=str):
+            ks = str(k)
+            m = AIR_FUEL_TANK_RE.match(ks)
+            if not m:
+                continue
+            stem = ks[: -len("_capacity")]     # tank1_capacity → tank1
+            tanks.append({
+                "name": stem,
+                "capacity": num_plain(gv(parts, ks)),
+                "external": bool(gv(parts, stem + "_external") or False),
+                "priority": num_plain(gv(parts, stem + "_priority")),
+                "system": num_plain(gv(parts, stem + "_system")),
+            })
+    return {
+        "maxFuelMass0": num_plain(gv(mass, "MaxFuelMass0")),
+        "emptyMass": num_plain(gv(mass, "EmptyMass")),
+        "takeoff": num_plain(gv(mass, "Takeoff")),
+        "separateFuelTanks": bool(gv(mass, "SeparateFuelTanks") or False),
+        "advancedMass": bool(gv(mass, "AdvancedMass") or False),
+        "tanks": tanks,
+    }
+
+
+def set_air_fuel(fm, fields):
+    """原地改 fm blk 的出击油量：MaxFuelMass0（总量）+ Parts/tankN_capacity（各箱）。
+    只改已有叶子；tank 名必须匹配 tankN，且对应 _capacity 叶子必须已存在。
+    返回写了几个字段。"""
+    fields = fields or {}
+    mass = first(fm, "Mass")
+    if not isinstance(mass, dict):
+        raise KeyError("该机 fm 没有 Mass 块，无法改油量")
+    wrote = 0
+    if fields.get("maxFuelMass0") not in (None, ""):
+        set_float(mass, "MaxFuelMass0", float(fields["maxFuelMass0"]))
+        wrote += 1
+    tanks = fields.get("tanks") or {}
+    parts = first(mass, "Parts")
+    if tanks:
+        if not isinstance(parts, dict):
+            raise KeyError("该机 fm 的 Mass 没有 Parts 块，无法改单箱容量")
+        for name, val in tanks.items():
+            if val in (None, ""):
+                continue
+            if not AIR_FUEL_TANK_RE.match(str(name) + "_capacity"):
+                raise KeyError(f"油箱名必须是 tankN（收到 {name!r}）")
+            key = str(name) + "_capacity"
+            if Name.of(key) not in parts:
+                raise KeyError(f"Parts 里没有 {key}")
+            set_float(parts, key, float(val))
+            wrote += 1
+    return wrote
+
+
+# ------------------------------------------------------------------ lang
+LANG_MODS = "lang/units_modifications.csv"
+LANG_FILES = (LANG_WEAPONRY, LANG_MODS)
+
+
+def lang_rows(pkg, rel):
+    raw = pkg.member_bytes(rel)
+    text = raw.decode("utf-8-sig", "replace")
+    return text.splitlines(), raw.startswith(b"\xef\xbb\xbf")
+
+
+def lang_csv_rows(pkg):
+    return lang_rows(pkg, LANG_WEAPONRY)
+
+
+def lang_find(rows, key):
+    for i, ln in enumerate(rows):
+        if ln.startswith(f'"{key}"'):
+            return i
+    return -1
+
+
+def lang_clone_row(rows, src_key, new_key, english=None, chinese=None):
+    """复制一条真实存在的语言条目，只改第一列（ID）与译文。
+
+    新增键必须复制真实行——空行/裸行会被 CSV 解析器吃掉。
+    """
+    i = lang_find(rows, src_key)
+    if i < 0:
+        for i2, ln in enumerate(rows):
+            if ln.startswith(f'"{src_key.split("/")[-1]}"'):
+                i = i2
+                break
+    if i < 0:
+        raise KeyError(f"lang 里找不到可复制的条目：{src_key}")
+    parts = rows[i].split(";")
+    parts[0] = f'"{new_key}"'
+    if english and len(parts) > 1:
+        parts[1] = '"%s"' % english.replace('"', "'")
+    if chinese and len(parts) > 10:
+        parts[10] = '"%s"' % chinese.replace('"', "'")
+    return ";".join(parts)
+
+
+# 语言键的三种真实形态（顺序就是查找优先级）：
+#   modification/<id>   ← char/modifications 里的改装件/弹链名（lang/units_modifications.csv）
+#   weapons/<id>        ← 炮本身的名字（lang/units_weaponry.csv）
+#   <id>                ← 弹种名，如 35mm_pmd062（lang/units_weaponry.csv）
+LANG_PATTERNS = ((LANG_MODS, "modification/{id}"),
+                 (LANG_WEAPONRY, "weapons/{id}"),
+                 (LANG_WEAPONRY, "{id}"))
+
+
+def lang_add_key(pkg, src_id, new_id, label_cn=None, short_cn=None, prefer=None):
+    """给新弹种/新弹链补 lang 键：**复制一条真实条目**再改 ID 与中文译文。
+
+    prefer: "modification/" | "weaponry" | None —— 优先用哪一种键形态。
+    返回 {file, keys, template, fallback, missed}
+    """
+    order = list(LANG_PATTERNS)
+    if prefer == "modification/":
+        order = [p for p in order if p[1].startswith("modification")] + \
+                [p for p in order if not p[1].startswith("modification")]
+    elif prefer == "weaponry":
+        order = [p for p in order if p[0] == LANG_WEAPONRY] + \
+                [p for p in order if p[0] != LANG_WEAPONRY]
+
+    found = None
+    for rel, pat in order:
+        rows, _bom = lang_rows(pkg, rel)
+        key = pat.format(id=src_id)
+        if lang_find(rows, key) >= 0 or lang_find(rows, key + "/short") >= 0:
+            found = (rel, key)
+            break
+
+    fallback = False
+    if not found:
+        # 找不到同名条目：借一条同类真实条目当模板（只借列结构，不改它的内容）
+        rel = LANG_MODS if (prefer == "modification/" or prefer is None) else LANG_WEAPONRY
+        rows, _bom = lang_rows(pkg, rel)
+        prefix = "modification/" if rel == LANG_MODS else "weapons/"
+        want_bare = (rel == LANG_WEAPONRY and prefer == "weaponry")
+        best = None
+        for ln in rows[:3000]:
+            key = ln.split(";")[0].strip('"')
+            low = key.lower()
+            if not key or "/short" in low or "/desc" in low or "header" in low:
+                continue
+            if len(ln.split(";")) < 20:
+                continue
+            if want_bare:
+                if "/" in key:
+                    continue
+            elif not key.startswith(prefix):
+                continue
+            if best is None or len(key) < len(best[1]):
+                best = (ln, key)
+        if best:
+            found = (rel, best[1])
+            fallback = True
+        if not found:
+            raise KeyError("lang 里连一条可复制的模板条目都没找到")
+
+    rel, template_key = found
+    rows, bom = lang_rows(pkg, rel)
+    prefix = template_key.rsplit("/", 1)[0] + "/" if "/" in template_key else ""
+    full_key = prefix + new_id
+    if fallback and prefix == "weapons/" and rel == LANG_WEAPONRY:
+        full_key = new_id                     # 弹种名是裸键
+    short_key = full_key + "/short"
+    label = label_cn or new_id
+    short = short_cn or label
+    keys = []
+    if lang_find(rows, full_key) >= 0:
+        pass
+    else:
+        rows.append(lang_clone_row(rows, template_key, full_key, label, label))
+        keys.append(full_key)
+    if lang_find(rows, short_key) < 0:
+        src_short = template_key + "/short"
+        rows.append(lang_clone_row(rows, src_short, short_key, short, short)
+                    if lang_find(rows, src_short) >= 0
+                    else lang_clone_row(rows, template_key, short_key, short, short))
+        keys.append(short_key)
+    text = "\r\n".join(rows) + "\r\n"
+    data = (b"\xef\xbb\xbf" if bom else b"") + text.encode("utf-8")
+    pkg.put(rel, data)
+    return {"file": rel, "keys": keys, "template": template_key, "fallback": fallback,
+            "missed": [] if not fallback else [src_id]}
+
+
+def lang_add_rows(pkg, pairs):
+    """（保留）批量追加：pairs = [(src_key, new_key, english, chinese)] → units_weaponry。"""
+    rows, bom = lang_csv_rows(pkg)
+    added, missed = [], []
+    for src, new, en, cn in pairs:
+        try:
+            rows.append(lang_clone_row(rows, src, new, en, cn))
+            added.append(new)
+        except KeyError:
+            missed.append(src)
+    text = "\r\n".join(rows) + "\r\n"
+    data = (b"\xef\xbb\xbf" if bom else b"") + text.encode("utf-8")
+    return {"added": added, "missed": missed, "rows": len(rows), "data": data}
+
+
+def lang_write(pkg, data):
+    """把新的 csv 文本登记为该容器的待写成员（装机时才落盘）。"""
+    pkg.put(LANG_WEAPONRY, bytes(data))
+
+
+class LangText(str):
+    """（保留）把 lang 的 CSV 文本当成一个成员塞进 Package.edited。"""
+    pass
+
+
+# ------------------------------------------------------------------ 备份 / 回滚
+def backups(limit=40):
+    """列出 work/_before-* 备份（新的在前）。"""
+    items = []
+    for d in GAME.glob("work/_before-*"):
+        if not d.is_dir():
+            continue
+        files = {p.name: p for p in d.iterdir() if p.is_file()}
+        items.append({"dir": str(d), "name": d.name,
+                      "time": time.strftime("%Y-%m-%d %H:%M:%S",
+                                            time.localtime(d.stat().st_mtime)),
+                      "aces": files.get("aces.vromfs.bin").stat().st_size
+                              if "aces.vromfs.bin" in files else 0,
+                      "has_char": "char.vromfs.bin" in files,
+                      "has_lang": "lang.vromfs.bin" in files,
+                      "has_manifest": "client-build.json" in files,
+                      "has_catalog": "unit-catalog.json" in files})
+    items.sort(key=lambda x: x["time"], reverse=True)
+    return items[:limit]
+
+
+def restore(backup_dir):
+    """把备份目录里的容器拷回客户端 + 恢复清单（回滚）。
+
+    顺序：先备份"当前"状态（避免回滚本身不可逆）→ 拷回 client（aces 还要回 client-base）
+    → 恢复 client-build.json → 七项完整性。
+    """
+    bak = Path(backup_dir)
+    if not bak.is_dir():
+        raise FileNotFoundError(bak)
+    safety = GAME / f"work/_before-restore-{time.strftime('%Y%m%d-%H%M%S')}"
+    safety.mkdir(parents=True, exist_ok=True)
+    for p in (ACES, CHAR, LANG, MANIFEST):
+        if p.exists():
+            shutil.copy2(p, safety / p.name)
+    catalog = GAME / "data/unit-catalog.json"
+    if catalog.exists():
+        shutil.copy2(catalog, safety / catalog.name)
+    done = []
+    for name, target in (("aces.vromfs.bin", ACES), ("char.vromfs.bin", CHAR),
+                         ("lang.vromfs.bin", LANG)):
+        src = bak / name
+        if not src.exists():
+            continue
+        shutil.copy2(src, target)
+        if name == "aces.vromfs.bin" and BASE_ACES.parent.exists():
+            shutil.copy2(src, BASE_ACES)
+        done.append(name)
+    man = bak / "client-build.json"
+    if man.exists():
+        shutil.copy2(man, MANIFEST)
+        done.append("client-build.json")
+    cat = bak / "unit-catalog.json"
+    if cat.exists():
+        shutil.copy2(cat, catalog)
+        done.append("unit-catalog.json")
+    inst = Installer([], tag="restore")
+    wd = work_dir("restore")
+    integ = inst._integrity(wd)
+    return {"ok": bool(integ and integ["ok"]), "restored": done,
+            "safety_backup": str(safety), "integrity": integ}
+
+
+# ------------------------------------------------------------------ 旧接口兼容
+class Session:
+    """旧的整包会话（CLI 用）。新代码请用 Package + Installer。"""
+
+    def __init__(self, container=ACES, work=None):
+        self.container = Path(container)
+        self.work = Path(work or work_dir("session"))
+        self.tree = self.work / "tree"
+        if self.tree.exists():
+            shutil.rmtree(self.tree)
+        self.tree.mkdir(parents=True, exist_ok=True)
+        self.arch = None
+        self.packed = None
+
+    def __enter__(self):
+        self.packed = BinFile(self.container)
+        self.arch = VromfsFile(self.packed)
+        for _ in self.arch.unpack_iter(path=self.tree):
+            pass
+        return self
+
+    def __exit__(self, *a):
+        try:
+            self.arch.close()
+        finally:
+            self.packed.close()
+
+    def load(self, rel):
+        p = self.tree / rel
+        if not p.exists():
+            p2 = self.tree / rel.lower()
+            p = p2 if p2.exists() else p
+        if not p.exists():
+            raise FileNotFoundError(f"{rel} 不在包里")
+        return dec(p.read_bytes(), self.arch)
+
+    def save(self, rel, tree):
+        p = self.tree / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(enc(tree))
+
+    def build(self):
+        out = self.work / "next.bin"
+        raw = io.BytesIO()
+        VromfsFile.pack_into(self.tree, raw)
+        size = raw.tell()
+        raw.seek(0)
+        with out.open("wb") as f:
+            BinFile.pack_into(raw, f, PlatformType.PC, VERSION, True, True, size)
+            with self.container.open("rb") as tr:
+                tr.seek(-256, 2)
+                f.write(tr.read(256))
+        with BinFile(out) as bp, VromfsFile(bp) as ap:
+            actual = {q.as_posix(): d.hex() for q, d in ap.digests_table().items()}
+        wanted = {q.relative_to(self.tree).as_posix(): hashlib.sha1(q.read_bytes()).hexdigest()
+                  for q in self.tree.rglob("*") if q.is_file()}
+        if actual != wanted:
+            diff = [k for k in set(actual) | set(wanted) if actual.get(k) != wanted.get(k)]
+            raise RuntimeError(f"摘要不一致，拒绝装机：{diff[:8]}")
+        return out
+
+    def install(self, built=None, tag="tool"):
+        built = Path(built or (self.work / "next.bin"))
+        pkg = Package("aces" if self.container == ACES else
+                      "char" if self.container == CHAR else "lang", self.container)
+        pkg.open()
+        inst = Installer([pkg], tag=tag)
+        inst.report["no_edits_ok"] = True
+        bak = inst._backup([pkg])
+        shutil.copy2(built, self.container)
+        if self.container == ACES and BASE_ACES.parent.exists():
+            shutil.copy2(built, BASE_ACES)
+        m = _manifest()
+        h = hashlib.sha256(Path(built).read_bytes()).hexdigest()
+        if self.container == ACES:
+            _set_manifest(m, "acesSHA256", h)
+            _set_manifest(m, "resourceBuild.baseAcesSHA256", h)
+        elif self.container == CHAR:
+            _set_manifest(m, "charSHA256", h)
+        MANIFEST.write_text(json.dumps(m, ensure_ascii=False, indent=2), encoding="utf-8")
+        return h, bak
+
+
+def read_tank(unit, aces=None):
+    own = aces is None
+    aces = aces or Package("aces", ACES).open()
+    try:
+        rel = f"gamedata/units/tankmodels/{unit}.blk"
+        t = aces.load(rel)
+        eng = first(first(t, "VehiclePhys"), "engine")
+        w = first(first(t, "commonWeapons"), "Weapon")
+        _, _, parts = armor_parts(t)
+        return {
+            "unit": unit,
+            "horsePowers": num_plain(gv(eng, "horsePowers")),
+            "maxRPM": num_plain(gv(eng, "maxRPM")),
+            "speedYaw": num_plain(gv(w, "speedYaw")),
+            "speedPitch": num_plain(gv(w, "speedPitch")),
+            "parts": {f"{p['group']}/{p['name']}": {
+                "thickness": p["thickness"], "quality": p["quality"],
+                "class": p["class"], "max": p["max"], "hp": p["hp"]} for p in parts},
+        }
+    finally:
+        if own:
+            aces.close()
+
+
+def set_tank_hp(pkg_or_sess, unit, hp, rpm=None):
+    """改坦克马力（VehiclePhys/engine/horsePowers，实测生效）。"""
+    rel = f"gamedata/units/tankmodels/{unit}.blk"
+    t = pkg_or_sess.load(rel)
+    eng = first(first(t, "VehiclePhys"), "engine")
+    if eng is None:
+        raise KeyError(f"{unit} 没有 VehiclePhys/engine")
+    before = num_plain(gv(eng, "horsePowers"))
+    set_float(eng, "horsePowers", hp)
+    if rpm is not None:
+        set_float(eng, "maxRPM", rpm)
+    if isinstance(pkg_or_sess, Package):
+        pkg_or_sess.put(rel, t)
+    else:
+        pkg_or_sess.save(rel, t)
+    return before
+
+
+# ------------------------------------------------------------------ CLI
+def main(argv):
+    if len(argv) < 2:
+        print(__doc__)
+        return 0
+    cmd = argv[1]
+    if cmd == "digest":
+        with Session() as s:
+            out = s.build()
+            print("打包自检通过:", out, f"{out.stat().st_size/1024/1024:.2f} MB（未装机）")
+        return 0
+    if cmd == "read":
+        print(json.dumps(read_tank(argv[2]), ensure_ascii=False, indent=2, default=str))
+        return 0
+    if cmd == "ammo":
+        aces = Package("aces", ACES).open()
+        try:
+            unit = argv[2]
+            rel = None
+            for cand in (f"gamedata/units/tankmodels/{unit}.blk",
+                         f"gamedata/flightmodels/{unit}.blk"):
+                if aces.resolve(cand):
+                    rel = cand
+                    break
+            t = aces.load(rel)
+            out = []
+            for w in weapons_of_unit(t):
+                grel = aces.resolve(w["blk"])
+                gun = aces.load(grel) if grel else None
+                out.append({"blk": w["blk"], "exists": bool(grel),
+                            "belts": [{"id": b["id"], "bullets": len(b["bullets"]),
+                                       "bulletsCartridge": b["bulletsCartridge"],
+                                       "bulletCount_sum": b["bulletCount_sum"]}
+                                      for b in (gun_belts(gun) if gun else [])]})
+            print(json.dumps(out, ensure_ascii=False, indent=2, default=str))
+        finally:
+            aces.close()
+        return 0
+    if cmd == "hp":
+        unit, hp = argv[2], float(argv[3])
+        rpm = float(argv[4]) if len(argv) > 4 else None
+        aces = Package("aces", ACES).open()
+        before = set_tank_hp(aces, unit, hp, rpm)
+        rep = Installer([aces], tag="hp").run()
+        print(f"{unit}: horsePowers {before} -> {hp}  ok={rep['ok']} sha={rep['sha']} 备份={rep['backup']}")
+        return 0 if rep["ok"] else 1
+    if cmd == "backups":
+        for b in backups():
+            print(f"{b['time']}  {b['name']:42s}  aces={b['aces']/1048576:.1f}MB "
+                  f"char={b['has_char']} lang={b['has_lang']}")
+        return 0
+    if cmd == "restore":
+        rep = restore(argv[2])
+        print(json.dumps({k: v for k, v in rep.items() if k != "integrity"},
+                         ensure_ascii=False, indent=2))
+        print(f"完整性 [OK] {rep['integrity']['ok_lines']} 项 / 异常 {rep['integrity']['bad_lines']} 项")
+        print(rep["integrity"]["text"][-800:])
+        return 0 if rep["ok"] else 1
+    print("未知命令:", cmd)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

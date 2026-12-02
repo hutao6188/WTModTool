@@ -1,0 +1,1058 @@
+# -*- coding: utf-8 -*-
+"""按需把一台载具的模型解成可点的 3D 网格（只在内存里，绝不落盘）。
+
+铁律：
+  * **按需**：只有前端切到 3D 页签、请求 /api/mesh/<unit> 时才解码这一台。
+  * **不落盘**：顶点/索引只在进程内存里，进程退出即消失，游戏目录一个字节都不写。
+  * **缓存上限 4 份**（同一台车带/不带 X 光算两份）：LRU，超了就把最久没用的丢掉。
+
+三份模型拼在一起（都可以单独关掉）：
+  1. 伤害模型 `<model>_dmg`：节点名就是 DamageParts 里的部件名
+     （`ex_armor_l_01_dmg` ↔ `ex_armor_l_01_dm`），可以逐块点选编辑。
+     **同一块板常见两套网格**：`_dmg`（完好）/ `_dstr`（打掉后的残骸），
+     游戏里二选一显示；这里全部收下但按 `state` 分类，前端默认只画完好那套
+     （见 dynmodel.classify_node）。
+  2. 外观模型 `<model>`：取低 LOD 当"车身底图"（半透明灰），它按骨骼分组，
+     只有 @root / bone_turret / bone_gun 这类粗块 —— 能看出车形，不能逐块板点。
+     和伤害模型重复的粗块（同一块板已经有精细网格）会被跳过。
+  3. X 光模型 `<model>_xray`（默认不开，前端勾「X 光内部模块」才解）：
+     内部模块（发动机 / 弹药架 / 乘员 / 炮闩 / 复合装甲层…）。
+     **`_dmg` 里没有发动机几何**（实测 11 台不同载具全都是这样），发动机只在
+     `_xray` 里，所以 3D 页的发动机面板依赖这一份。
+
+装甲板级别的"车体首上/炮塔正面"位置在 `_collision`（命中模型）里，那个资源的几何
+没有解出来（见 README「已知边界」），所以这里用外观模型的粗块 + 位置提示兜底。
+"""
+import re
+import os
+import sys
+import time
+import math
+import threading
+import collections
+
+import grp
+import dynmodel
+import wtlib as W
+
+# collision_decode.py（解码 `<model>_collision` 逐板几何）：优先工具同目录，其次上一级
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_PARENT = os.path.dirname(_HERE)
+for _d in (_HERE, _PARENT):
+    if _d not in sys.path:
+        sys.path.insert(0, _d)
+import collision_decode
+
+CACHE_MAX = 4                       # 同一台车「带 X 光 / 不带 X 光」算两份缓存
+_cache = collections.OrderedDict()
+_cache_lock = threading.RLock()
+
+# 响应字节缓存：把 gzip 后的 JSON 直接缓存起来，二次打开跳过「json 序列化 + gzip」，
+# 从 ~4 秒降到几十毫秒（首开仍然要解码，见 elapsedMs）。
+RESP_CACHE_MAX = 16
+_resp_cache = collections.OrderedDict()
+_resp_lock = threading.RLock()
+
+
+def cached_response(key):
+    with _resp_lock:
+        return _resp_cache.get(key)
+
+
+def cache_response(key, gz_bytes):
+    with _resp_lock:
+        _resp_cache[key] = gz_bytes
+        _resp_cache.move_to_end(key)
+        while len(_resp_cache) > RESP_CACHE_MAX:
+            _resp_cache.popitem(last=False)
+
+# ------------------------------------------------------------------ 名字归一
+#   伤害模型：ex_armor_l_01_dmg（完好）/ ex_armor_l_01_dstr（残骸）/ engine_xray（内部模块）
+#   部件表  ：ex_armor_l_01_dm
+_SUFFIX = re.compile(r"_(dstr|destroyed|burn|burned|dead|wreck|dmg|dm|xray)$")
+
+
+def strip_suffix(node_name):
+    """去掉状态后缀，得到"同一块板"的基名（`ex_armor_l_01_dstr` → `ex_armor_l_01`）。"""
+    return dynmodel.classify_node(node_name)[2]
+
+
+def part_key(node_name):
+    """模型节点名 → 候选 DamageParts 键（按优先级）。"""
+    n = str(node_name or "").lower()
+    out = [n]
+    base = strip_suffix(n)
+    out.append(base + "_dm")
+    out.append(base)
+    if dynmodel.classify_node(n)[1] in dynmodel.INTACT_SUFFIXES:
+        out.append(base + "_dstr")
+    seen = set()
+    return [x for x in out if not (x in seen or seen.add(x))]
+
+
+# ------------------------------------------------------------------ 中文名
+_CN_RULES = [
+    (r"^body_front", "车体首下"), (r"^superstructure_front", "车体首上"),
+    (r"^superstructure_side", "车体上段侧面"), (r"^superstructure_back", "车体上段后面"),
+    (r"^body_side", "车体侧面"), (r"^body_back", "车体后面"),
+    (r"^body_top", "车体顶部"), (r"^body_bottom", "车体底部"),
+    (r"^body_shield", "车体侧裙板"),
+    (r"^turret_0*1_front", "炮塔正面 I"), (r"^turret_0*2_front", "炮塔正面 II"),
+    (r"^turret_0*1_back", "炮塔后面 I"), (r"^turret_0*2_back", "炮塔后面 II"),
+    (r"^turret_0*2_side", "炮塔侧面 II"), (r"^turret_side", "炮塔侧面"),
+    (r"^turret_back", "炮塔后面"), (r"^turret_top|^turret_03_top", "炮塔顶部"),
+    (r"^turret_bottom", "炮塔底部"), (r"^turret_commander", "车长指挥塔"),
+    (r"^gun_mask_0*2|^gun_mask", "炮盾（脸）"), (r"^gun_barrel_armor", "炮管护套"),
+    (r"^gun_trunnion", "炮耳轴"), (r"^gun_barrel", "炮管"),
+    (r"breech", "炮闩"), (r"^gun_", "火炮部件"),
+    (r"^ex_armor_turret", "炮塔附加装甲"), (r"^ex_armor_body", "车体附加装甲"),
+    (r"^ex_armor", "附加装甲"), (r"^ex_decor", "外部装饰件"),
+    (r"^ex_lantern", "车灯"), (r"^ex_", "外部挂件"),
+    (r"^track_l", "左履带"), (r"^track_r", "右履带"), (r"^track", "履带"),
+    (r"^wheel_l_drive", "左主动轮"), (r"^wheel_r_drive", "右主动轮"),
+    (r"^wheel_l_back", "左诱导轮"), (r"^wheel_r_back", "右诱导轮"),
+    (r"^wheel_l", "左负重轮"), (r"^wheel_r", "右负重轮"), (r"^wheel", "负重轮"),
+    (r"^suspension|^spring", "悬挂"), (r"^fuel_tank", "油箱"),
+    (r"^ammo", "弹药架"), (r"^engine", "发动机"), (r"^transmission", "传动装置"),
+    (r"^crew", "乘员舱"), (r"^armor", "装甲"), (r"^hatch", "舱盖"),
+    (r"^optic", "观瞄设备"), (r"^cannon_breech", "炮闩"), (r"^commander", "车长设备"),
+    (r"^hull", "车体主结构"), (r"^decor", "装饰件"), (r"^antenna", "天线"),
+    (r"machinegun|^mg_", "机枪"), (r"^track", "履带"),
+    (r"^drive_turret", "炮塔驱动"), (r"^turret_hydraulics", "炮塔液压"),
+    (r"^radiator", "散热器"), (r"^radio_station", "电台"),
+    (r"^electronic_equipment", "电子设备"), (r"^fire_control_system", "火控系统"),
+    (r"^power_system", "供电系统"), (r"^autoloader", "自动装弹机"),
+    (r"^submodule", "内部结构件"), (r"^composite_armor", "复合装甲层"),
+    (r"^inner_armor", "内部装甲"), (r"^driver", "驾驶员"), (r"^gunner", "炮手"),
+    (r"^loader", "装填手"), (r"^commander", "车长"),
+]
+_CN_COMPILED = [(re.compile(a), b) for a, b in _CN_RULES]
+
+
+def cn_name(node_name):
+    s = str(node_name or "").lower()
+    for rx, cn in _CN_COMPILED:
+        if rx.search(s):
+            return cn
+    return ""
+
+
+# ------------------------------------------------------------------ 分层
+# 四层：外部附加装甲 / 车体炮塔主装甲 / 内部装甲与内部模块 / 其它。
+# 规则是**有序**的，第一条命中的为准；`layerWhy` 会把命中的那条理由一起返回，
+# 前端面板和图例直接显示它，免得"为什么这块算外部"说不清。
+LAYERS = ("outer", "hull", "inner", "other")
+LAYER_LABEL = {"outer": "外部", "hull": "车体", "inner": "内部", "other": "其它"}
+LAYER_FULL = {"outer": "外部 / 附加装甲", "hull": "车体 / 炮塔主装甲",
+              "inner": "内部装甲 / 内部模块", "other": "其它"}
+
+BUCKETS = ("hull", "turret", "mask", "other")
+BUCKET_LABEL = {"hull": "车体", "turret": "炮塔", "mask": "炮盾", "other": "其它"}
+_BUCKET_OF_GROUP = {"hull": "hull", "turret": "turret", "mask": "mask"}
+
+# 内部模块前缀：`_dmg` 与 `_xray` 共用同一张表，保证同一个部件在两套模型里落到同一层
+_MODULE_PREFIXES = (
+    "engine", "transmission", "radiator", "power_system", "electronic_equipment",
+    "radio_station", "fire_control_system", "sensor", "optic", "ammo", "fuel_tank",
+    "cannon_breech", "autoloader", "drive_turret", "turret_hydraulics", "crew",
+)
+# 主装甲（车体/炮塔/炮盾）名字前缀
+_HULL_PREFIXES = ("body_", "superstructure_", "hull", "turret", "mask", "gun_mask",
+                  "hatch", "case_", "upper_hull", "lower_hull", "armor")
+_CREW_RE = re.compile(r"^(driver|gunner|loader|commander|machine_gunner)(_\d+)?$")
+_ENGINE_RE = re.compile(r"^engine(\d+)?$")
+# 挂在车体上的外部件（侧裙板 / 装饰板 / 车灯）：部位归"车体"
+_SIDE_HULL_PREFIXES = ("ex_armor_l", "ex_armor_r", "ex_armor_0", "ex_armor_1", "ex_armor_2",
+                       "ex_armor_3", "ex_decor_l", "ex_decor_r", "ex_decor_0",
+                       "ex_lantern", "ex_track")
+# 飞机外观模型里的**特效节点**（不是机体几何，不该当可点部件渲染）。
+# 全量扫描 404 个 aircrafts/*.grp（155,621 个节点名）后统计到的实际特效前缀：
+#   flare*       排气焰（各 4 三角的小片，含 flare_aim_7 / fuse_flare / tail_flare 等变体）
+#   fire*        发动机起火 / 排气管火焰（fire1_1 … fire6_24）
+#   prop_side*   螺旋桨桨盘侧视（转速可视化的透明片）
+#   jet_flame*   喷气机加力/尾喷火焰（F-4 上实测 588 三角、长 9m 的火焰 plume）
+#   emtr_*       Dagor 发射器（emtr_exhaust / emtr_flare，排气焰发射点）
+# 注意：flame/smoke/afterburn/torch/jetfire 这些名字在 404 个包里**一个都没有**，
+# 不必加入；exhaust 只出现在 exhaust_shutter（P-47 涡轮废气活门，是实体）与
+# emtr_exhaust（发射器），所以也不加裸 "exhaust"，避免误删实体件。
+#
+# **nozzle 不在这里**：实测 nozzle 在 F-4 / MiG-21 / Su-7 / F/A-18 / Lightning 等
+# 全部是**实体发动机喷管**（金属花瓣/圆环，围绕尾喷轴一圈），只是三角密度不同
+# （F-4 花瓣 12~16 三角、Su-7 圆环 171 三角 + 3168 三角端面），不是特效层。
+# 加力/尾喷**火焰**是 jet_flame*（444/588 三角 plume），已在上面；把 nozzle 也删掉
+# 就会把 Su-7 / MiG-23 / F/A-18 这些实体喷管（发动机一部分）整个删掉 →「发动机被删」。
+_AIR_EFFECT_PREFIXES = ("flare", "fire", "prop_side", "jet_flame", "emtr_")
+
+# 螺旋桨/旋翼节点名（只用来圈定"哪些节点是螺旋桨"，blur vs 叶片靠顶点几何判断，
+# 绝不靠 prop02/prop03 这种名字一刀切）。含 propeller_shaft / prop_pitch 等，它们
+# 由几何判断兜底（太小或非空心方片都判叶片/实体，不会被半透明）。
+_PROP_GEOM_RE = re.compile(r"prop|rotor|propeller")
+
+
+def _is_blur_billboard(pts):
+    """判断一个螺旋桨子块的顶点投影是不是 blur 公告板（空心方片/圆盘）而非叶片。
+
+    实测全机队 5883 个 prop/rotor/propeller 子块的顶点投影到 YZ（桨盘平面）后：
+      * 叶片：顶点沿半径**连续**分布（hub→桨尖，2~4 条臂），中间环带
+        (0.25R~0.6R) 必有顶点（2 叶桨至少 ~4%，4 叶桨 11%~63%）。
+      * blur 公告板：正方形/圆盘**轮廓**，顶点只落在中心 hub(<0.25R) + 外圈
+        （四角=1.0R、方边中点=0.707R），0.25R~0.6R 这一段**完全为空**。
+    因此「0.25R~0.6R 环带顶点数为 0」是空心公告板的充分必要条件；叶片必然 >0。
+    宁保守：顶点太少 / 半径太小的都判叶片（不半透明），绝不误半透明叶片。
+    """
+    if len(pts) < 8:
+        return False
+    ys = [p[1] for p in pts]
+    zs = [p[2] for p in pts]
+    cy = (min(ys) + max(ys)) / 2
+    cz = (min(zs) + max(zs)) / 2
+    rs = [math.hypot(p[1] - cy, p[2] - cz) for p in pts]
+    r = max(rs)
+    if r < 0.8:
+        return False                       # 太小（hub / 轴 / 小件 / 喷气机风扇），不是桨盘公告板
+    mid = sum(1 for rr in rs if 0.25 * r < rr < 0.6 * r)
+    return mid == 0
+
+
+def _mark_prop_blur(merged):
+    """按顶点几何给螺旋桨子块打 propBlur 标记（在拼装完、_reindex 之后调用）。
+
+    只对名字带 prop/rotor/propeller 的子块做顶点投影判断，其余一律 False。
+    merged 里已经带了 world 坐标的 vertices / indices 与每个子块的 start/count。
+    """
+    idx = merged["indices"]
+    verts = merged["vertices"]
+    nv = len(verts) // 3
+    for s in merged["submeshes"]:
+        s["propBlur"] = False
+        base = s.get("base") or s.get("name") or ""
+        if not _PROP_GEOM_RE.search(base):
+            continue
+        seen = set()
+        pts = []
+        for k in range(s["start"], s["start"] + s["count"]):
+            vi = idx[k]
+            if vi >= nv or vi in seen:
+                continue
+            seen.add(vi)
+            pts.append((verts[vi * 3], verts[vi * 3 + 1], verts[vi * 3 + 2]))
+        s["propBlur"] = _is_blur_billboard(pts)
+
+
+def _is_crew(base):
+    return bool(_CREW_RE.match(base))
+
+
+def classify_layer(node, part=None, source="dmg"):
+    """节点名/部件 → (layer, why)。规则顺序即优先级。"""
+    raw = str(node or "").lower()
+    base = strip_suffix(raw)
+    group = str((part or {}).get("group") or "").lower()
+    pname = str((part or {}).get("name") or "").lower()
+    key = strip_suffix(pname) if pname else base
+
+    # ── 1 外部 / 附加装甲
+    if group == "body_shields":
+        return "outer", "组 body_shields（外部附加装甲）"
+    if key.startswith("ex_") or base.startswith("ex_"):
+        return "outer", "名字以 ex_ 开头（外部 / 附加件）"
+
+    # ── 2 内部装甲 / 内部模块
+    if group == "inner_armor" or key.startswith("inner_armor"):
+        return "inner", "inner_armor（内部装甲）"
+    if key.startswith("composite_armor") or base.startswith("composite_armor"):
+        return "inner", "composite_armor_*（复合装甲层）"
+    if key.startswith("submodule") or base.startswith("submodule"):
+        return "inner", "submodule（内部结构件）"
+    if group in W.INTERNAL_GROUPS:
+        return "inner", "组 %s（内部件）" % group
+    if _is_crew(key) or _is_crew(base):
+        return "inner", "乘员"
+    for pre in _MODULE_PREFIXES:
+        if key.startswith(pre) or base.startswith(pre):
+            return "inner", "内部模块 %s*" % pre
+
+    # ── 3 车体 / 炮塔 / 炮盾主装甲
+    if key.startswith("gun_trunnion") or base.startswith("gun_trunnion"):
+        return "hull", "gun_trunnion（炮耳轴）"
+    if base in ("@root", "root") or base.startswith("bone_"):
+        return "hull", "车身外形粗块（骨骼 %s）" % base
+    for pre in _HULL_PREFIXES:
+        if key.startswith(pre) or base.startswith(pre):
+            return "hull", "主装甲 %s*" % pre
+    if group in _BUCKET_OF_GROUP:
+        return "hull", "组 %s（主装甲）" % group
+
+    # ── 4 剩下的
+    if source == "xray":
+        return "inner", "X 光模型内部模块"
+    return "other", "没命中任何层规则，归其它"
+
+
+def classify_bucket(node, part=None, has_turret_group=True):
+    """部位分桶：车体 / 炮塔 / 炮盾 / 其它（按名字 + DamageParts 组名）。
+
+    * `gun_mask*` / `mask` → 炮盾
+    * 名字带 `turret` → 炮塔；但**没有 turret 组**的车（斐迪南这类固定战斗室）
+      名字里的 turret_* 其实是战斗室，归车体
+    * `body_*` / `superstructure_*` / `@root` / 舱盖 → 车体
+    * 裙板类 `ex_armor_l|r|0*`、`ex_decor_l|r|0*`、车灯 → 车体（挂在车体侧面/前后）
+    * 负重轮 / 悬挂 / 履带 / 炮管 / 其它挂件 → 其它
+    """
+    raw = str(node or "").lower()
+    base = strip_suffix(raw)
+    group = str((part or {}).get("group") or "").lower()
+    pname = str((part or {}).get("name") or "").lower()
+    key = strip_suffix(pname) if pname else base
+    for k in (key, base):
+        if "mask" in k:
+            return "mask", "名字含 mask（炮盾）"
+    for k in (key, base):
+        if "turret" in k:
+            if has_turret_group:
+                return "turret", "名字含 turret（炮塔）"
+            return "hull", "名字含 turret，但这台车没有 turret 组（固定战斗室）→ 车体"
+    for k in (key, base):
+        if k.startswith(("body_", "superstructure_")) or k in ("@root", "root") \
+                or k.startswith(("hull", "hatch", "case_")):
+            return "hull", "名字是车体/战斗室（%s）" % k
+    for k in (key, base):
+        if k.startswith(_SIDE_HULL_PREFIXES):
+            return "hull", "挂在车体上的外部件（%s）" % k
+    for gname, bucket in _BUCKET_OF_GROUP.items():
+        if group.startswith(gname):
+            return bucket, "组 %s" % group
+    return "other", "其它"
+
+
+# ------------------------------------------------------------------ 部件表
+def _part_index(tank_page):
+    """名字 -> 装甲字段（含继承后的值）。"""
+    idx = {}
+    for p in tank_page.get("parts") or []:
+        idx[p["name"].lower()] = p
+    return idx
+
+
+def _match_part(node_name, idx):
+    for k in part_key(node_name):
+        hit = idx.get(k)
+        if hit:
+            return hit
+    return None
+
+
+def _has_turret_group(tank_page):
+    for p in tank_page.get("parts") or []:
+        if str(p.get("group") or "").lower().startswith("turret"):
+            return True
+    return False
+
+
+# ------------------------------------------------------------------ 网格
+def _node_transforms(g, model, prefer):
+    """取 `<model><prefer>_skeleton` 的节点世界矩阵；拿不到就返回空表（部件会堆在原点）。"""
+    for name in (model + prefer + "_skeleton", model + "_skeleton"):
+        if g.entry(name):
+            try:
+                return dynmodel.parse_skeleton(g.resource(name)), name
+            except Exception as e:
+                return {}, "解码失败：" + str(e)[:100]
+    return {}, None
+
+
+def _engine_info(g, model, submeshes):
+    """发动机几何到底在哪：先查已经解出来的 `_dmg` 部件，再查 `_xray` 的骨架（不解模型）。"""
+    dmg_hits = [s for s in submeshes
+                if s.get("source") == "dmg" and _ENGINE_RE.match(s.get("base") or "")]
+    dmg_total = sum(1 for s in submeshes if s.get("source") == "dmg")
+    xray_hits, xray_skel = [], None
+    try:
+        xn = model + "_xray_skeleton"
+        if g.entry(xn):
+            names = dynmodel.parse_skeleton(g.resource(xn))
+            xray_skel = xn
+            xray_hits = sorted(n for n in names if _ENGINE_RE.match(strip_suffix(n)))
+    except Exception:
+        xray_hits, xray_skel = [], None
+    xray_loaded = any(s.get("source") == "xray" for s in submeshes)
+    if dmg_hits:
+        note = "发动机几何在 _dmg 里（%d 个：%s），橙色渲染" % (
+            len(dmg_hits), ", ".join(s["name"] for s in dmg_hits[:4]))
+    elif xray_hits and xray_loaded:
+        note = ("该车 _dmg 不含发动机网格（已核实 %d 个 _dmg 部件全无 engine*）；"
+                "_xray 里有 %s，已橙色渲染" % (dmg_total, ", ".join(xray_hits)))
+    elif xray_hits:
+        note = ("该车 _dmg 不含发动机网格（已核实 %d 个 _dmg 部件全无 engine*）；"
+                "_xray 骨架里有 %s —— 勾「X 光内部模块」即可显示并改马力"
+                % (dmg_total, ", ".join(xray_hits)))
+    else:
+        note = "该车 _dmg 与 _xray 都不含发动机网格（_dmg %d 个部件、_xray 骨架 %s）" % (
+            dmg_total, "有" if xray_skel else "缺")
+    return {"inDmg": len(dmg_hits), "inXray": len(xray_hits), "xrayLoaded": xray_loaded,
+            "xraySkeleton": xray_skel, "dmgParts": dmg_total,
+            "names": [s["name"] for s in dmg_hits] + xray_hits, "note": note}
+
+
+def _collision_plates(g, model):
+    """解码 `<model>_collision`，返回主装甲板（layer==hull）的逐板网格（世界坐标）。
+
+    碰撞壳里 198 块 = 完整 DamageParts 集合：主装甲（body_/superstructure_/turret_/
+    gun_mask …）用这里解出来的精确逐板几何；ex_* 附加装甲、履带/炮管、内部模块
+    （发动机/弹药/乘员）仍走 `_dmg` / `_xray`，不重复收。所以这里只收 layer==hull。
+
+    返回 dict 与 dynmodel.build_mesh 同构：{vertices, indices, submeshes, bbox}，
+    每个 submesh = {name, start, count, bbox, state, suffix, base}。
+    没有 collision 资源 / 解码失败时返回 None（该载具仍能看 _dmg + 车身底图）。
+    """
+    cname = str(model) + "_collision"
+    if not g.entry(cname):
+        return None
+    try:
+        _, nodes, _, _ = collision_decode.parse_data(g.resource(cname))
+    except Exception:
+        return None
+    verts = []
+    idx = []
+    subs = []
+    lo = [1e30] * 3
+    hi = [-1e30] * 3
+    for n in nodes:
+        if classify_layer(n.name, None, "collision")[0] != "hull":
+            continue
+        if not n.vertices or not n.indices:
+            continue
+        voff = len(verts) // 3
+        start = len(idx)
+        sub_lo = [1e30] * 3
+        sub_hi = [-1e30] * 3
+        for p in n.vertices:
+            w = collision_decode.apply_node_tm(n, p)
+            verts.extend((w[0], w[1], w[2]))
+            for k in range(3):
+                if w[k] < sub_lo[k]:
+                    sub_lo[k] = w[k]
+                if w[k] > sub_hi[k]:
+                    sub_hi[k] = w[k]
+                if w[k] < lo[k]:
+                    lo[k] = w[k]
+                if w[k] > hi[k]:
+                    hi[k] = w[k]
+        nv = len(n.vertices)
+        for vi in n.indices:
+            if 0 <= vi < nv:
+                idx.append(voff + vi)
+        if len(idx) == start:
+            continue
+        _, sfx, base = dynmodel.classify_node(n.name)
+        subs.append({"name": n.name, "start": start, "count": len(idx) - start,
+                     "state": "intact", "suffix": sfx, "base": base,
+                     "bbox": [sub_lo, sub_hi]})
+    if not subs:
+        lo = hi = [0.0, 0.0, 0.0]
+    return {"vertices": verts, "indices": idx, "submeshes": subs, "bbox": [lo, hi]}
+
+
+def _build_payload(unit, tank_page, kind, use_body=True, use_xray=False):
+    model = tank_page.get("model")
+    if not model:
+        raise ValueError("这台载具的 blk 里没有 model 字段，找不到模型包")
+    g = grp.open_unit(unit, model)
+    warnings = []
+
+    # 0.5) 碰撞壳先解出来：既拿主装甲板的精确逐板几何（世界坐标），也用它的基名
+    #     压掉 `_dmg` 里同名的粗块（碰撞壳优先）。
+    col = _collision_plates(g, model)
+    col_hull_bases = set(s["base"] for s in col["submeshes"]) if col else set()
+
+    # 1) 伤害模型（可点选；完好与残骸都收下，靠 state 区分）
+    dm_name = g.dynamic_model(model=model, prefer="_dmg")
+    dm = dynmodel.parse(g.resource(dm_name))
+    skel, skel_name = _node_transforms(g, model, "_dmg")
+    if not skel:
+        warnings.append("伤害模型的骨架没读到（%s），部件会堆在原点" % (skel_name or "缺资源"))
+    lod = 1 if len(dm["lods"]) > 1 else 0
+
+    # 飞机没有 `<model>_dmg` 伤害模型：`dynamic_model(prefer="_dmg")` 会退回外观模型
+    # `<model>`（实测 411 个飞机 grp 里 0 个有 _dmg；飞机的 _xray 在单独的
+    # aircraft_xray.grp 里，也不在家族包里）。外观模型里 `_dmg` 后缀 = 损坏状态
+    # （prop01_1_dmg 是打坏/顺桨后的螺旋桨），与坦克伤害模型相反；flare/fire/
+    # prop_side 这类特效节点也不是机体。这里把两者都从"可点部件"里剥掉。
+    is_air = kind == "air"
+    air_effect_bases = set()
+    if is_air:
+        for r in dm["lods"][lod]["rigids"]:
+            base = dynmodel.classify_node(r["node"])[2]
+            if base.startswith(_AIR_EFFECT_PREFIXES):
+                air_effect_bases.add(base)
+
+    # 0) 外观模型先解出来：它决定"哪些 `_dmg` 网格要让位"
+    #    **炮管**是唯一必须让位的：`gun_barrel_dmg` 是**损坏状态**的炮管（实测比外观模型短
+    #    0.58 m、炮口是一撮散开的细三角），游戏里完好状态下画的是外观模型那根。所以炮管
+    #    改从外观模型取（走"完好替身"那条路），`_dmg` 那根不建。
+    PREFER_BODY_PREFIXES = ("gun_barrel",)
+    body_name = None
+    bm = None
+    bskel = {}
+    if use_body:
+        try:
+            cand = g.dynamic_model(model=model, prefer="")
+            if cand != dm_name:
+                body_name = cand
+        except Exception as e:
+            warnings.append("外观模型不可用：" + str(e)[:120])
+    if body_name:
+        try:
+            bm = dynmodel.parse(g.resource(body_name))
+            bskel, bskel_name = _node_transforms(g, model, "")
+        except Exception as e:
+            warnings.append("外观模型解码失败：" + str(e)[:160])
+            bm, body_name = None, None
+    prefer_body = set()        # 让位给外观模型的基名
+    if bm is not None:
+        s_lod = min(1, len(bm["lods"]) - 1)
+        body_bases = set(dynmodel.classify_node(r["node"])[2]
+                         for r in bm["lods"][s_lod]["rigids"])
+        for r in dm["lods"][lod]["rigids"]:
+            base = dynmodel.classify_node(r["node"])[2]
+            if base.lower().startswith(PREFER_BODY_PREFIXES) and base in body_bases:
+                prefer_body.add(base)
+        if prefer_body:
+            warnings.append("炮管改用外观模型（%s）：`_dmg` 里那套是损坏状态"
+                            % ", ".join(sorted(prefer_body)[:4]))
+
+    parts_mesh = dynmodel.build_mesh(dm, lod, node_tm=skel,
+                                     skip_bases=prefer_body | col_hull_bases | air_effect_bases,
+                                     dmg_is_damaged=is_air)
+    if parts_mesh["untransformed"]:
+        warnings.append("骨架里缺 %d 个部件节点（%s），这些按原点摆"
+                        % (len(parts_mesh["untransformed"]),
+                           ", ".join(parts_mesh["untransformed"][:4])))
+
+    merged = {"vertices": list(parts_mesh["vertices"]),
+              "indices": list(parts_mesh["indices"]),
+              "submeshes": [], "bbox": None}
+    dmg_bases = set()          # 伤害模型里出现过的全部基名
+    intact_bases = set()       # 伤害模型里**有完好网格**的基名
+    for s in parts_mesh["submeshes"]:
+        dmg_bases.add(s["base"])
+        if s["state"] == "intact":
+            intact_bases.add(s["base"])
+        merged["submeshes"].append({"name": s["name"], "count": s["count"],
+                                    "bbox": s["bbox"], "role": "part", "source": "dmg",
+                                    "state": s["state"], "suffix": s["suffix"],
+                                    "base": s["base"]})
+
+    # 1.5) 碰撞壳主装甲板：世界坐标、逐板独立（首上/首下/炮塔正面/炮盾…）
+    if col is None:
+        warnings.append("碰撞资源 %s_collision 不可用，主装甲板仍用车身粗块兜底" % model)
+    else:
+        voff = len(merged["vertices"]) // 3
+        merged["vertices"].extend(col["vertices"])
+        merged["indices"].extend(i + voff for i in col["indices"])
+        for s in col["submeshes"]:
+            merged["submeshes"].append({"name": s["name"], "count": s["count"],
+                                        "bbox": s["bbox"], "role": "part",
+                                        "source": "collision", "state": "intact",
+                                        "suffix": s["suffix"], "base": s["base"]})
+
+    # 2) 外观模型（车身底图，低 LOD；按骨骼分组，只有 @root / bone_* 这类粗块）
+    #    分两拨建：
+    #      a) 底图粗块 LOD2：跳过伤害模型里**有网格**的基名，同一块板不画两遍；
+    #      b) 完好替身 LOD1：伤害模型里**只有残骸**（`_dstr` 有、`_dmg` 没有）的板，
+    #         加上"故意让位"的炮管 —— 在外观模型里正是它的完好外观，
+    #         残骸默认藏起来，默认视图画替身 → 默认看到的就是没坏的车。
+    body_lod = None
+    standin_lod = None
+    body_skipped = 0
+    standin_bases = set(b for b in dmg_bases if b not in intact_bases) | set(prefer_body)
+    if body_name and bm is not None:
+        try:
+            body_lod = min(2, len(bm["lods"]) - 1)
+            # 底图粗块要跳过"伤害模型已经画了"和"要由替身来画"的全部基名，否则同一块板画两遍
+            body = dynmodel.build_mesh(bm, body_lod, node_tm=bskel,
+                                       skip_bases=dmg_bases | standin_bases)
+            body_skipped = body.get("skipped", 0)
+            voff = len(merged["vertices"]) // 3
+            merged["vertices"].extend(body["vertices"])
+            merged["indices"].extend(i + voff for i in body["indices"])
+            for s in body["submeshes"]:
+                merged["submeshes"].append({"name": s["name"], "count": s["count"],
+                                            "bbox": s["bbox"], "role": "body",
+                                            "source": "body", "state": "intact",
+                                            "suffix": s["suffix"], "base": s["base"]})
+        except Exception as e:
+            warnings.append("外观模型解码失败：" + str(e)[:160])
+            body_name = None
+            body_lod = None
+        # b) 只有残骸的板（+ 让位的炮管）→ 用外观模型的高 LOD 建完好替身
+        if bm is not None and standin_bases:
+            try:
+                standin_lod = min(1, len(bm["lods"]) - 1)
+                stn = dynmodel.build_mesh(bm, standin_lod, node_tm=bskel,
+                                          only_bases=standin_bases)
+                if stn["submeshes"]:
+                    voff = len(merged["vertices"]) // 3
+                    merged["vertices"].extend(stn["vertices"])
+                    merged["indices"].extend(i + voff for i in stn["indices"])
+                    for s in stn["submeshes"]:
+                        merged["submeshes"].append({
+                            "name": s["name"], "count": s["count"], "bbox": s["bbox"],
+                            "role": "body", "source": "body", "state": "intact",
+                            "suffix": s["suffix"], "base": s["base"],
+                            "standInFor": s["base"],
+                            "standInWhy": ("prefer_body" if s["base"] in prefer_body
+                                           else "no_intact_dmg")})
+            except Exception as e:
+                warnings.append("完好替身没建出来（%s）：%s"
+                                % (", ".join(sorted(standin_bases)[:4]), str(e)[:120]))
+
+    # 3) X 光模型（内部模块；默认不解，勾了才解）
+    xray_name = None
+    if use_xray:
+        xn = model + "_xray"
+        if not g.entry(xn):
+            warnings.append("这台载具的 grp 里没有 %s，X 光内部模块不可用" % xn)
+        else:
+            try:
+                xm = dynmodel.parse(g.resource(xn))
+                xskel, xskel_name = _node_transforms(g, model, "_xray")
+                if not xskel:
+                    warnings.append("X 光模型的骨架没读到（%s），模块会堆在原点"
+                                    % (xskel_name or "缺资源"))
+                xlod = 0
+                xr = dynmodel.build_mesh(xm, xlod, node_tm=xskel)
+                voff = len(merged["vertices"]) // 3
+                merged["vertices"].extend(xr["vertices"])
+                merged["indices"].extend(i + voff for i in xr["indices"])
+                for s in xr["submeshes"]:
+                    merged["submeshes"].append({"name": s["name"], "count": s["count"],
+                                                "bbox": s["bbox"], "role": "part",
+                                                "source": "xray", "state": "intact",
+                                                "suffix": s["suffix"], "base": s["base"]})
+                xray_name = xn
+            except Exception as e:
+                warnings.append("X 光模型解码失败：" + str(e)[:160])
+
+    # 4) 残骸 / 完好 配对
+    #    一块板可能有三种来源：`_dmg` 完好网格 / `_dmg` 残骸网格 / 外观模型里的完好替身。
+    #    默认视图只要"完好"那一份：
+    #      * 有完好网格   → 画它，残骸默认藏
+    #      * 只有残骸     → 有替身就画替身、藏残骸
+    #      * 只有残骸且没替身 → 只能画残骸，前端标「仅损毁模型可用」
+    standin_ok = set(s["base"] for s in merged["submeshes"] if s.get("standInFor"))
+    for s in merged["submeshes"]:
+        base = s["base"]
+        if s["source"] == "body":
+            s["siblingIntact"] = False
+            s["onlyDestroyed"] = False
+            s["hiddenByDefault"] = False
+            s.setdefault("standInFor", None)
+            s["destroyedBase"] = bool(s["standInFor"])
+            continue
+        if s["source"] != "dmg":
+            s["standInFor"] = None
+            s["siblingIntact"] = False
+            s["onlyDestroyed"] = False
+            s["hiddenByDefault"] = False
+            s["destroyedBase"] = False
+            continue
+        destroyed = s["state"] == "destroyed"
+        has_intact = base in intact_bases
+        has_standin = base in standin_ok
+        s["standInFor"] = None
+        s["siblingIntact"] = bool(destroyed and has_intact)
+        s["onlyDestroyed"] = bool(destroyed and not has_intact and not has_standin)
+        s["hiddenByDefault"] = bool(destroyed and (has_intact or has_standin))
+        s["destroyedBase"] = False
+
+    _reindex(merged)
+    _mark_prop_blur(merged)
+    stats = _stats(merged)
+    stats["dmgResource"] = dm_name
+    stats["bodyResource"] = body_name
+    stats["xrayResource"] = xray_name
+    stats["skeleton"] = skel_name
+    stats["skeletonNodes"] = len(skel)
+    stats["dmgLod"] = lod
+    stats["bodyLod"] = body_lod
+    stats["lodCount"] = len(dm["lods"])
+    stats["sourceNodes"] = len(dm["names"])
+    stats["bodySkipped"] = max(0, body_skipped)
+    stats["standinLod"] = standin_lod
+    stats["standinBases"] = sorted(standin_bases)
+    stats["preferBody"] = sorted(prefer_body)
+    stats["collisionResource"] = (model + "_collision") if col is not None else None
+    stats["collisionPlates"] = len(col["submeshes"]) if col is not None else 0
+    stats["collisionSkippedDmg"] = len(col_hull_bases & dmg_bases) if col is not None else 0
+    stats["engine"] = _engine_info(g, model, merged["submeshes"])
+    return merged, stats, warnings
+
+
+def _reindex(merged):
+    """按顺序累加每个子块在 indices 里的区间（拼装后必须重算 start）。"""
+    at = 0
+    for s in merged["submeshes"]:
+        s["start"] = at
+        at += s["count"]
+
+
+def _stats(merged):
+    v = merged["vertices"]
+    lo = [1e30] * 3
+    hi = [-1e30] * 3
+    for i in range(0, len(v), 3):
+        for k in range(3):
+            if v[i + k] < lo[k]:
+                lo[k] = v[i + k]
+            if v[i + k] > hi[k]:
+                hi[k] = v[i + k]
+    if lo[0] > hi[0]:
+        lo, hi = [0, 0, 0], [0, 0, 0]
+    merged["bbox"] = [lo, hi]
+    return {"vertices": len(v) // 3, "indices": len(merged["indices"]),
+            "triangles": len(merged["indices"]) // 3,
+            "submeshes": len(merged["submeshes"])}
+
+
+def _decorate(geom, stats, tank_page, warnings):
+    """把装箱值/中文名/装甲字段/分层挂到每个子块上（每次请求都重算，改动后立刻生效）。"""
+    idx = _part_index(tank_page)
+    has_turret = _has_turret_group(tank_page)
+    subs = []
+    matched = 0
+    layers = {k: 0 for k in LAYERS}
+    layer_tris = {k: 0 for k in LAYERS}
+    buckets = {k: 0 for k in BUCKETS}
+    state_count = {"intact": 0, "destroyed": 0}
+    only_destroyed = 0
+    hidden_default = 0
+    for s in geom["submeshes"]:
+        p = _match_part(s["name"], idx)
+        layer, layer_why = classify_layer(s["name"], p, s.get("source") or "dmg")
+        bucket, bucket_why = classify_bucket(s["name"], p, has_turret)
+        cn = cn_name(p["name"] if p else s["name"])
+        tris = s["count"] // 3
+        row = {"name": s["name"], "cn": cn, "start": s["start"], "count": s["count"],
+               "bbox": [[round(c, 4) for c in s["bbox"][0]],
+                        [round(c, 4) for c in s["bbox"][1]]],
+               "role": s["role"], "source": s.get("source") or "dmg",
+               "part": p["name"] if p else None,
+               "group": p["group"] if p else None,
+               "zone": p["zone"] if p else None,
+               "zoneLabel": p["zoneLabel"] if p else None,
+               "internal": bool(p["internal"]) if p else False,
+               "nonArmor": bool(p["nonArmor"]) if p else False,
+               "layer": layer, "layerLabel": LAYER_LABEL[layer], "layerWhy": layer_why,
+               "bucket": bucket, "bucketLabel": BUCKET_LABEL[bucket],
+               "bucketWhy": bucket_why,
+               "state": s.get("state") or "intact",
+               "suffix": s.get("suffix"),
+               "base": s.get("base") or strip_suffix(s["name"]),
+               "module": bool(s.get("module")) or (s.get("source") == "xray"),
+               "engine": bool(_ENGINE_RE.match(s.get("base") or "")),
+               "propBlur": bool(s.get("propBlur")),
+               "siblingIntact": bool(s.get("siblingIntact")),
+               "onlyDestroyed": bool(s.get("onlyDestroyed")),
+               "hiddenByDefault": bool(s.get("hiddenByDefault")),
+               "standInFor": s.get("standInFor"),
+               "standInWhy": s.get("standInWhy"),
+               "destroyedBase": bool(s.get("destroyedBase")),
+               "armor": ({"thickness": p["thickness"], "quality": p["quality"],
+                          "class": p["class"], "max": p["max"], "hp": p["hp"],
+                          "inherited": p["inherited"]} if p else None)}
+        if p:
+            matched += 1
+        layers[layer] += 1
+        layer_tris[layer] += tris
+        buckets[bucket] += 1
+        state_count[row["state"]] = state_count.get(row["state"], 0) + 1
+        if row["onlyDestroyed"]:
+            only_destroyed += 1
+        if row["hiddenByDefault"]:
+            hidden_default += 1
+        subs.append(row)
+    stats = dict(stats)
+    stats["matched"] = matched
+    stats["matchRate"] = round(matched / max(1, len(subs)), 3)
+    stats["layers"] = layers
+    stats["layerTriangles"] = layer_tris
+    stats["buckets"] = buckets
+    stats["intact"] = state_count["intact"]
+    stats["destroyed"] = state_count["destroyed"]
+    stats["onlyDestroyed"] = only_destroyed
+    stats["hiddenByDefault"] = hidden_default
+    stats["parts"] = sum(1 for s in subs if s["role"] == "part")
+    stats["bodyBlocks"] = sum(1 for s in subs if s["role"] == "body")
+    stats["standIns"] = sum(1 for s in subs if s["standInFor"])
+    stats["xray"] = any(s["source"] == "xray" for s in subs)
+    stats["xraySubmeshes"] = sum(1 for s in subs if s["source"] == "xray")
+    stats["engine"] = dict(stats.get("engine") or {})
+    stats["engine"]["submeshes"] = sum(1 for s in subs if s["engine"])
+    stats["engine"]["ids"] = [s["name"] for s in subs if s["engine"]]
+    return {"unit": tank_page.get("unit"), "name": tank_page.get("name"),
+            "model": tank_page.get("model"), "kind": tank_page.get("kind"),
+            "layers": {k: {"label": LAYER_LABEL[k], "full": LAYER_FULL[k]} for k in LAYERS},
+            "buckets": {k: BUCKET_LABEL[k] for k in BUCKETS},
+            "vertices": geom["vertices"], "indices": geom["indices"],
+            "submeshes": subs, "bbox": [[round(c, 4) for c in geom["bbox"][0]],
+                                        [round(c, 4) for c in geom["bbox"][1]]],
+            "stats": stats, "warnings": warnings}
+
+
+def mesh_for(unit, tank_page, use_body=True, use_xray=False):
+    """对外入口。同一台车「带 / 不带 X 光」各占一份缓存，最多 CACHE_MAX 份。"""
+    t0 = time.time()
+    key = unit if not use_xray else unit + "|xray"
+    with _cache_lock:
+        hit = key in _cache
+        if hit:
+            _cache.move_to_end(key)
+            geom, stats, warnings = _cache[key]
+    if not hit:
+        geom, stats, warnings = _build_payload(unit, tank_page, tank_page.get("kind"),
+                                               use_body=use_body, use_xray=use_xray)
+        with _cache_lock:
+            _cache[key] = (geom, stats, warnings)
+            _cache.move_to_end(key)
+            while len(_cache) > CACHE_MAX:
+                _cache.popitem(last=False)
+    out = _decorate(geom, stats, tank_page, warnings)
+    out["cached"] = hit
+    out["elapsedMs"] = int((time.time() - t0) * 1000)
+    out["cacheSize"] = len(_cache)
+    out["xray"] = bool(use_xray)
+    return out
+
+
+def cache_info():
+    with _cache_lock:
+        return {"max": CACHE_MAX, "units": list(_cache.keys())}
+
+
+def clear():
+    with _cache_lock:
+        _cache.clear()
+    with _resp_lock:
+        _resp_cache.clear()
+
+
+# ------------------------------------------------------------------ 挂点俯视图
+def _convex_hull(points):
+    """2D 凸包（monotone chain）。points=[(x,z)...]，返回顶点序列（逆时针）。"""
+    pts = sorted(set((round(x, 4), round(z, 4)) for x, z in points))
+    if len(pts) <= 2:
+        return pts
+
+    def cross(o, a, b):
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+
+    lower = []
+    for p in pts:
+        while len(lower) >= 2 and cross(lower[-2], lower[-1], p) <= 0:
+            lower.pop()
+        lower.append(p)
+    upper = []
+    for p in reversed(pts):
+        while len(upper) >= 2 and cross(upper[-2], upper[-1], p) <= 0:
+            upper.pop()
+        upper.append(p)
+    return lower[:-1] + upper[:-1]
+
+
+def _concave_hull(points, bins=180):
+    """2D 凹包（角度分箱）：绕质心按角度分桶、每桶取最远点，连成凹多边形。
+    比凸包更接近真实正投影轮廓（机翼 / 机身之间的凹陷不会被凸包填平）。"""
+    pts = [(round(x, 4), round(z, 4)) for x, z in points]
+    if len(pts) <= 3:
+        return pts
+    import math
+    cx = sum(x for x, _ in pts) / len(pts)
+    cy = sum(y for _, y in pts) / len(pts)
+    buckets = {}
+    for x, y in pts:
+        ang = math.atan2(y - cy, x - cx)
+        idx = int((ang + math.pi) / (2 * math.pi) * bins) % bins
+        d = (x - cx) ** 2 + (y - cy) ** 2
+        if idx not in buckets or d > buckets[idx][1]:
+            buckets[idx] = ((x, y), d)
+    return [buckets[i][0] for i in sorted(buckets.keys())]
+
+
+def _project_silhouette(verts, indices, axis, res=160, max_tris=20000):
+    """真正的正投影轮廓：网格三角形栅格化到平面，再用 Moore 邻域追踪外边界。
+
+    栅格化保留真实投影形状（含凹陷），Moore 追踪按邻接顺序输出边界链（不炸毛）。
+    axis='top'   → XZ 平面（顶面俯视，投影方向 Y）
+    axis='front' → YZ 平面（正面：从机头向机尾看，投影方向 X）
+    返回 [[x,y]...] 轮廓顶点（米）。
+    """
+    n = len(verts) // 3
+    if n == 0 or not indices:
+        return []
+    if axis == "top":
+        px = [verts[i * 3] for i in range(n)]
+        py = [verts[i * 3 + 2] for i in range(n)]
+    else:  # front (YZ)
+        px = [verts[i * 3 + 2] for i in range(n)]
+        py = [verts[i * 3 + 1] for i in range(n)]
+    minx, maxx = min(px), max(px)
+    miny, maxy = min(py), max(py)
+    if maxx - minx < 1e-6 or maxy - miny < 1e-6:
+        return []
+    sx = res / (maxx - minx)
+    sy = res / (maxy - miny)
+    grid = [[False] * (res + 1) for _ in range(res + 1)]
+
+    def fill_tri(ax, ay, bx, by, cx, cy):
+        # 扫描线填充三角形（正确覆盖细长三角形，如机翼薄片）
+        if ay > by:
+            ax, bx, ay, by = bx, ax, by, ay
+        if ay > cy:
+            ax, cx, ay, cy = cx, ax, cy, ay
+        if by > cy:
+            bx, cx, by, cy = cx, bx, cy, by
+        y0, y2 = max(0, int(ay)), min(res, int(cy))
+        if y2 < y0:
+            return
+        for Y in range(y0, y2 + 1):
+            yy = Y + 0.5
+            xs = []
+            for (x1, y1e, x2, y2e) in ((ax, ay, bx, by), (bx, by, cx, cy), (cx, cy, ax, ay)):
+                if y1e == y2e:
+                    continue
+                t = (yy - y1e) / (y2e - y1e)
+                if 0 <= t <= 1:
+                    xs.append(x1 + (x2 - x1) * t)
+            if len(xs) >= 2:
+                xl = max(0, int(min(xs)))
+                xr = min(res, int(max(xs)))
+                row = grid[Y]
+                for X in range(xl, xr + 1):
+                    row[X] = True
+
+    ntris = len(indices) // 3
+    step = max(1, ntris // max_tris)
+    for ti in range(0, ntris, step):
+        i = ti * 3
+        a, b, c = indices[i], indices[i + 1], indices[i + 2]
+        fill_tri((px[a] - minx) * sx, (py[a] - miny) * sy,
+                 (px[b] - minx) * sx, (py[b] - miny) * sy,
+                 (px[c] - minx) * sx, (py[c] - miny) * sy)
+
+    # Moore 邻域追踪外边界（8 方向，顺时针，Y 向下）
+    dirs = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)]
+
+    def filled(X, Y):
+        return 0 <= X <= res and 0 <= Y <= res and grid[Y][X]
+
+    start = None
+    for Y in range(res + 1):
+        for X in range(res + 1):
+            if grid[Y][X]:
+                start = (X, Y)
+                break
+        if start:
+            break
+    if not start:
+        return []
+    boundary = [start]
+    c = start
+    b = (start[0] - 1, start[1])
+    for _ in range((res + 1) * (res + 1) * 4):
+        db = 0
+        for k, d in enumerate(dirs):
+            if (b[0] - c[0], b[1] - c[1]) == d:
+                db = k
+                break
+        nxt = None
+        for m in range(1, 9):
+            d = dirs[(db + m) % 8]
+            nx, ny = c[0] + d[0], c[1] + d[1]
+            if filled(nx, ny):
+                nxt = (nx, ny)
+                pd = dirs[(db + m - 1) % 8]
+                b = (c[0] + pd[0], c[1] + pd[1])
+                break
+        if nxt is None:
+            break
+        if nxt == start:
+            break
+        boundary.append(nxt)
+        c = nxt
+    if len(boundary) < 3:
+        return []
+    pts = [(minx + X / sx, miny + Y / sy) for X, Y in boundary]
+    # 平滑（滑动平均，减轻栅格阶梯毛刺）
+    m = len(pts)
+    if m > 12:
+        k = 2
+        sm = []
+        for i in range(m):
+            sxx = syy = 0.0
+            for j in range(-k, k + 1):
+                x, y = pts[(i + j) % m]
+                sxx += x
+                syy += y
+            sm.append((sxx / (2 * k + 1), syy / (2 * k + 1)))
+        pts = sm
+    return _simplify(pts, 0.06)
+
+
+def _simplify(points, eps):
+    """Douglas-Peucker 折线简化（闭合多边形，保留外形、去锯齿）。"""
+    if len(points) <= 4:
+        return points
+    ax, ay = points[0]
+    bx, by = points[-1]
+    dmax = -1.0
+    idx = 0
+    for i in range(1, len(points) - 1):
+        x, y = points[i]
+        d = abs((bx - ax) * (ay - y) - (ax - x) * (by - ay))
+        d /= ((bx - ax) ** 2 + (by - ay) ** 2) ** 0.5
+        if d > dmax:
+            dmax = d
+            idx = i
+    if dmax > eps:
+        left = _simplify(points[:idx + 1], eps)
+        right = _simplify(points[idx:], eps)
+        return left[:-1] + right
+    return [points[0], points[-1]]
+
+
+def air_hardpoint_geo(unit, model):
+    """飞机正投影轮廓（顶面 + 正面）+ 骨架节点世界坐标（给「挂点标记」用）。
+
+    返回 {outline: [[x,z]...] 顶面轮廓(米), front: [[z,y]...] 正面轮廓(米),
+          nodes: {节点名: [x,y,z]}}。
+    轮廓来自网格三角形栅格化后的边界（真正的正投影，非点云包络）。
+    只读、不改游戏；骨架里 named 节点（bomb*/rocket*/aim_*/agm_*/mer_*/cannon*_dm…）
+    才有真实坐标，pylon_* 空锚点多为原点（前端按需要过滤）。
+    """
+    g = grp.open_unit(unit, model)
+    skel, _ = _node_transforms(g, model, "")
+    if not skel:
+        skel, _ = _node_transforms(g, model, "_dmg")
+    nodes = {}
+    for name, wtm in skel.items():
+        nodes[name] = [round(wtm[12], 4), round(wtm[13], 4), round(wtm[14], 4)]
+    outline = []
+    outline_front = []
+    try:
+        body_name = g.dynamic_model(model=model, prefer="")
+        if body_name:
+            bm = dynmodel.parse(g.resource(body_name))
+            bskel, _ = _node_transforms(g, model, "")
+            lod = min(1, len(bm["lods"]) - 1)
+            mesh = dynmodel.build_mesh(bm, lod, node_tm=bskel or skel)
+            verts = mesh["vertices"]
+            inds = mesh["indices"]
+            # 真正的正投影轮廓（栅格化网格 → 提取边界）：
+            #   顶面 = XZ 平面；正面 = YZ 平面（机头 → 机尾）
+            outline = _project_silhouette(verts, inds, "top")
+            outline_front = _project_silhouette(verts, inds, "front")
+    except Exception:
+        outline = []
+        outline_front = []
+    return {"outline": outline, "front": outline_front, "nodes": nodes}
