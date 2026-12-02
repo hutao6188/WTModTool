@@ -551,6 +551,26 @@ td input:not([data-f="class"]):not([data-f="name"]){text-align:right}
 <script>(function(){try{var d=localStorage.getItem('wt_theme');var dark=d==='dark'||(d!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);if(dark)document.documentElement.classList.add('dark');}catch(e){}})();</script>
 </head>
 <body>
+<script>
+/* 把 JS 报错直接显示在页面上（排查用，不影响正常使用） */
+(function(){
+  function show(msg){
+    try{
+      var d=document.getElementById('wt_errbar');
+      if(!d){ d=document.createElement('div'); d.id='wt_errbar';
+        d.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#7a1d1d;color:#fff;font:12px/1.5 monospace;padding:6px 10px;max-height:30vh;overflow:auto;white-space:pre-wrap;opacity:.96';
+        document.body.appendChild(d); }
+      d.textContent=(d.textContent?d.textContent+'\n':'')+msg;
+    }catch(_){}
+  }
+  window.addEventListener('error', function(e){
+    show('JS错误: '+(e.message||'')+ (e.filename?('  @'+String(e.filename).split('/').pop()+':'+e.lineno):''));
+  });
+  window.addEventListener('unhandledrejection', function(e){
+    show('未处理异常: '+(e.reason&&(e.reason.message||e.reason)||''));
+  });
+})();
+</script>
 <div id="wm" data-notice="本模组为免费创作，任何收费售卖均为诈骗，谨防上当受骗" aria-hidden="true"></div>
 <header>
   <h1>WT 改模工具 <span class="badge">v2.5.2</span></h1>
