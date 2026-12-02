@@ -3913,6 +3913,29 @@ class Store:
                                 break
                     if isinstance(src_entry, dict) and W.first(ws2, new_key) is None:
                         ws2[Name.of(new_key)] = [W.copy.deepcopy(src_entry)]
+                    # 关键修复：新条目的 weaponmask/引导类型必须按「新弹药」的真实类别重算，
+                    # 不能照抄源条目（源条目可能是炸弹 mask=8，会把导弹也标成炸弹）。
+                    ent = W.first(ws2, new_key)
+                    if isinstance(ent, dict):
+                        try:
+                            nt = self.aces.load(self.aces.resolve(new_rel))
+                            node = W.rocket_of(nt) or W.first(nt, "bomb")
+                            bt = str(W.gvt(node, "bulletType") or "").lower() if isinstance(node, dict) else ""
+                            if "aam" in bt:
+                                W.set_int(ent, "weaponmask", 0x82)   # CANNON|AAM
+                                if W.gvt(ent, "aamGuidanceType") is None:
+                                    W.set_str(ent, "aamGuidanceType", "default")
+                            elif "atgm" in bt:
+                                W.set_int(ent, "weaponmask", 0x40)
+                            elif "rocket" in bt:
+                                W.set_int(ent, "weaponmask", 0x20)
+                            elif "bomb" in bt:
+                                W.set_int(ent, "weaponmask", 0x200 if "guided" in bt else 0x8)
+                            one_mass = W.num_plain(W.gv(node, "mass"))
+                            if one_mass:
+                                W.set_float(ent, "totalBombRocketMass", float(one_mass) * max(1, mount_count))
+                        except Exception:
+                            pass
                     cp = W.first(ws2, "custom_presets")
                     if isinstance(cp, dict) and slot_index is not None:
                         for slot in W.all_of(cp, "slot"):

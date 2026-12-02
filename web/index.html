@@ -732,6 +732,15 @@ async function loadWeaponNames(){
   if(j&&typeof j==='object'&&!j.error) WN=j;
 }
 const W_KEY_PREFIXES=['bombguns_','rocketguns_','containers_','drop_tank_','gun_','bomb_','cannon_','torpedoes_','rockets_'];
+function prettyStem(stem){
+  // 把 raw 文件名变成可读名：去国别/武器类前缀、下划线转空格、每个词首字母大写
+  let s=String(stem||'').toLowerCase().replace(/\.blk$/i,'');
+  s=s.replace(/^(germ|us|ussr|uk|jp|cn|it|fr|sw|il|gr|isr)_/,'');
+  s=s.replace(/^(bombguns|rocketguns|missileguns|torpedoes|containers|groundmodels_weapons|groundmodels_weapon|gunpod|equipment)_/,'');
+  s=s.replace(/_/g,' ');
+  s=s.replace(/\b\w/g,c=>c.toUpperCase());
+  return s.trim();
+}
 function wname(key,fallback){
   const raw=String(key??'').trim();
   if(!raw) return fallback||'';
@@ -739,7 +748,7 @@ function wname(key,fallback){
   const cand=[stem];
   for(const p of W_KEY_PREFIXES){ if(stem.startsWith(p)) cand.push(stem.slice(p.length)); }
   for(const c of cand){ const cn=WN[c]; if(cn) return cn; }
-  return fallback||raw;
+  return fallback||prettyStem(stem);
 }
 
 /* 弹链 / 炮节 name（如 37mm_ger_kwk36_HE）→ 中文友好名；原始名放 tooltip */
