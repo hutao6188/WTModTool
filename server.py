@@ -190,6 +190,7 @@ BRANCH_BY_CLASS = {
     "exp_torpedo_boat": "boats", "exp_gun_boat": "boats", "exp_submarine": "boats",
 }
 CROSS_MANIFEST = Path(__file__).resolve().parent / "_cross_nation.json"
+COUNTRY_MANIFEST = Path(__file__).resolve().parent / "_change_country.json"
 
 
 def _pick_port():
@@ -3894,6 +3895,55 @@ class Store:
             self._shop_tree = None
             return {"removed": unit, "count": hit}
 
+        if kind == "change_country":
+            """改国籍：只改 wpcost.country（不碰 shop.blk，载具留在原科技树位置，树不会崩）。"""
+            unit = ch["unit"]
+            country = str(ch.get("country") or "").strip()
+            if not country:
+                raise KeyError("缺 country")
+            if not country.startswith("country_"):
+                country = "country_" + country
+            wc = self.char.load(W.WPC)
+            ent = W.first(wc, unit)
+            if not isinstance(ent, dict):
+                raise KeyError(f"wpcost 里没有 {unit}")
+            old = W.gvt(ent, "country") or ""
+            if old == country:
+                raise KeyError(f"{unit} 已经是 {country}")
+            W.set_str(ent, "country", country)
+            self.char.put(W.WPC, wc)
+            items = []
+            try:
+                items = json.loads(COUNTRY_MANIFEST.read_text(encoding="utf-8"))
+            except Exception:
+                items = []
+            items = [x for x in items if x.get("unit") != unit]
+            items.append({"unit": unit, "from": old, "to": country})
+            COUNTRY_MANIFEST.write_text(json.dumps(items, ensure_ascii=False, indent=1), encoding="utf-8")
+            return {"unit": unit, "from": old, "to": country}
+
+        if kind == "change_country_restore":
+            """把某载具的国籍恢复成改之前。"""
+            unit = ch["unit"]
+            wc = self.char.load(W.WPC)
+            ent = W.first(wc, unit)
+            if not isinstance(ent, dict):
+                raise KeyError(f"wpcost 里没有 {unit}")
+            items = []
+            try:
+                items = json.loads(COUNTRY_MANIFEST.read_text(encoding="utf-8"))
+            except Exception:
+                items = []
+            rec = next((x for x in items if x.get("unit") == unit), None)
+            old = rec["from"] if rec else (ch.get("from") or "")
+            if not old:
+                raise KeyError(f"没有 {unit} 的原国籍记录")
+            W.set_str(ent, "country", old)
+            self.char.put(W.WPC, wc)
+            items = [x for x in items if x.get("unit") != unit]
+            COUNTRY_MANIFEST.write_text(json.dumps(items, ensure_ascii=False, indent=1), encoding="utf-8")
+            return {"unit": unit, "restored": old}
+
         if kind == "cross_nation_copy":
             """跨国复制：把载具复制成新 id 放进指定国家的科技树（改国籍/跨国编队）。
 
@@ -3936,13 +3986,12 @@ class Store:
             W.set_str(ent, "country", country)
             if rank not in (None, ""):
                 W.set_int(ent, "rank", int(float(rank)))
+            # 高级载具标记：gift 非空 → 游戏把它摆进「高级载具」栏，不进研发线
+            W.set_str(ent, "gift", "mod")
             wc[Name.of(new_id)] = [ent]
             self.char.put(W.WPC, wc)
-            # ③ shop：加进目标国家分支
-            shop = self.char.load("config/shop.blk")
-            self._add_to_range(shop, country, branch, new_id, rank=rank,
-                               premium=bool(ch.get("premium")))
-            self.char.put("config/shop.blk", shop)
+            # ③ 不写 shop.blk（科技树）：高级载具由 wpcost 的 gift/event + country 决定，
+            #    游戏自己摆进高级栏，不动研发线，树不会崩
             self._shop_tree = None
             # ④ 清单
             items = self._cross_load()
@@ -4964,6 +5013,16 @@ class Handler(BaseHTTPRequestHandler):
                 countries = [str(k) for k in shop.keys()]
                 return self._send(200, {"items": items, "countries": countries,
                                         "branches": ["aviation", "helicopters", "army", "ships", "boats"]})
+            if p == "/api/country-changes":
+                # 改国籍清单（只动 wpcost.country，不碰科技树）
+                items = []
+                try:
+                    items = json.loads(COUNTRY_MANIFEST.read_text(encoding="utf-8"))
+                except Exception:
+                    items = []
+                shop = STORE.char.load("config/shop.blk")
+                countries = [str(k) for k in shop.keys()]
+                return self._send(200, {"items": items, "countries": countries})
             if p == "/api/config":
                 cfg = gameloc.read_config() or {}
                 return self._send(200, {
