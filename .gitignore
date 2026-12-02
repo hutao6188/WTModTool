@@ -16,3 +16,5 @@ _tree_src/
 # 运行产物 / 缓存（不入库）
 selftest_api.txt
 _ammolib_cache.json
+
+_custom_weapons.json

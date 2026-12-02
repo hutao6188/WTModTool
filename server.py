@@ -608,6 +608,10 @@ class Store:
             self._index_wpcost()
             self.ready = True
             note(f"就绪：{len(self.units)} 台载具 / {len(self.units)} 条索引，用时 {time.time()-t0:.1f}s")
+            try:
+                self._restore_custom_weapons()
+            except Exception:
+                pass
             threading.Thread(target=self._warm_meta, daemon=True).start()
             # 重活（弹药库 195s / 挂架库 / 弹种选项 / 航电目录 …）不再开机预跑：
             # 六个线程同时啃 aces 会把 CPU 打满、锁争用导致整个界面「卡住」。
@@ -1151,7 +1155,12 @@ class Store:
         _cache = _P(__file__).resolve().parent / "_ammolib_cache.json"
         try:
             _st = self.aces.container.stat()
-            _key = f"{_st.st_mtime_ns}:{_st.st_size}"
+            _mk = 0
+            try:
+                _mk = (Path(__file__).resolve().parent / "_custom_weapons.json").stat().st_mtime_ns
+            except Exception:
+                _mk = 0
+            _key = f"{_st.st_mtime_ns}:{_st.st_size}:{_mk}"
         except Exception:
             _key = ""
         if _key and _cache.is_file():
@@ -1244,6 +1253,7 @@ class Store:
                 "name": name, "bulletType": bt, "sub": sub, "group": grp,
                 "blk": p, "belt": None, "index": None,
                 "caliber": None, "mass": None, "speed": None, "explosiveMass": None,
+                "mod": str(p).lower() in self._mod_weapon_set(),
             })
         groups = []
         for grp in ("ap", "he", "other"):
@@ -1329,9 +1339,64 @@ class Store:
                 return self._ammo_cat
             return self._build_ammo_catalog()
 
+    def _mod_weapon_set(self):
+        """玩家自制武器的工具侧清单（只用于网页分类，不写进任何游戏文件）。"""
+        if not hasattr(self, "_mod_weapons"):
+            try:
+                p = Path(__file__).resolve().parent / "_custom_weapons.json"
+                raw = json.loads(p.read_text(encoding="utf-8"))
+                self._mod_weapons = {
+                    (str(x.get("rel")) if isinstance(x, dict) else str(x)).lower()
+                    for x in raw
+                }
+            except Exception:
+                self._mod_weapons = set()
+        return self._mod_weapons
+
+    def _mod_weapon_recipes(self):
+        if not hasattr(self, "_mod_recipes"):
+            try:
+                p = Path(__file__).resolve().parent / "_custom_weapons.json"
+                raw = json.loads(p.read_text(encoding="utf-8"))
+                self._mod_recipes = {r["rel"]: r for r in raw if isinstance(r, dict) and r.get("rel")}
+            except Exception:
+                self._mod_recipes = {}
+        return self._mod_recipes
+
+    def _mark_custom_weapon(self, rel, recipe=None):
+        s = self._mod_weapon_set()
+        s.add(str(rel).lower())
+        try:
+            if recipe:
+                self._mod_weapon_recipes()[str(rel).lower()] = recipe
+        except Exception:
+            pass
+        try:
+            p = Path(__file__).resolve().parent / "_custom_weapons.json"
+            rs = list(self._mod_weapon_recipes().values())
+            p.write_text(json.dumps(rs, ensure_ascii=False, indent=1), encoding="utf-8")
+        except Exception:
+            pass
+
+    def _restore_custom_weapons(self):
+        """开机把本地记录的自制武器重新建回内存（重启不丢）。"""
+        for rel, r in list(self._mod_weapon_recipes().items()):
+            try:
+                if self.aces.resolve(rel):
+                    continue
+                self._apply_one("custom_weapon", {"blk": r.get("parent"), "newId": r.get("id"),
+                                                  "mode": r.get("mode") or "conv",
+                                                  "fields": r.get("fields") or {}})
+            except Exception:
+                pass
+
     def _ammo_item(self, rel, gun):
         """单个弹药（原版或子弹药变体）→ 目录条目 dict。variant/parent 由调用方补。"""
         cat = W.weapon_category(gun, rel)
+        _stem_l = rel.rsplit("/", 1)[-1][:-4].lower()
+        if rel.lower() in self._mod_weapon_set() \
+                or _stem_l.endswith("_user") or "_user_" in _stem_l:
+            cat = "mod"            # 玩家自制武器（工具侧清单登记 + _user 副本）
         stem = rel.rsplit("/", 1)[-1][:-4]
         countries = self._ammo_countries(stem)
         item = {
@@ -2747,6 +2812,7 @@ class Store:
                 results.append({"kind": k, "ok": False, "error": str(e)})
         if self.aces.edited:
             self._ammo_cat = None   # aces 有改动 → 弹药管理视图缓存作废（当量等已变）
+            self._ammo_lib = None   # 同样作废弹药库（新增/自制武器要立刻出现在「+弹药」里）
             MESH.clear()            # 3D 网格几何缓存 + 响应字节缓存作废（装甲/模型已变）
         return {"ok": all(r["ok"] for r in results), "results": results,
                 "dirty": {p.key: p.dirty() for p in self.packages if p.edited}}
@@ -3276,6 +3342,98 @@ class Store:
                 wrote.append(f"bulletsCartridge={ch['bulletsCartridge']}")
             self.aces.put(rel, gun)
             return {"blk": rel, "belt": belt["id"], "wrote": wrote}
+
+        if kind == "custom_weapon":
+            """自制武器：以现有武器为母体，复制出一件新武器并可改装药 / 核弹参数。
+
+            payload: {blk: 母体武器, newId, mode: "conv"|"nuke",
+                      fields: {explosiveType, explosiveMass, dragCx, mass, length, shatter???}}
+            常规模式：只改本体的参数；核弹模式：把 bomb 块换成真实核弹模板
+            （gamedata/weapons/bombguns/us_b28_ang45.blk 的 bomb 块：iconType=bombs_heavy_nuke、
+            pressureDamage、巨大的 nearHitPower/armorPower…），再按母体外形参数覆盖。
+            阻力系数 dragCx 两种模式共用，都能改。
+            """
+            src_rel = self.aces.resolve(ch["blk"])
+            if not src_rel:
+                raise KeyError(f"母体武器不存在：{ch.get('blk')}")
+            # 热焰弹/干扰弹/烟幕不能当母体（做成核弹不合理）
+            _bad = ("flare", "chaff", "counter", "cm_", "ir_flare", "smoke", "grenade", "dispenser")
+            if any(b in src_rel.lower() for b in _bad):
+                raise KeyError("热焰弹/干扰弹/烟幕类不能作为自制武器母体")
+            # 必须整棵树深拷贝：aces.load 返回的是缓存对象，直接改会把母体武器也改掉
+            tree = W.copy.deepcopy(self.aces.load(src_rel))
+            new_id = str(ch.get("newId") or "").strip()
+            if not new_id:
+                raise KeyError("缺 newId")
+            mode = str(ch.get("mode") or "conv")
+            fields = ch.get("fields") or {}
+            node = W.first(tree, "bomb")
+            if not isinstance(node, dict):
+                r = W.rocket_of(tree)
+                node = r if isinstance(r, dict) else None
+            if not isinstance(node, dict):
+                raise KeyError("母体武器没有 bomb/rocket 块，不能改装药参数")
+
+            if mode == "nuke":
+                nrel = self.aces.resolve("gamedata/weapons/bombguns/us_b28_ang45.blk")
+                if not nrel:
+                    raise KeyError("找不到核弹模板 us_b28_ang45.blk")
+                nnode = W.first(self.aces.load(nrel), "bomb")
+                if not isinstance(nnode, dict):
+                    raise KeyError("核弹模板缺少 bomb 块")
+                nnode = W.copy.deepcopy(nnode)
+                # 保留母体的外形/弹道参数（质量、口径、长度、阻力）
+                for k_src, k_dst in (("mass", "mass"), ("caliber", "caliber"),
+                                     ("length", "length"), ("dragCx", "dragCx")):
+                    v = W.gv(node, k_src)
+                    if W.num_plain(v) is not None:
+                        W.set_float(nnode, k_dst, float(W.num_plain(v)))
+                # 火箭弹也支持压力伤害/核爆参数（实测 318/400 枚火箭有 pressureDamage），
+                # 所以火箭母体不换成 bomb 块，而是把核爆参数搬到它自己的 rocket 块上。
+                is_rocket = isinstance(W.rocket_of(tree), dict) and W.first(tree, "bomb") is None
+                if is_rocket:
+                    for nf in ("pressureDamage", "nearHitPower", "midHitPower", "farHitPower",
+                               "endHitPower", "nearArmorPower", "midArmorPower", "farArmorPower",
+                               "hitPowerMult", "explodeTreshold", "relativeVelHitShift",
+                               "relativeVelArmorShift", "iconType"):
+                        nv = W.first(nnode, nf)
+                        if nv is not None:
+                            node[Name.of(nf)] = [W.copy.deepcopy(nv)]
+                else:
+                    tree[Name.of("bomb")] = [nnode]
+                    node = nnode
+                if W.gv(tree, "tags") is None:
+                    pass
+
+            # 通用字段
+            if fields.get("explosiveType"):
+                W.set_str(node, "explosiveType", str(fields["explosiveType"]))
+            if fields.get("iconType"):
+                W.set_str(node, "iconType", str(fields["iconType"]))
+            for f_key in ("explosiveMass", "dragCx", "mass", "length", "caliber"):
+                if fields.get(f_key) not in (None, ""):
+                    W.set_float(node, f_key, float(fields[f_key]))
+            # 破片/杀伤参数（常规弹常用）
+            for f_key in ("hitPowerMult", "explodeTreshold"):
+                if fields.get(f_key) not in (None, ""):
+                    W.set_float(node, f_key, float(fields[f_key]))
+            if mode == "nuke":
+                W.set_str(node, "iconType", "bombs_heavy_nuke")
+
+            sub = "bombguns" if "bombguns" in src_rel else ("rocketguns" if "rocketguns" in src_rel else "bombguns")
+            new_rel = "gamedata/weapons/%s/%s.blk" % (sub, new_id)
+            self.aces.put_new(new_rel, tree)
+            # 归类标记只存在工具侧清单里，绝不写进武器文件（避免影响游戏导入）
+            try:
+                self._mark_custom_weapon(new_rel, {"rel": new_rel, "id": new_id,
+                                                   "parent": src_rel, "mode": mode,
+                                                   "fields": fields})
+            except Exception:
+                pass
+            return {"newRel": new_rel, "newId": new_id, "mode": mode,
+                    "parent": src_rel,
+                    "iconType": W.gvt(node, "iconType"),
+                    "hasPressure": isinstance(W.first(node, "pressureDamage"), dict)}
 
         if kind == "new_belt":
             """新建一条弹链：复制源弹链的 section，按指定顺序重建 bullet 列表。

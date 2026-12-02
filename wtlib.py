@@ -1563,6 +1563,7 @@ def set_seeker(rnode, fields):
     return wrote
 
 WEAPON_CATEGORY_CN = {
+    "mod": "玩家自制武器",
     "missile_aam": "空空导弹 AAM",
     "missile_agm": "空地导弹 AGM",
     "missile_atgm": "反坦克导弹 ATGM",

@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
@@ -553,12 +553,13 @@ td input:not([data-f="class"]):not([data-f="name"]){text-align:right}
 <body>
 <div id="wm" data-notice="本模组为免费创作，任何收费售卖均为诈骗，谨防上当受骗" aria-hidden="true"></div>
 <header>
-  <h1>WT 改模工具 <span class="badge">v2.2.0</span></h1>
+  <h1>WT 改模工具 <span class="badge">v2.3.4</span></h1>
   <span id="st" class="badge warn">连接中…</span>
   <span id="cnt" class="badge"></span>
   <input id="q" placeholder="搜索载具名或 ID…" style="width:210px">
   <div id="modeSwitch" class="mode-switch" role="tablist" aria-label="视图切换">
     <button id="modeVehicle" class="on" role="tab" aria-selected="true">载具</button>
+    <button id="modeMod" role="tab" aria-selected="false" title="玩家自制武器（用母体复制的自制炸弹/火箭，可核弹化）">玩家自制武器</button>
     <button id="modeAmmo" role="tab" aria-selected="false">弹药</button>
   </div>
   <div id="viewSwitch" class="mode-switch" role="tablist" aria-label="载具视图">
@@ -940,21 +941,24 @@ async function flushPendingEdits(){
 }
 
 /* ==================================================================== 全局弹药管理视图（新增：搜索栏右侧「载具 / 弹药」滑块开关） */
-let mode='vehicle';        // 'vehicle' | 'ammo'
+let mode='vehicle';        // 'vehicle' | 'ammo' | 'mod'
 let AMMO_CAT=null;         // /api/ammo-catalog 缓存
+let MOD_ONLY=false;        // 只看「玩家自制武器」
 
 function setMode(m){
   if(m===mode) return;
   flushPendingEdits().then(()=>{
     mode=m;
     const v=m==='vehicle';
+    MOD_ONLY=(m==='mod');
     $('#modeVehicle').classList.toggle('on',v);
-    $('#modeAmmo').classList.toggle('on',!v);
+    $('#modeMod').classList.toggle('on',m==='mod');
+    $('#modeAmmo').classList.toggle('on',m==='ammo');
     $('#modeVehicle').setAttribute('aria-selected',String(v));
-    $('#modeAmmo').setAttribute('aria-selected',String(!v));
+    $('#modeMod').setAttribute('aria-selected',String(m==='mod'));
+    $('#modeAmmo').setAttribute('aria-selected',String(m==='ammo'));
     $('#q').placeholder=v?'搜索载具名或 ID…':'搜索弹药名 / 国别 / 类型…';
     $('#q').value=''; FILTER.q='';
-    // 「科技树 / 列表」只在「载具」模式出现
     const vs=$('#viewSwitch');
     if(vs) vs.style.display=v?'':'none';
     if(v){
@@ -968,6 +972,7 @@ function setMode(m){
   });
 }
 $('#modeVehicle').onclick=()=>setMode('vehicle');
+$('#modeMod').onclick=()=>setMode('mod');
 $('#modeAmmo').onclick=()=>setMode('ammo');
 
 /* 科技树全屏：点载具跳到详情，返回按钮回科技树 */
@@ -998,6 +1003,11 @@ async function renderAmmoCatalog(){
   const lib=AMMO_CAT;
   const q=FILTER.q.toLowerCase();
   let html='';
+  if(MOD_ONLY){
+    html+=`<div class="card"><h3>玩家自制武器 <span class="sub">用母体复制的自制炸弹/火箭</span>
+      <button class="sm" onclick="customWeaponDialog()">＋ 自制武器</button></h3>
+      <div class="hint">这里只显示标记了 <code>modWeapon</code> 的自制武器。新建：选母体 → 常规/原子弹 → 改装药与弹道参数；原子弹会把核爆参数整套换上。</div></div>`;
+  }
   // 合并所有国家的 items（按 blk 去重），不分国别，整齐卡片排列
   const renderItems=(countries,catCn)=>{
     const map=new Map();
@@ -1007,6 +1017,7 @@ async function renderAmmoCatalog(){
       }
     }
     const items=[...map.values()].filter(it=>{
+      if(MOD_ONLY && it.category!=='mod') return false;
       const vhay=(it.variants||[]).map(v=>v.name+' '+v.stem).join(' ');
       return !q||(it.name+' '+it.stem+' '+catCn+' '+vhay).toLowerCase().includes(q);
     });
@@ -1036,10 +1047,10 @@ async function renderAmmoCatalog(){
       <div class="ammo-cat-body">${grid}</div></details>`;
   };
   for(const g of (lib.groups||[])) html+=renderGroup(g,0);
-  box.innerHTML=`<div class="card" style="margin-top:14px"><h3>全局弹药管理 <span class="sub">按武器类型 · 当量排序 · 点卡片展开编辑</span>
+  box.innerHTML=(MOD_ONLY?'':`<div class="card" style="margin-top:14px"><h3>全局弹药管理 <span class="sub">按武器类型 · 当量排序 · 点卡片展开编辑</span>
       <span class="sp"></span><span class="tag">共 ${lib.total} 种</span></h3>
     <div class="alert info">大类按 <code>weapon_category</code> 分类（炸弹 → 炸弹/制导炸弹 → 空空导弹 → 空地导弹 → 反坦克导弹 → 火箭 → 鱼雷 → 吊舱）；<b>不分国别</b>，每类一张卡片。火箭/炸弹按<b>当量</b>排序。
-      点卡片展开编辑（复用导弹/炸弹编辑器），每条可点<b>「＋子弹药」</b>复制生成变体。改完点右上角「保存并安装到游戏」。</div></div>`+nav+(html||'<div class="hint" style="padding:10px">没有匹配的弹药</div>');
+      点卡片展开编辑（复用导弹/炸弹编辑器），每条可点<b>「＋子弹药」</b>复制生成变体。改完点右上角「保存并安装到游戏」。</div></div>`)+(MOD_ONLY?'':nav)+(html||(MOD_ONLY?'<div class="hint" style="padding:10px">还没有自制武器。点上面的「＋ 自制武器」创建一个。</div>':'<div class="hint" style="padding:10px">没有匹配的弹药</div>'));
   bindAmmoCatalog();
   // 导航跳转（平滑滚动到对应大类）
   $$('#tabbox .ammo-nav-btn').forEach(btn=>btn.onclick=()=>{
@@ -2671,6 +2682,205 @@ function newBeltDialog(blk, gunName){
   };
 }
 
+/* 自制武器：选母体 → 常规/原子弹 → 改参数（装药/阻力/质量/长度），生成新武器并可直接挂到挂点 */
+async function customWeaponDialog(){
+  const d=M||{};
+  const BAD=/flare|chaff|counter|cm_|ir_flare|smoke|grenade|dispenser|pod_cm/i;
+  let cands=(d.weapons||[]).filter(w=>w.blk&&((w.bomb)||(w.rocket))
+              &&!BAD.test(String(w.blk)+' '+String(w.name||'')));
+  if(!cands.length){
+    if(!AMMO_CAT){ try{ AMMO_CAT=await api('/api/ammo-catalog'); }catch(e){ AMMO_CAT=null; } }
+    if(AMMO_CAT){
+      const map=new Map();
+      const skipCat=new Set(['countermeasure','countermeasure_pod','container','drop_tank']);
+      // 目录里「炸弹」「吊舱」是折叠组（subs），必须递归遍历，不能只看 countries
+      const walk=o=>{
+        if(!o||typeof o!=='object') return;
+        if(Array.isArray(o)){ o.forEach(walk); return; }
+        if(o.blk){
+          const it=o;
+          if(!map.has(it.blk) && !skipCat.has(it.category)
+             && !BAD.test(String(it.stem||'')+' '+String(it.name||''))
+             && (it.bomb||it.rocket)){
+            map.set(it.blk,{blk:it.blk,name:it.name||it.stem||String(it.blk).split('/').pop(),category:it.category||'other'});
+          }
+          return;
+        }
+        for(const k in o) walk(o[k]);
+      };
+      walk(AMMO_CAT.groups||[]);
+      cands=[...map.values()];
+    }
+  }
+  if(!cands.length){ toast('没有可选母体：弹药库还在加载，稍等再试'); return; }
+  const COLS=[{id:'rocket',cn:'火箭弹',cats:['rocket']},
+              {id:'bomb',cn:'炸弹',cats:['bomb','guided_bomb']},
+              {id:'missile',cn:'导弹',cats:['missile_aam','missile_agm','missile_atgm','missile']},
+              {id:'other',cn:'其他',cats:null}];
+  const colOf=w=>{
+    const c=String(w.category||'').toLowerCase();
+    if(c.includes('missile')||c==='aam'||c==='atgm'||c==='agm') return 'missile';
+    if(c.includes('rocket')) return 'rocket';
+    if(c.includes('bomb')) return 'bomb';
+    const s=String((w.blk||'')+' '+(w.name||'')).toLowerCase();
+    if(/aim|aam|missile|sidewinder|sparrow|r-3|r_3|r-73|r_60|magic|meteor/.test(s)) return 'missile';
+    if(/rocket|hvar|rp-3|rp3|r4m|rbs|snEB|tiny|wfr|ffar/.test(s)) return 'rocket';
+    if(/bomb|sc250|sc500|mk_?8|fab|gbu|s-?8/.test(s)) return 'bomb';
+    if(w.rocket) return 'rocket';
+    if(w.bomb) return 'bomb';
+    return 'other';
+  };
+  const inCol=(w,col)=>colOf(w)===col.id;
+  let EX=[]; try{ EX=((await api('/api/explosives'))||{}).types||[]; }catch(e){ EX=[]; }
+  EX.sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+  const slots=(d.hardpoints||[]).filter(h=>h.kind==='slot');
+  const slotOpts=slots.map(h=>`<option value="${esc(String(h.index))}">挂点 ${esc(String(h.index))}</option>`).join('');
+  $('#dlg').innerHTML=`<h3>自制武器</h3>
+    <div class="hint">选母体 → 选模式 → 调参数。原子弹只改装药并整套换上核爆参数；阻力系数两种模式共用。</div>
+    <div class="kv">
+      <div style="grid-column:1/-1"><label>母体武器</label>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button class="sm" type="button" id="cw_pick_p">选择母体…</button>
+          <span class="hint" id="cw_psel">未选择</span></div>
+        <div id="cw_pdrawer" style="display:none;margin-top:8px">
+          <input id="cw_pq" placeholder="搜索母体（名称/文件名）" style="width:100%;margin-bottom:6px">
+          <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;max-height:58vh;overflow:auto;width:100%">
+            ${COLS.map(c=>`<div><div class="hint" style="margin-bottom:4px"><b>${c.cn}</b></div><div data-cw-col="${c.id}" style="display:flex;flex-direction:column;gap:4px"></div></div>`).join('')}
+          </div>
+        </div>
+      </div>
+      <div><label title="新武器 id 的三重作用：① 文件名 gamedata/weapons/bombguns/<id>.blk（自动转小写）；② wpcost 账本键 = <目录>_<id>，同目录内必须唯一，重名会报「已存在」；③ 游戏内显示名取自 lang/units_weaponry.csv 的 weapons/<id>，没登记就显示空名/原始键。命名建议：只用小写字母、数字、下划线，别用空格/中文/斜杠。">新武器 id（小写字母+数字+下划线，需唯一）</label>
+        <input id="cw_id" placeholder="例如 de_sc250_nuke_user"
+               title="会自动转小写；同目录不能重名。游戏内名字还需要 lang 键 weapons/<id>">
+        <span class="hint">会成为文件名和 wpcost 键；起好名字后建议登记语言键，否则游戏里显示空名。</span></div>
+      <div><label>模式</label><span style="display:flex;gap:12px">
+        <label class="rwr-switch"><input type="radio" name="cw_mode" value="conv" checked> 常规武器</label>
+        <label class="rwr-switch"><input type="radio" name="cw_mode" value="nuke"> 原子弹</label></span></div>
+      <div style="grid-column:1/-1"><label>装药</label>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button class="sm" type="button" id="cw_pick_e">选择装药…</button>
+          <span class="hint" id="cw_esel">未选择（留空=母体原装药）</span></div>
+        <div id="cw_edrawer" style="display:none;margin-top:8px">
+          <input id="cw_eq" placeholder="搜索装药名（如 rdx / tnt / okfol）" style="width:100%;margin-bottom:6px">
+          <div id="cw_elist" style="display:flex;flex-wrap:wrap;gap:6px;max-height:26vh;overflow:auto"></div>
+        </div>
+      </div>
+      <div><label>装药质量（kg）</label><input id="cw_exm" type="number" step="0.1"></div>
+      <div><label>阻力系数 dragCx</label><input id="cw_drag" type="number" step="0.01"></div>
+      <div><label>质量 mass（kg，留空=母体）</label><input id="cw_mass" type="number" step="1"></div>
+      <div><label>长度 length（m，留空=母体）</label><input id="cw_len" type="number" step="0.01"></div>
+      <div><label>图标 iconType（留空=默认）</label><input id="cw_icon" list="cw_icons" placeholder="bombs_heavy_nuke">
+        <datalist id="cw_icons">${['bombs_heavy_nuke','bombs_heavy','bombs_large','bombs_middle','bombs_small','bombs_special','guided_bomb_large_laser','missile_air_to_uni_large','missile_air_to_uni_middle','missile_type_b_air_to_air_midrange','nar_ap_large','nar_ap_middle','rocket_tiny','rocket_small'].map(x=>`<option value="${x}">`).join('')}</datalist></div>
+      ${slotOpts?`<div><label>挂到</label><select id="cw_slot">${slotOpts}</select></div>`
+        :`<div style="grid-column:1/-1"><span class="hint">当前没有打开载具：只生成武器文件，生成后到「挂载」页用「＋ 弹药」挂上即可。</span></div>`}
+    </div>
+    <div class="foot"><button class="ghost" data-close>取消</button><button class="primary" id="cw_go">生成并挂载</button></div>`;
+  $('#dlg').classList.add('open'); $('#dlg').classList.remove('wide'); $('#mask').classList.add('open');
+  $$('#dlg button[data-close]').forEach(b=>b.onclick=closeDlg);
+  let selParent=null, selExp=null;
+  const drawParents=()=>{
+    const q=($('#cw_pq').value||'').trim().toLowerCase();
+    COLS.forEach(c=>{
+      const box=document.querySelector('[data-cw-col="'+c.id+'"]');
+      if(!box) return;
+      const items=cands.filter(w=>inCol(w,c)&&(!q||(String(w.name)+' '+String(w.blk)).toLowerCase().includes(q)))
+                      .sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+      box.innerHTML=items.length?items.map(w=>{
+        const label=w.name||w.cnName||String(w.blk||'').split('/').pop().replace(/\.blk$/i,'');
+        return `<button class="sm ${selParent&&selParent.blk===w.blk?'on':''}" data-pick-p="${esc(w.blk)}" title="${esc(w.blk)}" style="text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(label)}</button>`;
+      }).join('')
+        :'<span class="hint">—</span>';
+    });
+    $$('#cw_pdrawer button[data-pick-p]').forEach(b=>b.onclick=()=>{
+      selParent=cands.find(w=>w.blk===b.dataset.pickP)||null;
+      $('#cw_psel').textContent=selParent?('已选：'+selParent.name):'未选择';
+      // 自动给个合理的新武器 id（可再改）
+      if(selParent){
+        const idEl=$('#cw_id');
+        if(idEl && !idEl.value.trim()){
+          const stem=String(selParent.blk).split('/').pop().replace(/\.blk$/i,'').replace(/[^A-Za-z0-9_]/g,'_').toLowerCase();
+          const mode=(document.querySelector('input[name="cw_mode"]:checked')||{}).value;
+          idEl.value=stem+(mode==='nuke'?'_nuke_user':'_user');
+        }
+      }
+      // 选好母体 → 自动折叠抽屉、窗口还原
+      $('#cw_pdrawer').style.display='none';
+      const dlg=$('#dlg');
+      dlg.classList.remove('wide');
+      dlg.style.width=''; dlg.style.maxWidth=''; dlg.style.maxHeight=''; dlg.style.overflow='';
+      drawParents();
+    });
+  };
+  const drawExps=()=>{
+    const q=($('#cw_eq').value||'').trim().toLowerCase();
+    const items=EX.filter(x=>!q||String(x.name).toLowerCase().includes(q));
+    $('#cw_elist').innerHTML=items.map(x=>`<button class="sm ${selExp===x.name?'on':''}" data-pick-e="${esc(x.name)}" title="TNT 当量 ×${esc(String(x.strengthEquivalent))}">${esc(x.name)} <span class="hint">×${esc(String(x.strengthEquivalent))}</span></button>`).join('')||'<span class="hint">无匹配</span>';
+    $$('#cw_elist button[data-pick-e]').forEach(b=>b.onclick=()=>{
+      selExp=b.dataset.pickE;
+      $('#cw_esel').textContent='已选：'+selExp;
+      // 选好装药 → 自动折叠
+      $('#cw_edrawer').style.display='none';
+      drawExps();
+    });
+  };
+  $('#cw_pick_p').onclick=()=>{
+    const el=$('#cw_pdrawer');
+    const open=el.style.display==='none';
+    el.style.display=open?'':'none';
+    // 选母体时把窗口放大到足够容纳四列
+    const dlg=$('#dlg');
+    dlg.classList.toggle('wide',open);
+    dlg.style.width=open?'min(1180px,97vw)':'';
+    dlg.style.maxWidth=open?'97vw':'';
+    dlg.style.maxHeight=open?'92vh':'';
+    dlg.style.overflow=open?'auto':'';
+    if(open){
+      drawParents();
+      // 每列内部纵向排列、按钮撑满列宽，避免换行挤成多行
+      $$('#cw_pdrawer [data-cw-col]').forEach(c=>{ c.style.minWidth='0'; });
+      $$('#cw_pdrawer button[data-pick-p]').forEach(b=>{
+        b.style.width='100%'; b.style.whiteSpace='nowrap'; b.style.overflow='hidden';
+        b.style.textOverflow='ellipsis'; b.style.textAlign='left';
+      });
+    }
+  };
+  $('#cw_pick_e').onclick=()=>{ const el=$('#cw_edrawer'); el.style.display=el.style.display==='none'?'':'none'; drawExps(); };
+  $('#cw_pq').oninput=drawParents;
+  $('#cw_eq').oninput=drawExps;
+  const syncMode=()=>{
+    const nuke=document.querySelector('input[name="cw_mode"]:checked').value==='nuke';
+    $('#cw_pick_e').disabled=nuke; $('#cw_edrawer').style.display='none';
+    if(nuke) $('#cw_esel').textContent='原子弹模式：装药不可改';
+  };
+  $$('#dlg input[name="cw_mode"]').forEach(r=>r.onchange=syncMode);
+  $('#cw_go').onclick=async()=>{
+    if(!selParent){ toast('先选母体武器'); return; }
+    const id=($('#cw_id').value||'').trim();
+    if(!id){ toast('填新武器 id'); return; }
+    const mode=document.querySelector('input[name="cw_mode"]:checked').value;
+    const fields={};
+    if(selExp && mode!=='nuke') fields.explosiveType=selExp;
+    ['cw_exm|explosiveMass','cw_drag|dragCx','cw_mass|mass','cw_len|length'].forEach(p=>{
+      const [el,k]=p.split('|'); const v=$('#'+el).value;
+      if(v!=='') fields[k]=v;
+    });
+    if(($('#cw_icon').value||'').trim()) fields.iconType=$('#cw_icon').value.trim();
+    const j=await post('/api/save',{changes:[{kind:'custom_weapon',blk:selParent.blk,newId:id,mode,fields}]});
+    const r=(j.results||[])[0]||{};
+    if(!j.ok||!r.ok){ toast('生成失败：'+esc(r.error||''),9000); return; }
+    appliedChanges++;
+    const slotEl=$('#cw_slot');
+    const slot=slotEl?slotEl.value:'';
+    if(slot!==''){
+      const j2=await post('/api/save',{changes:[{kind:'hardpoint_add_ammo',unit:curUnit,blk:r.newRel,newId:id+'_mount',slotIndex:+slot}]});
+      const r2=(j2.results||[])[0]||{};
+      if(!j2.ok||!r2.ok) toast('武器已生成，但挂载失败：'+esc(r2.error||''),9000);
+    }
+    closeDlg();
+    toast(`已生成 ${r.newRel}（${mode==='nuke'?'原子弹':'常规'}），记得应用改动并安装`,8000);
+  };
+}
+
 function renderAmmo(){
   if(!M){
     $('#tabbox').innerHTML='<div class="hint">读取弹药中…</div>';
@@ -2688,6 +2898,7 @@ function renderAmmo(){
     <span class="tag">弹链 ${d.weapons.reduce((a,w)=>a+w.belts.length,0)}</span>
     <span class="sp"></span>
     <button class="sm" id="btnAmmoDist" title="按门设定携弹量，或填该枪炮的总备弹量后均分（不能整除时自动上调到最近的整除值并提示）">总备弹分配</button>
+    <button class="sm" onclick="customWeaponDialog()" title="玩家自制武器：选母体武器，常规/原子弹模式，改装药与弹道参数">自制武器</button>
     <button class="sm" id="btnExplosives" title="gamedata/damage_model/explosive.blk → explosiveTypes/<装药>/strengthEquivalent（相对 TNT 强度，全局表，改一处影响所有用该装药的弹药）">装药能量密度（全局）</button></h3>
     <div class="alert info">弹链 = 炮文件里的一个顶层 section（地面/舰炮）或顶层 <code>bullet</code> 列表（飞机机炮）；
       导弹/炸弹走 <code>rocket</code>/<code>bomb</code> 块。<b>弹巢容量</b> = 各发 <code>bulletCount</code> 之和；
@@ -4289,9 +4500,12 @@ function hardpointRow(h){
 }
 function hardpointsHtml(m,d){
   const hs=m.hardpoints||[];
-  if(!hs.length) return '';
+  const cwCard=`<div class="card"><h3>自制武器 <span class="sub">选母体 → 常规/原子弹 → 改装药与弹道参数</span>
+    <button class="sm" onclick="customWeaponDialog()" title="以现有炸弹/火箭为母体复制一件新武器：常规模式可改装药类型/质量/阻力/质量/长度；原子弹模式只改装药并整套换上核爆参数与核弹图标">新建自制武器</button></h3>
+    <div class="hint">原子弹参数取自游戏内的真实核弹（B-28）：核弹图标 <code>bombs_heavy_nuke</code>、压力伤害、当量级威力。阻力系数等弹道参数两种模式共用，都可以改。</div></div>`;
+  if(!hs.length) return cwCard;
   const rows=hs.map(hardpointRow).join('');
-  return `<div class="card"><h3>挂载 · 预设编组 <span class="sub">来源 gamedata/flightmodels/${esc(d.unit)}.blk</span>
+  return cwCard+`<div class="card"><h3>挂载 · 预设编组 <span class="sub">来源 gamedata/flightmodels/${esc(d.unit)}.blk</span>
       <span class="sp"></span><button class="sm" data-hp-newgroup title="新增一个预设编组（空挂点）">+ 预设编组</button></h3>
     <div class="alert info"><b>机炮（内置/炮舱）与挂点（外挂）已分开</b>。每个「预设编组」对应一个挂点（空挂点），
       下挂弹药 / 复合挂架；复合挂架再下挂单弹药（子集）。「替换」= 换一个，「修改」= 改参数，「删除」= 移除。</div>
@@ -4382,6 +4596,7 @@ function newHardpointAmmoDialog(slotIndex){
     {id:'missile', cn:'导弹',   icon:'✈'},
     {id:'bomb',    cn:'炸弹',   icon:'💣'},
     {id:'tank',    cn:'副油箱', icon:'⛽'},
+    {id:'mod',     cn:'玩家自制武器', icon:'🧪'},
   ];
   const catOf=cat=>{
     const c=String(cat||'').toLowerCase();
@@ -4395,7 +4610,12 @@ function newHardpointAmmoDialog(slotIndex){
     const shown=allItems.filter(it=>!q || (it.name||'').toLowerCase().includes(q) || (it.stem||'').toLowerCase().includes(q));
     const boxes=CATS.map(c=>{
       const items=shown.filter(it=>it.cat===c.id);
-      if(!items.length) return '';
+      // 「玩家自制武器」分类常显，空的时候给一个入口
+      if(!items.length){
+        if(c.id==='mod') return `<details class="ammo-drawer" open><summary>${c.icon} ${c.cn} <span class="cnt">0 个</span></summary>
+          <div class="hint" style="padding:6px 8px">还没有自制武器。<button class="sm" onclick="customWeaponDialog()">＋ 自制一件</button></div></details>`;
+        return '';
+      }
       const _mh=(slotIndex!=null)?((M.hardpoints||[]).find(h=>h.kind==='slot'&&h.index===slotIndex)||null):null;
       const slotMaxLen=_mh?_mh.maxLen:null;
       const rows=items.map(it=>{
@@ -4433,7 +4653,7 @@ function newHardpointAmmoDialog(slotIndex){
         seen.add(key);
         allItems.push({name:o.name||o.stem||'', stem:o.stem||'', blk:o.blk,
                        categoryCn:o.categoryCn||cn||'',
-                       cat:catOf(o.category||o.bulletType),
+                       cat:o.mod?'mod':catOf(o.category||o.bulletType),
                        length:(o.rocket||{}).length||(o.bomb||{}).length||null,
                        mass:(o.rocket||{}).mass||(o.bomb||{}).mass||null});
       }
@@ -4516,7 +4736,12 @@ function replaceAmmoDialog(oldBlk, slot, kind){
     const shown=allItems.filter(it=>!q||(it.name||'').toLowerCase().includes(q)||(it.stem||'').toLowerCase().includes(q));
     const boxes=CATS.map(c=>{
       const items=shown.filter(it=>it.cat===c.id);
-      if(!items.length) return '';
+      // 「玩家自制武器」分类常显，空的时候给一个入口
+      if(!items.length){
+        if(c.id==='mod') return `<details class="ammo-drawer" open><summary>${c.icon} ${c.cn} <span class="cnt">0 个</span></summary>
+          <div class="hint" style="padding:6px 8px">还没有自制武器。<button class="sm" onclick="customWeaponDialog()">＋ 自制一件</button></div></details>`;
+        return '';
+      }
       const rows=items.map(it=>`<div class="hp-pick"><button class="sm ${sel&&sel.blk===it.blk?'on':''}" data-pick="${esc(it.blk)}">${esc(it.name||it.stem)}</button>
           <span class="hint">${esc(it.categoryCn||'')} · ${esc(it.stem||'')}${it.length!=null?(' · 长 '+num(it.length)+'m'):''}</span></div>`).join('');
       return `<details class="ammo-drawer" ${q?'open':''}><summary>${c.icon} ${c.cn} <span class="cnt">${items.length} 个</span></summary><div class="ammo-shells">${rows}</div></details>`;
@@ -4562,7 +4787,12 @@ function rackSetAmmoDialog(rackBlk){
     const shown=allItems.filter(it=>!q||(it.name||'').toLowerCase().includes(q)||(it.stem||'').toLowerCase().includes(q));
     const boxes=CATS.map(c=>{
       const items=shown.filter(it=>it.cat===c.id);
-      if(!items.length) return '';
+      // 「玩家自制武器」分类常显，空的时候给一个入口
+      if(!items.length){
+        if(c.id==='mod') return `<details class="ammo-drawer" open><summary>${c.icon} ${c.cn} <span class="cnt">0 个</span></summary>
+          <div class="hint" style="padding:6px 8px">还没有自制武器。<button class="sm" onclick="customWeaponDialog()">＋ 自制一件</button></div></details>`;
+        return '';
+      }
       const rows=items.map(it=>`<div class="hp-pick"><button class="sm ${sel&&sel.blk===it.blk?'on':''}" data-pick="${esc(it.blk)}">${esc(it.name||it.stem)}</button>
           <span class="hint">${esc(it.categoryCn||'')} · ${esc(it.stem||'')}${it.length!=null?(' · 长 '+num(it.length)+'m'):''}</span></div>`).join('');
       return `<details class="ammo-drawer" ${q?'open':''}><summary>${c.icon} ${c.cn} <span class="cnt">${items.length} 个</span></summary><div class="ammo-shells">${rows}</div></details>`;
