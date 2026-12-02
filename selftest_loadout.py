@@ -123,6 +123,26 @@ def main():
     left = [str(k) for slot in W.all_of(cp, "slot") for k in slot.keys() if str(k) == "de_sc250_del"]
     check("删除后预设条目已清", not left, left)
 
+    print("\n[7] 吊舱联动：读侧暴露依赖 + 新增预设自动继承 DependentWeaponPreset")
+    hs = st._hardpoints("av_8b_na", st.aces.load(st.unit_rel("av_8b_na")[1]), {})
+    dep_ok = False
+    for h in hs:
+        for pr in (h.get("presets") or []):
+            if pr.get("name") == "us_gbu_54" and pr.get("depends"):
+                dep_ok = pr["depends"][0].get("preset") == "litening_pod"
+    check("读侧暴露 us_gbu_54 → 需 litening_pod", dep_ok)
+    st._apply_one("hardpoint_add_ammo", {
+        "unit": "av_8b_na", "blk": "gamedata/weapons/bombguns/us_500lb_gbu_54b_navy.blk",
+        "newId": "us_gbu54_selftest", "slotIndex": 2})
+    t = st.aces.load(st.aces.resolve("gamedata/flightmodels/av_8b_na.blk"))
+    got = None
+    for slot in W.all_of(W.first(t, "WeaponSlots"), "WeaponSlot"):
+        for pr in W.all_of(slot, "WeaponPreset"):
+            if isinstance(pr, dict) and W.gvt(pr, "name") == "us_gbu54_selftest":
+                got = [(W.num_plain(W.gv(d, "slot")), W.gvt(d, "preset"))
+                       for d in W.all_of(pr, "DependentWeaponPreset")]
+    check("新增预设继承依赖声明", got == [(5, "litening_pod")], got)
+
     print("\n==== %s ====" % ("全部通过" if not FAIL else "失败 %d 项: %s" % (len(FAIL), FAIL)))
     return 0 if not FAIL else 2
 

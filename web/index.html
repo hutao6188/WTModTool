@@ -545,7 +545,7 @@ td input:not([data-f="class"]):not([data-f="name"]){text-align:right}
 <body>
 <div id="wm" data-notice="本模组为免费创作，任何收费售卖均为诈骗，谨防上当受骗" aria-hidden="true"></div>
 <header>
-  <h1>WT 改模工具 <span class="badge">v2.0.2</span></h1>
+  <h1>WT 改模工具 <span class="badge">v2.0.3</span></h1>
   <span id="st" class="badge warn">连接中…</span>
   <span id="cnt" class="badge"></span>
   <input id="q" placeholder="搜索载具名或 ID…" style="width:210px">
@@ -4105,6 +4105,12 @@ function hardpointRow(h){
         return `<span class="hp-mini" title="${esc(tip)}"><img src="/api/icon/${encodeURIComponent(ic)}" loading="lazy" alt="" onerror="this.style.visibility='hidden'">${n}</span>`;
       }).join('')}</span>`
     : `<span class="hint">（无挂载）</span>`;
+  // 吊舱联动：这些预设需要同时挂某个吊舱（DependentWeaponPreset）
+  const depList=(h.presets||[]).filter(p=>p.depends&&p.depends.length);
+  const depHint=depList.length
+    ? `<div class="hint" style="margin:2px 0">${depList.slice(0,8).map(p=>
+        `${esc(p.name)} → 需吊舱 ${esc(p.depends[0].preset||'')}（槽 ${esc(String(p.depends[0].slot))}）`).join(' · ')}</div>`
+    : '';
   return `<details class="hp-group" data-hp-idx="${esc(h.index==null?h.name:h.index)}">
     <summary class="hp-group-head">
       <span class="hp-idx">${label}</span>
@@ -4121,6 +4127,7 @@ function hardpointRow(h){
       ${ammoRows}
       ${rackRows}
       ${assigns}
+      ${depHint}
       ${ck}
     </div>
   </details>`;
@@ -5067,12 +5074,13 @@ $('#btnBackups').onclick=async()=>{
 function showChangelog(){
   $('#dlg').innerHTML=`<h3>WT 改模工具 · 更新日志</h3>
     <div class="changelog">
-      <h4>v2.0.2</h4>
+      <h4>v2.0.3</h4>
       <ul>
         <li>修复：挂载改动不生效（新增弹药未打包、挂点账本键名错误、替换未同步、删除残留）。</li>
         <li>修复：F-4 系列挂载页打不开。</li>
         <li>新增：挂点尺寸上限提示、挂载预设图标行。</li>
         <li>优化：火控计算机区分 CCIP／CCRP／EEGS（对空机炮前置量）。</li>
+        <li>新增：挂载预设的吊舱依赖（需同时挂某吊舱）在界面上标注，新增预设自动继承该依赖。</li>
       </ul>
       <h4>v2.0.1</h4>
       <ul>

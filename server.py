@@ -2076,6 +2076,25 @@ class Store:
         for s in slots:
             slot_presets[s["index"]] = {wp["name"]: wp["weapons"] for wp in s["presets"]}
 
+        # 吊舱联动：WeaponPreset 下的 DependentWeaponPreset / BannedWeaponPreset
+        # （{slot:Int=目标 WeaponSlot.index, preset:Str=目标预设名}，可多个）
+        raw_dep = {}
+        _wsn = W.first(tree, "WeaponSlots")
+        for _slot in (W.all_of(_wsn, "WeaponSlot") if isinstance(_wsn, dict) else []):
+            if not isinstance(_slot, dict):
+                continue
+            _si = W.num_plain(W.gv(_slot, "index"))
+            for _pr in W.all_of(_slot, "WeaponPreset"):
+                if not isinstance(_pr, dict):
+                    continue
+                _nm = W.gvt(_pr, "name") or ""
+                deps = [{"slot": W.num_plain(W.gv(d, "slot")), "preset": W.gvt(d, "preset") or ""}
+                        for d in W.all_of(_pr, "DependentWeaponPreset") if isinstance(d, dict)]
+                bans = [{"slot": W.num_plain(W.gv(b, "slot")), "preset": W.gvt(b, "preset") or ""}
+                        for b in W.all_of(_pr, "BannedWeaponPreset") if isinstance(b, dict)]
+                if deps or bans:
+                    raw_dep[(_si, _nm)] = {"depends": deps, "bans": bans}
+
         def resolve_slot_ref(node):
             """Weapon{slot, preset} → 该挂点该预设的武器列表。"""
             si = W.num_plain(W.gv(node, "slot"))
@@ -2115,7 +2134,8 @@ class Store:
                 "kind": "slot", "emitters": emitters,
                 "presets": [{"name": wp["name"],
                              "items": [self._hardpoint_item(w["blk"], w["bullets"])
-                                       for w in wp["weapons"] if w["blk"]]}
+                                       for w in wp["weapons"] if w["blk"]],
+                             **(raw_dep.get((s["index"], wp["name"])) or {})}
                             for wp in s["presets"]],
                 "items": items,
                 "maxLen": max([it["length"] for it in items
