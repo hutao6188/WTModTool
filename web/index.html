@@ -2688,7 +2688,8 @@ async function customWeaponDialog(){
   const BAD=/flare|chaff|counter|cm_|ir_flare|smoke|grenade|dispenser|pod_cm/i;
   let cands=(d.weapons||[]).filter(w=>w.blk&&((w.bomb)||(w.rocket))
               &&!BAD.test(String(w.blk)+' '+String(w.name||'')));
-  if(!cands.length){
+  // 始终并入全局弹药库：外挂点可以挂任意弹药，不能只列本机原装的那些
+  {
     if(!AMMO_CAT){ try{ AMMO_CAT=await api('/api/ammo-catalog'); }catch(e){ AMMO_CAT=null; } }
     if(AMMO_CAT){
       const map=new Map();
@@ -2709,7 +2710,12 @@ async function customWeaponDialog(){
         for(const k in o) walk(o[k]);
       };
       walk(AMMO_CAT.groups||[]);
-      cands=[...map.values()];
+      // 合并：已有（本机）的按 blk 去重保留，其余追加
+      const have=new Set(cands.map(w=>String(w.blk).toLowerCase()));
+      for(const w of map.values()){
+        if(!have.has(String(w.blk).toLowerCase())){ cands.push(w); have.add(String(w.blk).toLowerCase()); }
+      }
+      cands.sort((a,b)=>String(a.name).localeCompare(String(b.name)));
     }
   }
   if(!cands.length){ toast('没有可选母体：弹药库还在加载，稍等再试'); return; }
