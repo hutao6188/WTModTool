@@ -281,3 +281,109 @@ def duplicate_buffer_vertices(res, idx, times=2):
     o = offs[idx]
     vbytes = payload[o["v_at"]:o["v_at"] + o["v_len"]]
     return set_buffer_vertices(res, idx, vbytes * times, o["vertex_count"] * times)
+# ============================================================ 从网格数据生成顶点/索引（Blender 入口）
+
+def encode_mesh(positions, normals, uvs, indices, channels, pos_offset, pos_scale):
+    """按 buffer 的通道布局把网格编码成 (顶点字节, 索引字节, vertex_count, triangles)。
+
+    channels: DM.Buffer.channels（含 ty/usage/offset）
+    约定：POSITION 用 SHORT4N 或 FLOAT3；NORMAL 用 E3DCOLOR；TEXCOORD 用 SHORT2。
+    """
+    stride = max(ch["offset"] + DM.CHANNEL_BYTES[ch["ty"]] for ch in channels)
+    vbytes = bytearray(stride * len(positions))
+    for vi, (p, n, uv) in enumerate(zip(positions, normals, uvs)):
+        base = vi * stride
+        for ch in channels:
+            ty, usage, off = ch["ty"], ch["usage"], ch["offset"]
+            if usage == DM.USE_POSITION:
+                if ty == DM.SHORT4N:
+                    vals = []
+                    for i in range(3):
+                        q = (p[i] - pos_offset[i]) / pos_scale[i] * 32767.0
+                        vals.append(max(-32767, min(32767, int(round(q)))))
+                    struct.pack_into("<3h", vbytes, base + off, *vals)
+                elif ty in (DM.FLOAT3, DM.FLOAT4):
+                    struct.pack_into("<3f", vbytes, base + off, *p)
+            elif usage == DM.USE_NORMAL and ty == DM.E3DCOLOR:
+                r = int(round((n[0] * 0.5 + 0.5) * 255))
+                g = int(round((n[1] * 0.5 + 0.5) * 255))
+                b = int(round((n[2] * 0.5 + 0.5) * 255))
+                vbytes[base + off:base + off + 4] = bytes((b & 255, g & 255, r & 255, 255))
+            elif usage == DM.USE_TEXCOORD and ty == DM.SHORT2:
+                u = max(-32768, min(32767, int(round(uv[0] * 4096))))
+                v = max(-32768, min(32767, int(round(uv[1] * 4096))))
+                struct.pack_into("<2h", vbytes, base + off, u, v)
+    wide = len(positions) > 65535
+    idx = bytearray()
+    for t in indices:
+        idx += struct.pack("<I" if wide else "<H", t)
+    return bytes(vbytes), bytes(idx), len(positions), len(indices) // 3
+
+
+def replace_mesh(res, positions, normals, uvs, indices, buffer_idx=0, patch_elems=False):
+    """用任意网格替换第 buffer_idx 个缓冲（顶点数/三角形数可变），并同步 elem 三角形数。"""
+    payload, parts = unpack_vertex_payload(res)
+    offs = buffer_offsets(payload, parts["vertex"]["head_len"])
+    if buffer_idx >= len(offs):
+        raise ValueError("buffer 序号越界")
+    o = offs[buffer_idx]
+    d0 = DM.parse(res)
+    channels = d0["buffers"][buffer_idx].channels
+    pos_offset, pos_scale = d0["pos_offset"], d0["pos_scale"]
+    vbytes, ibytes, vcount, tris = encode_mesh(positions, normals, uvs, indices,
+                                               channels, pos_offset, pos_scale)
+    # 换成非打包索引
+    table_at = struct.unpack_from("<I", payload, 16)[0]
+    _vc, w1, w2, flags = struct.unpack_from("<4I", payload, table_at + buffer_idx * 32)
+    new_flags = (flags & ~DM.FLAG_INDEX_PACKED) | (DM.FLAG_INDEX_32 if len(positions) > 65535 else 0)
+    new_w2 = (w2 & 0xF0000000) | (len(ibytes) & 0x0FFFFFFF)
+    newp = (payload[:o["v_at"]] + vbytes + ibytes + payload[o["i_at"] + o["i_len"]:])
+    p = bytearray(newp)
+    struct.pack_into("<I", p, table_at + buffer_idx * 32, vcount)
+    struct.pack_into("<I", p, table_at + buffer_idx * 32 + 8, new_w2)
+    struct.pack_into("<I", p, table_at + buffer_idx * 32 + 12, new_flags)
+    out = join_regions(parts, new_vertex_block=pack_vertex_payload(bytes(p)))
+    if patch_elems:
+        out = _patch_elem_triangles(out, buffer_idx, tris)
+    return out
+
+
+def _patch_elem_triangles(res, vdata_idx, tris):
+    """把 scene 里 vdata==vdata_idx 的 elem 的 triangles 字段改成 tris。"""
+    parts = split_regions(res)
+    scenes = bytearray(parts["scenes"])
+    changed = 0
+    # 每个 scene：rigid 表 → 每个 rigid 32 字节，+24 node_id；mesh dump 紧随
+    pos = 0
+    while pos + 4 <= len(scenes):
+        size = struct.unpack_from("<I", scenes, pos)[0]
+        if pos + 4 + size > len(scenes) or size < 0x1C:
+            break
+        scene = scenes[pos + 4:pos + 4 + size]
+        rig_at, rig_cnt = struct.unpack_from("<2I", scene, 0)
+        if rig_cnt and rig_at + rig_cnt * 32 <= size:
+            for ri in range(rig_cnt):
+                base = rig_at + ri * 32
+                mesh_size = struct.unpack_from("<Q", scene, base)[0]
+                # mesh dump 位置：紧跟 scene（相对整个 scenes 流）
+                mstart = pos + 4 + size
+                if mstart + mesh_size > len(scenes):
+                    break
+                md = scenes[mstart:mstart + mesh_size]
+                if len(md) >= 0x24:
+                    main_at, main_cnt = struct.unpack_from("<2I", md, 0)
+                    for i in range(min(main_cnt, 65536)):
+                        eb = main_at + i * 48
+                        if eb + 48 > len(md):
+                            break
+                        vdata = struct.unpack_from("<Q", md, eb + 16)[0]
+                        if vdata == vdata_idx:
+                            struct.pack_into("<I", scenes, mstart + eb + 40, tris)
+                            changed += 1
+                pos = mstart + mesh_size
+                break
+        else:
+            pos += 4 + size
+    parts = dict(parts)
+    parts["scenes"] = bytes(scenes)
+    return join_regions(parts)
