@@ -3773,6 +3773,87 @@ class Store:
             self.aces.put(rel, gun)
             return {"blk": rel, "wrote": wrote, "global": True}
 
+        if kind == "vehicle_economy":
+            """改载具经济：value(银狮价) / reqExp(研发点) / trainCost / costGold(金币，
+            None 或 0 = 非金币机)。传 delFields 可删字段（如 ['costGold']）。"""
+            unit = ch["unit"]
+            wc = self.char.load(W.WPC)
+            ent = W.first(wc, unit)
+            if not isinstance(ent, dict):
+                raise KeyError(f"wpcost 里没有 {unit}")
+            wrote = []
+            for f in ("value", "reqExp", "trainCost", "train2Cost", "train3Cost_exp", "costGold"):
+                if ch.get(f) not in (None, ""):
+                    W.set_int(ent, f, int(float(ch[f])))
+                    wrote.append(f)
+            for f in (ch.get("delFields") or []):
+                try:
+                    ent.pop(Name.of(f), None)
+                    wrote.append("-" + f)
+                except Exception:
+                    pass
+            self.char.put(W.WPC, wc)
+            return {"unit": unit, "wrote": wrote}
+
+        if kind == "tech_tree_add":
+            """把已有载具 id 加进某国科技树的 range（不改文件、不复制载具）。"""
+            unit = ch["unit"]
+            country = str(ch.get("country") or "").strip()
+            if not country.startswith("country_"):
+                country = "country_" + country
+            wc = self.char.load(W.WPC)
+            src = W.first(wc, unit)
+            if not isinstance(src, dict):
+                raise KeyError(f"wpcost 里没有 {unit}")
+            branch = ch.get("branch") or BRANCH_BY_CLASS.get(W.gvt(src, "unitClass") or "", "aviation")
+            rank = ch.get("rank")
+            shop = self.char.load("config/shop.blk")
+            cnode = W.first(shop, country)
+            if not isinstance(cnode, dict):
+                raise KeyError(f"shop.blk 没有 {country}")
+            bnode = W.first(cnode, branch)
+            if not isinstance(bnode, dict):
+                bnode = {}
+                cnode[Name.of(branch)] = [bnode]
+            rng = W.first(bnode, "range")
+            if not isinstance(rng, dict):
+                rng = {}
+                bnode[Name.of("range")] = [rng]
+            tmpl = None
+            for k0 in list(rng.keys()):
+                v0 = W.first(rng, k0)
+                if isinstance(v0, dict):
+                    tmpl = v0
+                    break
+            nv = W.copy.deepcopy(tmpl) if isinstance(tmpl, dict) else {}
+            if rank not in (None, ""):
+                W.set_int(nv, "rank", int(float(rank)))
+            rng[Name.of(unit)] = [nv]
+            self.char.put("config/shop.blk", shop)
+            self._shop_tree = None
+            return {"added": unit, "country": country, "branch": branch}
+
+        if kind == "tech_tree_remove":
+            """把载具 id 从某国科技树 range 里删掉（不删载具文件）。"""
+            unit = ch["unit"]
+            shop = self.char.load("config/shop.blk")
+            hit = 0
+            for cname in list(shop.keys()):
+                cnode = W.first(shop, cname)
+                if not isinstance(cnode, dict):
+                    continue
+                for br in list(cnode.keys()):
+                    bnode = W.first(cnode, br)
+                    rng = W.first(bnode, "range") if isinstance(bnode, dict) else None
+                    if isinstance(rng, dict) and W.first(rng, unit) is not None:
+                        rng.pop(Name.of(unit), None)
+                        hit += 1
+            if not hit:
+                raise KeyError(f"科技树里没有 {unit}")
+            self.char.put("config/shop.blk", shop)
+            self._shop_tree = None
+            return {"removed": unit, "count": hit}
+
         if kind == "cross_nation_copy":
             """跨国复制：把载具复制成新 id 放进指定国家的科技树（改国籍/跨国编队）。
 

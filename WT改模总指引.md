@@ -362,3 +362,22 @@ print('含大写的成员:', [p for p in ps if p!=p.lower()][:5])
 - 复制体**沿用原模型**（同一架飞机的模型/贴图），只是换国家上树；
 - **名字暂时显示成新 id**（如 `a5m4_usa`），因为没有写语言表——要中文名需要另行处理；
 - 装机后进游戏，在目标国家的科技树里找新 id；编队里就能和该国载具同队。
+### 13.6 科技树增删（把已有载具放进/移出某国树）
+
+```powershell
+# 加进日本空战 1 级（不复制文件，只上树）
+POST /api/save {"changes":[{"kind":"tech_tree_add","unit":"my_fighter","country":"japan","branch":"aviation","rank":1}]}
+# 从所有国家树里移除
+POST /api/save {"changes":[{"kind":"tech_tree_remove","unit":"my_fighter"}]}
+```
+
+### 13.7 载具价格（买不了就查这里）
+
+```powershell
+POST /api/save {"changes":[{"kind":"vehicle_economy","unit":"my_fighter",
+  "value":700,"reqExp":2900,"trainCost":200,"delFields":["costGold"]}]}
+```
+
+- `value` = 银狮价，**0 会导致买不了**；
+- `costGold` 存在 = 金币机（和 `value` 混用会出问题）；
+- 复制出来的载具 `value` 默认是 0，必须设一个正常价（同级参考：f1m2=700 / a5m4=2100）。
