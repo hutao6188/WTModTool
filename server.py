@@ -4015,8 +4015,33 @@ class Store:
             W.set_str(ent, "gift", "mod")
             wc[Name.of(new_id)] = [ent]
             self.char.put(W.WPC, wc)
-            # ③ 不写 shop.blk（科技树）：高级载具由 wpcost 的 gift/event + country 决定，
-            #    游戏自己摆进高级栏，不动研发线，树不会崩
+            # ③ shop.blk：加进目标国该分支的「高级载具」块（range 是 list，最后一块=高级块），
+            #    只动高级块，不碰主研发线（块 0），树不会崩。
+            #    节点字段照搬官方高级车：{ rank, reqAir:"" }（reqAir 空=高级，无研发链）。
+            shop = self.char.load("config/shop.blk")
+            def _raw_child(n, key):
+                if isinstance(n, list):
+                    n = n[0] if n else None
+                if not isinstance(n, dict):
+                    return None
+                for k in n.keys():
+                    if str(k) == key:
+                        return n[k]
+                return None
+            _cnode = _raw_child(_raw_child(shop, country), branch)
+            _rng = _raw_child(_cnode, "range")
+            _blocks = _rng if isinstance(_rng, list) else [_rng]
+            _target = _blocks[-1] if _blocks else {}
+            if not isinstance(_target, dict):
+                _target = {}
+                _blocks.append(_target)
+            _node = {}
+            _node[Name.of("rank")] = [Int(rank if rank not in (None, "") else 1)]
+            _node[Name.of("reqAir")] = [Str("")]
+            _target[Name.of(new_id)] = [_node]
+            if not isinstance(_rng, list):
+                _cnode[Name.of("range")] = [_blocks[0], _target] if len(_blocks) > 1 else [_target]
+            self.char.put("config/shop.blk", shop)
             self._shop_tree = None
             # ④ 清单
             items = self._cross_load()
