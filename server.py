@@ -4910,6 +4910,10 @@ class Handler(BaseHTTPRequestHandler):
             body = body.encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", ctype)
+        # 禁止浏览器缓存：改完/回滚后刷新一定是新状态（之前会拿旧 JSON 显示旧树）
+        self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
+        self.send_header("Pragma", "no-cache")
+        self.send_header("Expires", "0")
         for k, v in (extra_headers or {}).items():
             self.send_header(k, v)
         enc = False
