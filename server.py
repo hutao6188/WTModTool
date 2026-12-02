@@ -3822,6 +3822,11 @@ class Store:
                         tmpl = presets[0]
                     new_preset = W.copy.deepcopy(tmpl)
                     W.set_str(new_preset, "name", new_id)
+                    # 新挂载不能被改装件门槛挡住：模板可能带 reqModification（未研发→游戏里不显示）
+                    try:
+                        new_preset.pop(Name.of("reqModification"), None)
+                    except Exception:
+                        pass
                     # 「＋弹药」= 挂 1 发新弹药到 1 个挂点。不能照抄模板的全部 Weapon
                     # （否则把模板 4 枚炸弹全换成 4 发导弹）。只保留第一个 Weapon 作骨架。
                     wnodes = [w for w in W.all_of(new_preset, "Weapon") if isinstance(w, dict)]
@@ -3944,6 +3949,11 @@ class Store:
                             one_mass = W.num_plain(W.gv(node, "mass"))
                             if one_mass:
                                 W.set_float(ent, "totalBombRocketMass", float(one_mass) * max(1, mount_count))
+                            # 新条目也别带改装件门槛
+                            try:
+                                ent.pop(Name.of("reqModification"), None)
+                            except Exception:
+                                pass
                         except Exception:
                             pass
                     cp = W.first(ws2, "custom_presets")
