@@ -1638,9 +1638,11 @@ function techTreeHtml(lay){
   const byBand={};
   cells.forEach(c=>{ (byBand[bandOfRow[c.row]]=byBand[bandOfRow[c.row]]||[]).push(c); });
   cells.forEach(c=>{
+    try{
     const b=bandOfRow[c.row];
     if(col[b]) return;
     const u=nodeUnit(c);
+    if(!u) return;
     const grp=c.group && (c.children||[]).length>1;
     const dr=dispOf[c.row];
     const cl=connLen[dr+':'+c.col];
@@ -1648,6 +1650,7 @@ function techTreeHtml(lay){
     cellHtml+=`<div class="ttv ${c.premium?'prem':''} ${u.id===curUnit?'on':''} ${grp?'isgrp':''} ${cl?`hasup`:''}" data-u="${esc(u.id)}" data-grp="${grp?esc(c.id):''}" style="grid-column:${c.col+2};grid-row:${dr+2}${cl?`;--conn:${cl}px`:''}" title="${esc(title)}">
       <img class="tt-ico" src="/api/unitimg/${encodeURIComponent(u.kind)}/${encodeURIComponent(u.id)}" loading="lazy" alt="" onerror="if(this.dataset.fb){this.style.visibility='hidden'}else{this.dataset.fb='1';this.src='/api/icon/${encodeURIComponent(u.id)}_ico'}">
       <div class="tt-info"><div class="ttn">${esc(grp&&c.name?c.name:u.name)}${grp?`<span class="ttg" data-grp="${esc(c.id)}" title="展开该组">+${c.children.length-1}</span>`:''}</div><div class="tti">${u.cls?esc(u.cls):''}${u.battleRating!=null?' · BR '+num(u.battleRating):''}</div></div></div>`;
+    }catch(_e){ /* 单个格子渲染失败不影响整棵树 */ }
   });
   // ---- 折叠带：一排小图标（对应游戏 collapsed_icons） ----
   for(let b=0;b<nb;b++){
