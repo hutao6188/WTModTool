@@ -559,8 +559,13 @@ def _write_catalog_copy(unit, new_id, country, rank=None):
     ent["country"] = country
     if rank is not None:
         ent["rank"] = int(round(float(rank)))
-    ent["normalResearch"] = False
+    # 离线游戏 profile.nut 的 isStandardResearchUnit 要求：inShop=true 且
+    # normalResearch!=false 且 gold==0 且 gift==""。设成 false 会直接不显示。
+    ent["normalResearch"] = True
     ent["inShop"] = True
+    ent["gold"] = 0
+    ent["gift"] = ""
+    ent["event"] = ""
     units[new_id] = ent
     text = json.dumps(data, ensure_ascii=False, indent=2)
     if newline != "\n":
@@ -4158,8 +4163,8 @@ class Store:
                     ent.pop(Name.of(_f), None)
                 except Exception:
                     pass
-            # 高级载具标记：gift 非空 → 游戏把它摆进「高级载具」栏，不进研发线
-            W.set_str(ent, "gift", "mod")
+            # 高级载具标记：离线游戏看 unit-catalog 的 normalResearch/gift/gold，
+            # wpcost 里不再加 gift（否则 isStandardResearchUnit 会判成非研发车而隐藏）
             wc[Name.of(new_id)] = [ent]
             self.char.put(W.WPC, wc)
             # ②.5 data/unit-catalog.json（离线游戏商店/科技树数据源）
@@ -4187,7 +4192,7 @@ class Store:
                     continue
                 _ranges = list(_ranges) if isinstance(_ranges, (list, tuple)) else [_ranges]
                 if _ranges:
-                    target_range = _ranges[-1]
+                    target_range = _ranges[0]   # 主研发线（块0），不是高级块
                 break
             if target_range is None:
                 raise KeyError(f"shop 里找不到 {country}/{branch}")
@@ -4197,7 +4202,6 @@ class Store:
                 break
             _entry = W.copy.deepcopy(_tmpl) if _tmpl is not None else {}
             W.set_int(_entry, "rank", int(float(rank)) if rank not in (None, "") else 1)
-            W.set_str(_entry, "reqAir", "")
             target_range[Name.of(new_id)] = [_entry]
             self.char.put("config/shop.blk", shop)
             self._shop_tree = None
