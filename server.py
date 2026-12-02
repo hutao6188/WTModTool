@@ -862,6 +862,16 @@ class Store:
                 return self.tex.raw(rel), "image/avif"
         except Exception:
             pass
+        # 跨国副本没有自己的侧视图 → 回退用母体的图（_cross_nation.json: id→unit）
+        for it in self._cross_load():
+            if it.get("id") == uid and it.get("unit"):
+                rel2 = f"{sub}/{it['unit']}.avif"
+                try:
+                    if self.tex.resolve(rel2):
+                        return self.tex.raw(rel2), "image/avif"
+                except Exception:
+                    pass
+                break
         return None
 
     def _add_to_range(self, shop, country, branch, unit, rank=None, premium=False):
