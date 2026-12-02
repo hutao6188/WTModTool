@@ -2352,7 +2352,8 @@ class Store:
                                "bullets": it.get("bullets")} for it in h["items"]],
                 })
         return {"unit": unit, "model": model, "outline": geo.get("outline") or [],
-                "front": geo.get("front") or [], "markers": markers, "error": geo.get("error")}
+                "front": geo.get("front") or [], "side": geo.get("side") or [],
+                "markers": markers, "error": geo.get("error")}
 
     def export_page(self, unit):
         """导出 Excel：整合 tank_page（装甲/动力/传动/炮镜）+ ammo_page（弹链/导弹/火箭/炸弹）。"""

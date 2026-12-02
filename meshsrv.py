@@ -893,6 +893,10 @@ def _project_silhouette(verts, indices, axis, res=160, max_tris=20000):
     if axis == "top":
         px = [verts[i * 3] for i in range(n)]
         py = [verts[i * 3 + 2] for i in range(n)]
+    elif axis == "side":
+        # 右视图：XY 平面（x=机头方向, y=向上），投影方向 Z
+        px = [verts[i * 3] for i in range(n)]
+        py = [verts[i * 3 + 1] for i in range(n)]
     else:  # front (YZ)
         px = [verts[i * 3 + 2] for i in range(n)]
         py = [verts[i * 3 + 1] for i in range(n)]
@@ -1052,7 +1056,8 @@ def air_hardpoint_geo(unit, model):
             #   顶面 = XZ 平面；正面 = YZ 平面（机头 → 机尾）
             outline = _project_silhouette(verts, inds, "top")
             outline_front = _project_silhouette(verts, inds, "front")
+            outline_side = _project_silhouette(verts, inds, "side")
     except Exception:
         outline = []
         outline_front = []
-    return {"outline": outline, "front": outline_front, "nodes": nodes}
+    return {"outline": outline, "front": outline_front, "side": outline_side, "nodes": nodes}

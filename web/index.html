@@ -4570,9 +4570,9 @@ async function renderHardpointMap(unit,hs){
         ${mks}
       </svg></div>`;
   };
+  const side=drawProj(g.side,'x','y','右侧（侧视）');
   const top=drawProj(g.outline,'x','z','顶面（俯视）');
-  const front=drawProj(g.front,'z','y','正面（机头→机尾）');
-  box.innerHTML=`<div style="display:flex;gap:12px;flex-wrap:wrap">${front}${top}</div>`+(conflict.size
+  box.innerHTML=`<div style="display:flex;gap:12px;flex-wrap:wrap">${side}${top}</div>`+(conflict.size
     ? `<div class="alert" style="margin-top:8px">⚠ <b>挂点冲突</b>：${[...conflict].map(i=>esc(ms[i].index!=null?('挂点 '+ms[i].index):ms[i].name)).join('、')}
        的弹药过长，会压到相邻挂点（红区）——挂载预设里这些挂点应互斥，只挂其中一个。</div>`
     : `<div class="hint" style="margin-top:6px">无挂点冲突（长弹药未压到相邻挂点）</div>`);
