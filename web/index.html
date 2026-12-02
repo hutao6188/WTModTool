@@ -943,6 +943,7 @@ async function flushPendingEdits(){
 /* ==================================================================== 全局弹药管理视图（新增：搜索栏右侧「载具 / 弹药」滑块开关） */
 let mode='vehicle';        // 'vehicle' | 'ammo' | 'mod'
 let AMMO_CAT=null;         // /api/ammo-catalog 缓存
+let RACK_LIB=null;         // /api/rack-library 缓存（蛋巢/挂架容器）
 let MOD_ONLY=false;        // 只看「玩家自制武器」
 
 function setMode(m){
@@ -2717,6 +2718,23 @@ async function customWeaponDialog(){
       }
       cands.sort((a,b)=>String(a.name).localeCompare(String(b.name)));
     }
+    // 蛋巢（火箭巢/挂架容器）：挂架库里的容器，归入「其他」；母体取它的内层单枚火箭
+    if(!RACK_LIB){ try{ RACK_LIB=await api('/api/rack-library'); }catch(e){ RACK_LIB=null; } }
+    if(RACK_LIB){
+      const have=new Set(cands.map(w=>String(w.blk).toLowerCase()));
+      for(const g of (RACK_LIB.groups||[])){
+        for(const s of (g.subs||[])){
+          for(const r of (s.racks||[])){
+            const inner=(r.ref&&r.ref.blk)||'';
+            if(!inner || have.has(String(inner).toLowerCase())) continue;
+            have.add(String(inner).toLowerCase());
+            cands.push({blk:inner, name:(r.name||r.blk||'').split('/').pop().replace(/\.blk$/,''),
+                        category:'pod', podBlk:r.blk, bullets:r.bullets});
+          }
+        }
+      }
+      cands.sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+    }
   }
   if(!cands.length){ toast('没有可选母体：弹药库还在加载，稍等再试'); return; }
   const COLS=[{id:'rocket',cn:'火箭弹',cats:['rocket']},
@@ -2728,6 +2746,7 @@ async function customWeaponDialog(){
     if(c.includes('missile')||c==='aam'||c==='atgm'||c==='agm') return 'missile';
     if(c.includes('rocket')) return 'rocket';
     if(c.includes('bomb')) return 'bomb';
+    if(c.includes('pod')||c==='container') return 'other';   // 蛋巢/挂架容器 → 其他
     const s=String((w.blk||'')+' '+(w.name||'')).toLowerCase();
     if(/aim|aam|missile|sidewinder|sparrow|r-3|r_3|r-73|r_60|magic|meteor/.test(s)) return 'missile';
     if(/rocket|hvar|rp-3|rp3|r4m|rbs|snEB|tiny|wfr|ffar/.test(s)) return 'rocket';
