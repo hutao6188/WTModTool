@@ -1,4 +1,4 @@
-# WT 改模工具（网页版）启动器
+﻿# WT 改模工具（网页版）启动器
 # 检测游戏 python → 端口配置（手动/自动）→ 启动服务 → 等就绪 → 打开浏览器
 $ErrorActionPreference = 'Stop'
 $dir = $PSScriptRoot
@@ -83,10 +83,11 @@ elseif ("$port" -eq 'auto') {
     $port = Find-FreePort
 }
 else {
-    Write-Host ''
-    $ans = (Read-Host '  端口设置（直接回车 = 自动分配；或输入端口号，如 8850）' -replace '"','').Trim()
-    if ($ans -match '^\d+$') { $port = [int]$ans }
-    else { $port = Find-FreePort }
+    # 默认固定 8850（快捷方式双击时没有交互窗口，不能 Read-Host）
+    $port = 8850
+    if (Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue) {
+        $port = Find-FreePort
+    }
     $cfg.port = $port
     Save-Config $cfg
 }
