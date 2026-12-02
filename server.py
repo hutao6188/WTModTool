@@ -1029,6 +1029,18 @@ class Store:
                 except Exception:
                     layout = None
                 if layout:
+                    # 同一个单位在布局里出现两次会把网页科技树画坏（实测：手工加进
+                    # range 的单位若没有 reqAir，会被排进两条线里）。按 id 去重，保留第一个。
+                    _seen = set()
+                    _cells = []
+                    for _c in layout.get("cells", []):
+                        _cid = str(_c.get("id") or "")
+                        if _cid and _cid in _seen:
+                            continue
+                        if _cid:
+                            _seen.add(_cid)
+                        _cells.append(_c)
+                    layout["cells"] = _cells
                     layout["country"] = ck
                     layout["type"] = tk
                     # 组名：lang/units.csv 的 shop/group/<name>（游戏 getUnitGroupName 优先用它）

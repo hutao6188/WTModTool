@@ -381,3 +381,14 @@ POST /api/save {"changes":[{"kind":"vehicle_economy","unit":"my_fighter",
 - `value` = 银狮价，**0 会导致买不了**；
 - `costGold` 存在 = 金币机（和 `value` 混用会出问题）；
 - 复制出来的载具 `value` 默认是 0，必须设一个正常价（同级参考：f1m2=700 / a5m4=2100）。
+### 13.8 网页科技树某个载具重复/错乱怎么办
+
+手工把一个载具加进 `range` 时，如果它没有 `reqAir`（研发前置），布局算法会把它排进两条线，
+网页科技树就会「同一个载具出现两次、行数变多」看起来像坏了。
+
+已修：服务端出布局时按 id 去重，只保留第一个。
+如果还是错乱，把该载具从树上移除再重加：
+
+```powershell
+POST /api/save {"changes":[{"kind":"tech_tree_remove","unit":"my_fighter"}]}
+```
