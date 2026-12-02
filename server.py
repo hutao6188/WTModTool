@@ -176,7 +176,35 @@ def find_unit_image(uid):
     return None
 
 ROOT = Path(__file__).resolve().parent / "web"
-PORT = int(os.environ.get("WT_PORT") or 8850)
+
+
+def _pick_port():
+    """端口：环境变量 WT_PORT > config.json 的 port（数字=固定）> 自动找空闲端口。"""
+    env = os.environ.get("WT_PORT")
+    if env:
+        try:
+            return int(env)
+        except Exception:
+            pass
+    cfg = gameloc.read_config() or {}
+    p = cfg.get("port")
+    if isinstance(p, int) and 1 <= p <= 65535:
+        return p
+    if isinstance(p, str) and p.strip().isdigit():
+        return int(p.strip())
+    # 自动：从 8850 起找第一个能绑定的端口
+    import socket
+    for cand in range(8850, 8900):
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+                s.bind(("127.0.0.1", cand))
+            return cand
+        except OSError:
+            continue
+    return 8850
+
+
+PORT = _pick_port()
 
 COUNTRY = (("germ_", "德国"), ("ussr_", "苏联"), ("us_", "美国"), ("uk_", "英国"),
            ("jp_", "日本"), ("cn_", "中国"), ("it_", "意大利"), ("fr_", "法国"),

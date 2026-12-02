@@ -5,15 +5,15 @@
 <title>WT 改模工具 · 装甲 / 弹药</title>
 <style>
 :root{
-/* ===== B 设计系统 Token（ref-01）===== */
---color-bg-canvas:#f8fafc; --color-bg-surface:#ffffff; --color-bg-subtle:#f1f5f9; --color-bg-muted:#e2e8f0;
---color-text-primary:#0f172a; --color-text-secondary:#475569; --color-text-tertiary:#94a3b8; --color-text-disabled:#cbd5e1;
---color-border-subtle:rgba(226,232,240,.8); --color-border-default:#e2e8f0; --color-border-hover:#94a3b8; --color-border-focus:#3b82f6;
---color-brand-primary:#1d4ed8; --color-brand-hover:#1e40af; --color-brand-active:#1e3a8a; --color-brand-subtle:#eff6ff;
---color-status-success:#16a34a; --color-status-success-bg:#f0fdf4;
---color-status-warning:#ea580c; --color-status-warning-bg:#fff7ed;
---color-status-danger:#dc2626;  --color-status-danger-bg:#fef2f2;
---color-status-info:#0284c7;    --color-status-info-bg:#f0f9ff;
+/* ===== B 设计系统 Token（WinUI 3 / Fluent）===== */
+--color-bg-canvas:#f3f3f3; --color-bg-surface:#ffffff; --color-bg-subtle:#f9f9f9; --color-bg-muted:#ededed;
+--color-text-primary:#1b1b1b; --color-text-secondary:#5d5d5d; --color-text-tertiary:#8a8a8a; --color-text-disabled:#b4b4b4;
+--color-border-subtle:rgba(0,0,0,.06); --color-border-default:#e0e0e0; --color-border-hover:#8a8a8a; --color-border-focus:#005fb8;
+--color-brand-primary:#005fb8; --color-brand-hover:#0078d4; --color-brand-active:#005a9e; --color-brand-subtle:#e6f0f8;
+--color-status-success:#0f7b0f; --color-status-success-bg:#e6f4e6;
+--color-status-warning:#9d5d00; --color-status-warning-bg:#fff4e0;
+--color-status-danger:#c42b1c;  --color-status-danger-bg:#fbe7e4;
+--color-status-info:#0078d4;    --color-status-info-bg:#e6f0f8;
 --radius-sm:4px; --radius-md:8px; --radius-lg:12px;
 /* ===== 旧变量名兼容（页面仍在用 --bg/--card，已统一映射到语义 Token）===== */
 --bg:var(--color-bg-canvas); --card:var(--color-bg-surface); --card2:var(--color-bg-subtle);
@@ -23,14 +23,14 @@
 }
 /* 深色主题（适配系统深色 / 手动切换，改全页面） */
 html.dark{
---color-bg-canvas:#0b1220; --color-bg-surface:#131c2b; --color-bg-subtle:#1b2740; --color-bg-muted:#2a3750;
---color-text-primary:#dbe4f0; --color-text-secondary:#8fa3c0; --color-text-tertiary:#5f7390; --color-text-disabled:#3b4a63;
---color-border-subtle:rgba(42,55,80,.8); --color-border-default:#2a3750; --color-border-hover:#5f7390; --color-border-focus:#60a5fa;
---color-brand-primary:#3b82f6; --color-brand-hover:#2563eb; --color-brand-active:#1d4ed8; --color-brand-subtle:#17294d;
---color-status-success:#34d399; --color-status-success-bg:#052e16;
---color-status-warning:#fb923c; --color-status-warning-bg:#431407;
---color-status-danger:#f87171; --color-status-danger-bg:#450a0a;
---color-status-info:#38bdf8; --color-status-info-bg:#082f49;
+--color-bg-canvas:#202020; --color-bg-surface:#2b2b2b; --color-bg-subtle:#1f1f1f; --color-bg-muted:#383838;
+--color-text-primary:#ffffff; --color-text-secondary:#c9c9c9; --color-text-tertiary:#8a8a8a; --color-text-disabled:#5f5f5f;
+--color-border-subtle:rgba(255,255,255,.08); --color-border-default:#3c3c3c; --color-border-hover:#6b6b6b; --color-border-focus:#60cdff;
+--color-brand-primary:#60cdff; --color-brand-hover:#4cc2ff; --color-brand-active:#3aa8e0; --color-brand-subtle:#1e2a33;
+--color-status-success:#6ccb5f; --color-status-success-bg:#0f2b12;
+--color-status-warning:#fce100; --color-status-warning-bg:#3a2f00;
+--color-status-danger:#ff99a4; --color-status-danger-bg:#3b141a;
+--color-status-info:#60cdff; --color-status-info-bg:#12222d;
 --q:#a78bfa;
 }
 /* 按钮状态（ref-02）：Focus-visible 必须有可见描边 */
@@ -44,7 +44,7 @@ button.primary:active:not(:disabled){background:var(--color-brand-active)}
 --ok:var(--color-status-success);--warn:var(--color-status-warning);--bad:var(--color-status-danger);--q:#5b21b6}
 *{box-sizing:border-box}
 html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--txt);font:13px/1.55 "Segoe UI","Microsoft YaHei",sans-serif;overflow:hidden;display:flex;flex-direction:column}
+body{margin:0;background:var(--bg);color:var(--txt);font:13px/1.55 "Segoe UI Variable Text","Segoe UI","Microsoft YaHei",sans-serif;overflow:hidden;display:flex;flex-direction:column}
 header{flex:none;z-index:10;background:var(--color-bg-surface);border-bottom:1px solid var(--line);
 padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 h1{font-size:15px;margin:0;font-weight:600;white-space:nowrap}
@@ -105,14 +105,14 @@ font-size:12px;cursor:pointer;color:var(--dim)}
 .tt-list{height:100%;overflow:auto;min-height:0;padding:2px 4px 12px}
 .tt-list .u:hover{background:var(--color-bg-muted)}
 .tt-list .u.on{background:var(--color-bg-muted)}
-.tt-grid{position:relative;display:grid;grid-template-columns:56px;grid-auto-rows:64px;gap:12px 8px}
+.tt-grid{position:relative;display:grid;grid-template-columns:56px;grid-auto-rows:64px;gap:12px 8px;padding:0 0 30px}
 .ttrk{font-size:13px;font-weight:700;color:var(--txt);display:flex;align-items:flex-start;justify-content:flex-end;padding:4px 8px 0 0;border-right:2px solid var(--line);align-self:stretch;position:relative}
 .ttv{border:1px solid var(--line);border-radius:6px;background:var(--card2);cursor:pointer;padding:3px 6px;display:flex;flex-direction:row;align-items:center;gap:6px;min-width:0;overflow:visible;text-align:left;position:relative}
 .tt-ico{width:36%;max-width:70px;min-width:26px;height:52px;object-fit:contain;flex:none}
 /* 连线：挂在「目标卡片」上的伪元素，长度由 --conn（行差×行距）决定 —— 相对定位，不用 SVG 绝对坐标 */
-.ttv.hasup::before{content:'';position:absolute;left:50%;margin-left:-1px;width:2px;bottom:calc(100% + 13px);
+.ttv.hasup::before{content:'';position:absolute;left:50%;margin-left:-1px;width:2px;bottom:calc(100% + 15px);
   height:var(--conn,18px);background:var(--color-border-hover);opacity:.9;pointer-events:none}
-.ttv.hasup::after{content:'';position:absolute;left:50%;margin-left:-7px;bottom:calc(100% + 3px);
+.ttv.hasup::after{content:'';position:absolute;left:50%;margin-left:-7px;bottom:calc(100% + 5px);
   width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;
   border-top:10px solid var(--color-border-hover);opacity:.9;pointer-events:none}
 /* 等级之间的淡虚线（占位在等级带首行，向上偏移半个行距落到缝隙里） */
@@ -201,7 +201,7 @@ body.view-ammo #tabbox{padding-top:0}
 .alert{border:1px solid #5a4a12;background:#221c08;color:#ffd96a;border-radius:8px;padding:9px 12px;margin:0 0 12px}
 .alert b{color:#78350f;font-weight:700}
 .alert.info{border-color:#1d3a5c;background:#0f1c28;color:#a9c8e6}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin-bottom:12px;box-shadow:0 1px 2px rgba(0,0,0,.04),0 2px 6px rgba(0,0,0,.04)}
 .card h3{margin:0 0 8px;font-size:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .card h3 .sub{color:var(--dim);font-weight:400;font-size:12px}
 .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
@@ -1594,7 +1594,7 @@ function techTreeHtml(lay){
     if(d1<=d0) return;
     const dist=(d1-d0-1)*(CH+GY)+GY;       // 源卡底 → 目标卡顶
     const key=d1+':'+ln.c1;
-    connLen[key]=Math.max(connLen[key]||0, dist-13);
+    connLen[key]=Math.max(connLen[key]||0, dist-21);
   });
 
   // ---- 卡片 ----
