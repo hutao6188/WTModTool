@@ -5627,11 +5627,11 @@ async function crossNationDialog(){
       只改内存，点「保存并安装到游戏」才落盘。</div>
     <div class="kv">
       <div><label>目标国家</label><select id="cn_country">${countries.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join('')}</select></div>
-      <div><label>科技树分支</label><select id="cn_branch">${Object.keys(BR).map(b=>`<option value="${b}">${BR[b]}</option>`).join('')}</select></div>
+      <div><label>新 id（默认自动生成，可改）</label><input id="cn_id" value="${esc(unit)}_${esc(countries[0]||'')}"></div>
     </div>
     <div class="kv">
-      <div><label>新 id（默认自动生成，可改）</label><input id="cn_id" value="${esc(unit)}_${esc(countries[0]||'')}"></div>
       <div><label>等级 rank（留空 = 沿用原等级）</label><input id="cn_rank" type="number" min="1" max="10"></div>
+      <div class="hint" style="align-self:end;padding-bottom:6px">分支由载具类型自动识别（战斗机→空战、坦克→陆战…），无需手选。</div>
     </div>
     <div style="margin-top:10px"><b>已有的跨国副本</b></div>
     <div id="cn_list">${listHtml}</div>
@@ -5651,10 +5651,10 @@ async function crossNationDialog(){
   });
   bindRm();
   $('#cn_go').onclick=async()=>{
-    const country=$('#cn_country').value, branch=$('#cn_branch').value;
+    const country=$('#cn_country').value;
     const newId=($('#cn_id').value||'').trim();
     const rank=($('#cn_rank').value||'').trim();
-    const ch={kind:'cross_nation_copy',unit,country,branch};
+    const ch={kind:'cross_nation_copy',unit,country};
     if(newId) ch.newId=newId;
     if(rank) ch.rank=rank;
     const j=await post('/api/save',{changes:[ch]});
