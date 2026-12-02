@@ -1,4 +1,4 @@
-# Python 缓存
+﻿# Python 缓存
 __pycache__/
 *.pyc
 
@@ -12,3 +12,7 @@ work/
 # 会话调试产物（_ 开头的临时脚本/中间文件）
 _*
 _tree_src/
+
+# 运行产物 / 缓存（不入库）
+selftest_api.txt
+_ammolib_cache.json

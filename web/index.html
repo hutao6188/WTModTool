@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
@@ -537,6 +537,14 @@ td input:not([data-f="class"]):not([data-f="name"]){text-align:right}
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ee-item select{min-width:0;max-width:100%;flex:1 1 120px;box-sizing:border-box}
 .ee-item .ee-gen{margin-left:auto;font-size:11px;padding:2px 4px}
+/* RWR 参数：紧凑频段 chip + 开关行（避免大块 chip 挤满版面） */
+.rwr-bands{display:inline-flex;gap:6px;flex-wrap:wrap;margin-top:3px}
+.rwr-band{display:inline-flex;align-items:center;gap:3px;font-size:11px;padding:1px 8px;
+  border:1px solid var(--line);border-radius:99px;background:var(--color-bg-subtle);
+  cursor:pointer;white-space:nowrap}
+.rwr-band input{margin:0}
+.rwr-switch{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;cursor:pointer}
+.rwr-switch input{margin:0}
 </style>
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
@@ -545,7 +553,7 @@ td input:not([data-f="class"]):not([data-f="name"]){text-align:right}
 <body>
 <div id="wm" data-notice="本模组为免费创作，任何收费售卖均为诈骗，谨防上当受骗" aria-hidden="true"></div>
 <header>
-  <h1>WT 改模工具 <span class="badge">v2.0.3</span></h1>
+  <h1>WT 改模工具 <span class="badge">v2.2.0</span></h1>
   <span id="st" class="badge warn">连接中…</span>
   <span id="cnt" class="badge"></span>
   <input id="q" placeholder="搜索载具名或 ID…" style="width:210px">
@@ -2532,6 +2540,137 @@ async function renderMesh(){
 }
 
 /* ==================================================================== 弹药页 */
+/* 总备弹分配：按门设携弹量，或填该枪炮总备弹量后均分（不能整除自动上调并提示）。
+   弹窗用 #dlg（屏幕正中）；结果写回 #tabbox 的 data-wm 输入，走正常「应用改动」流程。 */
+function openAmmoDistributeDialog(){
+  const d=M;
+  if(!d||!d.weapons){ toast('先打开一架飞机/载具的弹药页'); return; }
+  const guns=(d.weapons||[]).filter(w=>w.stats&&w.stats.bullets!=null);
+  if(!guns.length){ toast('该载具没有可分配携弹量的枪炮'); return; }
+  const inpOf=blk=>document.querySelector('#tabbox input[data-wm="bullets"][data-blk="'+cssq(blk||'')+'"]');
+  const nm=w=>{ const b=(w.blk||'').split('/').pop().replace(/\.blk$/,''); return wname?wname(b,b):b; };
+  const rows=guns.map((w,i)=>{
+    const cur=inpOf(w.blk), n=Math.max(1,(w.mounts||[]).length);
+    let m1=null;
+    for(const b of (w.belts||[])){ for(const bl of (b.bullets||[])){ if(bl&&bl.mass!=null&&+bl.mass>0){ m1=+bl.mass; break; } } if(m1!=null) break; }
+    return '<tr>'+
+      '<td class="mono" title="'+esc(w.blk||'')+'">'+esc(nm(w))+'</td>'+
+      '<td>×'+n+'</td>'+
+      '<td class="hint">'+(m1!=null?esc(String(m1))+' kg/发':'—')+'</td>'+
+      '<td><input data-ad-per="'+i+'" type="number" min="0" step="1" value="'+(cur?esc(cur.value):num(w.stats.bullets))+'"></td>'+
+      '<td><input data-ad-total="'+i+'" type="number" min="0" step="1" placeholder="总数"><button class="sm" data-ad-split="'+i+'">均分</button></td>'+
+      '</tr>';
+  }).join('');
+  $('#dlg').innerHTML='<h3>总备弹分配 <span class="badge">'+esc(d.unit||'')+'</span></h3>'+
+    '<div class="hint" style="margin-bottom:8px">每行是一种枪炮（「×N」= 该枪炮的挂载数量）。可以直接改<b>单门携弹</b>；也可以填「总数」后点<b>均分</b>——按挂载数量平分，不能整除时自动上调到最近的整除值并提示。<br><b style="color:var(--warn)">注意</b>：这里改的是武器文件的 <code>weapon.bullets</code>（显示值）。飞机真正带弹量通常由<b>下面弹链的「备弹 ammoCount」（wpcost）</b>决定，两个都要调，否则游戏里不变。</div>'+
+    '<div style="max-height:46vh;overflow:auto"><table style="width:100%">'+
+      '<thead><tr><th>枪炮</th><th>挂载</th><th title="取自武器 blk 的 bullet/mass（真实 30mm 约 0.33 kg；若显示很大说明该弹质量被改过）">单发质量</th><th>单门携弹</th><th>总备弹量 → 均分</th></tr></thead>'+
+      '<tbody>'+rows+'</tbody></table></div>'+
+    '<div class="alert info" style="margin-top:8px">合计：<b id="ad_sum">—</b><span id="ad_wt_box" style="margin-left:14px">估算携弹重量：<b id="ad_wt">—</b></span><div id="ad_warn" style="display:none;margin-top:4px;color:var(--warn)">⚠ 携弹过重：游戏会把弹药质量计入整机重量，过多会导致无法起飞或机动严重变差。</div></div>'+
+    '<div class="foot"><button class="ghost" data-close>取消</button><button class="primary" id="ad_apply">填入并返回</button></div>';
+  $('#dlg').classList.add('open'); $('#dlg').classList.remove('wide');
+  $('#mask').classList.add('open');
+  $$('#dlg button[data-close]').forEach(b=>b.onclick=closeDlg);
+  const perEl=i=>document.querySelector('[data-ad-per="'+i+'"]');
+  const nOf=i=>Math.max(1,((guns[i].mounts||[]).length));
+  const sum=()=>guns.reduce((a,w,i)=>a+(parseInt(perEl(i).value||0)||0)*nOf(i),0);
+  // 单发质量（每发子弹的 mass，kg）→ 估算整机携弹重量，提醒「弹药过重飞不起来」
+  const massOf=w=>{
+    for(const b of (w.belts||[])){
+      for(const bl of (b.bullets||[])){
+        if(bl&&bl.mass!=null&&+bl.mass>0) return +bl.mass;
+      }
+    }
+    return null;
+  };
+  const weight=()=>guns.reduce((a,w,i)=>{
+    const m=massOf(w); if(!m) return a;
+    return a + m*(parseInt(perEl(i).value||0)||0)*nOf(i);
+  },0);
+  const refresh=()=>{
+    const s=$('#ad_sum'), wt=$('#ad_wt'), wn=$('#ad_warn');
+    const wsum=weight();
+    if(s) s.textContent=sum()+' 发';
+    if(wt) wt.textContent=wsum>0?('≈ '+Math.round(wsum)+' kg'):'—';
+    if(wn) wn.style.display=(wsum>2000)?'block':'none';
+  };
+  $$('#dlg input[data-ad-per]').forEach(inp=>inp.addEventListener('input',refresh));
+  $$('#dlg button[data-ad-split]').forEach(btn=>btn.onclick=()=>{
+    const i=+btn.dataset.adSplit, n=nOf(i);
+    const tInp=document.querySelector('[data-ad-total="'+i+'"]');
+    const total=parseInt(tInp.value||0);
+    if(!(total>0)){ toast('请先填该枪炮的总备弹量'); return; }
+    const per=Math.ceil(total/n), real=per*n;
+    perEl(i).value=String(per); refresh();
+    const msg=$('#ad_msg');
+    if(real!==total){
+      const text='该数据无法整除（'+total+' ÷ '+n+'），已自动调至 '+real+'（每门 '+per+'）。';
+      toast(text,8000);
+      if(msg) msg.innerHTML='<b style="color:var(--warn)">'+esc(text)+'</b> 合计：<b>'+sum()+' 发</b>';
+    }else if(msg){
+      msg.innerHTML='已均分：每门 '+per+' 发 × '+n+' = '+real+' 发。合计：<b>'+sum()+' 发</b>';
+    }
+  });
+  const ap=$('#ad_apply');
+  if(ap) ap.onclick=()=>{
+    let n=0;
+    guns.forEach((w,i)=>{
+      const inp=inpOf(w.blk); if(!inp) return;
+      const v=perEl(i).value;
+      if(v==='') return;
+      inp.value=v;
+      inp.classList.toggle('changed', inp.value!==inp.dataset.orig);
+      n++;
+    });
+    closeDlg();
+    toast('已填入 '+n+' 门枪炮的携弹量，点「应用改动」保存',7000);
+  };
+  refresh();
+}
+
+/* 新建弹链：弹链=按顺序发射预定单发炮弹。复制源弹链 section，按选中的弹种与数量重建。 */
+function newBeltDialog(blk, gunName){
+  const m=(M&&M.weapons||[]).find(w=>w.path===blk||w.blk===blk);
+  if(!m){ toast('找不到这门炮的数据'); return; }
+  const belts=m.belts||[];
+  if(!belts.length){ toast('这门炮没有可用的弹链'); return; }
+  const bullets=[];
+  const seen=new Set();
+  belts.forEach(b=>(b.bullets||[]).forEach(x=>{
+    const key=x.bulletName||x.bulletType||'';
+    if(!key||seen.has(key)) return;
+    seen.add(key);
+    bullets.push({key, type:x.bulletType||'', cn:x.bulletType||key});
+  }));
+  const rows=bullets.map((b,i)=>`<tr><td class="mono">${esc(b.key)}</td><td>${esc(b.type)}</td>
+    <td><input data-nb-cnt="${i}" type="number" min="0" step="1" value="10"></td></tr>`).join('');
+  $('#dlg').innerHTML=`<h3>新建弹链 <span class="badge">${esc(gunName||m.name||'')}</span></h3>
+    <div class="hint">弹链就是「按顺序发射预定的单发炮弹」。填名字、给每种弹填数量，工具会复制源弹链结构并按这些数量重建。</div>
+    <div class="kv"><div><label>新弹链名</label><input id="nb_name" placeholder="例如 88mm_kwk43_chain_user"></div>
+      <div><label>设为弹链供弹</label><label class="rwr-switch"><input type="checkbox" id="nb_belt" checked> isBulletBelt</label></div></div>
+    <div style="max-height:38vh;overflow:auto"><table style="width:100%"><thead><tr><th>弹种（bulletName）</th><th>类型</th><th>数量</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="foot"><button class="ghost" data-close>取消</button><button class="primary" id="nb_go">创建弹链</button></div>`;
+  $('#dlg').classList.add('open'); $('#dlg').classList.remove('wide'); $('#mask').classList.add('open');
+  $$('#dlg button[data-close]').forEach(b=>b.onclick=closeDlg);
+  $('#nb_go').onclick=async()=>{
+    const nm=($('#nb_name').value||'').trim();
+    if(!nm){ toast('请填弹链名'); return; }
+    const order=[];
+    bullets.forEach((b,i)=>{
+      const el=document.querySelector('[data-nb-cnt="'+i+'"]');
+      const cnt=parseInt(el&&el.value||0)||0;
+      if(cnt>0) order.push({bullet:b.key, count:cnt});
+    });
+    if(!order.length){ toast('至少给一种弹填数量'); return; }
+    const j=await post('/api/save',{changes:[{kind:'new_belt',blk:blk,name:nm,
+      source:(belts[0]||{}).id, order, isBulletBelt:$('#nb_belt').checked}]});
+    const r=(j.results||[])[0]||{};
+    if(!j.ok||!r.ok){ toast('失败：'+esc(r.error||''),8000); return; }
+    appliedChanges++; closeDlg();
+    toast(`已创建弹链 ${nm}（${r.bullets} 个弹种节点），记得应用改动并安装`,8000);
+  };
+}
+
 function renderAmmo(){
   if(!M){
     $('#tabbox').innerHTML='<div class="hint">读取弹药中…</div>';
@@ -2548,6 +2687,7 @@ function renderAmmo(){
     ${nMissile?`<span class="tag mis">导弹/炸弹 ${nMissile}</span>`:''}
     <span class="tag">弹链 ${d.weapons.reduce((a,w)=>a+w.belts.length,0)}</span>
     <span class="sp"></span>
+    <button class="sm" id="btnAmmoDist" title="按门设定携弹量，或填该枪炮的总备弹量后均分（不能整除时自动上调到最近的整除值并提示）">总备弹分配</button>
     <button class="sm" id="btnExplosives" title="gamedata/damage_model/explosive.blk → explosiveTypes/<装药>/strengthEquivalent（相对 TNT 强度，全局表，改一处影响所有用该装药的弹药）">装药能量密度（全局）</button></h3>
     <div class="alert info">弹链 = 炮文件里的一个顶层 section（地面/舰炮）或顶层 <code>bullet</code> 列表（飞机机炮）；
       导弹/炸弹走 <code>rocket</code>/<code>bomb</code> 块。<b>弹巢容量</b> = 各发 <code>bulletCount</code> 之和；
@@ -2687,15 +2827,25 @@ function ammoWeaponCards(d){
       ${w.stats.bullets?`<span class="tag" title="weapon.bullets：这门炮的携弹量">携弹 ${w.stats.bullets}</span>`:''}
       ${w.stats.shotFreq?`<span class="tag" title="射速（shotFreq）：装填间隔 = 1/shotFreq">${w.stats.shotFreq} 发/秒</span>`:''}
       ${w.stats.isBulletBelt?'<span class="tag" title="isBulletBelt：这条弹链按弹链装填">弹链装填</span>':''}
+      <button class="sm" onclick="newBeltDialog('${esc(w.path||'')}','${esc(w.name||'')}')" title="按选定弹种与数量新建一条弹链（会复制源弹链结构）">新建弹链</button>
       ${w.error?`<span class="tag bad">${esc(w.error)}</span>`:''}</h3>
-      ${hasOwnBody?'':`<div class="mag"><span title="weapon.bullets / bulletsCartridge：整门炮的弹巢容量。注意：坦克/舰船游戏里真正能带多少发由下方弹链的「备弹 wpcost ammoCount」决定，这里只改弹巢容量">载具携弹量</span>
-        <input data-wm="bullets" data-blk="${esc(w.path||'')}" value="${num(w.stats.bullets)}" data-orig="${num(w.stats.bullets)}" placeholder="weapon.bullets" title="weapon.bullets（整门炮弹巢容量）：改大 = 弹巢能装更多；改小 = 更少">
-        <input data-wm="bulletsCartridge" data-blk="${esc(w.path||'')}" value="${num(w.stats.bulletsCartridge)}" data-orig="${num(w.stats.bulletsCartridge)}" placeholder="weapon.bulletsCartridge" title="weapon.bulletsCartridge（整门炮备弹夹数）：改大 = 备弹夹更多">
-        <span class="hint">（整门炮共用，慎改）</span></div>`}
-      ${hasOwnBody?'':`<div class="mag">射速 / 装填
-        <input data-rl="shotFreq" data-blk="${esc(w.path||'')}" value="${num(w.stats.shotFreq)}" data-orig="${num(w.stats.shotFreq)}" placeholder="shotFreq 发/秒" title="射速：炮的装填间隔 = 1/shotFreq；88mm KwK43 shotFreq=0.117 ≈ 8.5 秒/发">
-        ${w.stats.reloadTime!=null?`<input data-rl="reloadTime" data-blk="${esc(w.path||'')}" value="${num(w.stats.reloadTime)}" data-orig="${num(w.stats.reloadTime)}" placeholder="reloadTime 秒" title="换弹时间（机枪弹链换弹等）">`:''}
-        <span class="hint">${w.stats.shotFreq>0?`装填间隔 ≈ ${(1/w.stats.shotFreq).toFixed(2)} 秒/发 · `:''}整门炮共用</span></div>`}
+      ${hasOwnBody?'':`<div class="kv" style="margin:4px 0">
+        <div><label title="weapon.bullets：炮文件里的携弹量。飞机真正生效的每门备弹是载具 blk 的 commonWeapons/Weapon/bullets，本工具会同步写入两处">携弹量（每门）</label>
+          <input data-wm="bullets" data-blk="${esc(w.path||'')}" value="${num(w.stats.bullets)}" data-orig="${num(w.stats.bullets)}" placeholder="weapon.bullets" title="weapon.bullets：整门炮的总携弹量。改大 = 带更多；改小 = 更少"></div>
+        <div><label title="weapon.bulletsCartridge：一次压几个弹夹/弹巢容量">备弹夹数（弹巢容量，一般不改）</label>
+          <input data-wm="bulletsCartridge" data-blk="${esc(w.path||'')}" value="${num(w.stats.bulletsCartridge)}" data-orig="${num(w.stats.bulletsCartridge)}" placeholder="weapon.bulletsCartridge" title="weapon.bulletsCartridge：整门炮一次能压几个弹夹（弹巢容量）。一般不用改"></div>
+        <div style="align-self:end"><button class="sm" type="button" onclick="openAmmoDistributeDialog()" title="按门设携弹量，或填总备弹量后均分">总备弹分配</button></div>
+        <div style="grid-column:1/-1"><span class="hint">这两项是<b>整门炮共用</b>的武器参数。坦克/舰船真正能带多少发，由下面每条弹链的「备弹（wpcost ammoCount）」决定。</span></div>
+      </div>`}
+      ${hasOwnBody?'':`<div class="kv" style="margin:4px 0">
+        <div><label title="shotFreq：每秒发射数；装填间隔 = 1 / shotFreq">射速（发/秒）</label>
+          <input data-rl="shotFreq" data-blk="${esc(w.path||'')}" value="${num(w.stats.shotFreq)}" data-orig="${num(w.stats.shotFreq)}" placeholder="shotFreq" title="射速：每秒发射数。88mm KwK43 shotFreq=0.117 ≈ 8.5 秒/发；机枪 shotFreq=100 ≈ 100 发/秒"></div>
+        ${w.stats.reloadTime!=null?`<div><label title="reloadTime：换弹/装填时间（秒）">换弹时间（秒）</label>
+          <input data-rl="reloadTime" data-blk="${esc(w.path||'')}" value="${num(w.stats.reloadTime)}" data-orig="${num(w.stats.reloadTime)}" placeholder="reloadTime" title="换弹时间（机枪弹链换弹等），单位秒"></div>`:''}
+        <div style="grid-column:1/-1"><span class="hint">${w.stats.shotFreq>0
+          ? (w.stats.shotFreq>=1 ? `当前 ≈ ${Math.round(w.stats.shotFreq*60)} 发/分（${num(w.stats.shotFreq)} 发/秒）` : `当前装填间隔 ≈ ${(1/w.stats.shotFreq).toFixed(2)} 秒/发`)
+          : ''}${w.stats.shotFreq>0?' · ':''}整门炮共用</span></div>
+      </div>`}
       ${body}</div>`;
   }).join('');
 }
@@ -2853,6 +3003,7 @@ function bindAmmo(){
   const nb=$('#btnNew'); if(nb) nb.onclick=newBulletDialog;
   const aa=$('#btnAddAmmo'); if(aa) aa.onclick=addAmmoDialog;
   const eb=$('#btnExplosives'); if(eb) eb.onclick=explosivesDialog;
+  const bd=$('#btnAmmoDist'); if(bd) bd.onclick=openAmmoDistributeDialog;
   $$('#tabbox input,#tabbox select').forEach(inp=>{
     const refresh=()=>{
       let seg=inp.closest('.seg');
@@ -3432,18 +3583,22 @@ function avionicsHtml(d){
         <span class="ee-detail">${rwr.current?esc(rwr.current.name):'未装'}</span>
       </label>
       <details class="fold" style="grid-column:1/-1" ${rwr.equipped?'open':''}>
-        <summary>RWR 参数（频段 / 接受距离 / 威胁上限，改的是复制出的 _user sensor 文件）</summary>
+        <summary>RWR 参数（雷达告警能力，改的是复制出来的 _user 传感器文件）</summary>
+        <div class="hint" style="margin:6px 0 8px">RWR＝雷达告警接收机：被敌方雷达照射时提示你。下面四项决定「听多远、同时报几个、能听哪些频段、能不能判断已被锁定」。</div>
         <div class="kv">
-          <div><label title="接受距离（米），AN/ALR-68(V) 默认 70000 = 70km">接受距离 range（米）</label>
-            <input data-rwrp="range" value="${rwr.current&&rwr.current.range!=null?num(rwr.current.range):70000}"></div>
-          <div><label title="同时跟踪的威胁数量上限（AN/ALR-68 默认 12）">威胁探测上限 trackedTargetsMax</label>
-            <input data-rwrp="trackedTargetsMax" value="${rwr.current&&rwr.current.trackedTargetsMax!=null?num(rwr.current.trackedTargetsMax):12}"></div>
-          <div style="grid-column:1/-1"><label title="频段（band0~band9）。C-J 频段≈band4~band9；加 band2/3 覆盖更低频">频段</label>
-            <span style="display:flex;gap:5px;flex-wrap:wrap">
-              ${[2,3,4,5,6,7,8,9].map(i=>`<label class="chip" style="cursor:pointer"><input type="checkbox" data-rwr-band="${i}" ${i>=4?'checked':''}> band${i}</label>`).join('')}
-            </span></div>
-          <div><label title="跟踪状态探测（detectTracking）">跟踪探测</label><input type="checkbox" data-rwrp-bool="detectTracking" checked></div>
-          <div><label title="敌我识别（friendFoeId）">敌我识别</label><input type="checkbox" data-rwrp-bool="friendFoeId" checked></div>
+          <div><label>接受距离（米）</label>
+            <input data-rwrp="range" value="${rwr.current&&rwr.current.range!=null?num(rwr.current.range):70000}">
+            <span class="hint">能听到雷达信号的最远距离。70000 = 70 km，越大越早收到告警。</span></div>
+          <div><label>同时跟踪威胁数</label>
+            <input data-rwrp="trackedTargetsMax" value="${rwr.current&&rwr.current.trackedTargetsMax!=null?num(rwr.current.trackedTargetsMax):12}">
+            <span class="hint">屏幕上最多同时显示几个威胁目标。12 是常见值。</span></div>
+          <div style="grid-column:1/-1"><label>可侦测频段</label>
+            <span class="rwr-bands">${[2,3,4,5,6,7,8,9].map(i=>`<label class="rwr-band"><input type="checkbox" data-rwr-band="${i}" ${i>=4?'checked':''}> band${i}</label>`).join('')}</span>
+            <span class="hint">频段＝雷达的工作波段。常用 C~J 段对应 band4~band9；只有老式低频雷达才需要 band2/3。</span></div>
+          <div><label class="rwr-switch"><input type="checkbox" data-rwrp-bool="detectTracking" checked> 判定「已被锁定」</label>
+            <span class="hint">能分辨对方只是搜索，还是已经锁定你。</span></div>
+          <div><label class="rwr-switch"><input type="checkbox" data-rwrp-bool="friendFoeId" checked> 敌我识别</label>
+            <span class="hint">区分告警来源是敌机还是友军。</span></div>
         </div>
       </details>
       <label class="ee-item" title="雷达（sensors 块 radar sensor + DamageParts radar_dm 部件）">
@@ -4229,11 +4384,10 @@ function newHardpointAmmoDialog(slotIndex){
     {id:'tank',    cn:'副油箱', icon:'⛽'},
   ];
   const catOf=cat=>{
-    if(!cat) return 'bomb';
-    if(cat==='rocket') return 'rocket';
-    if(cat==='drop_tank') return 'tank';
-    if(cat.startsWith('missile')) return 'missile';
-    if(cat==='bomb') return 'bomb';
+    const c=String(cat||'').toLowerCase();
+    if(c.includes('missile')||c==='aam'||c==='atgm'||c==='agm') return 'missile';
+    if(c.includes('rocket')) return 'rocket';
+    if(c.includes('tank')) return 'tank';
     return 'bomb';
   };
   const renderList=()=>{
@@ -4266,24 +4420,31 @@ function newHardpointAmmoDialog(slotIndex){
     });
   };
   api('/api/ammo-catalog').then(cat=>{
-    const groups=cat.groups||[];
-    allItems=[];
-    const seen=new Set();
-    groups.forEach(g=>{
-      (g.countries||[]).forEach(c=>{
-        (c.items||[]).forEach(it=>{
-          const key=(it.blk||it.stem||'').toLowerCase();
-          if(!key||seen.has(key)) return;
-          seen.add(key);
-          allItems.push({name:it.name, stem:it.stem, blk:it.blk, categoryCn:g.cn||'',
-                         cat: catOf(g.id),
-                         length:(it.rocket||{}).length||(it.bomb||{}).length||null,
-                         mass:(it.rocket||{}).mass||(it.bomb||{}).mass||null});
-        });
-      });
-    });
-    renderList();
-  }).catch(e=>{$('#ha_list').innerHTML='<div class="alert">弹药库读取失败：'+esc(e.message||e)+'</div>'});
+  // 目录结构里既有 {countries:[...]} 也有 {subs:[...]}（炸弹/吊舱是折叠组）。
+  // 逐个分组取 countries 会整类漏掉（导弹/炸弹/吊舱全空，AIM-120 就是这样丢的）。
+  // 改成通用遍历：凡带 blk 的对象都算一条弹药，结构怎么嵌套都能收全。
+  allItems=[]; const seen=new Set();
+  const walk=(o,cn)=>{
+    if(!o||typeof o!=='object') return;
+    if(Array.isArray(o)){ o.forEach(x=>walk(x,cn)); return; }
+    if(o.blk){
+      const key=String(o.blk).toLowerCase();
+      if(key&&!seen.has(key)){
+        seen.add(key);
+        allItems.push({name:o.name||o.stem||'', stem:o.stem||'', blk:o.blk,
+                       categoryCn:o.categoryCn||cn||'',
+                       cat:catOf(o.category||o.bulletType),
+                       length:(o.rocket||{}).length||(o.bomb||{}).length||null,
+                       mass:(o.rocket||{}).mass||(o.bomb||{}).mass||null});
+      }
+      return;
+    }
+    const country=o.country||cn;
+    for(const k in o) walk(o[k], country);
+  };
+  walk(cat.groups||[], '');
+  renderList();
+}).catch(e=>{$('#ha_list').innerHTML='<div class="alert">弹药库读取失败：'+esc(e.message||e)+'</div>'});
   $('#ha_q').oninput=()=>renderList();
   $('#ha_go').onclick=async()=>{
     if(!sel){toast('先选一个弹药');return}
@@ -4654,6 +4815,58 @@ function renderAirPayload(){
   }
   renderBody();
 }
+/* 飞机发动机与质量（FM blk 的 EngineN/Main + Mass）——坦克的 VehiclePhys/engine 飞机没有 */
+function airEngineHtml(d){
+  const box=d.engines||{}, e=box.engines||[], ms=box.mass||{};
+  if(!e.length && !Object.keys(ms).length) return '';
+  const F=[['power','功率 Power',null],['rpmNom','额定转速 RPMNom',null],
+           ['rpmMax','最大转速 RPMMax',null],['rpmMaxAllowed','允许超转 RPMMaxAllowed',null],
+           ['thrustMax0','静态推力 N（ThrustMax0）',null],['fuelFull','满油门油耗',null]];
+  const engRows=e.map(x=>`<details class="fold" open><summary>${esc(x.name)}</summary><div class="kv">`+
+    F.map(([k,cn,ti])=>`<div><label title="${esc(ti||cn)}">${esc(cn)}</label><input data-aeng="${esc(x.name)}|${k}" value="${num(x[k])}" data-orig="${num(x[k])}"></div>`).join('')+
+    `</div></details>`).join('');
+  const MC={EmptyMass:'空重 kg',Takeoff:'起飞重量 kg',MaxFuelMass0:'满油质量 kg',OilMass:'滑油质量 kg'};
+  const massRows=Object.keys(MC).filter(f=>ms[f]!=null).map(f=>
+    `<div><label>${MC[f]}</label><input data-amass="${f}" value="${num(ms[f])}" data-orig="${num(ms[f])}"></div>`).join('');
+  return `<div class="card"><h3>飞机发动机与质量 <span class="sub">来源 ${esc(d.fmBlk||('flightmodels/fm/'+(d.unit||'')+'.blk'))}</span>
+    <button class="sm" onclick="airAutoTune()" title="输入目标功率（和可选推力），自动按比例缩放功率曲线/推力，并把转限、过热时间、散热、起落架限速等保护量拉到上限，逐项标注">按功率自动匹配联动</button></h3>
+    <div id="at_out"></div>
+    <div class="hint">飞机没有坦克的 <code>VehiclePhys/engine</code>；发动机参数在 FM 的 <code>Engine0 / Engine1</code>（Power 功率、RPM、静态推力），质量在 <code>Mass</code>。改「空重 / 满油 / 起飞重量」会直接影响能否起飞与机动。</div>
+    ${engRows}
+    ${massRows?`<details class="fold" open><summary>质量 Mass</summary><div class="kv">${massRows}</div></details>`:''}</div>`;
+}
+
+/* 按目标功率自动匹配联动数据（功率曲线/推力按比例缩放；保护类上限拉满），结果逐项标注 */
+function airAutoTune(){
+  const g=(AIR&&AIR.engines)||{}, e=g.engines||[], ms=g.mass||{};
+  if(!e.length){ toast('这台载具没有可调的飞机发动机'); return; }
+  const basePower=e[0].power||0, baseThrust=e[0].thrustMax0||0;
+  $('#dlg').innerHTML=`<h3>按功率自动匹配联动数据</h3>
+    <div class="hint">自变量是<b>功率</b>（可选填推力）。工具会按比例缩放 Compressor 功率曲线与推力，并把转限/过热时间/散热/起落架限速等<b>上限类</b>拉到允许上限，改完逐项列出。</div>
+    <div class="kv">
+      <div><label>目标最大功率（马力）</label><input id="at_p" value="${basePower||1600}"><span class="hint">当前 ${basePower||'—'}</span></div>
+      <div><label>目标静态推力（N，可留空）</label><input id="at_t" placeholder="留空 = 按功率比例同步"><span class="hint">当前 ${baseThrust||'—'}</span></div>
+    </div>
+    <div id="at_res" style="max-height:34vh;overflow:auto;margin-top:8px"></div>
+    <div class="foot"><button class="ghost" data-close>取消</button><button class="primary" id="at_go">执行并标注</button></div>`;
+  $('#dlg').classList.add('open'); $('#dlg').classList.remove('wide'); $('#mask').classList.add('open');
+  $$('#dlg button[data-close]').forEach(b=>b.onclick=closeDlg);
+  $('#at_go').onclick=async()=>{
+    const p=parseFloat($('#at_p').value), t=parseFloat($('#at_t').value);
+    if(!(p>0)){ toast('功率必须大于 0'); return; }
+    const j=await post('/api/save',{changes:[{kind:'air_autotune',unit:curUnit,
+      power:p,thrust:(t>0?t:null)}]});
+    const r=(j.results||[])[0]||{};
+    if(!j.ok||!r.ok){ toast('失败：'+esc(r.error||''),8000); return; }
+    appliedChanges++;
+    const rows=r.rows||[];
+    $('#at_res').innerHTML='<table style="width:100%"><thead><tr><th>字段</th><th>原值</th><th>新值</th><th>说明</th></tr></thead><tbody>'+
+      rows.map(x=>`<tr><td class="mono">${esc(x.field)}</td><td>${x.before==null?'—':num(x.before)}</td><td><b>${x.after==null?'—':num(x.after)}</b></td><td class="hint">${esc(x.note||'')}</td></tr>`).join('')+
+      '</tbody></table>';
+    toast(`已联动调整 ${rows.length} 项，记得「应用改动 → 保存并安装」`,7000);
+  };
+}
+
 function renderAirAero(){
   if(!loadAirThen(renderAirAero)) return;
   const d=AIR;
@@ -4663,7 +4876,7 @@ function renderAirAero(){
     <details class="fold"><summary>展开气动系数（舵面 · 安定面 · 面积 · 焦点 · 机身）</summary>
     ${airAeroHtml()}
     </details>
-  </div>`+airFuelHtml(d)+powerFieldsHtml(A);
+  </div>`+airFuelHtml(d)+airEngineHtml(d);
   bindAirInputs();
 }
 
@@ -4776,7 +4989,7 @@ function collectChanges(){
     $$('#tabbox input[data-wm]').forEach(inp=>{
       if(inp.value===inp.dataset.orig) return;
       const k=inp.dataset.blk;
-      wm[k]=wm[k]||{kind:'weapon_mag',blk:inp.dataset.blk};
+      wm[k]=wm[k]||{kind:'weapon_mag',blk:inp.dataset.blk,unit:curUnit};
       wm[k][inp.dataset.wm]=inp.value;
     });
     Object.values(wm).forEach(x=>ch.push(x));
@@ -4999,6 +5212,24 @@ function collectChanges(){
     if(seAny) ch.push(se);
   }
 
+  // ---- 飞机发动机 / 质量（气动页；写 flightmodels/fm/<unit>.blk）
+  if(tab==='air_aero'&&AIR&&AIR.engines){
+    const byName={}; let any=false;
+    $$('#tabbox input[data-aeng]').forEach(inp=>{
+      if(inp.value===inp.dataset.orig||inp.value.trim()==='') return;
+      const parts=String(inp.dataset.aeng).split('|');
+      const nm=parts[0], f=parts[1];
+      byName[nm]=byName[nm]||{name:nm};
+      byName[nm][f]=inp.value; any=true;
+    });
+    const mass={};
+    $$('#tabbox input[data-amass]').forEach(inp=>{
+      if(inp.value===inp.dataset.orig||inp.value.trim()==='') return;
+      mass[inp.dataset.amass]=inp.value; any=true;
+    });
+    if(any) ch.push({kind:'air_engine', unit:curUnit, engines:Object.values(byName), mass});
+  }
+
   return ch;
 }
 
@@ -5074,13 +5305,23 @@ $('#btnBackups').onclick=async()=>{
 function showChangelog(){
   $('#dlg').innerHTML=`<h3>WT 改模工具 · 更新日志</h3>
     <div class="changelog">
-      <h4>v2.0.3</h4>
+      <h4>v2.2.0</h4>
+      <ul>
+        <li>新增：新建弹链（按弹种+数量从现有弹链复制重建，可设为弹链供弹）。</li>
+        <li>新增：弹夹长度（bulletsCluster）、飞机发动机与质量、按功率自动匹配联动。</li>
+        <li>修复：挂载不生效根因——新成员路径大写导致引擎读不到，已强制小写入档。</li>
+        <li>修复：wpcost 账本、替换/换挂架同步、删除清理、F-4 读取、弹药库整类缺失、载具弹容量统一。</li>
+        <li>优化：取消开机预热 + 弹药库磁盘缓存，界面不再卡顿。</li>
+      </ul>
+      <h4>v2.0.4</h4>
       <ul>
         <li>修复：挂载改动不生效（新增弹药未打包、挂点账本键名错误、替换未同步、删除残留）。</li>
         <li>修复：F-4 系列挂载页打不开。</li>
         <li>新增：挂点尺寸上限提示、挂载预设图标行。</li>
         <li>优化：火控计算机区分 CCIP／CCRP／EEGS（对空机炮前置量）。</li>
         <li>新增：挂载预设的吊舱依赖（需同时挂某吊舱）在界面上标注，新增预设自动继承该依赖。</li>
+        <li>新增：总备弹分配——按门设携弹量或填总数均分（不能整除自动上调并提示）。</li>
+        <li>优化：携弹量/射速输入加上独立标签与说明，射速按发/分显示。</li>
       </ul>
       <h4>v2.0.1</h4>
       <ul>

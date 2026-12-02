@@ -609,11 +609,9 @@ class Store:
             self.ready = True
             note(f"就绪：{len(self.units)} 台载具 / {len(self.units)} 条索引，用时 {time.time()-t0:.1f}s")
             threading.Thread(target=self._warm_meta, daemon=True).start()
-            threading.Thread(target=self._warm_ammo_lib, daemon=True).start()
-            threading.Thread(target=self._warm_rack_lib, daemon=True).start()
-            threading.Thread(target=self._warm_ammo_cat, daemon=True).start()
-            threading.Thread(target=self._warm_elec, daemon=True).start()
-            threading.Thread(target=self._warm_avionics, daemon=True).start()
+            # 重活（弹药库 195s / 挂架库 / 弹种选项 / 航电目录 …）不再开机预跑：
+            # 六个线程同时啃 aces 会把 CPU 打满、锁争用导致整个界面「卡住」。
+            # 改成首次真正用到时按需构建（有磁盘缓存，第二次秒开）。
         except Exception:
             self.err = traceback.format_exc()
             note("启动失败：" + self.err.splitlines()[-1])
@@ -1147,6 +1145,23 @@ class Store:
             return self._build_ammo_library()
 
     def _build_ammo_library(self):
+        # 磁盘缓存：完整构建要逐个解压上千个炮 blk（实测 ~195s），绝不能每次都跑。
+        # 以 aces 容器的 mtime+size 作为版本键，装机/回滚后自动失效。
+        from pathlib import Path as _P
+        _cache = _P(__file__).resolve().parent / "_ammolib_cache.json"
+        try:
+            _st = self.aces.container.stat()
+            _key = f"{_st.st_mtime_ns}:{_st.st_size}"
+        except Exception:
+            _key = ""
+        if _key and _cache.is_file():
+            try:
+                blob = json.loads(_cache.read_text(encoding="utf-8"))
+                if blob.get("key") == _key and isinstance(blob.get("lib"), dict):
+                    self._ammo_lib = blob["lib"]
+                    return self._ammo_lib
+            except Exception:
+                pass
         gun_paths = []
         for p in self.aces.paths():
             low = p.lower()
@@ -1189,41 +1204,46 @@ class Store:
                         "speed": info["speed"], "explosiveMass": info["explosiveMass"],
                     })
         # 追加：独立武器文件（rocketguns 导弹/火箭、bombguns 炸弹、torpedoes 鱼雷）。
-        # 这些不是「炮 + bullet 弹链」结构，而是每个文件一发武器（rocket / bomb 块）；
-        # 原先只扫描 gun/cannon 目录，导致添加弹药时找不到大量空空弹。
+        # 性能铁律：这里**绝不能逐个 load blk**（几千个文件 × zstd 解压，会把服务卡死几十秒到几分钟，
+        # 曾经把 CPU 打满 28 分钟）。只按文件名/目录判断，名字就是文件名。
         for p in self.aces.paths():
             low = p.lower()
             if not low.endswith(".blk"):
                 continue
-            if not (low.startswith("gamedata/weapons/rocketguns/")
-                    or low.startswith("gamedata/weapons/bombguns/")
-                    or low.startswith("gamedata/weapons/torpedoes/")):
+            if low.startswith("gamedata/weapons/rocketguns/"):
+                grp_dir = "rocketguns"
+            elif low.startswith("gamedata/weapons/bombguns/"):
+                grp_dir = "bombguns"
+            elif low.startswith("gamedata/weapons/torpedoes/"):
+                grp_dir = "torpedoes"
+            else:
                 continue
-            try:
-                tree = self.aces.load(p)
-            except Exception:
-                continue
-            node = W.rocket_of(tree)
-            if node is None:
-                b = W.first(tree, "bomb")
-                node = b if isinstance(b, dict) else None
-            if node is None:                 # 挂架/容器（无 rocket/bomb 块）不算弹药
-                continue
-            bt = W.gvt(node, "bulletType") or ""
-            if not bt:
-                continue
-            name = W.gvt(node, "bulletName") or p.rsplit("/", 1)[-1][:-4]
+            stem = p.rsplit("/", 1)[-1][:-4]
+            s_low = stem.lower()
+            if grp_dir == "bombguns":
+                bt = "bomb"
+                grp, sub = "he", "bomb"
+            elif grp_dir == "torpedoes":
+                bt = "torpedo"
+                grp, sub = "other", "torpedo"
+            elif "aam" in s_low or s_low.startswith(("aim_", "r_", "pl", "r73", "r60")):
+                bt = "aam"
+                grp, sub = "other", "missile"
+            elif "agm" in s_low or "atgm" in s_low:
+                bt = "atgm"
+                grp, sub = "other", "missile"
+            else:
+                bt = "rocket"
+                grp, sub = "other", "rocket"
+            name = stem
             key = (bt.lower(), name)
             if key in seen:
                 continue
             seen.add(key)
-            grp, sub = BC.classify_bullettype(bt)
-            info = W.bullet_info(0, node)
             by_sub.setdefault(grp, {}).setdefault(sub, []).append({
                 "name": name, "bulletType": bt, "sub": sub, "group": grp,
                 "blk": p, "belt": None, "index": None,
-                "caliber": info["caliber"], "mass": info["mass"],
-                "speed": info["speed"], "explosiveMass": info["explosiveMass"],
+                "caliber": None, "mass": None, "speed": None, "explosiveMass": None,
             })
         groups = []
         for grp in ("ap", "he", "other"):
@@ -1244,6 +1264,12 @@ class Store:
             "groups": groups,
             "bulletTypes": {bt: {"group": g, "sub": s} for bt, (g, s) in BC.BT_CLASS.items()},
         }
+        try:
+            if _key:
+                _cache.write_text(json.dumps({"key": _key, "lib": self._ammo_lib},
+                                             ensure_ascii=False), encoding="utf-8")
+        except Exception:
+            pass
         return self._ammo_lib
 
     def _warm(self, key, label, fn):
@@ -2417,6 +2443,39 @@ class Store:
                 "lang": {"file": W.LANG_WEAPONRY}}
 
     # ---------------- 飞机（装甲 / 安定面舵面系数 / 蒙皮等效厚度）
+    def _air_engines(self, fm):
+        """飞机发动机（FM blk 的 Engine0/Engine1…/Main）+ 质量（Mass 块）。
+
+        实测 bf-109z：Engine0/Main 里有 Power(马力) / RPMNom / RPMMax / RPMMaxAllowed /
+        ThrustMax{ThrustMax0}；Mass 里有 EmptyMass / Takeoff / MaxFuelMass0 / OilMass。
+        坦克才用 VehiclePhys/engine，飞机没有那个块。
+        """
+        engines = []
+        for k in fm.keys():
+            ks = str(k)
+            if not ks.startswith("Engine") or not ks[6:].isdigit():
+                continue
+            node = W.first(fm, ks)
+            if not isinstance(node, dict):
+                continue
+            m = W.first(node, "Main")
+            thr = W.first(m, "ThrustMax") if isinstance(m, dict) else None
+            engines.append({
+                "name": ks,
+                "power": W.num_plain(W.gv(m, "Power")),
+                "rpmNom": W.num_plain(W.gv(m, "RPMNom")),
+                "rpmMax": W.num_plain(W.gv(m, "RPMMax")),
+                "rpmMaxAllowed": W.num_plain(W.gv(m, "RPMMaxAllowed")),
+                "thrustMax0": W.num_plain(W.gv(thr, "ThrustMax0")) if isinstance(thr, dict) else None,
+                "fuelFull": W.num_plain(W.gv(m, "FuelConsumptionOnFullThr")),
+            })
+        ms = W.first(fm, "Mass")
+        mass = {}
+        if isinstance(ms, dict):
+            for f in ("EmptyMass", "Takeoff", "MaxFuelMass0", "OilMass", "MaxNitro"):
+                mass[f] = W.num_plain(W.gv(ms, f))
+        return {"engines": engines, "mass": mass}
+
     def air_page(self, unit):
         kind, rel = self.unit_rel(unit)
         if not rel:
@@ -2473,6 +2532,7 @@ class Store:
                       "materialShared": True},   # 材质是全局库，改一处影响所有飞机
             "skinMaterials": skin_materials,     # 蒙皮等效厚度（③）
             "aero": aero,
+            "engines": self._air_engines(fm),
             "fuel": fuel,
             "payload": payload,
             "wpcostKey": wkey,
@@ -2870,11 +2930,165 @@ class Store:
             self.aces.put(rel, t)
             return {"blk": rel, **r}
 
+        if kind == "air_engine":
+            """飞机发动机/质量：改 flightmodels/fm/<unit>.blk 的 EngineN/Main 与 Mass 块。
+            （坦克的 VehiclePhys/engine 只对坦克有效，飞机没有那个块。）"""
+            fm_rel = self.aces.resolve(W.air_fm_rel(ch["unit"]))
+            if not fm_rel:
+                raise KeyError(f"找不到该机的 flightmodels/fm/{ch['unit']}.blk")
+            fm = self.aces.load(fm_rel)
+            wrote = []
+            for e in (ch.get("engines") or []):
+                nm = str(e.get("name") or "")
+                node = W.first(fm, nm)
+                m = W.first(node, "Main") if isinstance(node, dict) else None
+                if not isinstance(m, dict):
+                    continue
+                for f, key in (("power", "Power"), ("rpmNom", "RPMNom"),
+                               ("rpmMax", "RPMMax"), ("rpmMaxAllowed", "RPMMaxAllowed"),
+                               ("fuelFull", "FuelConsumptionOnFullThr")):
+                    if e.get(f) not in (None, ""):
+                        _v = float(e[f])
+                        # 防呆：功率/转速写 0 或离谱值会让游戏把马力算成负数（-313235 这种）
+                        if key in ("Power", "RPMNom", "RPMMax", "RPMMaxAllowed") and _v <= 0:
+                            raise KeyError(f"{nm}/{key} 必须是正数（当前 {e[f]}）")
+                        if key == "Power" and _v > 20000:
+                            raise KeyError(f"{nm}/Power={e[f]} 过大（正常螺旋桨机 300~3000）")
+                        W.set_float(m, key, _v)
+                        wrote.append(f"{nm}/{key}")
+                if e.get("thrustMax0") not in (None, ""):
+                    thr = W.first(m, "ThrustMax")
+                    if isinstance(thr, dict):
+                        W.set_float(thr, "ThrustMax0", float(e["thrustMax0"]))
+                        wrote.append(f"{nm}/ThrustMax0")
+                # 真正决定「最大功率/起飞功率」的是 Compressor 的功率-高度曲线，
+                # 只改 Main/Power 游戏里几乎没变化。
+                comp = e.get("compressor") or {}
+                cp = W.first(node, "Compressor")   # Compressor 是 Main 的兄弟节点
+                if isinstance(cp, dict):
+                    for ck in ("Power0", "PowerConstRPM0", "PowerAtCeiling0"):
+                        if comp.get(ck) not in (None, ""):
+                            W.set_float(cp, ck, float(comp[ck]))
+                            wrote.append(f"{nm}/Compressor/{ck}")
+            ms = W.first(fm, "Mass")
+            mm = ch.get("mass") or {}
+            if isinstance(ms, dict):
+                for f in ("EmptyMass", "Takeoff", "MaxFuelMass0", "OilMass"):
+                    if mm.get(f) not in (None, ""):
+                        W.set_float(ms, f, float(mm[f]))
+                        wrote.append(f"Mass/{f}")
+            if not wrote:
+                raise KeyError("没有可写的发动机/质量字段")
+            self.aces.put(fm_rel, fm)
+            return {"blk": fm_rel, "wrote": wrote}
+
+        if kind == "ballistic_flag":
+            """只单独写一个火控/瞄准布尔（例如 EEGS 的 haveCCRPForGun）。
+
+            整组 fire_control 开关会一次写入 ilsLCOSS / isBwOpticSight 等字段，
+            对没有对应座舱/HUD 数据的老飞机可能让游戏崩溃；这里只动指定那一个。
+            """
+            flag = str(ch.get("flag") or "")
+            if not flag or not flag.replace("_", "").isalnum():
+                raise KeyError(f"非法字段名 {flag!r}")
+            rel, t = self._unit_tree(ch["unit"])
+            before = W.gv(t, flag)
+            on = bool(ch.get("on"))
+            if on:
+                W.set_bool(t, flag, True)
+            else:
+                try:
+                    t.pop(Name.of(flag), None)
+                except Exception:
+                    pass
+            self.aces.put(rel, t)
+            return {"blk": rel, "flag": flag, "before": before, "on": on}
+
+        if kind == "air_autotune":
+            """按目标功率/推力自动联动调整整条动力链，并把「保护类上限」拉满。
+
+            自变量：power（目标最大功率）、thrust（可选，目标静态推力）。
+            联动：Compressor 功率-高度曲线、Main/Power、ThrustMax0 按比例缩放；
+            上限类（转限、过热时间、水温/油温、结构过载、起落架/襟翼限速）推到允许上限。
+            返回逐字段 {field, before, after, note}，供界面标注。
+            """
+            fm_rel = self.aces.resolve(W.air_fm_rel(ch["unit"]))
+            if not fm_rel:
+                raise KeyError(f"找不到 flightmodels/fm/{ch['unit']}.blk")
+            fm = self.aces.load(fm_rel)
+            target = float(ch.get("power") or 0)
+            t_thrust = ch.get("thrust")
+            rows = []
+
+            def _set(node, field, val, note):
+                old = W.num_plain(W.gv(node, field))
+                W.set_float(node, field, float(val))
+                rows.append({"field": field, "before": old, "after": float(val), "note": note})
+
+            # —— 每台发动机：功率曲线 + 推力 + 转限
+            for k in fm.keys():
+                ks = str(k)
+                if not ks.startswith("Engine") or not ks[6:].isdigit():
+                    continue
+                eng = W.first(fm, ks)
+                m = W.first(eng, "Main")
+                c = W.first(eng, "Compressor")
+                if not isinstance(m, dict):
+                    continue
+                cur = W.num_plain(W.gv(m, "Power")) or 0
+                base = (W.num_plain(W.gv(c, "PowerConstRPM0")) if isinstance(c, dict) else None) or cur
+                if target > 0 and base > 0:
+                    kk = target / float(base)
+                    if isinstance(c, dict):
+                        for f in ("Power0", "PowerConstRPM0", "PowerAtCeiling0"):
+                            old = W.num_plain(W.gv(c, f))
+                            if old:
+                                _set(c, f, old * kk, f"功率曲线 ×{kk:.3f}")
+                    if cur:
+                        _set(m, "Power", cur * kk, f"功率 ×{kk:.3f}")
+                if t_thrust not in (None, "", 0):
+                    thr = W.first(m, "ThrustMax")
+                    old_t = W.num_plain(W.gv(thr, "ThrustMax0")) if isinstance(thr, dict) else None
+                    if old_t and isinstance(thr, dict):
+                        kt = float(t_thrust) / old_t
+                        _set(thr, "ThrustMax0", t_thrust, f"推力 ×{kt:.3f}")
+                # 转限：拉到上限（RPMMax 的 1.2 倍，最多 4500）
+                rpm_max = W.num_plain(W.gv(m, "RPMMax")) or 0
+                if rpm_max:
+                    cap = min(round(rpm_max * 1.2), 4500)
+                    old_a = W.num_plain(W.gv(m, "RPMMaxAllowed")) or 0
+                    if old_a < cap:
+                        _set(m, "RPMMaxAllowed", cap, "转限拉到上限")
+                # 过热时间：拉到 600 s 上限
+                t_node = W.first(eng, "Temperature")
+                if isinstance(t_node, dict):
+                    old_oh = W.num_plain(W.gv(t_node, "OverheatTime")) or 0
+                    if old_oh and old_oh < 600:
+                        _set(t_node, "OverheatTime", 600, "过热时间拉到上限")
+                    for tf in ("WaterMaxTemp", "OilMaxTemp", "WaterMaxRPMTemp", "OilOutMaxRPMTemp"):
+                        old_tv = W.num_plain(W.gv(t_node, tf))
+                        if old_tv:
+                            _set(t_node, tf, old_tv * 1.3, "散热上限 +30%")
+
+            # —— 机体保护：起落架限速拉到上限（结构过载是 Float2，暂不动）
+            ms = W.first(fm, "Mass")
+            if isinstance(ms, dict):
+                for f in ("GearDestructionIndSpeed",):
+                    old = W.num_plain(W.gv(ms, f))
+                    if old:
+                        _set(ms, f, old * 1.3, "起落架限速 +30%")
+            if not rows:
+                raise KeyError("没有可调整的字段")
+            self.aces.put(fm_rel, fm)
+            return {"blk": fm_rel, "rows": rows}
+
         if kind == "engine":
             rel, t = self._unit_tree(ch["unit"])
             eng = W.first(W.first(t, "VehiclePhys"), "engine")
             if not isinstance(eng, dict):
-                raise KeyError("该载具没有 VehiclePhys/engine")
+                raise KeyError("该载具没有 VehiclePhys/engine —— 这是坦克放发动机（马力/转速）的位置；"
+                               "飞机没有这个块，它的发动机在 gamedata/flightmodels/fm/<unit>.blk 的 "
+                               "Engine0 / Engine1 里（飞机请到「气动」或飞机专属页看推力与质量）")
             before = W.num_plain(W.gv(eng, "horsePowers"))
             if ch.get("horsePowers") not in (None, ""):
                 W.set_float(eng, "horsePowers", float(ch["horsePowers"]))
@@ -3063,13 +3277,89 @@ class Store:
             self.aces.put(rel, gun)
             return {"blk": rel, "belt": belt["id"], "wrote": wrote}
 
+        if kind == "new_belt":
+            """新建一条弹链：复制源弹链的 section，按指定顺序重建 bullet 列表。
+
+            payload: {blk, name, source?, order:[{bullet:<bulletType或bulletName>, count:N}], isBulletBelt?}
+            弹链的本质就是「按顺序发射预定的单发炮弹」，所以只需复制弹种节点、改 bulletCount。
+            """
+            rel, gun = self._gun(ch["blk"])
+            name = str(ch.get("name") or "").strip()
+            if not name:
+                raise KeyError("缺弹链名")
+            belts = W.gun_belts(gun)
+            if not belts:
+                raise KeyError("这把炮没有弹链")
+            src_belt = next((b for b in belts if b["id"] == ch.get("source")), belts[0])
+            snode = W.first(gun, src_belt["id"])
+            if not isinstance(snode, dict):
+                raise KeyError(f"找不到源弹链 {src_belt['id']}")
+            by_type = {}
+            for b in belts:
+                for bn in b["bullets"]:
+                    if not isinstance(bn, dict):
+                        continue
+                    for kk in (W.gvt(bn, "bulletName"), W.gvt(bn, "bulletType")):
+                        if kk:
+                            by_type.setdefault(str(kk), bn)
+            out = []
+            for item in (ch.get("order") or []):
+                key = str(item.get("bullet") or "")
+                cnt = int(item.get("count") or 1)
+                src_bullet = by_type.get(key)
+                if src_bullet is None:
+                    continue
+                bn = W.copy.deepcopy(src_bullet)
+                W.set_int(bn, "bulletCount", max(1, cnt))
+                out.append(bn)
+            if not out:
+                raise KeyError("没有可用的弹种（order 里的 bullet 必须匹配已有弹种）")
+            newnode = W.copy.deepcopy(snode)
+            try:
+                newnode[Name.of("bullet")] = out
+            except Exception:
+                snode_keys = list(newnode.keys())
+                raise KeyError(f"弹链结构异常（{snode_keys}）")
+            gun[Name.of(name)] = [newnode]
+            if ch.get("isBulletBelt") is not None:
+                W.set_bool(gun, "isBulletBelt", bool(ch["isBulletBelt"]))
+            self.aces.put(rel, gun)
+            return {"blk": rel, "belt": name, "bullets": len(out),
+                    "order": [str(i.get("bullet")) for i in (ch.get("order") or [])]}
+
         if kind == "weapon_mag":
             rel, gun = self._gun(ch["blk"])
-            for f in ("bullets", "bulletsCartridge"):
+            for f in ("bullets", "bulletsCartridge", "bulletsCluster"):
                 if ch.get(f) not in (None, ""):
                     W.set_int(gun, f, int(float(ch[f])))
+            # 弹夹/机炮化开关：isBulletBelt=true 表示按弹链连续供弹（88mm 也能改成"机炮弹链"）
+            if ch.get("isBulletBelt") is not None:
+                W.set_bool(gun, "isBulletBelt", bool(ch["isBulletBelt"]))
             self.aces.put(rel, gun)
-            return {"blk": rel}
+            # 关键：飞机真正生效的「每门备弹」不在炮文件里，而在载具 blk 的
+            # commonWeapons/Weapon/bullets（实测 bf-109z: 65/门 × 4 门 = 游戏显示 260）。
+            # 只改炮文件，游戏里数字不会变。
+            vin = None
+            if ch.get("unit") and ch.get("bullets") not in (None, ""):
+                try:
+                    vrel, vt = self._unit_tree(ch["unit"])
+                    cw = W.first(vt, "commonWeapons")
+                    want = {str(ch["blk"]).lower(), str(rel).lower()}
+                    n_hit = 0
+                    for w in W.all_of(cw, "Weapon"):
+                        if not isinstance(w, dict):
+                            continue
+                        wb = str(W.gvt(w, "blk") or "").lower()
+                        if wb and wb in want:
+                            # 同一门炮可能挂了多份（bf-109z 有 4 个 Weapon 条目），全部同步
+                            W.set_int(w, "bullets", int(float(ch["bullets"])))
+                            n_hit += 1
+                    if n_hit:
+                        self.aces.put(vrel, vt)
+                        vin = {"blk": vrel, "bullets": int(float(ch["bullets"])), "mounts": n_hit}
+                except Exception:
+                    vin = None
+            return {"blk": rel, "vehicle": vin}
 
         if kind == "ammo_count":
             """char:wpcost 的 ammoCount / maxCount —— 决定“带多少发”。"""
@@ -3414,6 +3704,13 @@ class Store:
                     # 改 Weapon：blk = 新武器文件、trigger = 源武器类别对应值；容器则 emitter = 容器第一个 emitter
                     W.set_str(tmpl_weapon, "blk", new_rel)
                     W.set_str(tmpl_weapon, "trigger", trig)
+                    # 旧格式（weapon_presets）的 Weapon 不能带 slot/preset（那是 WeaponSlots 专用），
+                    # 残留会让游戏解析成「无挂载」。
+                    for _bad in ("slot", "preset"):
+                        try:
+                            tmpl_weapon.pop(Name.of(_bad), None)
+                        except Exception:
+                            pass
                     try:
                         ntree = self.aces.load(self.aces.resolve(new_rel))
                         nems = [W.gvt(e) for e in W.all_of(ntree, "emitter")]
@@ -3422,7 +3719,7 @@ class Store:
                     except Exception:
                         pass
                     # 新配置文件（deepcopy 模板 preset 的骨架，只留 Weapon）
-                    preset_rel = "gamedata/flightModels/weaponPresets/%s.blk" % new_id
+                    preset_rel = "gamedata/flightmodels/weaponpresets/%s.blk" % new_id
                     new_preset_tree = W.copy.deepcopy(self.aces.load(self.aces.resolve(W.gvt(tmpl_preset, "blk"))))
                     for k in list(new_preset_tree.keys()):
                         del new_preset_tree[k]
@@ -3477,8 +3774,9 @@ class Store:
                                 nsub[Name.of(new_key)] = [Int(max(1, mount_count))]
                                 slot[Name.of(new_id)] = [nsub]
                             break
-                    # 旧格式单位（无 custom_presets）：游戏挂载列表来自 wpcost 的「整机预设」
-                    # 条目（带 sum_weapons）。没有它，新预设根本不会出现在游戏挂载界面。
+                    # 旧格式单位（无 custom_presets）：游戏挂载列表来自 wpcost 的「整机预设」条目。
+                    # 注意：bf-109z 这类单位的整机预设**没有 sum_weapons 也有**，所以模板不能按
+                    # sum_weapons 找——取任意一个「非 custom」条目做骨架即可。
                     if attached and str(attached).startswith("weapon_presets/") \
                             and W.first(ws2, new_id) is None:
                         tmpl = None
@@ -3488,15 +3786,62 @@ class Store:
                                 continue
                             if bool(W.gv(e, "isWeaponForCustomSlot")):
                                 continue
-                            if isinstance(W.first(e, "sum_weapons"), dict):
-                                tmpl = e
-                                break
+                            tmpl = e
+                            break
                         if isinstance(tmpl, dict):
                             np = W.copy.deepcopy(tmpl)
+                            # 统计字段按新弹药的实际值覆盖（类别位/数量/质量/伤害/图标）
+                            try:
+                                dd = self._weapon_detail(new_rel)
+                                node_d = dd.get("bomb") or dd.get("rocket") or {}
+                                one_mass = node_d.get("mass") if isinstance(node_d, dict) else None
+                                one_yield = node_d.get("explosiveMass") if isinstance(node_d, dict) else None
+                                # 类别位按新弹药的 bulletType 判定（category 值有 missile_aam 等多种写法）
+                                bt = ((node_d.get("bulletType") if isinstance(node_d, dict) else "") or "").lower()
+                                if "aam" in bt:
+                                    mask = 0x82      # CANNON(0x2) | AAM(0x80)：原厂 AAM 预设都带机炮位
+                                elif "atgm" in bt:
+                                    mask = 0x40
+                                elif "guided" in bt and "bomb" in bt:
+                                    mask = 0x200
+                                elif "bomb" in bt:
+                                    mask = 0x8
+                                elif "rocket" in bt:
+                                    mask = 0x20
+                                else:
+                                    mask = {"bomb": 8, "rocket": 32, "atgm": 64, "aam": 128,
+                                            "guided_bomb": 512, "gunpod": 1024}.get(dd.get("category"))
+                                if mask:
+                                    W.set_int(np, "weaponmask", int(mask))
+                                # AAM 相关补充字段（原厂 AAM 预设都有，缺了不致命但显示/引导异常）
+                                if "aam" in bt:
+                                    try:
+                                        if W.gvt(np, "aamGuidanceType") is None:
+                                            W.set_str(np, "aamGuidanceType", "default")
+                                    except Exception:
+                                        pass
+                                if W.gv(np, "maxCount") is None:
+                                    W.set_int(np, "maxCount", 30)
+                                if W.gv(np, "validIfBought") is None:
+                                    W.set_bool(np, "validIfBought", True)
+                                W.set_int(np, "totalBombCount", int(max(1, mount_count)))
+                                if one_mass:
+                                    W.set_float(np, "totalBombRocketMass",
+                                                float(one_mass) * max(1, mount_count))
+                                if one_yield:
+                                    W.set_int(np, "weaponDamage", int(round(float(one_yield) * 100)))
+                            except Exception:
+                                pass
+                            # 自定义预设不该被改装件门槛挡掉
+                            try:
+                                np.pop(Name.of("reqModification"), None)
+                            except Exception:
+                                pass
                             sw = W.first(np, "sum_weapons")
-                            for kk in list(sw.keys()):
-                                del sw[kk]
-                            sw[Name.of(new_key)] = [Int(max(1, mount_count))]
+                            if isinstance(sw, dict):
+                                for kk in list(sw.keys()):
+                                    del sw[kk]
+                                sw[Name.of(new_key)] = [Int(max(1, mount_count))]
                             ws2[Name.of(new_id)] = [np]
                 self.char.put(W.WPC, wc)
             return {"blk": src_rel, "newRel": new_rel, "newId": new_id,

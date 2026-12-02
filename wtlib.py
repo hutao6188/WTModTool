@@ -663,7 +663,10 @@ class Package:
         同时登记进 _paths/_lower，这样 resolve()/load()/paths() 立刻能看到这个新成员
         （子弹药变体、复制武器等都靠它，否则内存里的新文件无法被解析/列出）。
         """
-        rel = str(rel).replace("\\", "/").lstrip("/")
+        rel = str(rel).replace("\\", "/").lstrip("/").lower()
+        # 存档路径必须全小写：游戏查找时会把请求路径归一化成小写再精确匹配，
+        # 原厂成员几乎全小写。新成员若带大写，引擎报 "no file on filePath ... skipping
+        # blk load"，表现就是「挂载条目可见但里面是空槽 / 改了不生效」。
         self.open()
         with self.lock:
             self._trees[rel] = tree
