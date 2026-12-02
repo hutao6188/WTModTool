@@ -5607,60 +5607,51 @@ $('#btnStop').onclick=async()=>{
   toast('已停止，可以关闭此页面了');
   setTimeout(()=>{document.body.innerHTML='<div class="hint" style="padding:40px;text-align:center">WT 改模工具已停止。</div>'},300);
 };
-/* 跨国复制（改国籍）：把当前载具复制一份到指定国家科技树，可一键移除 */
+/* 跨国复制（mod 系统版）：写 Mod/wt_cross_nation，游戏重启后进目标国高级载具栏 */
 async function crossNationDialog(){
   const unit=curUnit||(M&&M.unit)||'';
   if(!unit){toast('先在「载具」页打开一个载具');return}
   let info;
-  try{ info=await api('/api/cross-nation'); }catch(e){ toast('读取失败：'+e.message); return; }
-  const countries=(info.countries||[]).map(c=>String(c).replace(/^country_/,''));
-  const mine=(info.items||[]).filter(x=>x.unit===unit);
-  const BR={aviation:'空战',helicopters:'直升机',army:'陆战',ships:'远洋海军',boats:'绿水海军'};
+  try{ info=await api('/api/cross-mod'); }catch(e){ toast('读取失败：'+e.message); return; }
+  const CN=info.countryNames||{};
+  const countries=info.countries||[];
+  const mine=(info.items||[]).filter(x=>x.base===unit);
+  const cnName=c=>CN[c]||String(c).replace(/^country_/,'');
   const listHtml = mine.length
-    ? `<table><thead><tr><th>新 id</th><th>国家</th><th>分支</th><th>等级</th><th></th></tr></thead><tbody>${
-        mine.map(x=>`<tr><td class="pname">${esc(x.id)}</td><td>${esc(String(x.country).replace(/^country_/,''))}</td>
-          <td>${esc(BR[x.branch]||x.branch||'')}</td><td>${x.rank==null?'—':esc(String(x.rank))}</td>
+    ? `<table><thead><tr><th>新 id</th><th>国家</th><th>金币价</th><th>显示名</th><th></th></tr></thead><tbody>${
+        mine.map(x=>`<tr><td class="pname">${esc(x.id)}</td><td>${esc(cnName(x.country))}</td>
+          <td>${x.gold==null?'—':esc(String(x.gold))}</td><td>${esc(x.displayName||'')}</td>
           <td><button class="sm" data-cn-rm="${esc(x.id)}">移除</button></td></tr>`).join('')}</tbody></table>`
-    : '<div class="hint">这个载具还没有跨国复制记录。</div>';
-  $('#dlg').innerHTML=`<h3>跨国复制（改国籍）</h3>
-    <div class="alert info">把 <b>${esc(unit)}</b> 复制一份放进别的国家科技树，用于跨国编队。
-      只改内存，点「保存并安装到游戏」才落盘。</div>
+    : '<div class="hint">这个载具还没有跨国副本。</div>';
+  $('#dlg').innerHTML=`<h3>跨国复制 → 高级载具栏</h3>
+    <div class="alert info">把 <b>${esc(unit)}</b> 复制到目标国的<b>高级载具栏</b>（金币购买、等级沿用母体）。<br>
+      写入 <b>Mod/wt_cross_nation</b>，<b>重启游戏后生效</b>（游戏启动时自动重建资源）。</div>
     <div class="kv">
-      <div><label>目标国家</label><select id="cn_country">${countries.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join('')}</select></div>
-      <div><label>新 id（默认自动生成，可改）</label><input id="cn_id" value="${esc(unit)}_${esc(countries[0]||'')}"></div>
+      <div><label>目标国家</label><select id="cn_country">${countries.map(c=>`<option value="${esc(c)}">${esc(cnName(c))}</option>`).join('')}</select></div>
+      <div><label>金币价（&gt;0 = 高级载具）</label><input id="cn_gold" type="number" min="0" max="1000000" value="10000"></div>
     </div>
     <div class="kv">
-      <div><label>等级 rank（留空 = 沿用原等级）</label><input id="cn_rank" type="number" min="1" max="10"></div>
-      <div class="hint" style="align-self:end;padding-bottom:6px">分支由载具类型自动识别（战斗机→空战、坦克→陆战…），无需手选。</div>
+      <div><label>显示名（留空 = 沿用母体名）</label><input id="cn_name" placeholder="例如：豹 2A8 (US)"></div>
     </div>
     <div style="margin-top:10px"><b>已有的跨国副本</b></div>
     <div id="cn_list">${listHtml}</div>
     <div class="foot"><button class="ghost" data-close>关闭</button><button class="primary" id="cn_go">复制一份</button></div>`;
   $('#dlg').classList.add('open');$('#mask').classList.add('open');
-  // 默认命名：切换国家时，若用户没手动改过 id，就自动跟着更新成 原名_国家
-  let _idEdited=false;
-  $('#cn_id').addEventListener('input',()=>{ _idEdited=true; });
-  $('#cn_country').addEventListener('change',()=>{
-    if(!_idEdited){ $('#cn_id').value=unit+'_'+$('#cn_country').value; }
-  });
   const bindRm=()=>$$('#cn_list button[data-cn-rm]').forEach(b=>b.onclick=async()=>{
     const id=b.dataset.cnRm;
-    const j=await post('/api/save',{changes:[{kind:'cross_nation_remove',id}]});
-    if(j.ok){ appliedChanges++; updateDirtyBadge(); toast('已移除 '+id); crossNationDialog(); }
-    else toast('移除失败：'+esc(j.results?.[0]?.error||j.error));
+    const j=await post('/api/cross-mod',{action:'remove',id});
+    if(j.ok){ toast('已移除 '+id+'（重启游戏后生效）'); crossNationDialog(); }
+    else toast('移除失败：'+esc(j.error||''));
   });
   bindRm();
   $('#cn_go').onclick=async()=>{
     try{
-    const country=$('#cn_country').value;
-    const newId=($('#cn_id').value||'').trim();
-    const rank=($('#cn_rank').value||'').trim();
-    const ch={kind:'cross_nation_copy',unit,country};
-    if(newId) ch.newId=newId;
-    if(rank) ch.rank=rank;
-    const j=await post('/api/save',{changes:[ch]});
-    if(j.ok){ appliedChanges++; updateDirtyBadge(); toast('已复制 → '+esc(j.results[0].crossId)+'（装机后生效）',7000); crossNationDialog(); }
-    else toast('失败：'+esc(j.results?.[0]?.error||j.error));
+      const country=$('#cn_country').value;
+      const gold=($('#cn_gold').value||'').trim();
+      const displayName=($('#cn_name').value||'').trim();
+      const j=await post('/api/cross-mod',{action:'add',base:unit,country,gold,displayName});
+      if(j.ok){ toast('已复制 → '+esc(j.id)+'（重启游戏后生效）',7000); crossNationDialog(); }
+      else toast('失败：'+esc(j.error||''));
     }catch(e){ toast('复制出错：'+esc(e.message||e)); }
   };
 }

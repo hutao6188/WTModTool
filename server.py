@@ -1023,6 +1023,81 @@ class Store:
                 return it
         return None
 
+    # ------------------------------------------------------------ 跨国复制（mod 系统版）
+    # 走游戏自带的 Mod/<id>/vehicles.json：base/country/gold 字段由 backend/mod_loader.py
+    # 处理（gold>0 → normalResearch=false → 高级载具栏）。工具只写这个明文 JSON，
+    # 游戏下次启动时自己跑 prepare_mods + rebuild 生效，不碰 shop/wpcost/catalog。
+    CROSS_MOD_ID = "wt_cross_nation"
+
+    def _cross_mod_dir(self):
+        return W.GAME / "Mod" / self.CROSS_MOD_ID
+
+    def _cross_mod_load(self):
+        try:
+            data = json.loads((self._cross_mod_dir() / "vehicles.json").read_text(encoding="utf-8"))
+            return data if isinstance(data, list) else []
+        except Exception:
+            return []
+
+    def _cross_mod_save(self, entries):
+        d = self._cross_mod_dir()
+        d.mkdir(parents=True, exist_ok=True)
+        mod_json = {
+            "apiVersion": 1,
+            "id": self.CROSS_MOD_ID,
+            "name": "跨国复制（高级载具）",
+            "version": "1.0.0",
+            "description": "把载具复制到目标国家的高级载具栏，金币购买，等级/面板沿用母体。",
+            "defaultEnabled": True,
+            "vehicles": "vehicles.json",
+        }
+        (d / "mod.json").write_text(
+            json.dumps(mod_json, ensure_ascii=False, indent=2), encoding="utf-8")
+        (d / "vehicles.json").write_text(
+            json.dumps(entries, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    def _cross_mod_vid(self, base, country):
+        name = "mod_%s_%s_%s" % (self.CROSS_MOD_ID, base, country.replace("country_", ""))
+        return name.lower()[:48].rstrip("_")
+
+    def _cross_mod_add(self, base, country, gold, display_name=""):
+        """把母体 base 复制到目标国高级载具栏（写 Mod/wt_cross_nation/vehicles.json）。"""
+        cat = _load_catalog()
+        key = str(base).lower()
+        if key not in cat:
+            return {"ok": False, "error": "catalog 里没有母体 %s" % base}
+        if cat[key].get("masterUnit") or cat[key].get("slaveUnits"):
+            return {"ok": False, "error": "%s 是分体载具，不能当母体" % base}
+        if country not in COUNTRY_CN:
+            return {"ok": False, "error": "未知国家 %s" % country}
+        try:
+            gold = int(gold)
+        except Exception:
+            return {"ok": False, "error": "金币价必须是整数"}
+        if not 0 <= gold <= 1000000:
+            return {"ok": False, "error": "金币价必须在 0～1000000"}
+        vid = self._cross_mod_vid(base, country)
+        entries = self._cross_mod_load()
+        if any(e.get("id") == vid for e in entries):
+            return {"ok": False, "error": "已存在 %s" % vid}
+        if not display_name:
+            display_name = N.display(base) if hasattr(N, "display") else base
+        entries.append({
+            "id": vid,
+            "base": base,
+            "displayName": str(display_name)[:100],
+            "country": country,
+            "gold": gold,
+        })
+        self._cross_mod_save(entries)
+        return {"ok": True, "id": vid, "count": len(entries), "note":
+                "已写入 Mod/wt_cross_nation；重启游戏后生效"}
+
+    def _cross_mod_remove(self, vid):
+        entries = [e for e in self._cross_mod_load() if e.get("id") != vid]
+        self._cross_mod_save(entries)
+        return {"ok": True, "count": len(entries)}
+
     def shop_tree(self):
         """读 char.vromfs.bin/config/shop.blk（游戏科技树真身，见 docs/tech-tree-spec.md）。
         返回 {country: {type: [ [node,...], ... ]}}：外层 = range 块（研发线），内层 = 节点。
@@ -5225,6 +5300,13 @@ class Handler(BaseHTTPRequestHandler):
                 countries = [str(k) for k in shop.keys()]
                 return self._send(200, {"items": items, "countries": countries,
                                         "branches": ["aviation", "helicopters", "army", "ships", "boats"]})
+            if p == "/api/cross-mod":
+                # 跨国复制（mod 系统版）：Mod/wt_cross_nation/vehicles.json 的列表 + 国家
+                items = STORE._cross_mod_load()
+                return self._send(200, {"items": items,
+                                        "countries": list(COUNTRY_CN.keys()),
+                                        "countryNames": COUNTRY_CN,
+                                        "modId": STORE.CROSS_MOD_ID})
             if p == "/api/country-changes":
                 # 改国籍清单（只动 wpcost.country，不碰科技树）
                 items = []
@@ -5464,6 +5546,17 @@ class Handler(BaseHTTPRequestHandler):
                 STORE.ready = False
                 STORE.boot()
                 return self._send(200, {"ok": True})
+            if p == "/api/cross-mod":
+                action = payload.get("action")
+                if action == "add":
+                    rep = STORE._cross_mod_add(
+                        payload.get("base") or "", payload.get("country") or "",
+                        payload.get("gold"), payload.get("displayName") or "")
+                    return self._send(200, rep)
+                if action == "remove":
+                    rep = STORE._cross_mod_remove(payload.get("id") or "")
+                    return self._send(200, rep)
+                return self._send(400, {"error": "unknown action"})
             return self._send(404, {"error": "not found"})
         except Exception as e:
             return self._send(500, {"error": str(e), "trace": traceback.format_exc()})
