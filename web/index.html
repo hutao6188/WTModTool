@@ -593,6 +593,7 @@ window.__WTV='v2.9.8';
   <span class="free-notice" title="永久声明">本模组为免费创作，任何收费售卖均为诈骗，谨防上当受骗</span>
   <span class="right"></span>
   <button id="btnCross" class="ghost" title="把当前载具复制一份到别的国家科技树（跨国编队）">⇄ 跨国复制</button>
+  <button id="btnCountry" class="ghost" title="改当前载具的国籍（只改 wpcost.country，不碰科技树）">🏳 改国籍</button>
   <button id="btnBackups" title="列出 work/_before-* 备份与回滚">备份 / 回滚</button>
   <span id="dirtyBadge" class="badge" title="已进内存、尚未安装的改动条数">已改 0 项</span>
   <button id="btnInstall" class="primary" disabled>保存并安装到游戏</button>
@@ -5629,13 +5630,19 @@ async function crossNationDialog(){
       <div><label>科技树分支</label><select id="cn_branch">${Object.keys(BR).map(b=>`<option value="${b}">${BR[b]}</option>`).join('')}</select></div>
     </div>
     <div class="kv">
-      <div><label>新 id（留空 = 原名_国家）</label><input id="cn_id" placeholder="${esc(unit)}_国家"></div>
+      <div><label>新 id（默认自动生成，可改）</label><input id="cn_id" value="${esc(unit)}_${esc(countries[0]||'')}"></div>
       <div><label>等级 rank（留空 = 沿用原等级）</label><input id="cn_rank" type="number" min="1" max="10"></div>
     </div>
     <div style="margin-top:10px"><b>已有的跨国副本</b></div>
     <div id="cn_list">${listHtml}</div>
     <div class="foot"><button class="ghost" data-close>关闭</button><button class="primary" id="cn_go">复制一份</button></div>`;
   $('#dlg').classList.add('open');$('#mask').classList.add('open');
+  // 默认命名：切换国家时，若用户没手动改过 id，就自动跟着更新成 原名_国家
+  let _idEdited=false;
+  $('#cn_id').addEventListener('input',()=>{ _idEdited=true; });
+  $('#cn_country').addEventListener('change',()=>{
+    if(!_idEdited){ $('#cn_id').value=unit+'_'+$('#cn_country').value; }
+  });
   const bindRm=()=>$$('#cn_list button[data-cn-rm]').forEach(b=>b.onclick=async()=>{
     const id=b.dataset.cnRm;
     const j=await post('/api/save',{changes:[{kind:'cross_nation_remove',id}]});
@@ -5656,6 +5663,43 @@ async function crossNationDialog(){
   };
 }
 $('#btnCross').onclick=crossNationDialog;
+async function changeCountryDialog(){
+  const unit=curUnit||(M&&M.unit)||'';
+  if(!unit){toast('先在「载具」页打开一个载具');return}
+  let info;
+  try{ info=await api('/api/country-changes'); }catch(e){ toast('读取失败：'+e.message); return; }
+  const countries=(info.countries||[]).map(c=>String(c).replace(/^country_/,''));
+  const mine=(info.items||[]).filter(x=>x.unit===unit);
+  const listHtml = mine.length
+    ? `<table><thead><tr><th>载具</th><th>原国籍</th><th>现国籍</th><th></th></tr></thead><tbody>${
+        mine.map(x=>`<tr><td class="pname">${esc(x.unit)}</td><td>${esc(String(x.from).replace(/^country_/,''))}</td>
+          <td>${esc(String(x.to).replace(/^country_/,''))}</td>
+          <td><button class="sm" data-cc-rm="${esc(x.unit)}">恢复</button></td></tr>`).join('')}</tbody></table>`
+    : '<div class="hint">这个载具还没改过国籍。</div>';
+  $('#dlg').innerHTML=`<h3>改国籍（不碰科技树）</h3>
+    <div class="alert info">只改 wpcost 的 <code>country</code> 字段，载具<b>留在原科技树位置</b>，不会崩树。
+      改完点「保存并安装到游戏」才落盘。</div>
+    <div class="kv">
+      <div><label>当前载具</label><input value="${esc(unit)}" disabled></div>
+      <div><label>目标国籍</label><select id="cc_country">${countries.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join('')}</select></div>
+    </div>
+    <div style="margin-top:10px"><b>已改国籍的载具</b></div>
+    <div id="cc_list">${listHtml}</div>
+    <div class="foot"><button class="ghost" data-close>关闭</button><button class="primary" id="cc_go">改国籍</button></div>`;
+  $('#dlg').classList.add('open');$('#mask').classList.add('open');
+  $$('#cc_list button[data-cc-rm]').forEach(b=>b.onclick=async()=>{
+    const j=await post('/api/save',{changes:[{kind:'change_country_restore',unit:b.dataset.ccRm}]});
+    if(j.ok){ appliedChanges++; updateDirtyBadge(); toast('已恢复国籍'); changeCountryDialog(); }
+    else toast('恢复失败：'+esc(j.results?.[0]?.error||j.error));
+  });
+  $('#cc_go').onclick=async()=>{
+    const country=$('#cc_country').value;
+    const j=await post('/api/save',{changes:[{kind:'change_country',unit,country}]});
+    if(j.ok){ appliedChanges++; updateDirtyBadge(); toast('已改国籍 → '+esc(country)+'（装机后生效）',7000); changeCountryDialog(); }
+    else toast('失败：'+esc(j.results?.[0]?.error||j.error));
+  };
+}
+$('#btnCountry').onclick=changeCountryDialog;
 $('#btnBackups').onclick=async()=>{
   const list=await api('/api/backups');
   if(!Array.isArray(list)){toast('读取备份失败');return}
