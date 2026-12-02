@@ -3986,6 +3986,15 @@ class Store:
             W.set_str(ent, "country", country)
             if rank not in (None, ""):
                 W.set_int(ent, "rank", int(float(rank)))
+            # 删研发限制：reqAir 前置、研发点、训练费、解锁层级都去掉，
+            # 否则它会带着原版的研发链（还会指向原国家的机），进不了高级栏。
+            for _f in ("reqAir", "reqExp", "trainCost", "train2Cost", "train3Cost_gold",
+                       "train3Cost_exp", "needBuyToOpenNextInTier1", "needBuyToOpenNextInTier2",
+                       "needBuyToOpenNextInTier3", "needBuyToOpenNextInTier4"):
+                try:
+                    ent.pop(Name.of(_f), None)
+                except Exception:
+                    pass
             # 高级载具标记：gift 非空 → 游戏把它摆进「高级载具」栏，不进研发线
             W.set_str(ent, "gift", "mod")
             wc[Name.of(new_id)] = [ent]
