@@ -3895,6 +3895,54 @@ class Store:
             self._shop_tree = None
             return {"removed": unit, "count": hit}
 
+        if kind == "cross_nation_fix_tree":
+            """把 _cross_nation.json 里已有副本补写进目标国高级载具块（幂等）。
+
+            旧版本复制只写了 wpcost、没写 shop，导致副本存在但树上/游戏里看不到。
+            """
+            shop = self.char.load("config/shop.blk")
+            wc = self.char.load(W.WPC)
+
+            def _rc(n, key):
+                if isinstance(n, list):
+                    n = n[0] if n else None
+                if not isinstance(n, dict):
+                    return None
+                for k in n.keys():
+                    if str(k) == key:
+                        return n[k]
+                return None
+
+            fixed = []
+            for it in self._cross_load():
+                cid = it.get("id")
+                if not cid:
+                    continue
+                ent = W.first(wc, cid)
+                if not isinstance(ent, dict):
+                    continue
+                rank = W.gv(ent, "rank")
+                rank = int(float(rank)) if rank is not None else 1
+                cnode = _rc(_rc(shop, it["country"]), it["branch"])
+                rng = _rc(cnode, "range")
+                blocks = rng if isinstance(rng, list) else [rng]
+                target = blocks[-1] if blocks else None
+                if not isinstance(target, dict):
+                    target = {}
+                    blocks.append(target)
+                if any(str(k) == cid for k in target.keys()):
+                    continue
+                node = {}
+                node[Name.of("rank")] = [Int(rank)]
+                node[Name.of("reqAir")] = [Str("")]
+                target[Name.of(cid)] = [node]
+                if not isinstance(rng, list):
+                    cnode[Name.of("range")] = [target]
+                fixed.append(cid)
+            self.char.put("config/shop.blk", shop)
+            self._shop_tree = None
+            return {"fixed": fixed}
+
         if kind == "change_country":
             """改国籍：只改 wpcost.country（不碰 shop.blk，载具留在原科技树位置，树不会崩）。"""
             unit = ch["unit"]
