@@ -863,6 +863,53 @@ class Store:
             pass
         return None
 
+    def _add_to_range(self, shop, country, branch, unit, rank=None, premium=False):
+        """把 unit 放进某国某分支的 range。
+
+        premium=True 时放进**独立的高级载具块**（range 变成 list 的第二项，
+        节点带 reqAir:""），主研发线一条不动，避免把科技树排版弄乱。
+        """
+        cnode = W.first(shop, country)
+        if not isinstance(cnode, dict):
+            raise KeyError(f"shop.blk 没有 {country}")
+        bnode = W.first(cnode, branch)
+        if not isinstance(bnode, dict):
+            bnode = {}
+            cnode[Name.of(branch)] = [bnode]
+        rng = W.first(bnode, "range")
+        if rng is None:
+            rng = {}
+            bnode[Name.of("range")] = [rng]
+        blocks = rng if isinstance(rng, list) else [rng]
+        target = blocks[0] if blocks else {}
+        if premium:
+            # 找已有的高级块（所有节点都带 reqAir 且为空）
+            prem_blk = None
+            for blk in blocks[1:]:
+                if isinstance(blk, dict) and blk:
+                    prem_blk = blk
+                    break
+            if prem_blk is None:
+                prem_blk = {}
+                if isinstance(rng, list):
+                    rng.append(prem_blk)
+                else:
+                    bnode[Name.of("range")] = [rng, prem_blk]
+            target = prem_blk
+        # 模板：同块第一条
+        tmpl = None
+        for k0 in list(target.keys()):
+            v0 = W.first(target, k0)
+            if isinstance(v0, dict):
+                tmpl = v0
+                break
+        nv = W.copy.deepcopy(tmpl) if isinstance(tmpl, dict) else {}
+        W.set_int(nv, "rank", int(float(rank)) if rank not in (None, "") else 1)
+        if premium:
+            W.set_str(nv, "reqAir", "")
+        target[Name.of(unit)] = [nv]
+        return {"block": "premium" if premium else "main", "rank": rank}
+
     # ------------------------------------------------------------ 跨国复制清单
     def _cross_load(self):
         try:
@@ -3820,30 +3867,11 @@ class Store:
             branch = ch.get("branch") or BRANCH_BY_CLASS.get(W.gvt(src, "unitClass") or "", "aviation")
             rank = ch.get("rank")
             shop = self.char.load("config/shop.blk")
-            cnode = W.first(shop, country)
-            if not isinstance(cnode, dict):
-                raise KeyError(f"shop.blk 没有 {country}")
-            bnode = W.first(cnode, branch)
-            if not isinstance(bnode, dict):
-                bnode = {}
-                cnode[Name.of(branch)] = [bnode]
-            rng = W.first(bnode, "range")
-            if not isinstance(rng, dict):
-                rng = {}
-                bnode[Name.of("range")] = [rng]
-            tmpl = None
-            for k0 in list(rng.keys()):
-                v0 = W.first(rng, k0)
-                if isinstance(v0, dict):
-                    tmpl = v0
-                    break
-            nv = W.copy.deepcopy(tmpl) if isinstance(tmpl, dict) else {}
-            if rank not in (None, ""):
-                W.set_int(nv, "rank", int(float(rank)))
-            rng[Name.of(unit)] = [nv]
+            _r = self._add_to_range(shop, country, branch, unit,
+                                    rank=rank, premium=bool(ch.get("premium")))
             self.char.put("config/shop.blk", shop)
             self._shop_tree = None
-            return {"added": unit, "country": country, "branch": branch}
+            return {"added": unit, "country": country, "branch": branch, "block": _r["block"]}
 
         if kind == "tech_tree_remove":
             """把载具 id 从某国科技树 range 里删掉（不删载具文件）。"""
@@ -3912,27 +3940,8 @@ class Store:
             self.char.put(W.WPC, wc)
             # ③ shop：加进目标国家分支
             shop = self.char.load("config/shop.blk")
-            cnode = W.first(shop, country)
-            if not isinstance(cnode, dict):
-                raise KeyError(f"shop.blk 没有 {country}")
-            bnode = W.first(cnode, branch)
-            if not isinstance(bnode, dict):
-                bnode = {}
-                cnode[Name.of(branch)] = [bnode]
-            rng = W.first(bnode, "range")
-            if not isinstance(rng, dict):
-                rng = {}
-                bnode[Name.of("range")] = [rng]
-            tmpl = None
-            for k0 in list(rng.keys()):
-                v0 = W.first(rng, k0)
-                if isinstance(v0, dict):
-                    tmpl = v0
-                    break
-            nv = W.copy.deepcopy(tmpl) if isinstance(tmpl, dict) else {}
-            if rank not in (None, ""):
-                W.set_int(nv, "rank", int(float(rank)))
-            rng[Name.of(new_id)] = [nv]
+            self._add_to_range(shop, country, branch, new_id, rank=rank,
+                               premium=bool(ch.get("premium")))
             self.char.put("config/shop.blk", shop)
             self._shop_tree = None
             # ④ 清单
