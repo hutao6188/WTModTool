@@ -494,6 +494,48 @@ def _write_catalog_br(unit, fields):
 
 
 
+def _write_store_pack(copy_id, country, rank, silver, br, name):
+    """给 store-catalog.json 加一个「高级载具包」条目（离线游戏商店据此显示/购买）。"""
+    path = W.GAME / "data/store-catalog.json"
+    raw_bytes = path.read_bytes()
+    raw = raw_bytes.decode("utf-8-sig")
+    newline = "\r\n" if "\r\n" in raw else "\n"
+    data = json.loads(raw)
+    items = data.get("items")
+    if not isinstance(items, dict):
+        return {"added": False, "note": "store-catalog 没有 items"}
+    short = country.replace("country_", "")
+    pack_id = "offline_pack_" + copy_id
+    if pack_id in items:
+        return {"added": False, "note": "包已存在"}
+    items[pack_id] = {
+        "chapter": "bonuses",
+        "unit": copy_id,
+        "units": [copy_id],
+        "unitTitles": [name],
+        "flagImage": "/shop/assets/flag-%s.png" % short,
+        "country": country,
+        "title": name + " 包",
+        "officialTitle": name + " Pack",
+        "image": "/shop/assets/packs/%s.jpg" % pack_id,
+        "goldCost": 0,
+        "silver": int(silver) if silver else 0,
+        "battleRating": float(br) if br else 0.0,
+        "rank": int(rank) if rank else 1,
+        "repeatable": False,
+        "maxQuantity": 1,
+    }
+    text = json.dumps(data, ensure_ascii=False, indent=2)
+    if newline != "\n":
+        text = text.replace("\n", newline)
+    if raw.endswith(newline):
+        text += newline
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_bytes(text.encode("utf-8"))
+    os.replace(tmp, path)
+    return {"added": True, "key": pack_id}
+
+
 def _write_catalog_copy(unit, new_id, country, rank=None):
     """把 data/unit-catalog.json 里母体的条目 deepcopy 成 new_id，改 country，
     保留 rank/silver/gold 等，并标记 normalResearch=false（高级载具）。
@@ -4122,6 +4164,11 @@ class Store:
             self.char.put(W.WPC, wc)
             # ②.5 data/unit-catalog.json（离线游戏商店/科技树数据源）
             _cat_res = _write_catalog_copy(unit, new_id, country, rank)
+            try:
+                _pack_res = _write_store_pack(new_id, country, rank,
+                                               W.gv(src, "value"), W.gv(src, "battleRating"), N.display(unit))
+            except Exception:
+                _pack_res = {}
             # ③ shop.blk：写进目标国该分支的「高级载具」块（range 列表最后一块）。
             #    访问方式照搬 clone_vehicle.py（Name.of 键 + cat[0]/kv[0] 解包 + deepcopy 模板），
             #    手搓 {rank,reqAir} 节点会在序列化时丢失，deepcopy 现有条目才可靠。
