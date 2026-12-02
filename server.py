@@ -3968,17 +3968,33 @@ class Store:
             if W.first(wc, new_id) is not None:
                 raise KeyError(f"{new_id} 已存在")
             rank = ch.get("rank")
-            # ① aces：复制载具文件
+            # ① aces：复制载具机体文件（飞机在 flightmodels，坦克/舰船在 units/*/）
             copied = []
-            for rel_src, rel_dst in (
-                    ("gamedata/flightmodels/%s.blk" % unit, "gamedata/flightmodels/%s.blk" % new_id),
-                    ("gamedata/flightmodels/fm/%s.blk" % unit, "gamedata/flightmodels/fm/%s.blk" % new_id),
-                    ("gamedata/flightmodels/performance/%s.blk" % unit,
-                     "gamedata/flightmodels/performance/%s.blk" % new_id)):
-                r = self.aces.resolve(rel_src)
-                if r:
-                    self.aces.put_new(rel_dst, W.copy.deepcopy(self.aces.load(r)))
-                    copied.append(rel_dst)
+            src_blk = None
+            for u in (self.units or []):
+                if str(u.get("id") or "") == unit:
+                    src_blk = u.get("blk")
+                    break
+            if not src_blk:
+                for q in self.aces.paths():
+                    if q.endswith("/%s.blk" % unit):
+                        src_blk = q
+                        break
+            if not src_blk:
+                raise KeyError(f"找不到 {unit} 的机体文件")
+            src_blk = self.aces.resolve(src_blk) or src_blk
+            dname = src_blk.rsplit("/", 1)[0]
+            main_dst = dname + "/" + new_id + ".blk"
+            self.aces.put_new(main_dst, W.copy.deepcopy(self.aces.load(src_blk)))
+            copied.append(main_dst)
+            # 飞机额外复制 fm + performance（与主 blk 同父目录下 fm/、performance/ 子目录）
+            if src_blk.startswith("gamedata/flightmodels/"):
+                for sub in ("fm", "performance"):
+                    r2 = self.aces.resolve("gamedata/flightmodels/%s/%s.blk" % (sub, unit))
+                    if r2:
+                        dst2 = "gamedata/flightmodels/%s/%s.blk" % (sub, new_id)
+                        self.aces.put_new(dst2, W.copy.deepcopy(self.aces.load(r2)))
+                        copied.append(dst2)
             if not copied:
                 raise KeyError(f"找不到 {unit} 的机体文件")
             # ② wpcost：复制条目 + 改国籍
