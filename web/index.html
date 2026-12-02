@@ -571,6 +571,7 @@ td input:not([data-f="class"]):not([data-f="name"]){text-align:right}
   <button id="btnTheme" class="ghost" title="切换深色/浅色主题" style="flex:none">🌙</button>
   <span class="free-notice" title="永久声明">本模组为免费创作，任何收费售卖均为诈骗，谨防上当受骗</span>
   <span class="right"></span>
+  <button id="btnCross" class="ghost" title="把当前载具复制一份到别的国家科技树（跨国编队）">⇄ 跨国复制</button>
   <button id="btnBackups" title="列出 work/_before-* 备份与回滚">备份 / 回滚</button>
   <span id="dirtyBadge" class="badge" title="已进内存、尚未安装的改动条数">已改 0 项</span>
   <button id="btnInstall" class="primary" disabled>保存并安装到游戏</button>
@@ -5580,6 +5581,56 @@ $('#btnStop').onclick=async()=>{
   toast('已停止，可以关闭此页面了');
   setTimeout(()=>{document.body.innerHTML='<div class="hint" style="padding:40px;text-align:center">WT 改模工具已停止。</div>'},300);
 };
+/* 跨国复制（改国籍）：把当前载具复制一份到指定国家科技树，可一键移除 */
+async function crossNationDialog(){
+  const unit=curUnit||(M&&M.unit)||'';
+  if(!unit){toast('先在「载具」页打开一个载具');return}
+  let info;
+  try{ info=await api('/api/cross-nation'); }catch(e){ toast('读取失败：'+e.message); return; }
+  const countries=(info.countries||[]).map(c=>String(c).replace(/^country_/,''));
+  const mine=(info.items||[]).filter(x=>x.unit===unit);
+  const BR={aviation:'空战',helicopters:'直升机',army:'陆战',ships:'远洋海军',boats:'绿水海军'};
+  const listHtml = mine.length
+    ? `<table><thead><tr><th>新 id</th><th>国家</th><th>分支</th><th>等级</th><th></th></tr></thead><tbody>${
+        mine.map(x=>`<tr><td class="pname">${esc(x.id)}</td><td>${esc(String(x.country).replace(/^country_/,''))}</td>
+          <td>${esc(BR[x.branch]||x.branch||'')}</td><td>${x.rank==null?'—':esc(String(x.rank))}</td>
+          <td><button class="sm" data-cn-rm="${esc(x.id)}">移除</button></td></tr>`).join('')}</tbody></table>`
+    : '<div class="hint">这个载具还没有跨国复制记录。</div>';
+  $('#dlg').innerHTML=`<h3>跨国复制（改国籍）</h3>
+    <div class="alert info">把 <b>${esc(unit)}</b> 复制一份放进别的国家科技树，用于跨国编队。
+      只改内存，点「保存并安装到游戏」才落盘。</div>
+    <div class="kv">
+      <div><label>目标国家</label><select id="cn_country">${countries.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join('')}</select></div>
+      <div><label>科技树分支</label><select id="cn_branch">${Object.keys(BR).map(b=>`<option value="${b}">${BR[b]}</option>`).join('')}</select></div>
+    </div>
+    <div class="kv">
+      <div><label>新 id（留空 = 原名_国家）</label><input id="cn_id" placeholder="${esc(unit)}_国家"></div>
+      <div><label>等级 rank（留空 = 沿用原等级）</label><input id="cn_rank" type="number" min="1" max="10"></div>
+    </div>
+    <div style="margin-top:10px"><b>已有的跨国副本</b></div>
+    <div id="cn_list">${listHtml}</div>
+    <div class="foot"><button class="ghost" data-close>关闭</button><button class="primary" id="cn_go">复制一份</button></div>`;
+  $('#dlg').classList.add('open');$('#mask').classList.add('open');
+  const bindRm=()=>$$('#cn_list button[data-cn-rm]').forEach(b=>b.onclick=async()=>{
+    const id=b.dataset.cnRm;
+    const j=await post('/api/save',{changes:[{kind:'cross_nation_remove',id}]});
+    if(j.ok){ appliedChanges++; updateDirtyBadge(); toast('已移除 '+id); crossNationDialog(); }
+    else toast('移除失败：'+esc(j.results?.[0]?.error||j.error));
+  });
+  bindRm();
+  $('#cn_go').onclick=async()=>{
+    const country=$('#cn_country').value, branch=$('#cn_branch').value;
+    const newId=($('#cn_id').value||'').trim();
+    const rank=($('#cn_rank').value||'').trim();
+    const ch={kind:'cross_nation_copy',unit,country,branch};
+    if(newId) ch.newId=newId;
+    if(rank) ch.rank=rank;
+    const j=await post('/api/save',{changes:[ch]});
+    if(j.ok){ appliedChanges++; updateDirtyBadge(); toast('已复制 → '+esc(j.results[0].crossId)+'（装机后生效）',7000); crossNationDialog(); }
+    else toast('失败：'+esc(j.results?.[0]?.error||j.error));
+  };
+}
+$('#btnCross').onclick=crossNationDialog;
 $('#btnBackups').onclick=async()=>{
   const list=await api('/api/backups');
   if(!Array.isArray(list)){toast('读取备份失败');return}

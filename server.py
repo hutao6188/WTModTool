@@ -177,6 +177,20 @@ def find_unit_image(uid):
 
 ROOT = Path(__file__).resolve().parent / "web"
 
+# ---------------------------------------------------------------- 跨国复制（改国籍）
+# 载具类型 → 科技树分支
+BRANCH_BY_CLASS = {
+    "exp_fighter": "aviation", "exp_bomber": "aviation", "exp_assault": "aviation",
+    "exp_hydroplane": "aviation", "exp_stormovik": "aviation",
+    "exp_tank": "army", "exp_tank_destroyer": "army", "exp_heavy_tank": "army",
+    "exp_SPAA": "army", "exp_SPG": "army",
+    "exp_helicopter": "helicopters",
+    "exp_cruiser": "ships", "exp_destroyer": "ships", "exp_battlecruiser": "ships",
+    "exp_battleship": "ships", "exp_light_cruiser": "ships", "exp_heavy_cruiser": "ships",
+    "exp_torpedo_boat": "boats", "exp_gun_boat": "boats", "exp_submarine": "boats",
+}
+CROSS_MANIFEST = Path(__file__).resolve().parent / "_cross_nation.json"
+
 
 def _pick_port():
     """端口：环境变量 WT_PORT > config.json 的 port（数字=固定）> 自动找空闲端口。"""
@@ -847,6 +861,22 @@ class Store:
                 return self.tex.raw(rel), "image/avif"
         except Exception:
             pass
+        return None
+
+    # ------------------------------------------------------------ 跨国复制清单
+    def _cross_load(self):
+        try:
+            return json.loads(CROSS_MANIFEST.read_text(encoding="utf-8"))
+        except Exception:
+            return []
+
+    def _cross_save(self, items):
+        CROSS_MANIFEST.write_text(json.dumps(items, ensure_ascii=False, indent=1), encoding="utf-8")
+
+    def _cross_find(self, cid):
+        for it in self._cross_load():
+            if it.get("id") == cid:
+                return it
         return None
 
     def shop_tree(self):
@@ -3743,6 +3773,109 @@ class Store:
             self.aces.put(rel, gun)
             return {"blk": rel, "wrote": wrote, "global": True}
 
+        if kind == "cross_nation_copy":
+            """跨国复制：把载具复制成新 id 放进指定国家的科技树（改国籍/跨国编队）。
+
+            步骤：① aces 复制机体 blk + fm blk（+performance）→ 新 id；
+                  ② char wpcost 复制条目并改 country；
+                  ③ char shop.blk 在目标国家分支的 range 里加一条（带 rank）；
+                  ④ 记进 _cross_nation.json，便于一键移除。
+            """
+            unit = ch["unit"]
+            country = str(ch.get("country") or "").strip()
+            if not country:
+                raise KeyError("缺 country")
+            if not country.startswith("country_"):
+                country = "country_" + country
+            wc = self.char.load(W.WPC)
+            src = W.first(wc, unit)
+            if not isinstance(src, dict):
+                raise KeyError(f"wpcost 里没有 {unit}")
+            branch = ch.get("branch") or BRANCH_BY_CLASS.get(W.gvt(src, "unitClass") or "", "aviation")
+            new_id = str(ch.get("newId") or "").strip().lower() or (
+                unit + "_" + country.replace("country_", ""))
+            if W.first(wc, new_id) is not None:
+                raise KeyError(f"{new_id} 已存在")
+            rank = ch.get("rank")
+            # ① aces：复制载具文件
+            copied = []
+            for rel_src, rel_dst in (
+                    ("gamedata/flightmodels/%s.blk" % unit, "gamedata/flightmodels/%s.blk" % new_id),
+                    ("gamedata/flightmodels/fm/%s.blk" % unit, "gamedata/flightmodels/fm/%s.blk" % new_id),
+                    ("gamedata/flightmodels/performance/%s.blk" % unit,
+                     "gamedata/flightmodels/performance/%s.blk" % new_id)):
+                r = self.aces.resolve(rel_src)
+                if r:
+                    self.aces.put_new(rel_dst, W.copy.deepcopy(self.aces.load(r)))
+                    copied.append(rel_dst)
+            if not copied:
+                raise KeyError(f"找不到 {unit} 的机体文件")
+            # ② wpcost：复制条目 + 改国籍
+            ent = W.copy.deepcopy(src)
+            W.set_str(ent, "country", country)
+            if rank not in (None, ""):
+                W.set_int(ent, "rank", int(float(rank)))
+            wc[Name.of(new_id)] = [ent]
+            self.char.put(W.WPC, wc)
+            # ③ shop：加进目标国家分支
+            shop = self.char.load("config/shop.blk")
+            cnode = W.first(shop, country)
+            if not isinstance(cnode, dict):
+                raise KeyError(f"shop.blk 没有 {country}")
+            bnode = W.first(cnode, branch)
+            if not isinstance(bnode, dict):
+                bnode = {}
+                cnode[Name.of(branch)] = [bnode]
+            rng = W.first(bnode, "range")
+            if not isinstance(rng, dict):
+                rng = {}
+                bnode[Name.of("range")] = [rng]
+            tmpl = None
+            for k0 in list(rng.keys()):
+                v0 = W.first(rng, k0)
+                if isinstance(v0, dict):
+                    tmpl = v0
+                    break
+            nv = W.copy.deepcopy(tmpl) if isinstance(tmpl, dict) else {}
+            if rank not in (None, ""):
+                W.set_int(nv, "rank", int(float(rank)))
+            rng[Name.of(new_id)] = [nv]
+            self.char.put("config/shop.blk", shop)
+            self._shop_tree = None
+            # ④ 清单
+            items = self._cross_load()
+            items.append({"id": new_id, "unit": unit, "country": country,
+                          "branch": branch, "rank": rank, "files": copied})
+            self._cross_save(items)
+            return {"crossId": new_id, "country": country, "branch": branch,
+                    "files": copied}
+
+        if kind == "cross_nation_remove":
+            """撤销一次跨国复制（从科技树/账本/机体文件里删掉）。"""
+            cid = str(ch.get("id") or ch.get("crossId") or "").strip().lower()
+            rec = self._cross_find(cid)
+            if not rec:
+                raise KeyError(f"清单里没有 {cid}")
+            shop = self.char.load("config/shop.blk")
+            cnode = W.first(shop, rec["country"])
+            bnode = W.first(cnode, rec["branch"]) if isinstance(cnode, dict) else None
+            rng = W.first(bnode, "range") if isinstance(bnode, dict) else None
+            if isinstance(rng, dict):
+                rng.pop(Name.of(cid), None)
+                self.char.put("config/shop.blk", shop)
+                self._shop_tree = None
+            wc = self.char.load(W.WPC)
+            wc.pop(Name.of(cid), None)
+            self.char.put(W.WPC, wc)
+            for f in rec.get("files") or []:
+                try:
+                    self.aces.remove_new(f)
+                except Exception:
+                    pass
+            items = [x for x in self._cross_load() if x.get("id") != cid]
+            self._cross_save(items)
+            return {"removed": cid}
+
         if kind == "hardpoint_add_ammo":
             """给挂点新增可挂弹药：复制已有武器 blk → 改名 → 挂到挂点。
 
@@ -4718,6 +4851,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, f.read_bytes(), ctype, gzip_ok=True)
             if p == "/api/status":
                 return self._send(200, STORE.status())
+            if p == "/api/cross-nation":
+                # 跨国复制：已复制列表 + 可选国家/分支
+                items = STORE._cross_load()
+                shop = STORE.char.load("config/shop.blk")
+                countries = [str(k) for k in shop.keys()]
+                return self._send(200, {"items": items, "countries": countries,
+                                        "branches": ["aviation", "helicopters", "army", "ships", "boats"]})
             if p == "/api/config":
                 cfg = gameloc.read_config() or {}
                 return self._send(200, {
