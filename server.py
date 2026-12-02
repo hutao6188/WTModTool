@@ -3903,16 +3903,6 @@ class Store:
             shop = self.char.load("config/shop.blk")
             wc = self.char.load(W.WPC)
 
-            def _rc(n, key):
-                if isinstance(n, list):
-                    n = n[0] if n else None
-                if not isinstance(n, dict):
-                    return None
-                for k in n.keys():
-                    if str(k) == key:
-                        return n[k]
-                return None
-
             fixed = []
             for it in self._cross_load():
                 cid = it.get("id")
@@ -3923,21 +3913,34 @@ class Store:
                     continue
                 rank = W.gv(ent, "rank")
                 rank = int(float(rank)) if rank is not None else 1
-                cnode = _rc(_rc(shop, it["country"]), it["branch"])
-                rng = _rc(cnode, "range")
-                blocks = rng if isinstance(rng, list) else [rng]
-                target = blocks[-1] if blocks else None
-                if not isinstance(target, dict):
-                    target = {}
-                    blocks.append(target)
-                if any(str(k) == cid for k in target.keys()):
+                target_range = None
+                for _nk, _cat in shop.items():
+                    if str(_nk) != it["country"]:
+                        continue
+                    _cats = _cat[0] if isinstance(_cat, list) else _cat
+                    _kv = _cats.get(Name.of(it["branch"]))
+                    if _kv is None:
+                        continue
+                    _kv = _kv[0] if isinstance(_kv, list) else _kv
+                    _ranges = _kv.get(Name.of("range"))
+                    if not _ranges:
+                        continue
+                    _ranges = list(_ranges) if isinstance(_ranges, (list, tuple)) else [_ranges]
+                    if _ranges:
+                        target_range = _ranges[-1]
+                    break
+                if target_range is None:
                     continue
-                node = {}
-                node[Name.of("rank")] = [Int(rank)]
-                node[Name.of("reqAir")] = [Str("")]
-                target[Name.of(cid)] = [node]
-                if not isinstance(rng, list):
-                    cnode[Name.of("range")] = [target]
+                if any(str(k) == cid for k in target_range.keys()):
+                    continue
+                _tmpl = None
+                for _k in target_range.keys():
+                    _tmpl = target_range[_k][0] if isinstance(target_range[_k], list) else target_range[_k]
+                    break
+                _entry = W.copy.deepcopy(_tmpl) if _tmpl is not None else {}
+                W.set_int(_entry, "rank", rank)
+                W.set_str(_entry, "reqAir", "")
+                target_range[Name.of(cid)] = [_entry]
                 fixed.append(cid)
             self.char.put("config/shop.blk", shop)
             self._shop_tree = None
@@ -4063,32 +4066,36 @@ class Store:
             W.set_str(ent, "gift", "mod")
             wc[Name.of(new_id)] = [ent]
             self.char.put(W.WPC, wc)
-            # ③ shop.blk：加进目标国该分支的「高级载具」块（range 是 list，最后一块=高级块），
-            #    只动高级块，不碰主研发线（块 0），树不会崩。
-            #    节点字段照搬官方高级车：{ rank, reqAir:"" }（reqAir 空=高级，无研发链）。
+            # ③ shop.blk：写进目标国该分支的「高级载具」块（range 列表最后一块）。
+            #    访问方式照搬 clone_vehicle.py（Name.of 键 + cat[0]/kv[0] 解包 + deepcopy 模板），
+            #    手搓 {rank,reqAir} 节点会在序列化时丢失，deepcopy 现有条目才可靠。
             shop = self.char.load("config/shop.blk")
-            def _raw_child(n, key):
-                if isinstance(n, list):
-                    n = n[0] if n else None
-                if not isinstance(n, dict):
-                    return None
-                for k in n.keys():
-                    if str(k) == key:
-                        return n[k]
-                return None
-            _cnode = _raw_child(_raw_child(shop, country), branch)
-            _rng = _raw_child(_cnode, "range")
-            _blocks = _rng if isinstance(_rng, list) else [_rng]
-            _target = _blocks[-1] if _blocks else {}
-            if not isinstance(_target, dict):
-                _target = {}
-                _blocks.append(_target)
-            _node = {}
-            _node[Name.of("rank")] = [Int(rank if rank not in (None, "") else 1)]
-            _node[Name.of("reqAir")] = [Str("")]
-            _target[Name.of(new_id)] = [_node]
-            if not isinstance(_rng, list):
-                _cnode[Name.of("range")] = [_blocks[0], _target] if len(_blocks) > 1 else [_target]
+            target_range = None
+            for _nk, _cat in shop.items():
+                if str(_nk) != country:
+                    continue
+                _cats = _cat[0] if isinstance(_cat, list) else _cat
+                _kv = _cats.get(Name.of(branch))
+                if _kv is None:
+                    continue
+                _kv = _kv[0] if isinstance(_kv, list) else _kv
+                _ranges = _kv.get(Name.of("range"))
+                if not _ranges:
+                    continue
+                _ranges = list(_ranges) if isinstance(_ranges, (list, tuple)) else [_ranges]
+                if _ranges:
+                    target_range = _ranges[-1]
+                break
+            if target_range is None:
+                raise KeyError(f"shop 里找不到 {country}/{branch}")
+            _tmpl = None
+            for _k in target_range.keys():
+                _tmpl = target_range[_k][0] if isinstance(target_range[_k], list) else target_range[_k]
+                break
+            _entry = W.copy.deepcopy(_tmpl) if _tmpl is not None else {}
+            W.set_int(_entry, "rank", int(float(rank)) if rank not in (None, "") else 1)
+            W.set_str(_entry, "reqAir", "")
+            target_range[Name.of(new_id)] = [_entry]
             self.char.put("config/shop.blk", shop)
             self._shop_tree = None
             # ④ 清单
