@@ -493,6 +493,45 @@ def _write_catalog_br(unit, fields):
             "key": str(target)}
 
 
+
+def _write_catalog_copy(unit, new_id, country, rank=None):
+    """把 data/unit-catalog.json 里母体的条目 deepcopy 成 new_id，改 country，
+    保留 rank/silver/gold 等，并标记 normalResearch=false（高级载具）。
+    离线游戏的科技树/商店读这个文件，不写它游戏里看不到。"""
+    global _CATALOG
+    path = W.GAME / CATALOG_FILE
+    raw_bytes = path.read_bytes()
+    raw = raw_bytes.decode("utf-8-sig")
+    newline = "\r\n" if "\r\n" in raw else "\n"
+    data = json.loads(raw)
+    units = data.get("units")
+    if not isinstance(units, dict):
+        raise KeyError("unit-catalog.json 里没有 units 字段")
+    target = next((k for k in units.keys() if str(k).lower() == str(unit).lower()), None)
+    if target is None:
+        return {"added": False, "note": "catalog 里没有母体 %s" % unit}
+    src_entry = units[target]
+    if not isinstance(src_entry, dict):
+        return {"added": False, "note": "母体条目无效"}
+    ent = W.copy.deepcopy(src_entry)
+    ent["country"] = country
+    if rank is not None:
+        ent["rank"] = int(round(float(rank)))
+    ent["normalResearch"] = False
+    ent["inShop"] = True
+    units[new_id] = ent
+    text = json.dumps(data, ensure_ascii=False, indent=2)
+    if newline != "\n":
+        text = text.replace("\n", newline)
+    if raw.endswith(newline):
+        text += newline
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_bytes(text.encode("utf-8"))
+    os.replace(tmp, path)
+    _CATALOG = None
+    return {"added": True, "key": new_id}
+
+
 def country_of(uid):
     """载具国别：无歧义海军前缀优先（catalog 部分舰船国别写错），其次 unit-catalog 权威国别，
     再其次 ID 前缀（坦克/舰船），再其次其他国家。"""
@@ -3951,6 +3990,11 @@ class Store:
                 W.set_int(_entry, "rank", rank)
                 W.set_str(_entry, "reqAir", "")
                 target_range[Name.of(cid)] = [_entry]
+                # 同步写 data/unit-catalog.json（离线游戏商店数据源）
+                try:
+                    _write_catalog_copy(it.get("unit"), cid, it.get("country"), rank)
+                except Exception:
+                    pass
                 fixed.append(cid)
             self.char.put("config/shop.blk", shop)
             self._shop_tree = None
@@ -4076,6 +4120,8 @@ class Store:
             W.set_str(ent, "gift", "mod")
             wc[Name.of(new_id)] = [ent]
             self.char.put(W.WPC, wc)
+            # ②.5 data/unit-catalog.json（离线游戏商店/科技树数据源）
+            _cat_res = _write_catalog_copy(unit, new_id, country, rank)
             # ③ shop.blk：写进目标国该分支的「高级载具」块（range 列表最后一块）。
             #    访问方式照搬 clone_vehicle.py（Name.of 键 + cat[0]/kv[0] 解包 + deepcopy 模板），
             #    手搓 {rank,reqAir} 节点会在序列化时丢失，deepcopy 现有条目才可靠。
