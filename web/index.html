@@ -1580,12 +1580,11 @@ function techTreeHtml(lay){
     return u||null;
   };
   const q=FILTER.q.toLowerCase();
-  const _dropStat={nf:0,kd:0,wt:0,q:0};   // 掉格原因计数：查不到/类型不符/水域不符/搜索不匹配
   const cells=(lay.cells||[]).filter(c=>{
-    const u=nodeUnit(c); if(!u){_dropStat.nf++; return false;}
-    if(u.kind!==FILTER.kind){_dropStat.kd++; return false;}
-    if(FILTER.kind==='ship' && FILTER.water!=='全部' && u.water && u.water!==FILTER.water){_dropStat.wt++; return false;}
-    if(q && !(u.name.toLowerCase().includes(q)||u.id.toLowerCase().includes(q))){_dropStat.q++; return false;}
+    const u=nodeUnit(c); if(!u) return false;
+    if(u.kind!==FILTER.kind) return false;
+    if(FILTER.kind==='ship' && FILTER.water!=='全部' && u.water && u.water!==FILTER.water) return false;
+    if(q && !(u.name.toLowerCase().includes(q)||u.id.toLowerCase().includes(q))) return false;
     return true;
   });
 
@@ -1687,8 +1686,7 @@ function techTreeHtml(lay){
   }
 
   // 列：52px 等级列 + cols 个 1fr 自适应列 + 右侧 24px 留白列（永不会贴边）
-  const _dbg=`<div class="tt-dbg" style="font:12px/1.6 monospace;color:#7fd;padding:2px 8px;opacity:.8">诊断：布局 ${(lay.cells||[]).length} 格 / 显示 ${cells.length} 格 / 掉[查不到${_dropStat.nf} 类型${_dropStat.kd} 水域${_dropStat.wt} 搜索${_dropStat.q}] / 搜索[${FILTER.q||''}] / ${FILTER.country||''} · ${FILTER.kind||''} / rows=${lay.rows} cols=${cols} / js=${window.__WTV||'?'}</div>`;
-  return _dbg + `<div class="tt-scroll"><div class="tt-grid" style="grid-template-columns:52px repeat(${cols},minmax(76px,1fr)) 24px;grid-template-rows:${HD}px repeat(${totalRows},${CH}px);gap:${GY}px 14px">${rkSep}${premLine}${secHtml}${rkHtml}${cellHtml}</div></div>`;
+  return `<div class="tt-scroll"><div class="tt-grid" style="grid-template-columns:52px repeat(${cols},minmax(76px,1fr)) 24px;grid-template-rows:${HD}px repeat(${totalRows},${CH}px);gap:${GY}px 14px">${rkSep}${premLine}${secHtml}${rkHtml}${cellHtml}</div></div>`;
 }
 
 function so(u){ const o=u.shopOrder; return (o!=null&&o>=0)?o:999999; }
