@@ -284,11 +284,7 @@ def duplicate_buffer_vertices(res, idx, times=2):
 # ============================================================ 从网格数据生成顶点/索引（Blender 入口）
 
 def encode_mesh(positions, normals, uvs, indices, channels, pos_offset, pos_scale):
-    """按 buffer 的通道布局把网格编码成 (顶点字节, 索引字节, vertex_count, triangles)。
-
-    channels: DM.Buffer.channels（含 ty/usage/offset）
-    约定：POSITION 用 SHORT4N 或 FLOAT3；NORMAL 用 E3DCOLOR；TEXCOORD 用 SHORT2。
-    """
+    """按 buffer 通道布局把网格编码成 (顶点字节, 索引字节, vertex_count, triangles)。"""
     stride = max(ch["offset"] + DM.CHANNEL_BYTES[ch["ty"]] for ch in channels)
     vbytes = bytearray(stride * len(positions))
     for vi, (p, n, uv) in enumerate(zip(positions, normals, uvs)):
@@ -320,8 +316,65 @@ def encode_mesh(positions, normals, uvs, indices, channels, pos_offset, pos_scal
     return bytes(vbytes), bytes(idx), len(positions), len(indices) // 3
 
 
-def replace_mesh(res, positions, normals, uvs, indices, buffer_idx=0, patch_elems=False):
-    """用任意网格替换第 buffer_idx 个缓冲（顶点数/三角形数可变），并同步 elem 三角形数。"""
+def _elem_tables(md):
+    """返回 mesh dump 里所有 elem 表的 (偏移, 条数)。"""
+    if len(md) < 0x24:
+        return []
+    main_at, main_cnt = struct.unpack_from("<2I", md, 0)
+    sec_at, sec_cnt = struct.unpack_from("<2I", md, 0x10)
+    flag = struct.unpack_from("<I", md, 0x20)[0]
+    tabs = [(main_at, main_cnt)]
+    if not (flag & 0x80000000):
+        tabs.append((sec_at, sec_cnt))
+    return [(a, c) for a, c in tabs if c and a + c * 48 <= len(md)]
+
+
+def _patch_elem_triangles(res, vdata_idx, tris):
+    """把引用 vdata_idx 的 elem 改成：第一个画 tris 个三角形，其余画 0。
+
+    注意：scene 没有自带长度前缀 —— 每个 scene 的大小来自 lodsDump 的 LOD 表。
+    """
+    parts = split_regions(res)
+    lods = parts["lods"]
+    scenes = bytearray(parts["scenes"])
+    table_at, lod_count = struct.unpack_from("<2I", lods, 0)
+    pos = 0
+    first_done = False
+    for li in range(lod_count):
+        scene_size, _rng = struct.unpack_from("<I f", lods, table_at + li * 16)
+        scene_start = pos
+        scene_end = pos + scene_size
+        if scene_end > len(scenes) or scene_size < 0x1C:
+            break
+        rig_at, rig_cnt = struct.unpack_from("<2I", scenes, scene_start)
+        mpos = scene_end
+        for ri in range(rig_cnt):
+            if rig_at + ri * 32 + 32 > scene_size:
+                break
+            mesh_size = struct.unpack_from("<Q", scenes, scene_start + rig_at + ri * 32)[0]
+            mstart, mend = mpos, mpos + mesh_size
+            if mesh_size == 0 or mend > len(scenes):
+                break
+            md = scenes[mstart:mend]
+            for t_at, t_cnt in _elem_tables(md):
+                for k in range(t_cnt):
+                    eb = t_at + k * 48
+                    vd = struct.unpack_from("<Q", md, eb + 16)[0]
+                    if vd != vdata_idx:
+                        continue
+                    if not first_done:
+                        struct.pack_into("<II", scenes, mstart + eb + 36, 0, tris)
+                        first_done = True
+                    else:
+                        struct.pack_into("<I", scenes, mstart + eb + 40, 0)
+            mpos = mend
+        pos = mpos
+    parts = dict(parts)
+    parts["scenes"] = bytes(scenes)
+    return join_regions(parts)
+
+def replace_mesh(res, positions, normals, uvs, indices, buffer_idx=0, patch_elems=True):
+    """用任意网格替换第 buffer_idx 个缓冲，并把引用它的 elem 改成新三角形数。"""
     payload, parts = unpack_vertex_payload(res)
     offs = buffer_offsets(payload, parts["vertex"]["head_len"])
     if buffer_idx >= len(offs):
@@ -329,10 +382,8 @@ def replace_mesh(res, positions, normals, uvs, indices, buffer_idx=0, patch_elem
     o = offs[buffer_idx]
     d0 = DM.parse(res)
     channels = d0["buffers"][buffer_idx].channels
-    pos_offset, pos_scale = d0["pos_offset"], d0["pos_scale"]
     vbytes, ibytes, vcount, tris = encode_mesh(positions, normals, uvs, indices,
-                                               channels, pos_offset, pos_scale)
-    # 换成非打包索引
+                                               channels, d0["pos_offset"], d0["pos_scale"])
     table_at = struct.unpack_from("<I", payload, 16)[0]
     _vc, w1, w2, flags = struct.unpack_from("<4I", payload, table_at + buffer_idx * 32)
     new_flags = (flags & ~DM.FLAG_INDEX_PACKED) | (DM.FLAG_INDEX_32 if len(positions) > 65535 else 0)
@@ -346,44 +397,3 @@ def replace_mesh(res, positions, normals, uvs, indices, buffer_idx=0, patch_elem
     if patch_elems:
         out = _patch_elem_triangles(out, buffer_idx, tris)
     return out
-
-
-def _patch_elem_triangles(res, vdata_idx, tris):
-    """把 scene 里 vdata==vdata_idx 的 elem 的 triangles 字段改成 tris。"""
-    parts = split_regions(res)
-    scenes = bytearray(parts["scenes"])
-    changed = 0
-    # 每个 scene：rigid 表 → 每个 rigid 32 字节，+24 node_id；mesh dump 紧随
-    pos = 0
-    while pos + 4 <= len(scenes):
-        size = struct.unpack_from("<I", scenes, pos)[0]
-        if pos + 4 + size > len(scenes) or size < 0x1C:
-            break
-        scene = scenes[pos + 4:pos + 4 + size]
-        rig_at, rig_cnt = struct.unpack_from("<2I", scene, 0)
-        if rig_cnt and rig_at + rig_cnt * 32 <= size:
-            for ri in range(rig_cnt):
-                base = rig_at + ri * 32
-                mesh_size = struct.unpack_from("<Q", scene, base)[0]
-                # mesh dump 位置：紧跟 scene（相对整个 scenes 流）
-                mstart = pos + 4 + size
-                if mstart + mesh_size > len(scenes):
-                    break
-                md = scenes[mstart:mstart + mesh_size]
-                if len(md) >= 0x24:
-                    main_at, main_cnt = struct.unpack_from("<2I", md, 0)
-                    for i in range(min(main_cnt, 65536)):
-                        eb = main_at + i * 48
-                        if eb + 48 > len(md):
-                            break
-                        vdata = struct.unpack_from("<Q", md, eb + 16)[0]
-                        if vdata == vdata_idx:
-                            struct.pack_into("<I", scenes, mstart + eb + 40, tris)
-                            changed += 1
-                pos = mstart + mesh_size
-                break
-        else:
-            pos += 4 + size
-    parts = dict(parts)
-    parts["scenes"] = bytes(scenes)
-    return join_regions(parts)
