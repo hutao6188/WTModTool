@@ -329,21 +329,16 @@ def _elem_tables(md):
     return [(a, c) for a, c in tabs if c and a + c * 48 <= len(md)]
 
 
-def _patch_elem_triangles(res, vdata_idx, tris):
-    """把引用 vdata_idx 的 elem 改成：第一个画 tris 个三角形，其余画 0。
-
-    注意：scene 没有自带长度前缀 —— 每个 scene 的大小来自 lodsDump 的 LOD 表。
-    """
+def _map_elems(res, fn):
+    """遍历所有 elem 并允许原地修改（fn(scenes_ba, abs_off, vdata, first_index, triangles)）。"""
     parts = split_regions(res)
     lods = parts["lods"]
     scenes = bytearray(parts["scenes"])
     table_at, lod_count = struct.unpack_from("<2I", lods, 0)
     pos = 0
-    first_done = False
     for li in range(lod_count):
         scene_size, _rng = struct.unpack_from("<I f", lods, table_at + li * 16)
-        scene_start = pos
-        scene_end = pos + scene_size
+        scene_start, scene_end = pos, pos + scene_size
         if scene_end > len(scenes) or scene_size < 0x1C:
             break
         rig_at, rig_cnt = struct.unpack_from("<2I", scenes, scene_start)
@@ -355,23 +350,81 @@ def _patch_elem_triangles(res, vdata_idx, tris):
             mstart, mend = mpos, mpos + mesh_size
             if mesh_size == 0 or mend > len(scenes):
                 break
-            md = scenes[mstart:mend]
+            md = bytes(scenes[mstart:mend])
             for t_at, t_cnt in _elem_tables(md):
                 for k in range(t_cnt):
                     eb = t_at + k * 48
                     vd = struct.unpack_from("<Q", md, eb + 16)[0]
-                    if vd != vdata_idx:
-                        continue
-                    if not first_done:
-                        struct.pack_into("<II", scenes, mstart + eb + 36, 0, tris)
-                        first_done = True
-                    else:
-                        struct.pack_into("<I", scenes, mstart + eb + 40, 0)
+                    first, tris = struct.unpack_from("<2I", md, eb + 36)
+                    fn(scenes, mstart + eb, vd, first, tris)
             mpos = mend
         pos = mpos
     parts = dict(parts)
     parts["scenes"] = bytes(scenes)
     return join_regions(parts)
+
+
+def _patch_elem_triangles(res, vdata_idx, tris):
+    """引用 vdata_idx 的 elem：第一个画 tris 个三角形，其余画 0。"""
+    state = {"first": False}
+
+    def fn(scenes, off, vd, first, t):
+        if vd != vdata_idx:
+            return
+        if not state["first"]:
+            struct.pack_into("<II", scenes, off + 36, 0, tris)
+            state["first"] = True
+        else:
+            struct.pack_into("<I", scenes, off + 40, 0)
+
+    return _map_elems(res, fn)
+
+
+def zero_other_elems(res, keep_vdata):
+    """把不引用 keep_vdata 的 elem 全部改成画 0 个三角形（整机替换用）。"""
+    def fn(scenes, off, vd, first, t):
+        if vd != keep_vdata:
+            struct.pack_into("<I", scenes, off + 40, 0)
+    return _map_elems(res, fn)
+
+
+def replace_model_all(res, positions, normals, uvs, indices, buffer_idx=0):
+    """用一份网格顶替整个模型。
+
+    - 顶点/索引写进 buffer_idx；
+    - 新网格挂到 **LOD0 的第一个 elem**（最高细节、挂 @root 下的部件），
+      其余所有 elem 一律画 0，旧部件不再渲染。
+    """
+    payload, parts = unpack_vertex_payload(res)
+    offs = buffer_offsets(payload, parts["vertex"]["head_len"])
+    o = offs[buffer_idx]
+    d0 = DM.parse(res)
+    channels = d0["buffers"][buffer_idx].channels
+    vbytes, ibytes, vcount, tris = encode_mesh(positions, normals, uvs, indices,
+                                               channels, d0["pos_offset"], d0["pos_scale"])
+    table_at = struct.unpack_from("<I", payload, 16)[0]
+    _vc, w1, w2, flags = struct.unpack_from("<4I", payload, table_at + buffer_idx * 32)
+    new_flags = (flags & ~DM.FLAG_INDEX_PACKED) | (DM.FLAG_INDEX_32 if len(positions) > 65535 else 0)
+    new_w2 = (w2 & 0xF0000000) | (len(ibytes) & 0x0FFFFFFF)
+    newp = (payload[:o["v_at"]] + vbytes + ibytes + payload[o["i_at"] + o["i_len"]:])
+    p = bytearray(newp)
+    struct.pack_into("<I", p, table_at + buffer_idx * 32, vcount)
+    struct.pack_into("<I", p, table_at + buffer_idx * 32 + 8, new_w2)
+    struct.pack_into("<I", p, table_at + buffer_idx * 32 + 12, new_flags)
+    out = join_regions(parts, new_vertex_block=pack_vertex_payload(bytes(p)))
+
+    state = {"first": True}
+
+    def fn(scenes, off, vd, first, t):
+        if state["first"]:
+            # 第一个 elem：指向新缓冲，画整份新网格
+            struct.pack_into("<Q", scenes, off + 16, buffer_idx)
+            struct.pack_into("<II", scenes, off + 36, 0, tris)
+            state["first"] = False
+        else:
+            struct.pack_into("<I", scenes, off + 40, 0)
+
+    return _map_elems(out, fn)
 
 def replace_mesh(res, positions, normals, uvs, indices, buffer_idx=0, patch_elems=True):
     """用任意网格替换第 buffer_idx 个缓冲，并把引用它的 elem 改成新三角形数。"""
