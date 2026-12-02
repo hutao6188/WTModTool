@@ -553,7 +553,7 @@ td input:not([data-f="class"]):not([data-f="name"]){text-align:right}
 <body>
 <div id="wm" data-notice="本模组为免费创作，任何收费售卖均为诈骗，谨防上当受骗" aria-hidden="true"></div>
 <header>
-  <h1>WT 改模工具 <span class="badge">v2.3.4</span></h1>
+  <h1>WT 改模工具 <span class="badge">v2.5.2</span></h1>
   <span id="st" class="badge warn">连接中…</span>
   <span id="cnt" class="badge"></span>
   <input id="q" placeholder="搜索载具名或 ID…" style="width:210px">
@@ -5535,6 +5535,12 @@ $('#btnBackups').onclick=async()=>{
 function showChangelog(){
   $('#dlg').innerHTML=`<h3>WT 改模工具 · 更新日志</h3>
     <div class="changelog">
+      <h4>v2.5.2</h4>
+      <ul>
+        <li>新增：自制武器（母体四列抽屉分类+搜索、装药抽屉、常规/原子弹模式、自动折叠、id 提示）。</li>
+        <li>新增：自制武器本地配方持久化，重启工具不丢；玩家自制武器分类在挂点「+弹药」常显。</li>
+        <li>修复：弹药库/弹药目录缓存未随改动失效；_user 副本归类；母体按钮文字为空；四列归属判断。</li>
+      </ul>
       <h4>v2.2.0</h4>
       <ul>
         <li>新增：新建弹链（按弹种+数量从现有弹链复制重建，可设为弹链供弹）。</li>
