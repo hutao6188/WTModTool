@@ -3389,20 +3389,16 @@ class Store:
                     v = W.gv(node, k_src)
                     if W.num_plain(v) is not None:
                         W.set_float(nnode, k_dst, float(W.num_plain(v)))
-                # 火箭弹也支持压力伤害/核爆参数（实测 318/400 枚火箭有 pressureDamage），
-                # 所以火箭母体不换成 bomb 块，而是把核爆参数搬到它自己的 rocket 块上。
+                # 实测结论：火箭弹**无法**承载核弹代码——核爆强度用的是炸弹专属字段
+                # （nearHitPower/midHitPower/farHitPower/nearArmorPower），火箭块根本没有这些键，
+                # 火箭走的是 hitPower + explosiveMass + explosionPatchRadius 另一套爆炸路径。
+                # 所以原子弹模式只对「炸弹」开放。
                 is_rocket = isinstance(W.rocket_of(tree), dict) and W.first(tree, "bomb") is None
                 if is_rocket:
-                    for nf in ("pressureDamage", "nearHitPower", "midHitPower", "farHitPower",
-                               "endHitPower", "nearArmorPower", "midArmorPower", "farArmorPower",
-                               "hitPowerMult", "explodeTreshold", "relativeVelHitShift",
-                               "relativeVelArmorShift", "iconType"):
-                        nv = W.first(nnode, nf)
-                        if nv is not None:
-                            node[Name.of(nf)] = [W.copy.deepcopy(nv)]
-                else:
-                    tree[Name.of("bomb")] = [nnode]
-                    node = nnode
+                    raise KeyError("火箭弹不能核弹化：核爆字段 nearHitPower/nearArmorPower 等是炸弹专属，"
+                                   "火箭块没有这些键。请改用「常规武器」，把装药质量/爆炸半径拉高。")
+                tree[Name.of("bomb")] = [nnode]
+                node = nnode
                 if W.gv(tree, "tags") is None:
                     pass
 

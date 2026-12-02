@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
@@ -2828,6 +2828,15 @@ async function customWeaponDialog(){
     $$('#cw_pdrawer button[data-pick-p]').forEach(b=>b.onclick=()=>{
       selParent=cands.find(w=>w.blk===b.dataset.pickP)||null;
       $('#cw_psel').textContent=selParent?('已选：'+selParent.name):'未选择';
+      // 火箭/蛋巢没有核爆字段（nearHitPower 等是炸弹专属）→ 禁用原子弹模式
+      const _isRocket=!!(selParent && (selParent.category==='rocket' || selParent.category==='pod'));
+      const _nuke=document.querySelector('input[name="cw_mode"][value="nuke"]');
+      const _conv=document.querySelector('input[name="cw_mode"][value="conv"]');
+      if(_nuke){
+        _nuke.disabled=_isRocket;
+        _nuke.title=_isRocket?'火箭弹没有核爆字段（nearHitPower/nearArmorPower 是炸弹专属），不能核弹化':'';
+        if(_isRocket && _nuke.checked && _conv) _conv.checked=true;
+      }
       // 自动给个合理的新武器 id（可再改）
       if(selParent){
         const idEl=$('#cw_id');
