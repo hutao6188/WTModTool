@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
@@ -4634,6 +4634,7 @@ function newHardpointAmmoDialog(slotIndex){
   ];
   const catOf=cat=>{
     const c=String(cat||'').toLowerCase();
+    if(c==='mod') return 'mod';                     // 玩家自制武器：目录里 category='mod'
     if(c.includes('missile')||c==='aam'||c==='atgm'||c==='agm') return 'missile';
     if(c.includes('rocket')) return 'rocket';
     if(c.includes('tank')) return 'tank';
@@ -4764,7 +4765,7 @@ function replaceAmmoDialog(oldBlk, slot, kind){
   $('#dlg').classList.add('open');$('#dlg').classList.add('wide');$('#mask').classList.add('open');
   let sel=null, allItems=[];
   const CATS=[{id:'rocket',cn:'火箭弹',icon:'🚀'},{id:'missile',cn:'导弹',icon:'✈'},{id:'bomb',cn:'炸弹',icon:'💣'},{id:'tank',cn:'副油箱',icon:'⛽'}];
-  const catOf=cat=>{if(!cat)return 'bomb';if(cat==='rocket')return 'rocket';if(cat==='drop_tank')return 'tank';if(cat.startsWith('missile'))return 'missile';return 'bomb';};
+  const catOf=cat=>{if(!cat)return 'bomb';if(cat==='mod')return 'mod';if(cat==='rocket')return 'rocket';if(cat==='drop_tank')return 'tank';if(cat.startsWith('missile'))return 'missile';return 'bomb';};
   const renderList=()=>{
     const q=($('#rp_q').value||'').trim().toLowerCase();
     const shown=allItems.filter(it=>!q||(it.name||'').toLowerCase().includes(q)||(it.stem||'').toLowerCase().includes(q));
@@ -4815,7 +4816,7 @@ function rackSetAmmoDialog(rackBlk){
   $('#dlg').classList.add('open');$('#dlg').classList.add('wide');$('#mask').classList.add('open');
   let sel=null, allItems=[];
   const CATS=[{id:'rocket',cn:'火箭弹',icon:'🚀'},{id:'missile',cn:'导弹',icon:'✈'},{id:'bomb',cn:'炸弹',icon:'💣'},{id:'tank',cn:'副油箱',icon:'⛽'}];
-  const catOf=cat=>{if(!cat)return 'bomb';if(cat==='rocket')return 'rocket';if(cat==='drop_tank')return 'tank';if(cat.startsWith('missile'))return 'missile';return 'bomb';};
+  const catOf=cat=>{if(!cat)return 'bomb';if(cat==='mod')return 'mod';if(cat==='rocket')return 'rocket';if(cat==='drop_tank')return 'tank';if(cat.startsWith('missile'))return 'missile';return 'bomb';};
   const renderList=()=>{
     const q=($('#rs_q').value||'').trim().toLowerCase();
     const shown=allItems.filter(it=>!q||(it.name||'').toLowerCase().includes(q)||(it.stem||'').toLowerCase().includes(q));
