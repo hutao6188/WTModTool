@@ -1271,6 +1271,27 @@ def weapon_pitch(wnode):
     return out
 
 
+def set_weapon_pitch(wnode, pmin, pmax, table=None):
+    """写坦克炮俯仰角限制（commonWeapons/Weapon）。
+
+    limits.pitch = [[pmin, pmax]]；table 可选 [{yawMin,yawMax,pitchMin,pitchMax}]，
+    写回 limitsTable 的 lim1..limN（随炮塔 yaw 分段）。"""
+    if not isinstance(wnode, dict):
+        raise ValueError("没有武器节点")
+    lims = first(wnode, "limits")
+    if not isinstance(lims, dict):
+        lims = {}
+        wnode[Name.of("limits")] = [lims]
+    lims[Name.of("pitch")] = [[Float(float(pmin)), Float(float(pmax))]]
+    if table:
+        tbl = {}
+        for i, row in enumerate(table, 1):
+            tbl[Name.of("lim%d" % i)] = [[Float(float(row.get("yawMin", 0))), Float(float(row.get("yawMax", 0))),
+                                          Float(float(row.get("pitchMin", 0))), Float(float(row.get("pitchMax", 0)))]]
+        wnode[Name.of("limitsTable")] = [tbl]
+    return True
+
+
 KINETIC_FIELDS = ("damageType", "demarrePenetrationK", "demarreSpeedPow",
                   "demarreMassPow", "demarreCaliberPow")
 

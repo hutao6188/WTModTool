@@ -2231,7 +2231,8 @@ class Store:
                        "minRPM": W.num_plain(W.gv(eng, "minRPM"))},
             "turret": {"speedYaw": W.num_plain(W.gv(wpn, "speedYaw")),
                        "speedPitch": W.num_plain(W.gv(wpn, "speedPitch")),
-                       "bullets": W.num_plain(W.gv(wpn, "bullets"))},
+                       "bullets": W.num_plain(W.gv(wpn, "bullets")),
+                       "pitch": W.weapon_pitch(wpn)},
             "optics": self._optics_info(t),
             "transmission": self._transmission_info(t),
             "tree": top, "groups": gsum, "parts": parts,
@@ -3202,6 +3203,24 @@ class Store:
             self.aces.put(new_rel, ct)
             self.aces.put(rel, t)
             return {"wrote": wrote, "blk": rel, "cannonBlk": new_rel}
+
+        if kind == "weapon_pitch":
+            """火炮俯仰角：commonWeapons/Weapon 的 limits.pitch / limitsTable（随炮塔 yaw 分段）。"""
+            rel, t = self._unit_tree(ch["unit"])
+            wpn = W.first(W.first(t, "commonWeapons"), "Weapon")
+            if not isinstance(wpn, dict):
+                raise KeyError("没有主炮")
+            pitch = ch.get("pitch")
+            pmin = pmax = None
+            if isinstance(pitch, (list, tuple)) and len(pitch) >= 2:
+                pmin, pmax = pitch[0], pitch[1]
+            elif isinstance(pitch, dict):
+                pmin, pmax = pitch.get("min"), pitch.get("max")
+            if pmin in (None, "") or pmax in (None, ""):
+                raise KeyError("需要 pitch=[min,max] 或 {min,max}")
+            W.set_weapon_pitch(wpn, float(pmin), float(pmax), ch.get("table"))
+            self.aces.put(rel, t)
+            return {"blk": rel, "pitch": [float(pmin), float(pmax)]}
 
         if kind == "smoke_engine":
             """引擎烟(ESS)：开关（增删 tank_engine_smoke_screen_system 空 mod）+ 顶层 smokeScreen* 参数。"""

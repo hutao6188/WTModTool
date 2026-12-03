@@ -3563,6 +3563,12 @@ function powerFieldsHtml(d){
       <div><label title="weapon.bullets：主炮弹巢容量（注意坦克真正带多少发由弹药页的「备弹 wpcost ammoCount」决定）">weapon.bullets</label><input id="pw_bul" value="${num(d.turret.bullets)}" data-orig="${num(d.turret.bullets)}" title="主炮弹巢容量 weapon.bullets：改大 = 弹巢更多。实际带弹量看弹药页的备弹（ammoCount）"></div>
     </div>
     <div class="kv" style="margin-top:10px">
+      <div style="grid-column:1/-1;font-weight:600;color:var(--acc)">火炮俯仰角（仰角 + / 俯角 -，度）</div>
+      <div><label title="俯角下限 = limits.pitch[0]，负值表示能压多低（如 -5 = 俯角 5°）">俯角下限 °</label><input id="pw_pmin" value="${num((d.turret.pitch||{}).pitch?.[0])}" data-orig="${num((d.turret.pitch||{}).pitch?.[0])}" placeholder="如 -5"></div>
+      <div><label title="仰角上限 = limits.pitch[1]，正值表示能抬多高（如 15 = 仰角 15°）">仰角上限 °</label><input id="pw_pmax" value="${num((d.turret.pitch||{}).pitch?.[1])}" data-orig="${num((d.turret.pitch||{}).pitch?.[1])}" placeholder="如 15"></div>
+      <div class="hint" style="align-self:end;padding-bottom:6px">改多极端都行，穿模纯视觉、不影响开火/伤害。留空 = 不修改。</div>
+    </div>
+    <div class="kv" style="margin-top:10px">
       <div style="grid-column:1/-1;font-weight:600;color:var(--acc)">炮镜 / 望远镜放大倍率（FOV 越小 = 倍率越高，倍率 ≈ 60 ÷ FOV）</div>
       ${zoOpt('gunner','zoomOutFov','炮手镜 低倍 FOV','cockpit 块，广角视野角（度）')}
       ${zoOpt('gunner','zoomInFov','炮手镜 高倍 FOV','cockpit 块，放大视野角（度）')}
@@ -5469,9 +5475,11 @@ function collectChanges(){
   if((tab==='power'||tab==='air_aero')&&A){
     const g=id=>{const e=$('#'+id);return e&&e.value!==e.dataset.orig?e.value:null};
     const hp=g('pw_hp'),rpm=g('pw_rpm'),yaw=g('pw_yaw'),pitch=g('pw_pitch'),bul=g('pw_bul');
+    const pmin=g('pw_pmin'),pmax=g('pw_pmax');
     if(hp!==null||rpm!==null) ch.push({kind:'engine',unit:curUnit,
       horsePowers:hp!==null?String(hpStore(hp)):null,maxRPM:rpm});
     if(yaw!==null||pitch!==null||bul!==null) ch.push({kind:'turret',unit:curUnit,speedYaw:yaw,speedPitch:pitch,bullets:bul});
+    if(pmin!==null||pmax!==null) ch.push({kind:'weapon_pitch',unit:curUnit,pitch:[pmin,pmax]});
     // 炮镜倍率（data-opt="slot|key"，slot=gunner/commander，key=zoomOutFov/zoomInFov）
     const opt={gunner:{},commander:{}};
     $$('#tabbox input[data-opt]').forEach(inp=>{
