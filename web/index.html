@@ -1354,7 +1354,15 @@ async function poll(){
   else if(!j.busy && wuKeys.length && wuDone<wuKeys.length){
     $('#barMsg').textContent=`预热 ${wuDone}/${wuKeys.length} 完成（失败的项会在用到时按需重建）`;
   }
-  if(j.busy){$('#barMsg').textContent=j.busy+' '+(j.progress||[]).slice(-1)[0]||''}
+  if(j.busy){
+    const steps=j.progress||[];
+    const cur=steps.slice(-1)[0]||'';
+    $('#barMsg').textContent=`${j.busy}（${steps.length} 步）${cur?'：'+cur:''}`;
+    // 进度条：装机约 7~8 个大步骤，按步数推进给个能动的反馈
+    $('#barProg').style.width=Math.min(96, steps.length*13)+'%';
+  }else{
+    $('#barProg').style.width='0%';
+  }
   else if(j.lastInstall){$('#barMsg').textContent='上次安装：'+(j.lastInstall.ok?'成功':'失败')+
     '　'+(j.lastInstall.when||'')+(j.lastInstall.error?('　'+j.lastInstall.error.slice(0,80)):'')}
   if(j.log&&j.log.length&&dirtyCount()&&!j.busy){$('#barMsg').textContent=j.log.slice(-1)[0]}
