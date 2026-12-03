@@ -1808,8 +1808,13 @@ $('#tabs').onclick=async e=>{
   await flushPendingEdits();      // 先把旧页签的改动进内存
   tab=newTab;
   renderTabs(curKind||currentKind());
-  if(curUnit) await openUnit(curUnit);
-  else _saveState();
+  if(curUnit){
+    // 轻量切换：A 已加载，直接重渲染（ammo/air 数据没拉过时各 render 会自己懒加载），
+    // 不再整页 openUnit 重新拉三份数据——多次换页后界面就不会越切越慢。
+    renderTab();
+    updateCrumbs();
+    _saveState();
+  } else _saveState();
 };
 function renderTab(){ if(!A)return;
   if(tab==='armor')renderArmor(); else if(tab==='ammo')renderAmmo();
