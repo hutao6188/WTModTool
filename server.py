@@ -3205,7 +3205,7 @@ class Store:
             return {"wrote": wrote, "blk": rel, "cannonBlk": new_rel}
 
         if kind == "weapon_pitch":
-            """火炮俯仰角：commonWeapons/Weapon 的 limits.pitch / limitsTable（随炮塔 yaw 分段）。"""
+            """火炮射界：commonWeapons/Weapon 的 limits.pitch / limits.yaw / limitsTable（随炮塔 yaw 分段）。"""
             rel, t = self._unit_tree(ch["unit"])
             wpn = W.first(W.first(t, "commonWeapons"), "Weapon")
             if not isinstance(wpn, dict):
@@ -3218,9 +3218,18 @@ class Store:
                 pmin, pmax = pitch.get("min"), pitch.get("max")
             if pmin in (None, "") or pmax in (None, ""):
                 raise KeyError("需要 pitch=[min,max] 或 {min,max}")
-            W.set_weapon_pitch(wpn, float(pmin), float(pmax), ch.get("table"))
+            yaw = ch.get("yaw")
+            ymin = ymax = None
+            if isinstance(yaw, (list, tuple)) and len(yaw) >= 2:
+                ymin, ymax = yaw[0], yaw[1]
+            elif isinstance(yaw, dict):
+                ymin, ymax = yaw.get("min"), yaw.get("max")
+            W.set_weapon_pitch(wpn, float(pmin), float(pmax), ch.get("table"),
+                               None if ymin in (None, "") else float(ymin),
+                               None if ymax in (None, "") else float(ymax))
             self.aces.put(rel, t)
-            return {"blk": rel, "pitch": [float(pmin), float(pmax)]}
+            return {"blk": rel, "pitch": [float(pmin), float(pmax)],
+                    "yaw": None if ymin is None else [float(ymin), float(ymax)]}
 
         if kind == "smoke_engine":
             """引擎烟(ESS)：开关（增删 tank_engine_smoke_screen_system 空 mod）+ 顶层 smokeScreen* 参数。"""
