@@ -320,6 +320,13 @@ COUNTRY_CN = {
     "country_sweden": "瑞典", "country_israel": "以色列",
 }
 
+# 游戏 shop.blk 里真实存在的 10 个国家（country_uk 只是 COUNTRY_CN 里的别名，不是真国家）。
+REAL_COUNTRIES = (
+    "country_usa", "country_germany", "country_ussr", "country_britain",
+    "country_japan", "country_china", "country_italy", "country_france",
+    "country_sweden", "country_israel",
+)
+
 # unit-catalog.json 的 class 字段 → 中文（舰船/飞机兜底用；坦克仍用 blk type 更细）。
 EXP_CLASS_CN = {
     "exp_fighter": "战斗机", "exp_bomber": "轰炸机", "exp_assault": "攻击机",
@@ -1068,7 +1075,7 @@ class Store:
             return {"ok": False, "error": "catalog 里没有母体 %s" % base}
         if cat[key].get("masterUnit") or cat[key].get("slaveUnits"):
             return {"ok": False, "error": "%s 是分体载具，不能当母体" % base}
-        if country not in COUNTRY_CN:
+        if country not in REAL_COUNTRIES:
             return {"ok": False, "error": "未知国家 %s" % country}
         try:
             gold = int(gold)
@@ -5304,7 +5311,7 @@ class Handler(BaseHTTPRequestHandler):
                 # 跨国复制（mod 系统版）：Mod/wt_cross_nation/vehicles.json 的列表 + 国家
                 items = STORE._cross_mod_load()
                 return self._send(200, {"items": items,
-                                        "countries": list(COUNTRY_CN.keys()),
+                                        "countries": list(REAL_COUNTRIES),
                                         "countryNames": COUNTRY_CN,
                                         "modId": STORE.CROSS_MOD_ID})
             if p == "/api/country-changes":
