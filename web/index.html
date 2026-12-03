@@ -894,6 +894,7 @@ async function loadExplosives(){
 
 /* ==================================================================== 状态 */
 let UNITS=[], curUnit=null, tab='armor', A=null, M=null, P=null, AIR=null;
+let _openSeq=0;                // 载具/页签切换序号，防止异步回填错位（换页闪不出、页签与内容不一致）
 let curKind=null;              // 当前载具 kind（tank/air/ship），驱动页签重绘
 let appliedChanges=0;          // 已进内存（未安装）的改动条数（客户端计数）
 let dirtySeeded=false;         // 是否已用服务端 dirty 初始化过 appliedChanges
@@ -1747,6 +1748,7 @@ $('#q').oninput=e=>{FILTER.q=e.target.value;if(mode==='ammo')renderAmmoCatalog()
 
 /* ==================================================================== 打开载具 */
 async function openUnit(uid){
+  const mySeq=++_openSeq;      // 本次打开序号：后续异步完成时对不上就丢弃
   curUnit=uid;
   showDetail();                     // 点载具 → 跳到详情界面（隐藏科技树）
   _saveState();                    // 先存「当前载具」，避免读取失败时丢状态
@@ -1760,6 +1762,7 @@ async function openUnit(uid){
     api('/api/tank/'+encodeURIComponent(uid)),
     (tab==='ammo'||tab==='overview')?api('/api/ammo/'+encodeURIComponent(uid)):Promise.resolve(null),
     (kind==='air'||kind==='helicopter')?api('/api/air/'+encodeURIComponent(uid)):Promise.resolve(null)]);
+  if(mySeq!==_openSeq)return;   // 期间又切换了载具/页签，丢弃这份过期结果
   if(a.error){$('#tabbox').innerHTML='<div class="alert">'+esc(a.error)+'</div>';return}
   A=a; M=(m&&!m.error)?m:null; if(m&&m.error) toast('弹药读取失败：'+esc(m.error));
   AIR=(air&&!air.error)?air:null; if(air&&air.error) toast('飞机数据读取失败：'+esc(air.error));
