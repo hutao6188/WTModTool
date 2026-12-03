@@ -1235,6 +1235,42 @@ def gun_belts(gun):
     return out
 
 
+def weapon_pitch(wnode):
+    """坦克炮/机枪的俯仰角限制（commonWeapons/Weapon 里）。
+
+    limits = [{ yaw:[[ymin,ymax]], pitch:[[pmin,pmax]] }]  → 主俯仰限制
+    verOriginLimits = [[vmin, vmax]]                       → 垂直起点限制
+    limitsTable = [{ lim1:[ymin,ymax,pmin,pmax], lim2:… }] → 随炮塔 yaw 分段的俯仰限制
+
+    返回 {pitch:[min,max], yaw:[min,max], verOrigin:[min,max], table:[{id,yawMin,yawMax,pitchMin,pitchMax}]}，
+    没有的字段省略。
+    """
+    out = {}
+    lims = first(wnode, "limits")
+    if isinstance(lims, dict):
+        p = first(lims, "pitch")
+        if isinstance(p, (list, tuple)) and len(p) >= 2:
+            out["pitch"] = [num_plain(p[0]), num_plain(p[1])]
+        y = first(lims, "yaw")
+        if isinstance(y, (list, tuple)) and len(y) >= 2:
+            out["yaw"] = [num_plain(y[0]), num_plain(y[1])]
+    v = first(wnode, "verOriginLimits")
+    if isinstance(v, (list, tuple)) and len(v) >= 2:
+        out["verOrigin"] = [num_plain(v[0]), num_plain(v[1])]
+    tbl = first(wnode, "limitsTable")
+    if isinstance(tbl, dict):
+        rows = []
+        for kk in tbl.keys():
+            row = first(tbl, str(kk))
+            if isinstance(row, (list, tuple)) and len(row) >= 4:
+                rows.append({"id": str(kk),
+                             "yawMin": num_plain(row[0]), "yawMax": num_plain(row[1]),
+                             "pitchMin": num_plain(row[2]), "pitchMax": num_plain(row[3])})
+        if rows:
+            out["table"] = rows
+    return out
+
+
 KINETIC_FIELDS = ("damageType", "demarrePenetrationK", "demarreSpeedPow",
                   "demarreMassPow", "demarreCaliberPow")
 
