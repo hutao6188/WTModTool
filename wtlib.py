@@ -1201,13 +1201,25 @@ def weapons_of_unit(tree):
 def gun_belts(gun):
     """炮文件 → 弹链列表。
 
-    地面/舰炮（`*_user_cannon.blk`）：**每个具名顶层 section 就是一条弹链**
+    地面/舰炮（`*_user_cannon.blk`）：顶层 `bullet` = 主弹种（默认弹链，如 292 的 APFSDS 钢针），
+      **每个具名顶层 section 也是一条弹链**（备弹，如 152mm_ussr_HE）。
       "35mm_kda_HE" { bulletsCartridge:320  bullet {…} bullet {…} … }
     飞机机炮（`cannon*.blk`）：整个文件是平的，顶层 `bullet` 列表就是那条弹链。
+    修复：默认弹链无条件带上——之前 `if not out` 会在「有具名段」时把默认弹链丢掉，
+    导致 292 的钢针这类「主弹在顶层 bullet、备弹在具名段」的地面炮漏主弹。
     """
     out = []
+    # 顶层 bullet = 默认弹链（放最前，作为主弹种）
+    bl = gun.get(Name.of("bullet"))
+    if bl is not None:
+        bullets = list(bl) if isinstance(bl, (list, tuple)) else [bl]
+        out.append({"id": "<default>", "kind": "default", "node": gun,
+                    "bullets": bullets,
+                    "bulletsCartridge": num_plain(gv(gun, "bulletsCartridge")),
+                    "bulletCount_sum": sum(int(gv(b, "bulletCount") or 0) for b in bullets)})
+    # 具名 section = 额外弹链
     for k in gun.keys():
-        if str(k) == "bullet":      # 顶层 bullet = 默认弹链，交给下面的分支
+        if str(k) == "bullet":      # 顶层 bullet 已处理
             continue
         node = first(gun, k)
         if not isinstance(node, dict):
@@ -1220,14 +1232,6 @@ def gun_belts(gun):
                     "bullets": bullets,
                     "bulletsCartridge": num_plain(gv(node, "bulletsCartridge")),
                     "bulletCount_sum": sum(int(gv(b, "bulletCount") or 0) for b in bullets)})
-    if not out:
-        bl = gun.get(Name.of("bullet"))
-        if bl is not None:
-            bullets = list(bl) if isinstance(bl, (list, tuple)) else [bl]
-            out.append({"id": "<default>", "kind": "default", "node": gun,
-                        "bullets": bullets,
-                        "bulletsCartridge": num_plain(gv(gun, "bulletsCartridge")),
-                        "bulletCount_sum": sum(int(gv(b, "bulletCount") or 0) for b in bullets)})
     return out
 
 
