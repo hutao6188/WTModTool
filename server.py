@@ -2778,14 +2778,28 @@ class Store:
                 "lang": {"file": W.LANG_WEAPONRY}}
 
     # ---------------- 飞机（装甲 / 安定面舵面系数 / 蒙皮等效厚度）
-    def _air_engines(self, fm):
-        """飞机发动机（FM blk 的 Engine0/Engine1…/Main）+ 质量（Mass 块）。
+    def _eng_entry(self, name, node, m, src_name=None):
+        thr = W.first(m, "ThrustMax") if isinstance(m, dict) else None
+        return {
+            "name": name,
+            "srcName": src_name or name,   # 写回时的真实 FM 键（类型式 = EngineType0）
+            "power": W.num_plain(W.gv(m, "Power")),
+            "rpmNom": W.num_plain(W.gv(m, "RPMNom")),
+            "rpmMax": W.num_plain(W.gv(m, "RPMMax")),
+            "rpmMaxAllowed": W.num_plain(W.gv(m, "RPMMaxAllowed")),
+            "thrustMax0": W.num_plain(W.gv(thr, "ThrustMax0")) if isinstance(thr, dict) else None,
+            "fuelFull": W.num_plain(W.gv(m, "FuelConsumptionOnFullThr")),
+        }
 
-        实测 bf-109z：Engine0/Main 里有 Power(马力) / RPMNom / RPMMax / RPMMaxAllowed /
-        ThrustMax{ThrustMax0}；Mass 里有 EmptyMass / Takeoff / MaxFuelMass0 / OilMass。
-        坦克才用 VehiclePhys/engine，飞机没有那个块。
+    def _air_engines(self, fm):
+        """飞机发动机（FM blk 的 EngineN/Main 或 EngineTypeN/Main）+ 质量（Mass 块）。
+
+        直连式：bf-109z 用 Engine0/Engine1…/Main（Power/RPMNom/… 直接在里面）。
+        类型式：me_264 用 EngineType0/EngineType1…/Main 存引擎数据，Engine0~Engine9
+        只是只有 Nozzle 哨兵值的空实例；引擎台数 = Propeller0… 数量。
         """
         engines = []
+        # 1) 直连式 EngineN/Main（只有 Main 里真有 Power 的才算）
         for k in fm.keys():
             ks = str(k)
             if not ks.startswith("Engine") or not ks[6:].isdigit():
@@ -2794,16 +2808,30 @@ class Store:
             if not isinstance(node, dict):
                 continue
             m = W.first(node, "Main")
-            thr = W.first(m, "ThrustMax") if isinstance(m, dict) else None
-            engines.append({
-                "name": ks,
-                "power": W.num_plain(W.gv(m, "Power")),
-                "rpmNom": W.num_plain(W.gv(m, "RPMNom")),
-                "rpmMax": W.num_plain(W.gv(m, "RPMMax")),
-                "rpmMaxAllowed": W.num_plain(W.gv(m, "RPMMaxAllowed")),
-                "thrustMax0": W.num_plain(W.gv(thr, "ThrustMax0")) if isinstance(thr, dict) else None,
-                "fuelFull": W.num_plain(W.gv(m, "FuelConsumptionOnFullThr")),
-            })
+            if not isinstance(m, dict) or W.num_plain(W.gv(m, "Power")) is None:
+                continue
+            engines.append(self._eng_entry(ks, node, m))
+        # 2) 类型式 EngineTypeN/Main（me_264）：引擎台数 = PropellerN，数据取第一个类型
+        if not engines:
+            types = []
+            for k in fm.keys():
+                ks = str(k)
+                if not ks.startswith("EngineType") or not ks[10:].isdigit():
+                    continue
+                node = W.first(fm, ks)
+                m = W.first(node, "Main") if isinstance(node, dict) else None
+                if isinstance(m, dict) and W.num_plain(W.gv(m, "Power")) is not None:
+                    types.append((ks, node))
+            prop_count = sum(1 for k in fm.keys()
+                             if str(k).startswith("Propeller")
+                             and str(k)[len("Propeller"):].isdigit())
+            if prop_count == 0:
+                prop_count = len(types) or 1
+            if types:
+                src_name, src_node = types[0]
+                for i in range(prop_count):
+                    engines.append(self._eng_entry("Engine%d" % i, src_node,
+                                                   W.first(src_node, "Main"), src_name))
         ms = W.first(fm, "Mass")
         mass = {}
         if isinstance(ms, dict):
@@ -3303,7 +3331,8 @@ class Store:
             wrote = []
             for e in (ch.get("engines") or []):
                 nm = str(e.get("name") or "")
-                node = W.first(fm, nm)
+                src = str(e.get("srcName") or nm)   # 类型式（me_264）写回 EngineType0 而非空实例 Engine0
+                node = W.first(fm, src)
                 m = W.first(node, "Main") if isinstance(node, dict) else None
                 if not isinstance(m, dict):
                     continue
