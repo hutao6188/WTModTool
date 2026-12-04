@@ -263,7 +263,9 @@ padding:16px 18px;display:none;z-index:51}
 #dlg h3{margin:0 0 10px}
 #dlg .foot{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
 #toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--color-bg-surface);
-border:1px solid var(--line);padding:9px 16px;border-radius:8px;display:none;z-index:60;max-width:80vw}
+border:1px solid var(--line);padding:12px 20px;border-radius:8px;display:none;z-index:60;max-width:92vw;
+font-size:15px;line-height:1.55;word-break:break-all;box-shadow:0 4px 16px rgba(0,0,0,.25)}
+#toast.err{border-color:var(--warn);background:rgba(120,40,30,.95);color:#fff}
 #bar{position:fixed;left:0;right:0;bottom:0;height:26px;background:var(--color-bg-surface);border-top:1px solid var(--line);
 display:flex;align-items:center;gap:14px;padding:0 14px;font-size:12px;color:var(--dim);z-index:9;overflow:hidden}
 #bar .d{color:var(--warn)}
@@ -618,7 +620,7 @@ window.__WTV='v2.9.8';
     <div id="tabs" role="tablist">
       <button data-t="armor" class="on" role="tab">装甲</button>
       <button data-t="ammo" role="tab">弹药</button>
-      <button data-t="power" role="tab">动力</button>
+      <button data-t="power" role="tab">性能</button>
       <button data-t="mesh" role="tab">3D</button>
     </div>
     <div id="tabbox"></div>
@@ -659,7 +661,7 @@ function applyTheme(dark){
 }
 $('#btnTheme').onclick=()=>applyTheme(!document.documentElement.classList.contains('dark'));
 (function(){const b=$('#btnTheme');if(b)b.textContent=document.documentElement.classList.contains('dark')?'☀️':'🌙';})();
-function toast(m,ms=3200){const t=$('#toast');t.innerHTML=m;t.style.display='block';
+function toast(m,ms=3200,isErr){const t=$('#toast');t.innerHTML=m;t.classList.toggle('err',!!isErr);t.style.display='block';
   clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',ms)}
 async function api(url,opt){const r=await fetch(url,opt);const j=await r.json().catch(()=>({error:'bad json'}));
   if(!r.ok&&!j.error) j.error='HTTP '+r.status; return j}
@@ -895,6 +897,7 @@ async function loadExplosives(){
 /* ==================================================================== 状态 */
 let UNITS=[], curUnit=null, tab='armor', A=null, M=null, P=null, AIR=null;
 let _openSeq=0;                // 载具/页签切换序号，防止异步回填错位（换页闪不出、页签与内容不一致）
+const UNIT_CACHE=new Map();    // 载具数据缓存：{uid -> {A,M,AIR}}，连改多辆时切换回来秒开、不丢数据
 let curKind=null;              // 当前载具 kind（tank/air/ship），驱动页签重绘
 let appliedChanges=0;          // 已进内存（未安装）的改动条数（客户端计数）
 let dirtySeeded=false;         // 是否已用服务端 dirty 初始化过 appliedChanges
@@ -911,7 +914,7 @@ const hpStore=v=>(v===null||v===undefined||String(v).trim()==='')?null:(parseFlo
 
 /* ---- 页签随 kind 变化（context-aware）：只显示该类型相关的页签，命名清晰不重复 ---- */
 const KIND_TABS={
-  tank:[['overview','总览'],['armor','装甲'],['ammo','弹药'],['power','动力'],['smoke','烟雾'],['electronics','电子模块'],['br','权重'],['mesh','3D']],
+  tank:[['overview','总览'],['armor','装甲'],['ammo','弹药'],['power','性能'],['smoke','烟雾'],['electronics','电子模块'],['br','权重'],['mesh','3D']],
   air:[['overview','总览'],['air_armor','装甲'],['air_payload','武器挂载'],['air_ammo','弹药'],['air_aero','气动'],['electronics','电子模块'],['br','权重'],['mesh','3D']],
   helicopter:[['overview','总览'],['air_armor','装甲'],['air_payload','武器挂载'],['air_ammo','弹药'],['air_aero','气动'],['electronics','电子模块'],['br','权重'],['mesh','3D']],
   ship:[['overview','总览'],['ship_armor','装甲'],['ship_weapon','武器'],['electronics','电子模块'],['br','权重'],['mesh','3D']],
@@ -1362,9 +1365,9 @@ async function poll(){
     $('#barProg').style.width=Math.min(96, steps.length*13)+'%';
   }else{
     $('#barProg').style.width='0%';
+    if(j.lastInstall){$('#barMsg').textContent='上次安装：'+(j.lastInstall.ok?'成功':'失败')+
+      '　'+(j.lastInstall.when||'')+(j.lastInstall.error?('　'+j.lastInstall.error.slice(0,80)):'')}
   }
-  else if(j.lastInstall){$('#barMsg').textContent='上次安装：'+(j.lastInstall.ok?'成功':'失败')+
-    '　'+(j.lastInstall.when||'')+(j.lastInstall.error?('　'+j.lastInstall.error.slice(0,80)):'')}
   if(j.log&&j.log.length&&dirtyCount()&&!j.busy){$('#barMsg').textContent=j.log.slice(-1)[0]}
   if(UNITS.length&&j.units&&j.units>UNITS.length){/* 载具数量变化后请重新加载 */}
   if(j.meta&&!j.meta.running&&!window._metaDone){window._metaDone=1;loadUnits()}
@@ -1757,6 +1760,7 @@ $('#q').oninput=e=>{FILTER.q=e.target.value;if(mode==='ammo')renderAmmoCatalog()
 /* ==================================================================== 打开载具 */
 async function openUnit(uid){
   const mySeq=++_openSeq;      // 本次打开序号：后续异步完成时对不上就丢弃
+  if(curUnit && A){ UNIT_CACHE.set(curUnit,{A,M,AIR}); }   // 先把当前车数据存进缓存
   curUnit=uid;
   showDetail();                     // 点载具 → 跳到详情界面（隐藏科技树）
   _saveState();                    // 先存「当前载具」，避免读取失败时丢状态
@@ -1765,7 +1769,14 @@ async function openUnit(uid){
   $$('#unitlist [data-u]').forEach(e=>e.classList.toggle('on',e.dataset.u===uid));
   renderTabs(kind);
   $('#crumbs').innerHTML='';
-  $('#tabbox').innerHTML='<div class="hint">读取中…</div>';
+  // 缓存命中：立即渲染缓存数据（连改多辆时切换回来秒开、不丢），后台再静默刷新
+  const hit=UNIT_CACHE.get(uid);
+  if(hit){
+    A=hit.A; M=hit.M; AIR=hit.AIR;
+    renderTab(); updateCrumbs(); updateDirtyBadge();
+  }else{
+    $('#tabbox').innerHTML='<div class="hint">读取中…</div>';
+  }
   const [a,m,air]=await Promise.all([
     api('/api/tank/'+encodeURIComponent(uid)),
     (tab==='ammo'||tab==='overview')?api('/api/ammo/'+encodeURIComponent(uid)):Promise.resolve(null),
@@ -1774,6 +1785,7 @@ async function openUnit(uid){
   if(a.error){$('#tabbox').innerHTML='<div class="alert">'+esc(a.error)+'</div>';return}
   A=a; M=(m&&!m.error)?m:null; if(m&&m.error) toast('弹药读取失败：'+esc(m.error));
   AIR=(air&&!air.error)?air:null; if(air&&air.error) toast('飞机数据读取失败：'+esc(air.error));
+  UNIT_CACHE.set(uid,{A,M,AIR});
   renderTab();
   updateCrumbs();
   updateDirtyBadge();
@@ -3584,7 +3596,7 @@ function powerFieldsHtml(d){
       <div><label title="仰角上限 = limits.pitch[1]，正值表示能抬多高（如 15 = 仰角 15°）">仰角上限 °</label><input id="pw_pmax" value="${num((d.turret.pitch||{}).pitch?.[1])}" data-orig="${num((d.turret.pitch||{}).pitch?.[1])}" placeholder="如 15"></div>
       <div><label title="左射界 = limits.yaw[0]（负 = 向左，如 -180 = 全向）">左射界 °</label><input id="pw_ymin" value="${num((d.turret.pitch||{}).yaw?.[0])}" data-orig="${num((d.turret.pitch||{}).yaw?.[0])}" placeholder="如 -180"></div>
       <div><label title="右射界 = limits.yaw[1]（正 = 向右，如 180 = 全向）">右射界 °</label><input id="pw_ymax" value="${num((d.turret.pitch||{}).yaw?.[1])}" data-orig="${num((d.turret.pitch||{}).yaw?.[1])}" placeholder="如 180"></div>
-      <div class="hint" style="align-self:end;padding-bottom:6px">改多极端都行，穿模纯视觉、不影响开火/伤害。留空 = 不修改。</div>
+      <div class="hint" style="align-self:end;padding-bottom:6px">改多极端都行，穿模纯视觉、不影响开火/伤害。留空 = 不修改。<br><b style="color:var(--warn)">俯角受首上装甲模型限制：炮管下压会撞到车体首上装甲，实际俯角可能压不到设定值。</b></div>
     </div>
     <div class="kv" style="margin-top:10px">
       <div style="grid-column:1/-1;font-weight:600;color:var(--acc)">炮镜 / 望远镜放大倍率（FOV 越小 = 倍率越高，倍率 ≈ 60 ÷ FOV）</div>
@@ -5610,7 +5622,7 @@ $('#btnInstall').onclick=async()=>{
       if(mode==='ammo'){ AMMO_CAT=null; renderAmmoCatalog(); }
       else if(curUnit) await openUnit(curUnit);
     }else{
-      toast('已写入内存，但安装失败：'+esc((rep&&rep.error)||'未知错误')+'（可用备份回滚）',12000);
+      toast('已写入内存，但安装失败：'+esc((rep&&rep.error)||'未知错误')+'（可用备份回滚）',20000,true);
     }
   }else{
     const bad=(j&&j.results||[]).filter(r=>!r.ok);

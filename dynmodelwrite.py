@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """dynModel 资源分层写回：区域拆分 / 原样重建 / 替换顶点数据。
 
 资源布局（见 dynmodel.py）：
@@ -329,11 +329,17 @@ def _elem_tables(md):
     return [(a, c) for a, c in tabs if c and a + c * 48 <= len(md)]
 
 
-def _map_elems(res, fn):
-    """遍历所有 elem 并允许原地修改（fn(scenes_ba, abs_off, vdata, first_index, triangles)）。"""
+def _scan_elems(res):
+    """把模型里所有 elem 的位置扫出来。
+
+    返回 (parts, scenes_bytearray, items)；
+    items = [(lod_index, node_id, abs_off, vdata, first_index, triangles), ...]
+    abs_off 是 elem 表条目在 scenes 里的绝对偏移，可直接原地改。
+    """
     parts = split_regions(res)
     lods = parts["lods"]
     scenes = bytearray(parts["scenes"])
+    items = []
     table_at, lod_count = struct.unpack_from("<2I", lods, 0)
     pos = 0
     for li in range(lod_count):
@@ -347,6 +353,7 @@ def _map_elems(res, fn):
             if rig_at + ri * 32 + 32 > scene_size:
                 break
             mesh_size = struct.unpack_from("<Q", scenes, scene_start + rig_at + ri * 32)[0]
+            node_id = struct.unpack_from("<I", scenes, scene_start + rig_at + ri * 32 + 24)[0]
             mstart, mend = mpos, mpos + mesh_size
             if mesh_size == 0 or mend > len(scenes):
                 break
@@ -356,12 +363,21 @@ def _map_elems(res, fn):
                     eb = t_at + k * 48
                     vd = struct.unpack_from("<Q", md, eb + 16)[0]
                     first, tris = struct.unpack_from("<2I", md, eb + 36)
-                    fn(scenes, mstart + eb, vd, first, tris)
+                    items.append((li, node_id, mstart + eb, vd, first, tris))
             mpos = mend
         pos = mpos
+    return parts, scenes, items
+
+
+def _map_elems(res, fn):
+    """遍历所有 elem 并允许原地修改（fn(scenes_ba, abs_off, vdata, first_index, triangles)）。"""
+    parts, scenes, items = _scan_elems(res)
+    for _li, _node_id, off, vd, first, tris in items:
+        fn(scenes, off, vd, first, tris)
     parts = dict(parts)
     parts["scenes"] = bytes(scenes)
     return join_regions(parts)
+
 
 
 def _patch_elem_triangles(res, vdata_idx, tris):
@@ -388,20 +404,37 @@ def zero_other_elems(res, keep_vdata):
     return _map_elems(res, fn)
 
 
-def replace_model_all(res, positions, normals, uvs, indices, buffer_idx=0):
+def replace_model_all(res, positions, normals, uvs, indices, buffer_idx=0, nodes=None):
     """用一份网格顶替整个模型。
 
     - 顶点/索引写进 buffer_idx；
-    - 新网格挂到 **LOD0 的第一个 elem**（最高细节、挂 @root 下的部件），
-      其余所有 elem 一律画 0，旧部件不再渲染。
+    - **每个 LOD 各挑一个 elem 画整份新网格**，其余 elem 一律画 0（远近都看得见，
+      旧部件不再渲染）；
+    - `nodes`（节点名列表，按优先级降序）给定时优先挑列表里靠前节点的 elem ——
+      用来避开带旋转/位移的节点（如 flare1 绕 X 转 45°、平移 1.45m）；
+    - 顶点位置按 16 位归一化短整型存，编码范围受 pos_offset/pos_scale 限制，
+      这里按新网格包围盒重算这俩值，越界的网格不再被「夹平」。
     """
+    dm = DM.parse(res)
+    names = dm["names"]
+    prio = {n: i for i, n in enumerate(nodes)} if nodes else {}
+    rank = {nid: prio[n] for nid, n in enumerate(names) if n in prio}
+
+    # 新网格包围盒 → 重算量化 offset/scale（留 2% 余量，扁平网格给个下限防除零）
+    if positions:
+        lo = [min(p[i] for p in positions) for i in range(3)]
+        hi = [max(p[i] for p in positions) for i in range(3)]
+        pos_offset = [(lo[i] + hi[i]) / 2.0 for i in range(3)]
+        pos_scale = [max((hi[i] - lo[i]) / 2.0, 1e-3) * 1.02 for i in range(3)]
+    else:
+        pos_offset, pos_scale = dm["pos_offset"], dm["pos_scale"]
+
     payload, parts = unpack_vertex_payload(res)
     offs = buffer_offsets(payload, parts["vertex"]["head_len"])
     o = offs[buffer_idx]
-    d0 = DM.parse(res)
-    channels = d0["buffers"][buffer_idx].channels
+    channels = dm["buffers"][buffer_idx].channels
     vbytes, ibytes, vcount, tris = encode_mesh(positions, normals, uvs, indices,
-                                               channels, d0["pos_offset"], d0["pos_scale"])
+                                               channels, pos_offset, pos_scale)
     table_at = struct.unpack_from("<I", payload, 16)[0]
     _vc, w1, w2, flags = struct.unpack_from("<4I", payload, table_at + buffer_idx * 32)
     new_flags = (flags & ~DM.FLAG_INDEX_PACKED) | (DM.FLAG_INDEX_32 if len(positions) > 65535 else 0)
@@ -411,20 +444,34 @@ def replace_model_all(res, positions, normals, uvs, indices, buffer_idx=0):
     struct.pack_into("<I", p, table_at + buffer_idx * 32, vcount)
     struct.pack_into("<I", p, table_at + buffer_idx * 32 + 8, new_w2)
     struct.pack_into("<I", p, table_at + buffer_idx * 32 + 12, new_flags)
+
+    # 把新 offset/scale 写回 lodsDump（0x28 / 0x38）
+    lods = bytearray(parts["lods"])
+    if len(lods) >= 0x44:
+        struct.pack_into("<3f", lods, 0x28, *pos_offset)
+        struct.pack_into("<3f", lods, 0x38, *pos_scale)
+    parts = dict(parts)
+    parts["lods"] = bytes(lods)
     out = join_regions(parts, new_vertex_block=pack_vertex_payload(bytes(p)))
 
-    state = {"first": True}
+    # 每个 LOD 挑一个 elem 画新网格，其余清零
+    parts2, scenes2, items2 = _scan_elems(out)
+    by_lod = {}
+    for it in items2:
+        by_lod.setdefault(it[0], []).append(it)
+    for li, its in by_lod.items():
+        # 按 nodes 优先级挑（rank 小者优先），挑不到就退回本 LOD 第一个 elem
+        chosen = min(its, key=lambda it: (rank.get(it[1], 1 << 30), it[2]))
+        for it in its:
+            if it is chosen:
+                struct.pack_into("<Q", scenes2, it[2] + 16, buffer_idx)
+                struct.pack_into("<II", scenes2, it[2] + 36, 0, tris)
+            else:
+                struct.pack_into("<I", scenes2, it[2] + 40, 0)
+    parts2 = dict(parts2)
+    parts2["scenes"] = bytes(scenes2)
+    return join_regions(parts2)
 
-    def fn(scenes, off, vd, first, t):
-        if state["first"]:
-            # 第一个 elem：指向新缓冲，画整份新网格
-            struct.pack_into("<Q", scenes, off + 16, buffer_idx)
-            struct.pack_into("<II", scenes, off + 36, 0, tris)
-            state["first"] = False
-        else:
-            struct.pack_into("<I", scenes, off + 40, 0)
-
-    return _map_elems(out, fn)
 
 def replace_mesh(res, positions, normals, uvs, indices, buffer_idx=0, patch_elems=True):
     """用任意网格替换第 buffer_idx 个缓冲，并把引用它的 elem 改成新三角形数。"""

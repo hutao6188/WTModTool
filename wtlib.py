@@ -267,7 +267,10 @@ def fast_repack(arch, edited, extended=False, checked=False):
                 bs = enc(t)
         else:
             buf = io.BytesIO()
-            arch.unpack_into(rel, buf)
+            try:
+                arch.unpack_into(rel, buf)
+            except Exception as e:
+                raise RuntimeError(f"解包成员失败 {key}: {e}") from e
             bs = buf.getvalue()
         items.append((rel, bs))
     # 关键修复：put_new 登记的新成员（原名录里没有的文件，如 <id>.blk / <名>_user.blk）
@@ -545,6 +548,13 @@ def num_plain(x):
 
 
 # ------------------------------------------------------------------ 包（容器）
+def _read_container_bytes(container):
+    """把整个 .vromfs.bin 一次性读进内存并立刻释放文件句柄。
+    这样工具不锁 aces.vromfs.bin，游戏启动重建时随时 os.replace，不用手动关工具。"""
+    with open(container, 'rb') as f:
+        return f.read()
+
+
 class Package:
     """一个 .vromfs.bin 容器：**只打开、按需读成员**（不整包解包，启动秒开）。
 
@@ -558,6 +568,7 @@ class Package:
         self.cache = cache
         self.packed = None
         self.arch = None
+        self._mem = None
         self._paths = None
         self._lower = None
         self._trees = {}
@@ -569,7 +580,9 @@ class Package:
         with self.lock:
             if self.arch is not None:
                 return self
-            self.packed = BinFile(self.container)
+            # 整包读进内存（约 20MB），立刻关掉磁盘句柄 → 不锁文件，游戏能随时重建
+            self._mem = io.BytesIO(_read_container_bytes(self.container))
+            self.packed = BinFile(self._mem)
             self.arch = VromfsFile(self.packed)
             self._paths = [str(i.path).replace("\\", "/") for i in self.arch.info_map.values()]
             self._lower = {}
@@ -589,7 +602,13 @@ class Package:
                     self.packed.close()
             except Exception:
                 pass
+            try:
+                if self._mem is not None:
+                    self._mem.close()
+            except Exception:
+                pass
             self.arch = self.packed = None
+            self._mem = None
 
     def __enter__(self):
         return self.open()
@@ -782,8 +801,21 @@ class Installer:
         pkg.open()
         # 内存重打包：从原容器按成员读字节（约 0.2s）+ edited 覆盖，
         # 不再 unpack_all 到 26343 个磁盘小文件再读回来（Windows 上光 IO 就要 2 分钟）。
+        # 间歇性 .dict 成员解包失败（读内存流偶发抽风）：关掉重开重试一次，别让用户反复点。
         t0 = time.time()
-        raw_bytes, wanted = fast_repack(pkg.arch, pkg.edited, extended=False, checked=False)
+        raw_bytes = wanted = None
+        for attempt in (1, 2):
+            try:
+                # 持锁重打包，避免和并发的成员读取（轮询/读载具）在共享内存流上 seek/read 交错，
+                # 导致 .dict 等成员间歇性解包失败。
+                with pkg.lock:
+                    raw_bytes, wanted = fast_repack(pkg.arch, pkg.edited, extended=False, checked=False)
+                break
+            except Exception as e:
+                if attempt == 2:
+                    raise
+                pkg.close()
+                pkg.open()
         size = len(raw_bytes)
         self._step(f"[{pkg.key}] 内存重打包 {size/1048576:.1f} MB（{time.time()-t0:.1f}s）")
         raw = io.BytesIO(raw_bytes)
@@ -908,7 +940,11 @@ class Installer:
             self._step(f"完成，用时 {time.time()-t0:.0f}s")
         except Exception as e:
             self.report["ok"] = False
-            self.report["error"] = str(e)
+            cause = e.__cause__ or e.__context__
+            msg = str(e)
+            if cause is not None and str(cause) not in msg and str(cause).strip():
+                msg = f"{msg}（{cause}）"
+            self.report["error"] = msg
             self._step(f"失败：{e!r}")
         return self.report
 
@@ -1274,23 +1310,68 @@ def weapon_pitch(wnode):
 def set_weapon_pitch(wnode, pmin, pmax, table=None, ymin=None, ymax=None):
     """写坦克炮射界（commonWeapons/Weapon）。
 
-    limits.pitch = [[pmin, pmax]]（上下射界）；ymin/ymax 非空时写 limits.yaw = [[ymin,ymax]]（左右射界）。
-    table 可选 [{yawMin,yawMax,pitchMin,pitchMax}]，写回 limitsTable 的 lim1..limN（随炮塔 yaw 分段）。"""
+    limits.pitch / limits.yaw 是 Float2 列表 [Float2((min,max))]；
+    limitsTable.limN 是 Float4 列表 [Float4((yawMin,yawMax,pitchMin,pitchMax))]。
+    之前误写成 [[Float,Float]]（列表套列表），序列化后字段丢失 → 游戏里不生效。"""
     if not isinstance(wnode, dict):
         raise ValueError("没有武器节点")
     lims = first(wnode, "limits")
     if not isinstance(lims, dict):
         lims = {}
         wnode[Name.of("limits")] = [lims]
-    lims[Name.of("pitch")] = [[Float(float(pmin)), Float(float(pmax))]]
+    lims[Name.of("pitch")] = [Float2.of((float(pmin), float(pmax)))]
     if ymin is not None and ymax is not None:
-        lims[Name.of("yaw")] = [[Float(float(ymin)), Float(float(ymax))]]
+        lims[Name.of("yaw")] = [Float2.of((float(ymin), float(ymax)))]
     if table:
         tbl = {}
         for i, row in enumerate(table, 1):
-            tbl[Name.of("lim%d" % i)] = [[Float(float(row.get("yawMin", 0))), Float(float(row.get("yawMax", 0))),
-                                          Float(float(row.get("pitchMin", 0))), Float(float(row.get("pitchMax", 0)))]]
+            tbl[Name.of("lim%d" % i)] = [Float4.of((float(row.get("yawMin", 0)), float(row.get("yawMax", 0)),
+                                                    float(row.get("pitchMin", 0)), float(row.get("pitchMax", 0))))]
         wnode[Name.of("limitsTable")] = [tbl]
+    else:
+        # 没显式给 table：把已有 limitsTable 每段的俯仰角也改成新值（保留各自 yaw 段）。
+        # 游戏实际按 limitsTable 的 pitchMin/pitchMax 限制俯仰，只改 limits.pitch 不生效。
+        existing = first(wnode, "limitsTable")
+        if isinstance(existing, dict):
+            for k in list(existing.keys()):
+                row = first(existing, str(k))
+                if isinstance(row, (tuple, list)) and len(row) >= 4:
+                    existing[k] = [Float4.of((num_plain(row[0]), num_plain(row[1]),
+                                              float(pmin), float(pmax)))]
+        else:
+            # 无炮塔坦歼没有 limitsTable：补一个单段，覆盖整个水平射界。
+            # 292 靠 limitsTable 生效，坦歼缺这个，所以补上。
+            y0 = float(ymin) if ymin is not None else -180.0
+            y1 = float(ymax) if ymax is not None else 180.0
+            tbl = DictSection([(Name.of("lim1"), [Float4.of((y0, y1, float(pmin), float(pmax)))])])
+            wnode[Name.of("limitsTable")] = [tbl]
+    # 关键：炮管视觉俯仰角实际被 turret/linkedAnimPart 的 verLimits/verOriginLimits 卡住。
+    # 有炮塔车通常有 verNode 项；无炮塔坦歼（如犟埃米尔）没有，要补一个 verNode 项去覆盖模型动画。
+    tur = first(wnode, "turret")
+    if isinstance(tur, dict):
+        laps = tur.get(Name.of("linkedAnimPart"))
+        ver_lap = None
+        if isinstance(laps, (list, tuple)):
+            for e in laps:
+                if isinstance(e, dict) and first(e, "verNode") is not None:
+                    ver_lap = e
+                    break
+        elif isinstance(laps, dict) and first(laps, "verNode") is not None:
+            ver_lap = laps
+        if ver_lap is not None:
+            ver_lap[Name.of("verLimits")] = [Float2.of((float(pmin), float(pmax)))]
+            ver_lap[Name.of("verOriginLimits")] = [Float2.of((float(pmin), float(pmax)))]
+        else:
+            # 无 verNode 项：新建一个。无炮塔坦歼的垂直俯仰骨是 bone_roll_turret_v（模型里确认存在）。
+            # 炮管骨骼 bone_gun_barrel 是「炮管」而非「垂直转轴」，用它覆盖可能无效。
+            vn = "bone_roll_turret_v"
+            new_lap = DictSection([(Name.of("verNode"), [Str(vn)]),
+                                   (Name.of("verLimits"), [Float2.of((float(pmin), float(pmax)))]),
+                                   (Name.of("verOriginLimits"), [Float2.of((float(pmin), float(pmax)))])])
+            if isinstance(laps, list):
+                laps.append(new_lap)
+            else:
+                tur[Name.of("linkedAnimPart")] = [new_lap]
     return True
 
 

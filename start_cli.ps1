@@ -1,4 +1,4 @@
-﻿# WT 改模工具（命令行）启动器
+﻿﻿# WT 改模工具（命令行）启动器
 $ErrorActionPreference = 'Stop'
 $dir = $PSScriptRoot
 $tool = Join-Path $dir 'wtlib.py'
