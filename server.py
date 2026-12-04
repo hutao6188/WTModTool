@@ -167,7 +167,24 @@ def _validate_change(ch):
     """遍历一批改动里的所有数值字段，拒绝 NaN/Inf 与异常大值。"""
     import math
     def chk(v, where):
-        if isinstance(v, bool) or not isinstance(v, (int, float)):
+        # 前端 collectChanges() 提交的数值大多是「字符串」（input.value），必须先按数字解析再校验，
+        # 否则 "1e20" / "-5" 这类字符串会直接绕过校验进内存树。
+        if isinstance(v, bool):
+            return
+        if isinstance(v, str):
+            s = v.strip()
+            if not s:
+                return
+            try:
+                fv = float(s)
+            except Exception:
+                return          # 非数字字符串（blk 路径、布尔字面量等），跳过
+            if math.isnan(fv) or math.isinf(fv):
+                raise ValueError(f"{where} 不是有效数值（NaN/Inf）")
+            if abs(fv) > _MAX_NUM:
+                raise ValueError(f"{where} 数值过大（{v}），已拒绝写入，避免改崩游戏")
+            return
+        if not isinstance(v, (int, float)):
             return
         if isinstance(v, float) and (math.isnan(v) or math.isinf(v)):
             raise ValueError(f"{where} 不是有效数值（NaN/Inf）")
@@ -190,6 +207,37 @@ def _validate_change(ch):
                     chk(xv, f"{k}.{kk}")
         else:
             chk(v, k)
+
+
+# ---- 钢针（APFSDS）Lanz-Odermatt 穿深模型 ----
+# 关键结论（_research_apfsds.md）：钢针（apds_fs_*）用 lanzOdermatt* 字段，普通 AP 用德马尔
+# （demarre*），两者**互斥**。LO 公式里没有质量项，mass / caliber 不影响钢针穿深；
+# 真正的三个旋钮是 workingLength（主）/ 密度+材质 / speed。
+#   P = C·L·FirstChunk·√(ρp/7850)·exp(-K/(ρp·v²))，FirstChunk = 1/tanh(0.283+0.0656·L/D)
+#   C=0.99、K=2.47e10 是研究员用 5 个游戏内实测点反解的校准值（误差 <0.5%）。
+LO_MATERIAL_DENSITY = {"tungsten": 17500.0, "depletedUranium": 18600.0, "steel": 7760.0}
+LO_MATERIAL_CN = {"tungsten": "钨", "depletedUranium": "贫铀", "steel": "钢"}
+LO_C, LO_K = 0.99, 2.47e10
+LO_MAX_WORKING_LENGTH = 5000.0   # 写回合理上限（实测 100~685mm；1500+ 已是模型外推）
+
+
+def lo_penetration(L_mm, D_mm, rho, v_mps, C=LO_C, K=LO_K):
+    """Lanz-Odermatt 穿深（mm RHA @0°，垂直入射）。参数无效返回 None。
+
+    L_mm=lanzOdermattWorkingLength(mm)，D_mm=damageCaliber*1000(mm)，
+    rho=lanzOdermattDensity(kg/m³)，v_mps=bullet/speed(m/s)。
+    """
+    import math
+    try:
+        L_mm, D_mm, rho, v_mps = float(L_mm), float(D_mm), float(rho), float(v_mps)
+    except (TypeError, ValueError):
+        return None
+    if not (L_mm > 0 and D_mm > 0 and rho > 0 and v_mps > 0):
+        return None
+    ld = L_mm / D_mm
+    first_chunk = 1.0 / math.tanh(0.283 + 0.0656 * ld)
+    return C * L_mm * first_chunk * math.sqrt(rho / 7850.0) * math.exp(
+        -K / (rho * v_mps * v_mps))
 
 
 UNIT_IMG_DIR = W.GAME / "data/shop/assets/units"
@@ -360,6 +408,29 @@ REAL_COUNTRIES = (
     "country_sweden", "country_israel",
 )
 
+# 工具单位索引里的 country 是中文 → country_xxx（country_uk 是别名，排除）。
+COUNTRY_IDS = {cn: cid for cid, cn in COUNTRY_CN.items() if cid != "country_uk"}
+
+# ---------------------------------------------------------------- 隐藏载具（无 shopGroup）
+# 过滤规则（用户指定）：id 含这些片段 / 这些前缀的不要。
+HIDDEN_BAD_SUB = ("_ai", "_test", "skeleton", "_tutorial", "at_gun", "metaparts")
+HIDDEN_BAD_PRE = ("1x_", "2x_", "3x_", "4x_")
+# 466 台隐藏单位里混着大量「不是载具」的场景道具（残骸/浮标/渔船/火车车厢/假目标…），
+# 默认不放进高级栏（可以用 includeProps=true 关掉这层过滤）。
+HIDDEN_PROP_KW = ("debris", "buoy", "fishboat", "cargo_ship", "railway", "destroyed",
+                  "dummy", "shooting_range", "giftbox", "float_barrel", "barge",
+                  "landing_craft", "tram", "locomotive", "wagon", "boom", "_wreck",
+                  "space_rocket", "launcher_vertical", "leichter_ladungstrager")
+
+
+def _common_prefix_len(a, b):
+    n = 0
+    for x, y in zip(str(a), str(b)):
+        if x != y:
+            break
+        n += 1
+    return n
+
 # unit-catalog.json 的 class 字段 → 中文（舰船/飞机兜底用；坦克仍用 blk type 更细）。
 EXP_CLASS_CN = {
     "exp_fighter": "战斗机", "exp_bomber": "轰炸机", "exp_assault": "攻击机",
@@ -420,6 +491,21 @@ def _load_catalog():
 
 
 CATALOG_FILE = "data/unit-catalog.json"
+
+_CATALOG_ORIG = None
+
+
+def _catalog_original():
+    """{小写: catalog 原始键}。catalog 里有 109 个键带大写（uk_challenger_II_…），
+    而 mod_loader 的 base 是按原样查表的，所以写 vehicles.json 时必须用原始键。"""
+    global _CATALOG_ORIG
+    if _CATALOG_ORIG is None:
+        try:
+            uc = json.loads((W.GAME / CATALOG_FILE).read_text(encoding="utf-8-sig"))
+            _CATALOG_ORIG = {str(k).lower(): str(k) for k in (uc.get("units") or {})}
+        except Exception:
+            _CATALOG_ORIG = {}
+    return _CATALOG_ORIG
 
 
 def _catalog_br(unit):
@@ -720,6 +806,11 @@ class Store:
         self._shop_groups = None  # 组显示名（lang/units.csv → shop/group/*）
         self._ammo_variants = {}  # 子弹药变体：父弹药 blk(lower) -> [变体 blk, ...]（内存态）
         self._ammo_users = {}     # 弹药 stem(lower) -> {使用该弹药的载具 wpcost 键 lower}（按载具国别归弹药国别）
+        self._proj_cache = {}     # bulletType -> 角度预设名（projectile_types，弹药对比器只读展示用）
+        self._images = None       # client/ui/images.vromfs.bin（国家国旗等 UI 图片，惰性打开，只读）
+        self._atlases = None      # client/ui/atlases.vromfs.bin（游戏 UI 图集 gameuiskin，弹药图标在这里）
+        self._flag_all = None     # 归档里全部国旗 code 缓存（86 面主国家 + 子国家 / 历史国旗）
+        self._flag_list = None    # /api/flag/list 缓存（code / en / cn / main / group）
         self._elec_sources = None # 电子设备键 → 该键在某台真实载具 wpcost 里的源单位
         self._elec_template = None# 无 wpcost 源（RWR）时用的免费开关模板（deepcopy 真实条目而来）
         self._dev_sources = None  # 设备块注入的 deepcopy 源块（devices.source_pieces）
@@ -737,6 +828,10 @@ class Store:
         self._ammo_cat = None     # 弹药管理视图缓存作废
         self._ammo_variants = {}  # 子弹药变体关系重置（重开归档后内存里的变体已不在）
         self._ammo_users = {}     # 弹药使用者反向索引重置
+        self._images = None       # 国旗用的 images.vromfs.bin 句柄重开（只读）
+        self._atlases = None      # 弹药图标用的 atlases.vromfs.bin 句柄重开（只读）
+        self._flag_all = None     # 国旗 code 缓存作废（重开归档后重新扫）
+        self._flag_list = None    # 国旗名单缓存作废
         # 免费声明防篡改自检：水印被删/被改 → 进入“文件已损坏”状态
         self.integrity_ok, self.integrity_msg = INTEG.check_html_file(ROOT / "index.html")
         if not self.integrity_ok:
@@ -751,6 +846,10 @@ class Store:
             note(f"就绪：{len(self.units)} 台载具 / {len(self.units)} 条索引，用时 {time.time()-t0:.1f}s")
             try:
                 self._restore_custom_weapons()
+            except Exception:
+                pass
+            try:
+                self._repair_legacy_mounts()
             except Exception:
                 pass
             threading.Thread(target=self._warm_meta, daemon=True).start()
@@ -1064,10 +1163,31 @@ class Store:
         return None
 
     # ------------------------------------------------------------ 跨国复制（mod 系统版）
-    # 走游戏自带的 Mod/<id>/vehicles.json：base/country/gold 字段由 backend/mod_loader.py
-    # 处理（gold>0 → normalResearch=false → 高级载具栏）。工具只写这个明文 JSON，
-    # 游戏下次启动时自己跑 prepare_mods + rebuild 生效，不碰 shop/wpcost/catalog。
+    # 走游戏自带的 Mod/<id>/vehicles.json：条目字段由 backend/mod_loader.py 校验。工具只写
+    # 这个明文 JSON，游戏下次启动时自己跑 prepare_mods + rebuild 生效，不碰 shop/wpcost/catalog。
+    #
+    # 两版 mod_loader 的载具字段白名单不同，写入前先探测（_cross_mod_probe）：
+    #   0.9.5  ：allowed 含 country/gold/shopAnchor → 国家由清单覆盖，gold>0 = 高级载具栏。
+    #   0.9.5+ ：allowed 含 techTreeBeside… 且没有 country/gold → 国家/等级/类型/经济全部继承
+    #            base。所以跨国副本必须「换壳」：
+    #              base          = 目标国同型现役载具（提供国家/等级/经济/图标模板）
+    #              nativeFile    = 母体自己的单位 blk（模型/装甲/武器仍是原车，逐字节复制）
+    #              techTreeBeside= 目标国同型同等级的在售载具（决定树位/前置）
     CROSS_MOD_ID = "wt_cross_nation"
+
+    MOD_FIELDS_COMMON = ("id", "base", "displayName", "silver", "research", "battleRating",
+                         "rank", "nativeFile")
+    MOD_FIELDS_095 = MOD_FIELDS_COMMON + ("country", "gold", "shopAnchor")
+    MOD_FIELDS_095PLUS = MOD_FIELDS_COMMON + (
+        "extraModules", "removeModules", "moduleEconomy", "techTreeBeside", "techTreeFolderWith",
+        "exclusiveText", "previousUnit", "newReleaseBadge", "addModifications",
+        "bulletsIconParams", "economySource")
+    # 商店页 → aces 归档里「母体单位 blk」所在目录（模组 overlay 的目标目录另由 mod_loader 决定）
+    MOD_SRC_DIR = {"army": "gamedata/units/tankmodels", "aviation": "gamedata/flightmodels",
+                   "helicopters": "gamedata/flightmodels", "ships": "gamedata/units/ships",
+                   "boats": "gamedata/units/ships"}
+    # 0.9.5+ 条目里的独占/作者声明（exclusiveText 1～120 可打印字符）
+    CROSS_EXCLUSIVE_TEXT = "「跨国复制 · 爱发电-无名氏制作」"
 
     def _cross_mod_dir(self):
         return W.GAME / "Mod" / self.CROSS_MOD_ID
@@ -1079,35 +1199,430 @@ class Store:
         except Exception:
             return []
 
+    def _cross_mod_probe(self):
+        """识别游戏 backend/mod_loader.py 的载具字段白名单版本。
+
+        0.9.5+（新版）：allowed 里有 techTreeBeside（还有 economySource 等），没有 country/gold。
+        0.9.5 （旧版）：allowed 里有 country/gold/shopAnchor（gold>0 → 高级载具栏、金币购买）。
+        读不到 / 认不出 → 一律按 0.9.5 旧格式写，保证老版本用户不受影响。
+        """
+        path = W.GAME / "backend" / "mod_loader.py"
+        info = {"path": str(path), "found": False, "schema": "old", "version": "0.9.5",
+                "fields": list(self.MOD_FIELDS_095), "note": ""}
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except Exception:
+            info["note"] = "没读到 backend/mod_loader.py，按 0.9.5 旧格式写"
+            return info
+        fields = ()
+        for block in re.findall(r"allowed\s*=\s*\{([^}]*)\}", text):
+            got = re.findall(r'"([A-Za-z][A-Za-z0-9_]*)"', block)
+            if "base" in got and "nativeFile" in got:      # 只认载具白名单那个 allowed
+                fields = tuple(got)
+                break
+        if not fields:
+            info["note"] = "mod_loader.py 里没找到载具字段白名单，按 0.9.5 旧格式写"
+            return info
+        info.update(found=True, fields=fields)
+        if "techTreeBeside" in fields:
+            info.update(schema="new", version="0.9.5+",
+                        note="mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写")
+        elif "country" in fields or "gold" in fields:
+            info.update(note="mod_loader 载具白名单含 country/gold（0.9.5 旧 schema），按旧格式写")
+        else:
+            info.update(version="0.9.5（无 country/gold）",
+                        note="mod_loader 载具白名单既无 techTreeBeside 也无 country/gold，"
+                             "只写两版都认的字段")
+        return info
+
+    def _cross_mod_allowed(self, info=None):
+        info = info if info is not None else self._cross_mod_probe()
+        return set(info.get("fields") or self.MOD_FIELDS_095)
+
+    def _cross_mod_spec(self, ent):
+        """任意一版 vehicles.json 条目 → 内部 spec（这样两版格式可以互相重渲染）。"""
+        cat = _load_catalog()
+        eid = str(ent.get("id") or "")
+        base = str(ent.get("base") or "")
+        native = str(ent.get("nativeFile") or "")
+        country = str(ent.get("country") or "")
+        base_entry = cat.get(base.lower()) or {}
+        # 母体单位：新格式从 nativeFile 文件名反推；旧格式 base 本身就是母体
+        src = native.rsplit("/", 1)[-1][:-4] if native else ""
+        if not src:
+            src = base
+        src_entry = cat.get(src.lower()) or {}
+        page = str(base_entry.get("shopGroup") or src_entry.get("shopGroup") or "")
+        if not country:
+            country = str(base_entry.get("country") or src_entry.get("country") or "")
+        try:
+            gold = int(ent.get("gold") or 10000)
+        except Exception:
+            gold = 10000
+        return {
+            "id": eid, "display_name": str(ent.get("displayName") or eid)[:100],
+            "src": src, "base": base, "country": country, "gold": gold, "page": page,
+            "rank": src_entry.get("rank", base_entry.get("rank")),
+            "cls": str(src_entry.get("class") or base_entry.get("class") or ""),
+            "br": src_entry.get("battleRating", base_entry.get("battleRating")),
+            "native": native,
+            "silver": ent.get("silver", src_entry.get("silver", base_entry.get("silver"))),
+            "research": ent.get("research", src_entry.get("research", base_entry.get("research"))),
+            "techTreeBeside": str(ent.get("techTreeBeside") or ""),
+            "exclusive_text": str(ent.get("exclusiveText") or ""),
+            "new_release_badge": ent.get("newReleaseBadge") is True,
+        }
+
+    def _cross_mod_shell_host(self, page, country, rank, cls=""):
+        """0.9.5+ 换壳母体：目标国 + 同商店页 + 等级最接近 + 同类目优先的现役（研发线）载具。
+
+        返回 data/unit-catalog.json 里的**原始键**；找不到返回空串。
+        """
+        if not page or not country:
+            return ""
+        orig = _catalog_original()
+        best, best_key = "", None
+        for low, entry in _load_catalog().items():
+            if str(entry.get("country") or "") != country:
+                continue
+            if str(entry.get("shopGroup") or "") != page:
+                continue
+            if entry.get("masterUnit") or entry.get("slaveUnits"):      # 分体载具不能当 base
+                continue
+            if str(entry.get("class") or "") == "exp_human":
+                continue
+            if entry.get("inShop") is False or entry.get("normalResearch") is False:
+                continue
+            score = 0
+            if cls and str(entry.get("class") or "") == cls:
+                score += 1000                                          # 同类目（坦克找坦克、防空找防空）
+            try:
+                score -= abs(int(entry.get("rank")) - int(rank)) * 100  # 等级越近越好
+            except (TypeError, ValueError):
+                pass
+            order = entry.get("shopOrder")
+            order = order if isinstance(order, int) else 999999
+            key = (score, -order)                                      # 同分取科技树里更靠前的
+            if best_key is None or key > best_key:
+                best, best_key = low, key
+        return orig.get(best, best) if best else ""
+
+    def _cross_mod_anchor(self, base, page, country, rank, research_only=False,
+                          avoid_base=False, cls=""):
+        """techTreeFolderWith / economySource 的锚点：目标国 + 同商店页 + **同等级**的在售载具。
+
+        树位（avoid_base=False）：优先母体自己（游戏自带的 M1 AGDS 就是
+        `techTreeFolderWith: 自己的 base`）。
+        经济（avoid_base=True）：优先**另一台**同等级研发车（照 ZBD100 的 economySource 写法），
+        同类目（坦克抄坦克、防空抄防空）优先。
+        没有同等级锚点返回空串（树位退回 previousUnit 研发线 / 经济退回硬写数值）。
+        research_only=True 时只认研发线载具（economySource 的要求）。
+        """
+        cat = _load_catalog()
+        base_low = str(base or "").lower()
+        base_entry = cat.get(base_low) or {}
+        country = str(base_entry.get("country") or country or "")
+        page = str(base_entry.get("shopGroup") or page or "")
+        try:
+            rank = int(rank if rank is not None else base_entry.get("rank"))
+        except (TypeError, ValueError):
+            return ""
+
+        def fits(entry):
+            return (entry.get("rank") == rank
+                    and (not research_only or entry.get("normalResearch") is not False))
+
+        pool = self._cross_mod_pool(page, country)
+        cands = [(low, entry) for low, entry in pool.items() if fits(entry)]
+        cands.sort(key=lambda c: (0 if (cls and str(c[1].get("class") or "") == cls) else 1,
+                                  c[1].get("shopOrder") if isinstance(c[1].get("shopOrder"), int)
+                                  else 999999, c[0]))
+        others = [low for low, _ in cands if low != base_low]
+        base_ok = base_low in pool and fits(pool[base_low])
+        if avoid_base:
+            # 经济：先挑另一台**同类目**研发车；没有同类目的再退回母体自己；最后才是别的类目
+            same_others = [low for low in others
+                           if cls and str(pool[low].get("class") or "") == cls]
+            rest = [low for low in others if low not in same_others]
+            order = same_others + ([base_low] if base_ok else []) + rest
+        else:
+            order = ([base_low] if base_ok else []) + others
+        if not order:
+            return ""
+        return _catalog_original().get(order[0], order[0])
+
+    def _cross_mod_prev_unit(self, page, country, rank):
+        """没有同等级锚点时退回研发线：previousUnit = 同页、等级不高于本项目的前置研发车。"""
+        try:
+            rank = int(rank)
+        except (TypeError, ValueError):
+            return ""
+        pool = self._cross_mod_pool(page, country)
+        cands = [(low, entry) for low, entry in pool.items()
+                 if isinstance(entry.get("rank"), int) and entry["rank"] <= rank
+                 and entry.get("normalResearch") is not False]
+        if not cands:
+            return ""
+        cands.sort(key=lambda c: (-c[1]["rank"],
+                                  -(c[1].get("shopOrder") if isinstance(c[1].get("shopOrder"), int)
+                                    else 999999), c[0]))
+        low = cands[0][0]
+        return _catalog_original().get(low, low)
+
+    def _cross_mod_pool(self, page, country):
+        """目标国 + 同商店页的在售载具（{小写 id: catalog 条目}，排除分体与步兵单位）。"""
+        out = {}
+        if not page or not country:
+            return out
+        for low, entry in _load_catalog().items():
+            if str(entry.get("country") or "") != country:
+                continue
+            if str(entry.get("shopGroup") or "") != page:
+                continue
+            if entry.get("masterUnit") or entry.get("slaveUnits"):
+                continue
+            if str(entry.get("class") or "") == "exp_human":
+                continue
+            if entry.get("inShop") is False:
+                continue
+            out[low] = entry
+        return out
+
+    def _cross_mod_native_rel(self, src):
+        """母体单位 → 模组内 native/<id>.blk（全小写；新增成员路径大小写敏感）。"""
+        safe = re.sub(r"[^a-z0-9_]+", "_", str(src or "").lower()).strip("_")
+        return ("native/%s.blk" % safe) if safe else ""
+
+    def _cross_mod_relocate_native(self, old_rel, new_rel):
+        """把旧路径（老的 units/）的单位 blk 原样搬到 native/，返回可用的相对路径。"""
+        if not old_rel or not new_rel or old_rel == new_rel:
+            return new_rel or old_rel
+        d = self._cross_mod_dir()
+        old_path, new_path = d / old_rel, d / new_rel
+        try:
+            if new_path.is_file():
+                if old_path.is_file() and old_path.read_bytes() == new_path.read_bytes():
+                    old_path.unlink()
+                return new_rel
+            if old_path.is_file():
+                new_path.parent.mkdir(parents=True, exist_ok=True)
+                old_path.replace(new_path)
+                return new_rel
+        except OSError:
+            pass
+        return old_rel
+
+    def _cross_mod_materialize(self, src, page):
+        """把 aces 归档里的母体单位 blk **逐字节**复制成模组 native/<id>.blk（二进制原样）。
+
+        这是 0.9.5+ 换壳的关键：base 只提供国家/等级/经济/图标，模型/装甲/武器全来自这份 blk。
+        返回模组内的相对路径；取不到返回空串。
+        """
+        src = str(src or "")
+        folder = self.MOD_SRC_DIR.get(str(page or ""))
+        if not src or not folder:
+            return ""
+        act = self.aces.resolve("%s/%s.blk" % (folder, src))
+        if act is None:
+            return ""
+        raw = self.aces.member_bytes(act)
+        rel = self._cross_mod_native_rel(src)
+        if not rel:
+            return ""
+        path = self._cross_mod_dir() / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(raw)
+        return rel
+
+    def _cross_mod_as_spec(self, ent):
+        """入参既可能是磁盘上的条目，也可能是内部 spec；统一成 spec。"""
+        if isinstance(ent, dict) and "src" in ent and "display_name" in ent:
+            spec = dict(ent)
+            for key, default in (("base", ""), ("country", ""), ("gold", 10000),
+                                 ("page", ""), ("rank", None), ("cls", ""), ("br", None),
+                                 ("native", ""), ("silver", None), ("research", None),
+                                 ("techTreeBeside", ""), ("exclusive_text", ""),
+                                 ("new_release_badge", False)):
+                spec.setdefault(key, default)
+            return spec
+        return self._cross_mod_spec(ent)
+
+    def _cross_mod_render(self, ent, info=None):
+        """任意一版条目（或内部 spec）→ 目标版 mod_loader 认的字段集合（0.9.5 / 0.9.5+ 双向可转）。
+
+        0.9.5+ 按游戏自带范例（m1agds / zbd100）的写法：
+          * `rank` + `battleRating` 显式写（母体是别人的车，不能指望继承）；
+          * 经济走 `economySource`（同国/同页/同等级的研发载具），拿不到才硬写 silver/research；
+          * 树位走 `techTreeFolderWith`（同折叠组，M1 AGDS 挂 ADATS 那种），
+            没有同等级锚点才退回 `previousUnit` 研发线（ZBD100 挂 ZBD04A 那种）；
+          * 单位 blk 放 `native/` 子目录；可选 `exclusiveText` / `newReleaseBadge`。
+        """
+        info = info if info is not None else self._cross_mod_probe()
+        allowed = self._cross_mod_allowed(info)
+        spec = self._cross_mod_as_spec(ent)
+        orig = _catalog_original()
+        out = {"id": spec["id"], "displayName": spec["display_name"]}
+        if info.get("schema") == "new":
+            cat = _load_catalog()
+            base = spec["base"]
+            base_entry = cat.get(str(base).lower()) or {}
+            if (not base or str(base_entry.get("country") or "") != spec["country"]
+                    or str(base_entry.get("shopGroup") or "") != spec["page"]):
+                base = self._cross_mod_shell_host(spec["page"], spec["country"],
+                                                  spec["rank"], spec["cls"])
+                if not base:
+                    raise ValueError("目标国 %s 没有可当母体的 %s 载具"
+                                     % (spec["country"], spec["page"]))
+                base_entry = cat.get(str(base).lower()) or {}
+            out["base"] = orig.get(str(base).lower(), str(base))
+            page = str(base_entry.get("shopGroup") or spec["page"] or "")
+            country = str(base_entry.get("country") or spec["country"] or "")
+            # 1) 档位 / 分房：显式写死，避免跟母体走
+            rank = spec.get("rank")
+            if not (type(rank) is int and 1 <= rank <= 9):
+                rank = base_entry.get("rank")
+            if type(rank) is int and 1 <= rank <= 9:
+                out["rank"] = rank
+            br = spec.get("br")
+            if type(br) in (int, float) and 1 <= br <= 15:
+                out["battleRating"] = float(br)
+            # 2) 单位 blk：母体自己的模型/装甲/武器，放 native/（全小写、二进制原样）
+            src = str(spec["src"] or "")
+            native = str(spec["native"] or "")
+            want = self._cross_mod_native_rel(src) if src else ""
+            if native and want:
+                native = self._cross_mod_relocate_native(native, want)
+            if not native and src and src.lower() != str(base).lower():
+                native = self._cross_mod_materialize(src, page)
+                if not native:
+                    raise ValueError("从归档复制母体 %s 的单位 blk 失败（0.9.5+ 换壳需要它）" % src)
+            if native:
+                out["nativeFile"] = native
+            # 3) 经济：economySource 优先（同国/同页/同等级的**另一台**研发车），拿不到才写死数值
+            econ = self._cross_mod_anchor(base, page, country, rank,
+                                          research_only=True, avoid_base=True,
+                                          cls=str(spec.get("cls") or ""))
+            if econ:
+                out["economySource"] = econ
+            else:
+                for key in ("silver", "research"):
+                    value = spec.get(key)
+                    if type(value) is int and value >= 0:
+                        out[key] = value
+            # 4) 树位：同折叠组（M1 AGDS 挂 ADATS）；没有同等级锚点才退回研发线
+            anchor = self._cross_mod_anchor(base, page, country, rank)
+            if anchor:
+                out["techTreeFolderWith"] = anchor
+            else:
+                prev = self._cross_mod_prev_unit(page, country, rank)
+                if prev:
+                    out["previousUnit"] = prev
+            # 5) 独占/作者声明、新载具角标
+            label = str(spec.get("exclusive_text") or "")
+            if label:
+                out["exclusiveText"] = label
+            if spec.get("new_release_badge") is True:
+                out["newReleaseBadge"] = True
+        else:
+            src = spec["src"]
+            in_cat = str(src).lower() in _load_catalog()
+            if in_cat:
+                out["base"] = orig.get(str(src).lower(), str(src))
+            elif spec["native"]:
+                out["base"] = orig.get(str(spec["base"]).lower(), str(spec["base"]))
+            else:
+                raise ValueError("母体 %s 不在 catalog 且没有可用的单位 blk 副本" % src)
+            if "country" in allowed and spec["country"]:
+                out["country"] = spec["country"]
+            premium = "gold" in allowed and "country" in allowed
+            if premium:                       # 0.9.5：金鹰高级载具栏
+                out["gold"] = spec["gold"]
+            if spec["native"]:
+                out["nativeFile"] = spec["native"]
+            if not premium:                   # 没有 gold 的旧版：按研发载具写经济值
+                for key in ("silver", "research"):
+                    value = spec.get(key)
+                    if type(value) is int and value >= 0:
+                        out[key] = value
+        return {k: v for k, v in out.items() if k in allowed}
+
     def _cross_mod_save(self, entries):
+        """把条目集合按**探测到的 mod_loader 版本**写进 Mod/wt_cross_nation/。
+
+        同时留一份 vehicles.095.json（0.9.5 旧白名单渲染），切回 0.9.5 时改回文件名即可。
+        """
+        info = self._cross_mod_probe()
+        rendered = [self._cross_mod_render(e, info) for e in entries if isinstance(e, dict)]
         d = self._cross_mod_dir()
         d.mkdir(parents=True, exist_ok=True)
+        new = info.get("schema") == "new"
         mod_json = {
             "apiVersion": 1,
             "id": self.CROSS_MOD_ID,
             "name": "跨国复制（高级载具）",
-            "version": "1.0.0",
-            "description": "把载具复制到目标国家的高级载具栏，金币购买，等级/面板沿用母体。",
+            "version": "1.2.0",
+            "description": ("把载具克隆到目标国科技树：base=目标国同型现役车（国家/等级/经济/图标），"
+                            "nativeFile=母体单位 blk（原车模型/武器），rank/battleRating 显式，"
+                            "economySource 抄同国同等级研发车经济，techTreeFolderWith 进同折叠组。"
+                            "0.9.5+ 新 schema；0.9.5 请用 vehicles.095.json 覆盖 vehicles.json"
+                            "（见 README.md）。" if new else
+                            "把载具复制到目标国家的高级载具栏，金币购买，等级/面板沿用母体。"
+                            "0.9.5 旧 schema；0.9.5+ 请删除 country/gold 或改用工具自动改写。"),
             "defaultEnabled": True,
             "vehicles": "vehicles.json",
         }
         (d / "mod.json").write_text(
-            json.dumps(mod_json, ensure_ascii=False, indent=2), encoding="utf-8")
+            json.dumps(mod_json, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         (d / "vehicles.json").write_text(
-            json.dumps(entries, ensure_ascii=False, indent=2), encoding="utf-8")
+            json.dumps(rendered, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        legacy_note = ""
+        try:                                   # 0.9.5 回退副本（从**已渲染**的条目转，路径/母体才一致）
+            legacy = [self._cross_mod_render(e, {"schema": "old",
+                                                 "fields": list(self.MOD_FIELDS_095)})
+                      for e in rendered]
+            (d / "vehicles.095.json").write_text(
+                json.dumps(legacy, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        except Exception as exc:
+            legacy_note = "；vehicles.095.json 生成失败：%s" % str(exc)[:120]
+        note("跨国复制：mod_loader 探测 = %s，按%s写入 %d 条（%s）%s"
+             % (info["version"], "0.9.5+ 新格式" if new else "0.9.5 旧格式", len(rendered),
+                info["note"], legacy_note))
+        return info
 
     def _cross_mod_vid(self, base, country):
         name = "mod_%s_%s_%s" % (self.CROSS_MOD_ID, base, country.replace("country_", ""))
         return name.lower()[:48].rstrip("_")
 
+    def _cross_mod_dup_vid(self, base, country, seq):
+        """「复制载具」用的唯一 id：seq<=0 用基础 id，否则末尾追加 _1/_2…；
+        拼接后总长不超过 48（超了截短 base 部分，国家/序号后缀保持完整）。"""
+        if int(seq) <= 0:
+            return self._cross_mod_vid(base, country)
+        prefix = "mod_%s_" % self.CROSS_MOD_ID                 # 固定前缀（20 字符）
+        cc = str(country).replace("country_", "")
+        fixed = "_%s_%d" % (cc, int(seq))                      # 国家 + 序号，必须完整
+        b = str(base).lower()[:max(1, 48 - len(prefix) - len(fixed))].rstrip("_")
+        vid = (prefix + b + fixed).lower()
+        while len(vid) > 48 and len(b) > 1:                    # 兜底再砍 base
+            b = b[:-1]
+            vid = (prefix + b + fixed).lower()
+        return vid
+
     def _cross_mod_add(self, base, country, gold, display_name=""):
-        """把母体 base 复制到目标国高级载具栏（写 Mod/wt_cross_nation/vehicles.json）。"""
+        """把母体 base 克隆到目标国科技树（写 Mod/wt_cross_nation/vehicles.json）。
+
+        按 _cross_mod_probe 探测到的 mod_loader 版本写对应格式：
+          0.9.5  ：base=母体 + country/gold（金币高级载具栏，沿用老行为）
+          0.9.5+ ：base=目标国同型现役车 + nativeFile=native/<母体>.blk + rank/battleRating
+                   + economySource（同国同等级研发车）+ techTreeFolderWith（同折叠组）
+        base 不在 unit-catalog 里的「隐藏载具」也支持（放宽了原来的硬拒绝）：
+        这类单位在游戏里没有 wpcost 条目，直接当 base 会让 mod_loader 整包报错、
+        连带现有高级载具全部消失；所以改用
+          base = 同型现役车（提供 wpcost/图标/rank/BR 模板）
+          nativeFile = 该隐藏载具自己的 blk（模型/装甲/武器全用它）
+        """
         cat = _load_catalog()
         key = str(base).lower()
-        if key not in cat:
-            return {"ok": False, "error": "catalog 里没有母体 %s" % base}
-        if cat[key].get("masterUnit") or cat[key].get("slaveUnits"):
-            return {"ok": False, "error": "%s 是分体载具，不能当母体" % base}
         if country not in REAL_COUNTRIES:
             return {"ok": False, "error": "未知国家 %s" % country}
         try:
@@ -1116,22 +1631,354 @@ class Store:
             return {"ok": False, "error": "金币价必须是整数"}
         if not 0 <= gold <= 1000000:
             return {"ok": False, "error": "金币价必须在 0～1000000"}
+        info = self._cross_mod_probe()
+        if key not in cat:
+            unit = next((u for u in (self.units or [])
+                         if str(u.get("id") or "").lower() == key), None)
+            if unit is None:
+                return {"ok": False, "error": "catalog 和单位索引里都没有 %s" % base}
+            reason = self._hidden_drop_reason(unit)
+            if reason:
+                return {"ok": False, "error": "%s 不适合：%s" % (base, reason)}
+            entries = self._cross_mod_load()
+            used = {str(e.get("id")) for e in entries if isinstance(e, dict)}
+            rel = self._cross_mod_native_rel(key) or ("units/%s.blk" % key)
+            if any(isinstance(e, dict) and e.get("nativeFile") in (rel, "units/%s.blk" % key)
+                   for e in entries):
+                return {"ok": False, "error": "已存在（nativeFile=%s）" % rel}
+            spec, err = self._cross_mod_hidden_entry(unit, country, gold, display_name,
+                                                    used, True)
+            if err:
+                return {"ok": False, "error": err}
+            try:
+                rendered = self._cross_mod_render(spec, info)
+            except Exception as exc:
+                return {"ok": False, "error": str(exc)[:200]}
+            entries.append(rendered)
+            self._cross_mod_save(entries)
+            return {"ok": True, "id": rendered.get("id"), "count": len(entries),
+                    "modLoader": info["version"], "schema": info["schema"],
+                    "host": rendered.get("base"),
+                    "nativeFile": rendered.get("nativeFile", ""),
+                    "note": "隐藏载具已按 %s 格式写入 Mod/wt_cross_nation（宿主 %s）；重启游戏后生效"
+                            % (info["version"], rendered.get("base"))}
+        entry = cat[key]
+        if entry.get("masterUnit") or entry.get("slaveUnits"):
+            return {"ok": False, "error": "%s 是分体载具，不能当母体" % base}
+        if str(entry.get("class") or "") == "exp_human":
+            return {"ok": False, "error": "%s 是步兵/飞行员单位，不能当载具" % base}
         vid = self._cross_mod_vid(base, country)
         entries = self._cross_mod_load()
         if any(e.get("id") == vid for e in entries):
             return {"ok": False, "error": "已存在 %s" % vid}
         if not display_name:
-            display_name = N.display(base) if hasattr(N, "display") else base
-        entries.append({
-            "id": vid,
-            "base": base,
-            "displayName": str(display_name)[:100],
-            "country": country,
-            "gold": gold,
-        })
+            display_name = (N.display(base) or base) if hasattr(N, "display") else base
+        spec = {"id": vid, "display_name": str(display_name)[:100],
+                "src": key, "base": key, "country": country, "gold": gold,
+                "page": str(entry.get("shopGroup") or ""),
+                "rank": entry.get("rank"), "cls": str(entry.get("class") or ""),
+                "br": entry.get("battleRating"), "native": "",
+                "silver": entry.get("silver"), "research": entry.get("research"),
+                "techTreeBeside": "", "exclusive_text": self.CROSS_EXCLUSIVE_TEXT,
+                "new_release_badge": True}
+        try:
+            rendered = self._cross_mod_render(spec, info)
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)[:200]}
+        entries.append(rendered)
         self._cross_mod_save(entries)
-        return {"ok": True, "id": vid, "count": len(entries), "note":
-                "已写入 Mod/wt_cross_nation；重启游戏后生效"}
+        if info["schema"] == "new":
+            fmt = ("0.9.5+ 换壳（base=%s / rank=%s / BR=%s / native=%s / economySource=%s / "
+                   "techTreeFolderWith=%s）"
+                   % (rendered.get("base"), rendered.get("rank", ""),
+                      rendered.get("battleRating", ""), rendered.get("nativeFile", ""),
+                      rendered.get("economySource", ""),
+                      rendered.get("techTreeFolderWith", "")))
+        else:
+            fmt = ("0.9.5（country=%s / gold=%s 高级载具栏）"
+                   % (rendered.get("country", ""), rendered.get("gold")))
+        return {"ok": True, "id": vid, "count": len(entries), "modLoader": info["version"],
+                "schema": info["schema"], "format": fmt,
+                "note": "已按 %s 格式写入 Mod/wt_cross_nation；重启游戏后生效" % info["version"]}
+
+    # ------------------------------------------------------------ 隐藏载具批量进高级栏
+    def _hidden_drop_reason(self, unit, include_props=False):
+        """隐藏单位该不该排除；返回原因（空串=保留）。"""
+        low = str(unit.get("id") or "").lower()
+        if not low:
+            return "没有 id"
+        if low.startswith("mod_"):
+            return "工具自己生成的 mod 单位（不是游戏原生隐藏载具）"
+        for sub in HIDDEN_BAD_SUB:
+            if sub in low:
+                return "id 含 %s" % sub
+        for pre in HIDDEN_BAD_PRE:
+            if low.startswith(pre):
+                return "id 以 %s 开头" % pre
+        kind = str(unit.get("kind") or "")
+        if kind == "human":
+            return "human（步兵/飞行员武器单位，不是载具，mod API 无对应资源家族）"
+        if kind not in ("tank", "air", "ship", "helicopter"):
+            return "未知类型 %r" % kind
+        if not include_props and any(kw in low for kw in HIDDEN_PROP_KW):
+            return "场景道具/残骸/车厢（不是可驾驶载具）"
+        return ""
+
+    def _cross_mod_hosts(self, page):
+        """某商店页（army/aviation/helicopters/ships/boats）可当经济宿主的现役车列表。"""
+        cache = getattr(self, "_cross_host_cache", None)
+        if cache is None:
+            cache = self._cross_host_cache = {}
+        if page in cache:
+            return cache[page]
+        cat = _load_catalog()
+        orig = _catalog_original()
+        out = []
+        for low, entry in cat.items():
+            if str(entry.get("shopGroup") or "") != page:
+                continue
+            if entry.get("masterUnit") or entry.get("slaveUnits"):
+                continue
+            if str(entry.get("class") or "") == "exp_human":
+                continue
+            out.append((orig.get(low, low), entry))
+        cache[page] = out
+        return out
+
+    def _cross_mod_host_for(self, unit):
+        """给隐藏载具挑宿主：同商店页 + 同国别优先 + id 最长公共前缀 + 同类目加分。"""
+        kind = str(unit.get("kind") or "")
+        if kind == "ship":
+            pages = (["boats", "ships"] if unit.get("water") == "绿水" else ["ships", "boats"])
+        elif kind == "air":
+            pages = ["aviation"]
+        elif kind == "tank":
+            pages = ["army"]
+        elif kind == "helicopter":
+            pages = ["helicopters", "aviation"]
+        else:
+            return None
+        uid = str(unit.get("id") or "").lower()
+        cn = str(unit.get("country") or "")
+        cls = str(unit.get("cls") or "")
+        water = unit.get("water")
+        best, best_score = None, None
+        for page in pages:
+            for base, entry in self._cross_mod_hosts(page):
+                score = 0
+                if COUNTRY_CN.get(str(entry.get("country") or "")) == cn:
+                    score += 2000
+                score += min(_common_prefix_len(uid, base.lower()), 40) * 10
+                if kind == "ship":
+                    hcls, hwater = ship_classify(base, entry)
+                    if hcls and cls and hcls == cls:
+                        score += 300
+                    if hwater and water and hwater == water:
+                        score += 100
+                elif cls and EXP_CLASS_CN.get(str(entry.get("class") or "")) == cls:
+                    score += 300
+                if best_score is None or score > best_score:
+                    best, best_score = (base, entry), score
+        return best
+
+    def _cross_mod_hidden_entry(self, unit, country, gold, display_name, used, materialize):
+        """造一条隐藏载具 **spec**（base=同型宿主 + nativeFile=自己的 blk）。
+
+        返回的是内部 spec，由 _cross_mod_render 按 mod_loader 版本渲染成条目。
+        materialize=False 是 dry-run：只算不落盘（不写 blk、不写 vehicles.json）。
+        """
+        host = self._cross_mod_host_for(unit)
+        if not host:
+            return None, "没有同型宿主（catalog 里找不到可做经济模板的现役载具）"
+        base, host_entry = host
+        if country not in REAL_COUNTRIES:
+            country = str(host_entry.get("country") or "")
+        if country not in REAL_COUNTRIES:
+            return None, "国别不在游戏 10 国里"
+        uid = str(unit.get("id") or "")
+        blk = str(unit.get("blk") or "")
+        if not blk:
+            return None, "单位索引里没有 blk 路径"
+        if not self.aces.resolve(blk):
+            return None, "aces 归档里找不到单位 blk"
+        # 飞机/直升机的飞行模型是 fm/<单位>.blk（新格式用 fmFile 显式指；老格式靠单位名约定）。
+        # mod 只能换单位 blk、不能附带 fm/*.blk，所以只接受带 fmFile 的飞机。
+        if str(unit.get("kind") or "") in ("air", "helicopter"):
+            fm = ""
+            try:
+                fm = str(W.gvt(self.aces.load(blk), "fmFile") or "")
+            except Exception:
+                fm = ""
+            if not fm:
+                return None, "飞机没有 fmFile（客户端会按 fm/<新id>.blk 找飞行模型，mod 不能附带）"
+            if not self.aces.resolve("gamedata/flightmodels/" + fm):
+                return None, "fmFile 指向的飞行模型不在归档里"
+        # mod_loader 的 id 只允许 [a-z0-9_]（h-75a-7、b-25j-30 这类带 '-' 的必须转换）
+        safe = re.sub(r"[^a-z0-9_]+", "_", uid.lower()).strip("_")
+        if not safe or not safe[0].isalpha():
+            return None, "id 无法转成合法的 mod 载具 id"
+        seq = 0
+        while True:
+            vid = self._cross_mod_dup_vid(safe, country, seq)
+            if vid not in used:
+                break
+            seq += 1
+            if seq > 1000:
+                return None, "生成唯一 id 失败"
+        used.add(vid)
+        rel = self._cross_mod_native_rel(uid) or ("units/%s.blk" % uid.lower())
+        if materialize:
+            try:
+                raw = self.aces.member_bytes(blk)
+            except Exception as exc:
+                return None, "读取单位 blk 失败：%s" % str(exc)[:80]
+            path = self._cross_mod_dir() / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(raw)
+        if not display_name:
+            display_name = str(unit.get("name") or uid)
+        return {
+            "id": vid, "display_name": str(display_name)[:100],
+            "src": uid, "base": base, "country": country, "gold": gold,
+            "page": str(host_entry.get("shopGroup") or ""),
+            "rank": host_entry.get("rank"), "cls": str(host_entry.get("class") or ""),
+            "br": host_entry.get("battleRating"), "native": rel,
+            "silver": host_entry.get("silver"), "research": host_entry.get("research"),
+            "techTreeBeside": "", "exclusive_text": self.CROSS_EXCLUSIVE_TEXT,
+            "new_release_badge": True,
+        }, ""
+
+    def _cross_mod_add_hidden(self, include_props=False, write=False, gold=10000):
+        """把「隐藏载具」（/api/units 里 shopGroup 为空）批量加进高级载具栏。
+
+        dry-run（write=false）只统计；write=true 才写 blk + vehicles.json。
+        """
+        if not self.ready:
+            return {"ok": False, "error": "正在打开归档，请稍候"}
+        try:
+            gold = 10000 if gold in (None, "") else int(gold)
+        except Exception:
+            return {"ok": False, "error": "金币价必须是整数"}
+        if not 0 < gold <= 1000000:
+            return {"ok": False, "error": "金币价必须在 1～1000000"}
+        entries = self._cross_mod_load()
+        used = {str(e.get("id")) for e in entries if isinstance(e, dict)}
+        have = {str(e.get("nativeFile")) for e in entries if isinstance(e, dict)}
+        hidden = [u for u in (self.units or []) if str(u.get("shopGroup") or "") == ""]
+        added, kinds, dropped = [], [], {}
+        for unit in hidden:
+            reason = self._hidden_drop_reason(unit, include_props)
+            if reason:
+                dropped.setdefault(reason, []).append(unit["id"])
+                continue
+            rel = "units/%s.blk" % str(unit.get("id") or "").lower()
+            if rel in have:
+                dropped.setdefault("已加过（vehicles.json 里已有该 nativeFile）", []).append(unit["id"])
+                continue
+            ent, err = self._cross_mod_hidden_entry(unit, "", gold, "", used, bool(write))
+            if err:
+                dropped.setdefault(err, []).append(unit["id"])
+                continue
+            added.append(ent)
+            kinds.append(str(unit.get("kind") or ""))
+            have.add(rel)
+        info = self._cross_mod_probe()
+        rendered, render_errors = [], {}
+        for spec in added:
+            try:
+                rendered.append(self._cross_mod_render(spec, info))
+            except Exception as exc:
+                render_errors.setdefault(str(exc)[:120], []).append(spec["src"])
+        if write and rendered:
+            current = self._cross_mod_load()          # 重新读，避免覆盖期间别人的改动
+            known = {str(e.get("id")) for e in current if isinstance(e, dict)}
+            current.extend([e for e in rendered if e["id"] not in known])
+            self._cross_mod_save(current)
+            entries = current
+        by_country, by_kind = {}, {}
+        for ent, kind in zip(added, kinds):
+            by_country[ent["country"]] = by_country.get(ent["country"], 0) + 1
+            by_kind[kind] = by_kind.get(kind, 0) + 1
+        for reason, ids in render_errors.items():
+            dropped.setdefault(reason, []).extend(ids)
+        return {
+            "ok": True, "write": bool(write), "gold": gold,
+            "modLoader": info["version"], "schema": info["schema"],
+            "totalHidden": len(hidden), "wouldAdd": len(added),
+            "added": len(rendered) if write else 0,
+            "byCountry": by_country, "byKind": by_kind,
+            "dropped": {r: len(ids) for r, ids in dropped.items()},
+            "droppedSample": {r: ids[:8] for r, ids in dropped.items()},
+            "sample": rendered[:5],
+            "count": len(entries),
+            "note": ("已按 %s 格式写入 Mod/wt_cross_nation/vehicles.json + units/*.blk；重启游戏后生效"
+                     % info["version"] if write else "dry-run：没有改任何文件"),
+        }
+
+
+    def _cross_mod_duplicate(self, unit, count, gold):
+        """把本国 unit 在本国高级载具栏复制 count 份（复用跨国复制的 mod 系统）。
+
+        国家自动取 unit-catalog 的 country 字段（catalog 里是 country_xxx）；
+        id 由 base + 国家生成，已被占用/重复时追加 _1、_2… 后缀，总长不超过 48。
+        """
+        key = str(unit or "").strip().lower()
+        if not key:
+            return {"ok": False, "error": "缺少 unit"}
+        info = _load_catalog().get(key)
+        if not isinstance(info, dict):
+            return {"ok": False, "error": "catalog 里没有载具 %s" % unit}
+        country = str(info.get("country") or "")
+        if not country:
+            return {"ok": False, "error": "载具 %s 在 catalog 里没有国家字段" % unit}
+        if country not in REAL_COUNTRIES:
+            return {"ok": False, "error": "未知国家 %s" % country}
+        if info.get("masterUnit") or info.get("slaveUnits"):
+            return {"ok": False, "error": "%s 是分体载具，不能复制" % unit}
+        try:
+            count = 1 if count in (None, "") else int(count)
+        except Exception:
+            return {"ok": False, "error": "复制数量必须是整数"}
+        if not 1 <= count <= 10:
+            return {"ok": False, "error": "复制数量必须在 1～10"}
+        try:
+            gold = 10000 if gold in (None, "") else int(gold)
+        except Exception:
+            return {"ok": False, "error": "金币价必须是整数"}
+        if not 0 < gold <= 1000000:
+            return {"ok": False, "error": "金币价必须在 1～1000000"}
+
+        display_name = (N.display(unit) or key) if hasattr(N, "display") else key
+        probe = self._cross_mod_probe()
+        entries = self._cross_mod_load()
+        used = {str(e.get("id")) for e in entries if isinstance(e, dict)}
+        created, seq = [], 0
+        while len(created) < count and seq <= 1000:
+            vid = self._cross_mod_dup_vid(key, country, seq)
+            seq += 1
+            if vid in used:          # 基础 id 已存在（已复制过）：换下一个序号
+                continue
+            used.add(vid)
+            try:
+                entries.append(self._cross_mod_render({
+                    "id": vid, "display_name": str(display_name)[:100],
+                    "src": key, "base": key, "country": country, "gold": gold,
+                    "page": str(info.get("shopGroup") or ""), "rank": info.get("rank"),
+                    "cls": str(info.get("class") or ""), "br": info.get("battleRating"),
+                    "native": "", "silver": info.get("silver"),
+                    "research": info.get("research"), "techTreeBeside": "",
+                    "exclusive_text": self.CROSS_EXCLUSIVE_TEXT,
+                    "new_release_badge": True}, probe))
+            except Exception as exc:
+                return {"ok": False, "error": str(exc)[:200]}
+            created.append(vid)
+        if not created:
+            return {"ok": False, "error": "没有可用的唯一 id（同名副本过多）"}
+        self._cross_mod_save(entries)
+        return {"ok": True, "created": created, "country": country, "gold": gold,
+                "modLoader": probe["version"], "schema": probe["schema"],
+                "count": len(entries),
+                "note": "已按 %s 格式写入 Mod/wt_cross_nation；重启游戏后生效" % probe["version"]}
 
     def _cross_mod_remove(self, vid):
         entries = [e for e in self._cross_mod_load() if e.get("id") != vid]
@@ -2284,6 +3131,41 @@ class Store:
         }
 
     # ---------------- 弹药 / 弹链
+    def _dart_info(self, bnode):
+        """一发弹的钢针（Lanz-Odermatt）参数；不是钢针返回 None。
+
+        判据（研究员规格）：damage/kinetic 里存在 `lanzOdermattWorkingLength` 才是钢针分支。
+        有 `demarre*` 的是普通穿甲（德马尔），两套系数互斥，绝不混用。
+        返回的 P 是后端按校准公式算的当前穿深（mm），前端还会用同一公式做实时预览。
+        """
+        dmg, path = W._damage_root(bnode)
+        kin = W.first(dmg, "kinetic") if isinstance(dmg, dict) else None
+        if not isinstance(kin, dict) or W.first(kin, "lanzOdermattWorkingLength") is None:
+            return None
+        L = W.num_plain(W.gv(kin, "lanzOdermattWorkingLength"))
+        rho = W.num_plain(W.gv(kin, "lanzOdermattDensity"))
+        mat = W.gvt(kin, "lanzOdermattMaterial") or ""
+        dc = W.num_plain(W.gv(bnode, "damageCaliber"))
+        bc = W.num_plain(W.gv(bnode, "ballisticCaliber"))
+        speed = W.num_plain(W.gv(bnode, "speed"))
+        D = None
+        if isinstance(dc, (int, float)):
+            D = round(float(dc) * 1000.0, 4)
+        p = lo_penetration(L, D, rho, speed)
+        ld = None
+        try:
+            if float(L) > 0 and float(D) > 0:
+                ld = round(float(L) / float(D), 3)     # 长径比 L/D（钢针穿深的一阶变量）
+        except (TypeError, ValueError):
+            ld = None
+        return {"workingLength": L, "density": rho, "material": mat,
+                "materialCn": LO_MATERIAL_CN.get(mat, mat),
+                "brinell": W.num_plain(W.gv(kin, "lanzOdermattBrinellHardnessNumber")),
+                "damageCaliber": dc, "ballisticCaliber": bc, "D": D, "ld": ld,
+                "speed": speed,
+                "penetration": None if p is None else round(p, 1),
+                "damagePath": path}
+
     def _weapon_detail(self, blk):
         """加载一个武器 blk → {path, exists, category, categoryCn, rocket, stats, belts, error}。
 
@@ -2324,13 +3206,335 @@ class Store:
             "belts": [], "error": None,
         }
         for b in W.gun_belts(gun):
+            blist = []
+            for i, bn in enumerate(b["bullets"]):
+                bi = W.bullet_info(i, bn)
+                bi["dart"] = self._dart_info(bn)   # 钢针参数（非钢针为 None）
+                blist.append(bi)
             detail["belts"].append({
                 "id": b["id"], "kind": b["kind"],
                 "bulletsCartridge": b["bulletsCartridge"],
                 "bulletCountSum": b["bulletCount_sum"],
-                "bullets": [W.bullet_info(i, bn) for i, bn in enumerate(b["bullets"])],
+                "bullets": blist,
             })
         return detail
+
+    def _proj_angles(self, bullettype):
+        """bulletType → 角度相关预设名（读 gamedata/damage_model/projectile_types/<bt>.blk）。
+
+        只读展示用：对比器把 normalizationPreset / slopeEffectPreset 摆出来，说明
+        「每个弹种在游戏里有自己的角度归一化」，具体曲线在引擎内部，不在这里。
+        结果按 bulletType 缓存（文件很小，但同一弹种会被反复问到）。
+        """
+        bt = str(bullettype or "").strip()
+        if not bt:
+            return None
+        if bt in self._proj_cache:
+            return self._proj_cache[bt]
+        out = None
+        try:
+            rel = self.aces.resolve("gamedata/damage_model/projectile_types/%s.blk" % bt)
+            if rel:
+                t = self.aces.load(rel)
+                out = {
+                    "normalizationPreset": W.gvt(t, "normalizationPreset") or "",
+                    "slopeEffectPreset": W.gvt(t, "slopeEffectPreset") or "",
+                    "ricochetPreset": W.gvt(t, "ricochetPreset") or "",
+                }
+        except Exception:
+            out = None
+        self._proj_cache[bt] = out
+        return out
+
+    def ammo_detail(self, blk):
+        """单份武器 blk 的完整明细（「弹药 / 弹道对比器」用，**严格只读**）。
+
+        复用 _weapon_detail：炮的每条弹链 + 每发弹的 bullet_info（mass/speed/caliber/Cx/
+        explosiveType/explosiveMass/hitpower/kinetic 德马尔系数）+ 钢针 dart（LO 参数与穿深）。
+        再补两样对比器需要的只读信息：
+          * projectile：{bulletType: {normalizationPreset, slopeEffectPreset, ricochetPreset}}
+          * users / userCount：用这份武器的载具名（wpcost 反查；导弹/炸弹/鱼雷有，钢炮弹没有）
+        不写任何数据、不产生 change kind。
+        """
+        d = self._weapon_detail(blk)
+        bts = set()
+        for b in d.get("belts") or []:
+            for bl in b.get("bullets") or []:
+                if bl.get("bulletType"):
+                    bts.add(bl["bulletType"])
+        for key in ("rocket", "bomb"):
+            node = d.get(key)
+            if isinstance(node, dict) and node.get("bulletType"):
+                bts.add(node["bulletType"])
+        d["projectile"] = {bt: self._proj_angles(bt) for bt in sorted(bts)}
+        p = str(d.get("path") or "")
+        stem = p.rsplit("/", 1)[-1][:-4].lower() if p.lower().endswith(".blk") else ""
+        users = sorted(self._ammo_users.get(stem) or [])
+        d["users"] = [self.unit_name(u) for u in users[:12]]
+        d["userCount"] = len(users)
+        return d
+
+    # ---------------- 国家国旗（对比器「选国家」卡片 / 科技树背景旗，严格只读）
+    # 10 个可玩国家：code 与前端 COUNTRY_CN（country_<code>）一致。
+    FLAG_CODES = ("usa", "germany", "ussr", "britain", "japan", "china",
+                  "italy", "france", "sweden", "israel")
+    # 归档里国旗的目录（10 主国旗 + 76 面子国家 / 历史国旗，共 86 面）
+    FLAG_DIR = "images/flags/unit_tooltip/"
+    FLAG_CODE_RE = re.compile(r"^[a-z0-9_]+$")
+    # 语言表覆盖不到的名字，手工补（只用于「设置 → 科技树背景旗」显示，不参与任何写入）：
+    #   · 10 主国家：menu.csv 里只有 `mainmenu/rank/country_<c>`（中文是「xx空军等级」），
+    #     而 menu_options.csv 没有裸 country_<c> 行，所以这里按游戏内的国家名补；
+    #   · egypt / ukraine / italy_modern / iraq_1963_1991 / somali(a) / sky_pirates /
+    #     arachis_*(活动旗) 在语言表里没有国旗行，按旗子含义补中文；
+    #   · 同名不同旗（现代版 / 海军旗 / 早期·晚期）加括号消歧，否则选择器里两格一模一样。
+    FLAG_CN_EXTRA = {
+        "usa": "美国", "germany": "德国", "ussr": "苏联", "britain": "英国",
+        "japan": "日本", "china": "中国", "italy": "意大利", "france": "法国",
+        "sweden": "瑞典", "israel": "以色列",
+        "usa_modern": "美国（现代）", "germany_modern": "德国（现代）",
+        "canada_modern": "加拿大（现代）", "hungary_modern": "匈牙利（现代）",
+        "south_africa_modern": "南非（现代）", "italy_modern": "意大利（现代）",
+        "greece_early": "希腊（早期）", "greece_modern": "希腊（现代）",
+        "republic_china": "中华民国",
+        "germany_empire_navy": "德意志帝国海军旗",
+        "russia_empire_navy": "俄罗斯帝国海军旗",
+        "britain_empire_navy": "大不列颠帝国海军旗",
+        "south_vietnam_navy": "越南共和国海军旗",
+        "egypt": "埃及", "ukraine": "乌克兰",
+        "iraq_1963_1991": "伊拉克（1963–1991）",
+        "somali": "索马里（旧拼写）", "somalia": "索马里",
+        "sky_pirates": "天空海盗（活动）",
+        "arachis_bull": "阿拉奇斯 · 公牛（活动）",
+        "arachis_hawk": "阿拉奇斯 · 雄鹰（活动）",
+    }
+    FLAG_EN_EXTRA = {
+        "usa": "USA", "germany": "Germany", "ussr": "USSR", "britain": "Britain",
+        "japan": "Japan", "china": "China", "italy": "Italy", "france": "France",
+        "sweden": "Sweden", "israel": "Israel",
+    }
+
+    def _images_pkg(self):
+        """惰性打开 client/ui/images.vromfs.bin（国旗等 UI 图片，只读，不进 packages 列表）。"""
+        with self.lock:
+            if self._images is None:
+                self._images = W.Package("images", W.GAME / "client/ui/images.vromfs.bin")
+                self._images.open()
+            return self._images
+
+    def _flag_codes_all(self):
+        """归档 images/flags/unit_tooltip/*.avif 里的全部国旗 code（只读 + 缓存）。
+
+        返回小写 code（不含 country_ 前缀，如 "usa" / "germany_empire" / "russia"），
+        按字母序排；主国家 10 面的判断在 flag_names() 里做。
+        """
+        with self.lock:
+            if self._flag_all is not None:
+                return self._flag_all
+            codes = []
+            try:
+                pre = self.FLAG_DIR.lower()
+                for p in self._images_pkg().paths():
+                    low = p.lower()
+                    if not low.startswith(pre) or not low.endswith(".avif"):
+                        continue
+                    stem = p[len(self.FLAG_DIR):-len(".avif")]
+                    if stem.lower().startswith("country_"):
+                        stem = stem[len("country_"):]
+                    stem = stem.lower()
+                    if self.FLAG_CODE_RE.match(stem):
+                        codes.append(stem)
+            except Exception as e:
+                note(f"国旗目录扫描失败：{e!r}")
+            self._flag_all = sorted(set(codes))
+            return self._flag_all
+
+    def flag_names(self):
+        """全部可用国旗清单（只读）：[{code,file,en,cn,main,group}]。
+
+        名字取自 lang/menu_options.csv 的 `country_<code>` 行（第 2 列英文 / 第 11 列中文，
+        即游戏里国旗下面显示的国家名）；语言表缺行时按 FLAG_CN_EXTRA / code 补。
+        主国家 10 面排最前，其余按中文名排。
+        """
+        if self._flag_list is not None:
+            return self._flag_list
+        names = {}
+        try:
+            import csv as _csv
+            import io as _io
+            raw = self.lang.raw("lang/menu_options.csv").decode("utf-8-sig", "replace")
+            for row in _csv.reader(_io.StringIO(raw), delimiter=";"):
+                if not row:
+                    continue
+                k = (row[0] or "").strip().strip('"')
+                if not k.startswith("country"):
+                    continue
+                if k.startswith("country_"):
+                    code = k[len("country_"):]
+                elif k.startswith("country/"):
+                    code = k.split("/", 1)[1]
+                else:
+                    continue
+                en = (row[1] if len(row) > 1 else "").replace("\u200b", "").replace("\u200c", "").strip()
+                cn = (row[10] if len(row) > 10 else "").replace("\u200b", "").replace("\u200c", "").strip()
+                code = code.strip().lower()
+                if code and self.FLAG_CODE_RE.match(code) and (en or cn):
+                    names.setdefault(code, {"en": en, "cn": cn})
+        except Exception as e:
+            note(f"国旗名单读取语言表失败：{e!r}")
+        out = []
+        for code in self._flag_codes_all():
+            hit = names.get(code) or {}
+            en = self.FLAG_EN_EXTRA.get(code) or hit.get("en") or code.replace("_", " ").title()
+            cn = self.FLAG_CN_EXTRA.get(code) or hit.get("cn") or en
+            out.append({
+                "code": code,
+                "file": "country_%s.avif" % code,
+                "en": en,
+                "cn": cn,
+                "main": code in self.FLAG_CODES,
+                "group": "主国家" if code in self.FLAG_CODES else "子国家 / 历史国旗",
+            })
+        order = {c: i for i, c in enumerate(self.FLAG_CODES)}
+        out.sort(key=lambda r: (0 if r["main"] else 1, order.get(r["code"], 99), r["cn"]))
+        self._flag_list = out
+        return out
+
+    def flag_bytes(self, code):
+        """国旗 code → (图片字节, mime) 或 (None, 原因)。只读。
+
+        优先读游戏归档原图 images/flags/unit_tooltip/country_<code>.avif（512×256 AVIF，
+        即游戏里 uid 悬浮提示的国旗）；归档读不到时退回导出过的 PNG（data/ui_flags/）。
+
+        code 既可以是 10 个主国家（usa / germany / …），也可以是归档里任意一面
+        子国家 / 历史国旗（germany_empire / russia / rok …，共 86 面，见 flag_names()）。
+        """
+        c = str(code or "").strip().lower()
+        if c.startswith("country_"):
+            c = c[len("country_"):]
+        if not self.FLAG_CODE_RE.match(c):
+            return None, "unknown flag: " + c
+        if c not in self.FLAG_CODES and c not in self._flag_codes_all():
+            return None, "unknown flag: " + c
+        try:
+            data = self._images_pkg().member_bytes(
+                "images/flags/unit_tooltip/country_%s.avif" % c)
+            if data:
+                return data, "image/avif"
+        except Exception as e:
+            note(f"国旗读取失败（{c}）：{e!r}")
+        if c in self.FLAG_CODES:
+            f = ROOT.parent / "data" / "ui_flags" / ("country_%s.png" % c)
+            try:
+                if f.is_file():
+                    return f.read_bytes(), "image/png"
+            except Exception:
+                pass
+        return None, "no flag file: " + c
+
+    # 国家卡片上半部分的主视觉（方案1）：官方「新等级」宣传横幅 800×400。
+    # 10 国齐全；缺的依次退 first_battle_<c>（800×600）→ country_<c>_controls_help（教程图）。
+    COUNTRY_BG_MEMBERS = ("images/new_rank_%s.avif", "images/first_battle_%s.avif",
+                          "images/country_%s_controls_help.avif")
+
+    def country_bg_bytes(self, code):
+        """国家 code → (背景图字节, mime, 实际用的是哪一个) 或 (None, 原因, "")。只读。"""
+        c = str(code or "").strip().lower()
+        if c not in self.FLAG_CODES:
+            return None, "unknown country: " + c, ""
+        pkg = self._images_pkg()
+        for tpl in self.COUNTRY_BG_MEMBERS:
+            rel = tpl % c
+            try:
+                if not pkg.resolve(rel):
+                    continue
+                data = pkg.member_bytes(rel)
+                if data:
+                    return data, "image/avif", rel
+            except Exception:
+                continue
+        # 归档里都没有 → 退回导出过的 PNG（data/ui_flags/banner_*.png）
+        for name in ("banner_new_rank_%s.png" % c, "banner_first_battle_%s.png" % c):
+            f = ROOT.parent / "data" / "ui_flags" / name
+            try:
+                if f.is_file():
+                    return f.read_bytes(), "image/png", name
+            except Exception:
+                continue
+        return None, "no country bg: " + c, ""
+
+    # ---- 弹药图标：游戏 UI 图集 atlases.vromfs.bin → gameuiskin/<bulletType>.avif
+    # 游戏里弹药列表（武器 / 弹药面板、X-Ray 装填）用的就是这套图标：
+    #   炮弹：ac_shell_tank / ap_tank / aphe_tank / apcbc_tank / apcr_tank / apds_tank /
+    #         apdsfs_tank / he_frag_tank / heat_tank / hesh_tank / sap_tank / practice_tank …
+    # 归档实测：atlases.vromfs.bin（49.3 MB）里 gameuiskin/ 共 7113 个文件，其中
+    #   gameuiskin/*_tank.avif 37 个（坦克 / 舰炮炮弹图标），另有 bullet_* 等 HUD 小图标。
+    # 弹药库 127 个 bulletType 里 29 个能精确命中（如 ac_shell_tank、ap_tank）；
+    # 其余（多为航炮 / 机枪弹，如 ap_ball_M2）按弹种子类型映射到 <sub>_tank，再退 ac_shell_tank。
+    AMMO_ICON_RE = re.compile(r"^[a-z0-9_]{1,80}$")
+    AMMO_SUB_ICON = {
+        "ap": "ap_tank", "aphe": "aphe_tank", "aphebc": "aphebc_tank",
+        "apc": "apc_tank", "apcbc": "apcbc_tank", "apbc": "apbc_tank",
+        "apcr": "apcr_tank", "apds": "apds_tank", "apfsds": "apdsfs_tank",
+        "he": "he_frag_tank", "heat": "heat_tank", "hesh": "hesh_tank",
+        "sap": "sap_tank", "saphe": "sap_tank", "sapbc": "sapbc_tank",
+        "practice": "practice_tank", "smoke": "smoke_tank", "rocket": "rocket_tank",
+        "missile": "rocket_tank", "shrapnel": "shrapnel_tank",
+        "incendiary": "he_frag_tank", "special": "ac_shell_tank",
+    }
+    AMMO_ICON_FALLBACK = "gameuiskin/ac_shell_tank.avif"
+
+    def _atlases_pkg(self):
+        if self._atlases is None:
+            self._atlases = W.Package("atlases", W.GAME / "client/ui/atlases.vromfs.bin")
+            self._atlases.open()
+        return self._atlases
+
+    def ammoicon_bytes(self, name, sub=""):
+        """弹药 bulletType（如 ac_shell_tank / ap_ball_M2，可带 sub=ap）→ (图片字节, mime)。只读。
+
+        解析顺序：精确 gameuiskin/<bulletType>.avif → 按子类型 <sub>_tank.avif → ac_shell_tank.avif。
+        全部从游戏归档读，不写任何数据。
+        """
+        n = str(name or "").strip().lower().replace("-", "_")
+        if n.startswith("gameuiskin/"):
+            n = n[len("gameuiskin/"):]
+        if n.endswith(".avif"):
+            n = n[:-5]
+        s = str(sub or "").strip().lower()
+        try:
+            pkg = self._atlases_pkg()
+            for rel in self._ammo_icon_candidates(n, s):
+                try:
+                    if not pkg.resolve(rel):
+                        continue
+                    data = pkg.member_bytes(rel)
+                    if data:
+                        return data, "image/avif"
+                except Exception:
+                    continue
+        except Exception as e:
+            note(f"弹药图标读取失败（{n}）：{e!r}")
+        return None, "no ammo icon: " + n
+
+    def _ammo_icon_candidates(self, n, sub):
+        out = []
+        if n and self.AMMO_ICON_RE.match(n):
+            out.append("gameuiskin/%s.avif" % n)
+            # 精确名不行：按 _ 前缀逐级退化（apcbc_solid_medium_caliber_tank → apcbc_tank …）
+            parts = n.split("_")
+            for i in range(len(parts) - 1, 0, -1):
+                stem = "_".join(parts[:i])
+                if stem in self.AMMO_SUB_ICON:
+                    out.append("gameuiskin/%s.avif" % self.AMMO_SUB_ICON[stem])
+        if sub and self.AMMO_ICON_RE.match(sub) and sub in self.AMMO_SUB_ICON:
+            out.append("gameuiskin/%s.avif" % self.AMMO_SUB_ICON[sub])
+        out.append(self.AMMO_ICON_FALLBACK)
+        seen, uniq = set(), []
+        for rel in out:
+            if rel not in seen:
+                seen.add(rel)
+                uniq.append(rel)
+        return uniq
 
     def _custom_presets(self, node):
         """wpcost/<unit>/weapons/custom_presets → {slotIndex: {presetName: {ammoKey: count}}}。
@@ -2804,9 +4008,26 @@ class Store:
                    and not W.is_countermeasure_blk(w["blk"] or "")]
         countermeasures = self._countermeasures(t) if kind == "air" else []
         hardpoints = self._hardpoints(unit, t, custom)
+        # 钢针清单（给「钢针修改器」区块）：只收 damage/kinetic 带 lanzOdermatt* 的弹。
+        # weight = 写回时 bullet 节点的路径（默认弹链 'bullet'，具名 section '弹链名/bullet'），
+        # 同时带上 blk/belt/index 让写回不依赖路径字符串（多弹位的炮也能定位）。
+        darts = []
+        for w in out:
+            for b in w["belts"]:
+                for bl in b["bullets"]:
+                    if not bl.get("dart"):
+                        continue
+                    darts.append({
+                        "unit": unit, "name": self.unit_name(unit),
+                        "blk": w["path"] or w["blk"], "belt": b["id"], "kind": b["kind"],
+                        "index": bl["i"], "weight": "bullet" if b["kind"] == "default"
+                                  else f"{b['id']}/bullet",
+                        "bulletName": bl["bulletName"], "bulletType": bl["bulletType"],
+                        **bl["dart"],
+                    })
         return {"unit": unit, "name": self.unit_name(unit), "kind": kind, "blk": rel,
                 "weapons": out, "cannons": cannons, "hardpoints": hardpoints,
-                "countermeasures": countermeasures,
+                "countermeasures": countermeasures, "darts": darts,
                 "wpcostKey": wkey, "mods": mods, "weaponPresets": wpreset,
                 "lang": {"file": W.LANG_WEAPONRY}}
 
@@ -3130,6 +4351,294 @@ class Store:
         if not rel:
             raise KeyError(f"找不到载具 {unit}")
         return rel, self.aces.load(rel)
+
+    # ---------------- 挂载自检（防「空挂载」）
+    def _slot_mount_weapon(self, slot, skip_blk=None):
+        """在该挂点的现有预设里找一个「带 emitter + blk」的完整 Weapon 骨架（深拷贝）。
+
+        模板预设若只是槽位交叉引用（Weapon{slot, preset}，没有 blk/emitter），照抄会得到
+        「有槽位、武器挂不上」的空挂载 —— 用这个函数换一个真挂点骨架。找不到返回 None。
+        """
+        for pr in W.all_of(slot, "WeaponPreset"):
+            if not isinstance(pr, dict):
+                continue
+            for w in W.all_of(pr, "Weapon"):
+                if not isinstance(w, dict):
+                    continue
+                b = (W.gvt(w, "blk") or "").strip()
+                if not b or not (W.gvt(w, "emitter") or "").strip():
+                    continue
+                if skip_blk and b == skip_blk:
+                    continue
+                one = W.copy.deepcopy(w)
+                for _bad in ("slot", "preset"):
+                    try:
+                        one.pop(Name.of(_bad), None)
+                    except Exception:
+                        pass
+                return one
+        return None
+
+    def _old_mount_weapon(self, tree, skip_blk=None):
+        """旧格式（weapon_presets）：从该机现有预设文件里找一个真挂点 Weapon 骨架（深拷贝）。
+
+        老格式单位的第一条预设常常是 Weapon{slot, preset} 交叉引用（没有 emitter），
+        所以还要从该机的新格式 WeaponSlots 预设里兜底借一个（同机模型上的挂点节点通用）。
+        """
+        def _skeleton(w):
+            if not isinstance(w, dict):
+                return None
+            b = (W.gvt(w, "blk") or "").strip()
+            if not b or not (W.gvt(w, "emitter") or "").strip():
+                return None
+            if skip_blk and b == skip_blk:
+                return None
+            one = W.copy.deepcopy(w)
+            for _bad in ("slot", "preset"):
+                try:
+                    one.pop(Name.of(_bad), None)
+                except Exception:
+                    pass
+            return one
+
+        wps = W.first(tree, "weapon_presets")
+        for p in W.all_of(wps, "preset"):
+            if not isinstance(p, dict):
+                continue
+            pb = W.gvt(p, "blk")
+            if not pb:
+                continue
+            try:
+                prel = self.aces.resolve(pb)
+                ptree = self.aces.load(prel) if prel else None
+            except Exception:
+                ptree = None
+            if not isinstance(ptree, dict):
+                continue
+            for w in W.all_of(ptree, "Weapon"):
+                one = _skeleton(w)
+                if one is not None:
+                    return one
+        # 兜底：从新格式 WeaponSlots 的预设里借骨架（单位同时存在两套结构时）
+        ws = W.first(tree, "WeaponSlots")
+        for slot in W.all_of(ws, "WeaponSlot"):
+            if not isinstance(slot, dict):
+                continue
+            for pr in W.all_of(slot, "WeaponPreset"):
+                if not isinstance(pr, dict):
+                    continue
+                for w in W.all_of(pr, "Weapon"):
+                    one = _skeleton(w)
+                    if one is not None:
+                        return one
+        return None
+
+    def _mount_selftest(self, holders, weapon_rel, unit=""):
+        """挂载结果的写前自检（引擎口径，专治「预设建了、里面是空槽」）：
+
+        * 每组预设里至少 1 个 Weapon；
+        * 该 Weapon 的 blk 必须就是本次新增的武器文件（调用方在 put_new 之前调用这里，
+          所以只查结构；登记后再查路径是否真的进了成员表）；
+        * emitter 必须非空（模型上找不到挂点节点 = 槽位在、武器挂不上）。
+        任一不满足 → 直接抛中文错误；调用方此时还没写内存/归档，等于「明确报错、不落盘」。
+        """
+        wrel = str(weapon_rel or "").strip()
+        if not wrel:
+            raise KeyError("挂载失败：缺新武器文件路径")
+        if wrel != wrel.lower():
+            raise KeyError(f"挂载失败：新武器路径必须全小写（{wrel}），否则引擎读不到")
+        if not holders:
+            raise KeyError("挂载失败：没有生成任何预设节点")
+        for pt in holders:
+            ws = [w for w in W.all_of(pt, "Weapon") if isinstance(w, dict)]
+            if not ws:
+                raise KeyError("挂载失败：生成的预设里没有任何 Weapon 节点（会变成空挂载），已中止")
+            good = 0
+            for w in ws:
+                b = (W.gvt(w, "blk") or "").strip()
+                em = (W.gvt(w, "emitter") or "").strip()
+                if b == wrel and em:
+                    good += 1
+            if not good:
+                raise KeyError(
+                    "挂载失败：预设里的 Weapon 缺 emitter 或没指向新武器文件"
+                    f"（{unit or '该机'}，新武器 {wrel}）。已中止，未写入任何改动。")
+        return True
+
+    # ---------------- 挂载行（wpcost）自检 / 旧数据修复
+    def _mount_ammo_node(self, rel, depth=0):
+        """武器文件 → 真正的弹药节点（bomb/rocket）+ 所属树。
+
+        容器（containers/*.blk，`container:b=true` + `blk` 引用）本身没有 bomb/rocket 块，
+        必须按引用递归解出里面的真实弹药；否则 weaponmask/质量/伤害会沿用模板（通常是炸弹）
+        的值（实测 LAU-115×AIM-120 被写成 weaponmask=12/2，正确应为 130）。解不出返回 (None, tree)。
+        """
+        try:
+            tree = self.aces.load(rel)
+        except Exception:
+            return None, None
+        if not isinstance(tree, dict):
+            return None, tree
+        node = W.rocket_of(tree)
+        if not isinstance(node, dict):
+            node = W.first(tree, "bomb")
+        if isinstance(node, dict):
+            return node, tree
+        if depth < 4 and bool(W.gv(tree, "container")):
+            ref = W.gvt(tree, "blk") or ""
+            if ref:
+                nxt = self.aces.resolve(ref)
+                if nxt:
+                    return self._mount_ammo_node(nxt, depth + 1)
+        return None, tree
+
+    def _weapon_kind_of(self, node):
+        """弹药节点 → (weaponmask 类别位, bulletType)。"""
+        bt = str(W.gvt(node, "bulletType") or "").lower() if isinstance(node, dict) else ""
+        if "aam" in bt:
+            return 0x82, bt          # CANNON(0x2) | AAM(0x80)
+        if "atgm" in bt:
+            return 0x40, bt
+        if "guided" in bt and "bomb" in bt:
+            return 0x200, bt
+        if "bomb" in bt:
+            return 0x8, bt
+        if "rocket" in bt:
+            return 0x20, bt
+        return None, bt
+
+    def _mount_row_selftest(self, unit, row_name, row, unit_tree):
+        """挂载行的写前自检（防「对局里弹药 0 发 / 列表里空行不可用」）：
+
+        * 行名必须与载具 blk 里的预设名一一对应（游戏按 wpcost 键反查载具预设）；
+        * 免费行（value<=0）不得带 maxCount / validIfBought —— 游戏用
+          wp_get_weapon_max_count 读 maxCount，对局会按「0/maxCount」判弹药不足并拒绝出击
+          （respawn.nut → msgbox/zero_ammo_warning）。原版 13353 条免费整机预设行都不带。
+        """
+        name = str(row_name or "")
+        if not isinstance(row, dict):
+            raise KeyError(f"挂载失败：wpcost 行 {name} 没建成，已中止")
+        metas = set()
+        wps = W.first(unit_tree, "weapon_presets")
+        for p in W.all_of(wps, "preset"):
+            if isinstance(p, dict):
+                metas.add(str(W.gvt(p, "name") or ""))
+        for slot in W.all_of(W.first(unit_tree, "WeaponSlots"), "WeaponSlot"):
+            if not isinstance(slot, dict):
+                continue
+            for pr in W.all_of(slot, "WeaponPreset"):
+                if isinstance(pr, dict):
+                    metas.add(str(W.gvt(pr, "name") or ""))
+        if name not in metas:
+            raise KeyError(
+                f"挂载失败：wpcost 行 {name} 在载具 {unit} 的预设里找不到同名条目"
+                "（游戏里会是一行没有武器的空挂载），已中止")
+        if (W.num_plain(W.gv(row, "value")) or 0) <= 0:
+            for bad in ("maxCount", "validIfBought"):
+                if W.gv(row, bad) is not None:
+                    raise KeyError(
+                        f"挂载失败：免费挂载行 {name} 不能带 {bad}"
+                        "（对局会按弹药 0 发判定、拒绝出击），已中止")
+        return True
+
+    def _is_new_member(self, pkg, rel):
+        """rel 是不是 put_new 登记的新成员（只有新成员能 remove_new，删原厂成员会坏归档）。"""
+        rel = str(rel or "").replace("\\", "/").lstrip("/")
+        key = "_orig_paths_" + getattr(pkg, "key", "pkg")
+        if not hasattr(self, key):
+            try:
+                setattr(self, key, {str(i.path).replace("\\", "/") for i in pkg.arch.info_map.values()})
+            except Exception:
+                setattr(self, key, set())
+        return rel not in getattr(self, key)
+
+    def _repair_legacy_mounts(self):
+        """开机修复旧版工具写坏的挂载行（幂等，改的是内存，用户安装后落盘）：
+
+        1) 免费整机预设行里多余的 maxCount/validIfBought 去掉（否则对局拒绝出击）；
+        2) 删掉工具命名风格（_user/_fix/_v2 结尾）但载具里已无同名预设的「孤儿行」。
+        """
+        try:
+            wc = self.char.load(W.WPC)
+        except Exception:
+            return 0
+        bad_shape = orphan = 0
+        for unit in list(wc.keys()):
+            u = W.first(wc, unit)
+            ws2 = W.first(u, "weapons") if isinstance(u, dict) else None
+            if not isinstance(ws2, dict):
+                continue
+            # 1) 坏形态：免费行带 maxCount+validIfBought（全库只有工具造的那几条）
+            for k in list(ws2.keys()):
+                e = W.first(ws2, k)
+                if not isinstance(e, dict) or bool(W.gv(e, "isWeaponForCustomSlot")):
+                    continue
+                if W.gv(e, "maxCount") is None or W.gv(e, "validIfBought") is None:
+                    continue
+                if (W.num_plain(W.gv(e, "value")) or 0) > 0:
+                    continue
+                if (W.gvt(e, "reqModification") or "").strip():
+                    continue
+                for bad in ("maxCount", "validIfBought"):
+                    try:
+                        e.pop(Name.of(bad), None)
+                    except Exception:
+                        pass
+                bad_shape += 1
+            # 2) 孤儿行：wpcost 有键但载具里没有同名预设（只清工具命名风格的，原厂行不动）
+            # 先按名字筛候选，没候选的载具不加载机体 blk（否则开机要解 1600+ 份 blk，太慢）
+            cand = [str(k) for k in ws2.keys()
+                    if re.search(r"(_user\d*|_fix|_v2)$", str(k), re.I)
+                    and isinstance(W.first(ws2, k), dict)
+                    and not bool(W.gv(W.first(ws2, k), "isWeaponForCustomSlot"))]
+            if not cand:
+                continue
+            try:
+                _kind, rel = self.unit_rel(str(unit))
+            except Exception:
+                rel = None
+            if not rel:
+                continue
+            try:
+                tree = self.aces.load(rel)
+            except Exception:
+                continue
+            names = set()
+            for p in W.all_of(W.first(tree, "weapon_presets"), "preset"):
+                if isinstance(p, dict):
+                    names.add(str(W.gvt(p, "name") or ""))
+            for slot in W.all_of(W.first(tree, "WeaponSlots"), "WeaponSlot"):
+                if not isinstance(slot, dict):
+                    continue
+                for pr in W.all_of(slot, "WeaponPreset"):
+                    if isinstance(pr, dict):
+                        names.add(str(W.gvt(pr, "name") or ""))
+            cp = W.first(ws2, "custom_presets")
+            if isinstance(cp, dict):
+                for slot in W.all_of(cp, "slot"):
+                    if isinstance(slot, dict):
+                        for k2 in slot.keys():
+                            if str(k2) != "index":
+                                names.add(str(k2))
+            for k in list(ws2.keys()):
+                e = W.first(ws2, k)
+                if not isinstance(e, dict) or bool(W.gv(e, "isWeaponForCustomSlot")):
+                    continue
+                name = str(k)
+                if name in names or name == "custom_presets":
+                    continue
+                if not re.search(r"(_user\d*|_fix|_v2)$", name, re.I):
+                    continue
+                ws2.pop(Name.of(name), None)
+                orphan += 1
+        if bad_shape or orphan:
+            self.char.put(W.WPC, wc)
+            try:
+                note(f"修复旧版挂载行：坏形态 {bad_shape} 条 / 孤儿行 {orphan} 条"
+                     "（点「安装」后落盘；修好后对局可直接出击）")
+            except Exception:
+                pass
+        return bad_shape + orphan
 
     # ---------------- 写：一批改动
     def apply(self, payload):
@@ -3644,6 +5153,90 @@ class Store:
                          kinetic=ch.get("kinetic"))
             self.aces.put(rel, gun)
             return {"blk": rel, "belt": ch["belt"], "index": idx}
+
+        if kind == "dart_pen":
+            """钢针（APFSDS）穿深写回：只写 Lanz-Odermatt 分支的弹，绝不补写 demarre*。
+
+            payload: {unit, blk, weight:'bullet' 或 '弹链/bullet', workingLength, density,
+                      material, speed, belt?, index?}
+            写点：bullet/damage/kinetic/{lanzOdermattWorkingLength, lanzOdermattDensity,
+            lanzOdermattMaterial} + bullet/speed（初速）。mass / caliber / damageCaliber
+            不参与 LO 公式，这里刻意不动它们。材质变了且没显式给密度 → 按标准密度同步，
+            避免「材质=钢、密度=17500」这种不自洽数据。
+            """
+            rel, gun = self._gun(ch["blk"])
+            if ch.get("belt"):
+                belt = self._belt(gun, ch["belt"])
+                idx = int(ch.get("index") or 0)
+                if idx < 0 or idx >= len(belt["bullets"]):
+                    raise KeyError("弹序号越界")
+                bn = belt["bullets"][idx]
+            else:
+                weight = str(ch.get("weight") or "bullet").strip()
+                node = gun
+                for seg in weight.split("/"):
+                    seg = seg.strip()
+                    if not seg:
+                        continue
+                    node = W.first(node, seg)
+                    if not isinstance(node, dict):
+                        raise KeyError(f"找不到 bullet 节点：{weight}")
+                bn = node
+            if not isinstance(bn, dict):
+                raise KeyError("目标不是 bullet 节点")
+            dmg = W.first(bn, "damage")
+            kin = W.first(dmg, "kinetic") if isinstance(dmg, dict) else None
+            if not isinstance(kin, dict) or W.first(kin, "lanzOdermattWorkingLength") is None:
+                raise KeyError("这一发没有 lanzOdermatt* 字段（不是钢针 / 引擎走德马尔分支），拒绝写入")
+            wrote = []
+            def _num(key, cn):
+                """取一个数值字段：空 → None；非数字 → 中文报错（别把 Python 异常直接抛给前端）。"""
+                raw = ch.get(key)
+                if raw in (None, ""):
+                    return None
+                try:
+                    return float(raw)
+                except (TypeError, ValueError):
+                    raise ValueError(f"{cn} 不是有效数值：{raw!r}")
+            # ── 1) 先解析 + 校验全部入参（任何一项不合法就整体拒绝，绝不留下半写状态）
+            mat = str(ch.get("material") or "").strip()
+            if mat and mat not in LO_MATERIAL_DENSITY:
+                raise ValueError("材质只能是 " + " / ".join(LO_MATERIAL_DENSITY) + f"（收到 {mat}）")
+            rho = _num("density", "密度")
+            if rho is not None and not (1000.0 <= rho <= 25000.0):
+                raise ValueError(f"密度 {rho:g} 超出合理范围（1000~25000 kg/m³）")
+            L = _num("workingLength", "工作长度")
+            if L is not None and not (10.0 <= L <= LO_MAX_WORKING_LENGTH):
+                raise ValueError(f"工作长度 {L:g} 超出合理范围（10~{LO_MAX_WORKING_LENGTH:g} mm）")
+            v = _num("speed", "初速")
+            if v is not None and not (100.0 <= v <= 3000.0):
+                raise ValueError(f"初速 {v:g} 超出合理范围（100~3000 m/s）")
+            if not mat and rho is None and L is None and v is None:
+                raise KeyError("没有任何可写字段（workingLength/density/material/speed 全为空）")
+            old_mat = W.gvt(kin, "lanzOdermattMaterial") or ""
+            if mat and old_mat != mat and rho is None:
+                rho = LO_MATERIAL_DENSITY[mat]   # 材质切换 → 密度跟随标准值（保持自洽）
+            # ── 2) 落地写入
+            if mat:
+                W.set_str(kin, "lanzOdermattMaterial", mat)
+                wrote.append(f"material={mat}")
+                # 钢杆才写布氏硬度（全库 9 条 steel 全部 BHN=500；钨/铀杆不该有该字段）
+                if mat == "steel" and W.first(kin, "lanzOdermattBrinellHardnessNumber") is None:
+                    W.set_float(kin, "lanzOdermattBrinellHardnessNumber", 500.0)
+                    wrote.append("brinell=500")
+            if rho is not None:
+                W.set_float(kin, "lanzOdermattDensity", rho)
+                wrote.append(f"density={rho:g}")
+            if L is not None:
+                W.set_float(kin, "lanzOdermattWorkingLength", L)
+                wrote.append(f"workingLength={L:g}")
+            if v is not None:
+                W.set_float(bn, "speed", v)
+                wrote.append(f"speed={v:g}")
+            if not wrote:
+                raise KeyError("没有任何可写字段（workingLength/density/material/speed 全为空）")
+            self.aces.put(rel, gun)
+            return {"blk": rel, "wrote": wrote, "dart": self._dart_info(bn)}
 
         if kind == "bullet_mult":
             """整条弹链（或整门炮）按倍数放大：装药 / mass / 破片 countPortion。"""
@@ -4433,22 +6026,22 @@ class Store:
             src_rel = self.aces.resolve(src_blk)
             if not src_rel:
                 raise KeyError(f"源武器不存在：{src_blk}")
-            # ---- a) 复制武器文件
+            # ---- a) 复制武器文件（只建树；校验通过才登记 → 失败不留半成品）
             src_tree = self.aces.load(src_rel)
-            new_rel = src_rel.rsplit("/", 1)[0] + "/" + new_id + ".blk"
+            base_rel = src_rel.rsplit("/", 1)[0]
+            new_rel = base_rel + "/" + new_id + ".blk"
             if self.aces.resolve(new_rel):
                 # 同一种弹药加多次时自动换名（_user → _user2 → _user3…），别报错打断操作
                 _base = new_id
                 _n = 2
-                while self.aces.resolve(src_rel.rsplit("/", 1)[0] + "/" + f"{_base}{_n}" + ".blk"):
+                while self.aces.resolve(base_rel + "/" + f"{_base}{_n}" + ".blk"):
                     _n += 1
                 new_id = f"{_base}{_n}"
-                new_rel = src_rel.rsplit("/", 1)[0] + "/" + new_id + ".blk"
+                new_rel = base_rel + "/" + new_id + ".blk"
             nt = W.copy.deepcopy(src_tree)
             rn = W.rocket_of(nt)
             if rn is not None:
                 W.set_str(rn, "bulletName", new_id)
-            self.aces.put_new(new_rel, nt)
             # 源武器的挂载 trigger（导弹 aam / 空地 atgm / 火箭 rockets / 炸弹 bombs …）
             # 容器按它引用的弹药递归。挂载 Weapon 块的 trigger 必须匹配，否则游戏不识别。
             trig = W.weapon_trigger(src_tree, src_rel)
@@ -4460,11 +6053,14 @@ class Store:
                         trig = W.weapon_trigger(cref_tree, cref)
                     except Exception:
                         pass
-            # ---- b) 挂到机体挂点
-            _k, urel = self.unit_rel(unit)
-            tree = self.aces.load(urel)
+            # ---- b) 挂到机体挂点（在 unit 树的深拷贝上改；全部自检通过才 put）
+            urel, _utree = self._unit_tree(unit)   # 找不到机体 blk 就明确报错（别让 load(None) 抛文件错误）
+            tree = W.copy.deepcopy(_utree)
             attached = None
             mount_count = 1                  # 该预设里新弹药挂几发（旧格式分支按 Weapon 节点数覆盖）
+            preset_rel = None                # 旧格式：新建的 preset 文件（weaponPresets/<id>.blk）
+            new_preset_tree = None
+            weapon_holders = []              # 待写前自检的「含 Weapon 列表」节点
             ws = W.first(tree, "WeaponSlots")
             if slot_index is not None and isinstance(ws, dict):
                 for slot in W.all_of(ws, "WeaponSlot"):
@@ -4507,9 +6103,16 @@ class Store:
                             one.pop(Name.of(_bad), None)
                         except Exception:
                             pass
+                    # 骨架必须带 emitter（模型上的挂点节点名）。模板若是 slot/preset 交叉引用，
+                    # 照抄会得到「有槽位、挂不上」的空挂载 → 换一个真挂点骨架；找不到就报错。
+                    if not (W.gvt(one, "emitter") or "").strip():
+                        alt = self._slot_mount_weapon(slot, skip_blk=src_blk)
+                        if alt is not None:
+                            one = alt
                     W.set_str(one, "blk", new_rel)
                     W.set_str(one, "trigger", trig)
                     new_preset[Name.of("Weapon")] = [one]
+                    weapon_holders.append(new_preset)
                     mount_count = 1
                     cur = list(slot.get(Name.of("WeaponPreset")) or [])
                     slot[Name.of("WeaponPreset")] = cur + [new_preset]
@@ -4542,11 +6145,9 @@ class Store:
                         except Exception:
                             continue
                     if tmpl_weapon is None:
-                        raise KeyError(f"{unit} 找不到可复制的 Weapon 模板 preset")
+                        raise KeyError(f"{unit} 找不到可复制的 Weapon 模板 preset"
+                                       "（该机没有可挂载的预设结构，不能挂弹药）")
                     mount_count = 1
-                    # 改 Weapon：blk = 新武器文件、trigger = 源武器类别对应值；容器则 emitter = 容器第一个 emitter
-                    W.set_str(tmpl_weapon, "blk", new_rel)
-                    W.set_str(tmpl_weapon, "trigger", trig)
                     # 旧格式（weapon_presets）的 Weapon 不能带 slot/preset（那是 WeaponSlots 专用），
                     # 残留会让游戏解析成「无挂载」。
                     for _bad in ("slot", "preset"):
@@ -4554,29 +6155,75 @@ class Store:
                             tmpl_weapon.pop(Name.of(_bad), None)
                         except Exception:
                             pass
+                    # 骨架必须是「真挂点」：带 emitter。像 il-2 这类单位的第一条预设是
+                    # Weapon{slot, preset} 交叉引用（没有 emitter），照抄 = 空挂载 → 换骨架。
+                    if not (W.gvt(tmpl_weapon, "emitter") or "").strip():
+                        alt = self._old_mount_weapon(tree, src_blk)
+                        if alt is not None:
+                            tmpl_weapon = alt
+                    # 改 Weapon：blk = 新武器文件、trigger = 源武器类别对应值；容器则 emitter = 容器第一个 emitter
+                    W.set_str(tmpl_weapon, "blk", new_rel)
+                    W.set_str(tmpl_weapon, "trigger", trig)
+                    # 旧格式 AAM/ATGM 预设的标准形态（external + separate）；缺了列表能显示但很难挂上
+                    if trig in ("aam", "atgm"):
+                        W.set_bool(tmpl_weapon, "external", True)
+                        W.set_bool(tmpl_weapon, "separate", True)
                     try:
-                        ntree = self.aces.load(self.aces.resolve(new_rel))
-                        nems = [W.gvt(e) for e in W.all_of(ntree, "emitter")]
+                        nems = [W.gvt(e) for e in W.all_of(nt, "emitter")]
                         if nems:
                             W.set_str(tmpl_weapon, "emitter", nems[0])
                     except Exception:
                         pass
-                    # 新配置文件（deepcopy 模板 preset 的骨架，只留 Weapon）
+                    # 新配置文件只保留 Weapon（模板预设文件里的其它顶层键不能带过来，
+                    # 否则会把模板整机挂载也复制一份）
                     preset_rel = "gamedata/flightmodels/weaponpresets/%s.blk" % new_id
-                    new_preset_tree = W.copy.deepcopy(self.aces.load(self.aces.resolve(W.gvt(tmpl_preset, "blk"))))
-                    for k in list(new_preset_tree.keys()):
-                        del new_preset_tree[k]
+                    new_preset_tree = W.DictSection()
                     new_preset_tree[Name.of("Weapon")] = [tmpl_weapon]
-                    self.aces.put_new(preset_rel, new_preset_tree)
-                    # preset 条目（deepcopy 模板 preset，改 name/blk）
-                    np = W.copy.deepcopy(tmpl_preset)
-                    W.set_str(np, "name", new_id)
-                    W.set_str(np, "blk", preset_rel)
+                    weapon_holders.append(new_preset_tree)
+                    # 新 preset 条目**不能整条照抄模板**：模板的 weaponConfig 描述的是模板弹药
+                    # （工具/游戏两边都会按旧弹药解析 → 图标/数量错，严重时整条预设解析不出武器），
+                    # reqModification 还会把新挂载锁在无关改装件后面。这里重建 weaponConfig。
+                    preset_entry = W.copy.deepcopy(tmpl_preset)
+                    W.set_str(preset_entry, "name", new_id)
+                    W.set_str(preset_entry, "blk", preset_rel)
+                    try:
+                        preset_entry.pop(Name.of("reqModification"), None)
+                    except Exception:
+                        pass
+                    wc_node = W.first(preset_entry, "weaponConfig")
+                    if isinstance(wc_node, dict):
+                        for _k2 in list(wc_node.keys()):
+                            del wc_node[_k2]
+                        cfg_w = W.DictSection()
+                        W.set_str(cfg_w, "blk", new_rel)
+                        W.set_float(cfg_w, "amountPerTier", 1.0)
+                        _icon = ""
+                        try:
+                            _nnode = W.first(nt, "bomb")
+                            if not isinstance(_nnode, dict):
+                                _nnode = W.rocket_of(nt)
+                            if isinstance(_nnode, dict):
+                                _icon = str(W.gvt(_nnode, "iconType") or "")
+                        except Exception:
+                            _icon = ""
+                        if _icon:
+                            W.set_str(cfg_w, "iconType", _icon)
+                        wc_node[Name.of("Weapon")] = [cfg_w]
                     cur = list(wps.get(Name.of("preset")) or [])
-                    wps[Name.of("preset")] = cur + [np]
-                    attached = f"weapon_presets/{new_id}"
+                    wps[Name.of("preset")] = cur + [preset_entry]
+                    attached = "weapon_presets/%s" % new_id
             if attached is None:
                 raise KeyError(f"{unit} 没有可追加的挂点结构（WeaponSlots / weapon_presets 都没有）")
+            # ---- b2) 写前自检（引擎口径）：预设里必须有「blk 能解析 + 有挂点 emitter」的 Weapon。
+            # 造出空预设 = 游戏里多一个空挂载；宁可明确报错也不写。
+            self._mount_selftest(weapon_holders, new_rel, unit)
+            # 自检通过才登记进内存（此后不再有会失败的步骤）
+            self.aces.put_new(new_rel, nt)
+            if preset_rel:
+                self.aces.put_new(preset_rel, new_preset_tree)
+            for _rel in ([new_rel] + ([preset_rel] if preset_rel else [])):
+                if _rel not in self.aces.paths():
+                    raise KeyError(f"挂载失败：新文件 {_rel} 未登记进归档成员表（引擎会读不到 → 空挂载）")
             self.aces.put(urel, tree)
             # ---- c) wpcost
             wkey = self.wpcost_key(unit)
@@ -4602,27 +6249,29 @@ class Store:
                     ent = W.first(ws2, new_key)
                     if isinstance(ent, dict):
                         try:
-                            nt = self.aces.load(self.aces.resolve(new_rel))
-                            node = W.rocket_of(nt) or W.first(nt, "bomb")
-                            bt = str(W.gvt(node, "bulletType") or "").lower() if isinstance(node, dict) else ""
-                            if "aam" in bt:
-                                W.set_int(ent, "weaponmask", 0x82)   # CANNON|AAM
-                                if W.gvt(ent, "aamGuidanceType") is None:
+                            node, _ = self._mount_ammo_node(new_rel)   # 容器按引用解出真实弹药
+                            mask, bt = self._weapon_kind_of(node)
+                            if mask:
+                                W.set_int(ent, "weaponmask", int(mask))
+                                if "aam" in bt and W.gvt(ent, "aamGuidanceType") is None:
                                     W.set_str(ent, "aamGuidanceType", "default")
-                            elif "atgm" in bt:
-                                W.set_int(ent, "weaponmask", 0x40)
-                            elif "rocket" in bt:
-                                W.set_int(ent, "weaponmask", 0x20)
-                            elif "bomb" in bt:
-                                W.set_int(ent, "weaponmask", 0x200 if "guided" in bt else 0x8)
-                            one_mass = W.num_plain(W.gv(node, "mass"))
+                            one_mass = W.num_plain(W.gv(node, "mass")) if isinstance(node, dict) else None
+                            one_yield = W.num_plain(W.gv(node, "explosiveMass")) if isinstance(node, dict) else None
                             if one_mass:
                                 W.set_float(ent, "totalBombRocketMass", float(one_mass) * max(1, mount_count))
-                            # 新条目也别带改装件门槛
+                            if one_yield:
+                                W.set_int(ent, "weaponDamage", int(round(float(one_yield) * 100)))
+                            # 新条目也别带改装件门槛；免费行不得带 maxCount/validIfBought
                             try:
                                 ent.pop(Name.of("reqModification"), None)
                             except Exception:
                                 pass
+                            if (W.num_plain(W.gv(ent, "value")) or 0) <= 0:
+                                for _bad in ("maxCount", "validIfBought"):
+                                    try:
+                                        ent.pop(Name.of(_bad), None)
+                                    except Exception:
+                                        pass
                         except Exception:
                             pass
                     cp = W.first(ws2, "custom_presets")
@@ -4661,58 +6310,51 @@ class Store:
                             break
                         if isinstance(tmpl, dict):
                             np = W.copy.deepcopy(tmpl)
-                            # 统计字段按新弹药的实际值覆盖（类别位/数量/质量/伤害/图标）
-                            try:
-                                dd = self._weapon_detail(new_rel)
-                                node_d = dd.get("bomb") or dd.get("rocket") or {}
-                                one_mass = node_d.get("mass") if isinstance(node_d, dict) else None
-                                one_yield = node_d.get("explosiveMass") if isinstance(node_d, dict) else None
-                                # 类别位按新弹药的 bulletType 判定（category 值有 missile_aam 等多种写法）
-                                bt = ((node_d.get("bulletType") if isinstance(node_d, dict) else "") or "").lower()
-                                if "aam" in bt:
-                                    mask = 0x82      # CANNON(0x2) | AAM(0x80)：原厂 AAM 预设都带机炮位
-                                elif "atgm" in bt:
-                                    mask = 0x40
-                                elif "guided" in bt and "bomb" in bt:
-                                    mask = 0x200
-                                elif "bomb" in bt:
-                                    mask = 0x8
-                                elif "rocket" in bt:
-                                    mask = 0x20
-                                else:
-                                    mask = {"bomb": 8, "rocket": 32, "atgm": 64, "aam": 128,
-                                            "guided_bomb": 512, "gunpod": 1024}.get(dd.get("category"))
-                                if mask:
-                                    W.set_int(np, "weaponmask", int(mask))
-                                # AAM 相关补充字段（原厂 AAM 预设都有，缺了不致命但显示/引导异常）
-                                if "aam" in bt:
-                                    try:
-                                        if W.gvt(np, "aamGuidanceType") is None:
-                                            W.set_str(np, "aamGuidanceType", "default")
-                                    except Exception:
-                                        pass
-                                if W.gv(np, "maxCount") is None:
-                                    W.set_int(np, "maxCount", 30)
-                                if W.gv(np, "validIfBought") is None:
-                                    W.set_bool(np, "validIfBought", True)
-                                W.set_int(np, "totalBombCount", int(max(1, mount_count)))
-                                if one_mass:
-                                    W.set_float(np, "totalBombRocketMass",
-                                                float(one_mass) * max(1, mount_count))
-                                if one_yield:
-                                    W.set_int(np, "weaponDamage", int(round(float(one_yield) * 100)))
-                            except Exception:
-                                pass
+                            # 统计字段必须按「新弹药的真实值」重算：容器（LAU-115×AIM-120 这类）
+                            # 本身没有 bomb/rocket 块，要按 blk 引用递归解出里面的弹药；否则会沿用
+                            # 模板的炸弹 mask/质量/伤害（实测容器 AAM 被写成 weaponmask=12 或 2）。
+                            node_d, _ = self._mount_ammo_node(new_rel)
+                            mask, bt = self._weapon_kind_of(node_d)
+                            if mask:
+                                W.set_int(np, "weaponmask", int(mask))
+                            if "aam" in bt:
+                                W.set_str(np, "aamGuidanceType", "default")
+                            one_mass = W.num_plain(W.gv(node_d, "mass")) if isinstance(node_d, dict) else None
+                            one_yield = W.num_plain(W.gv(node_d, "explosiveMass")) if isinstance(node_d, dict) else None
+                            W.set_int(np, "totalBombCount", int(max(1, mount_count)))
+                            if one_mass:
+                                W.set_float(np, "totalBombRocketMass",
+                                            float(one_mass) * max(1, mount_count))
+                            if one_yield:
+                                W.set_int(np, "weaponDamage", int(round(float(one_yield) * 100)))
                             # 自定义预设不该被改装件门槛挡掉
                             try:
                                 np.pop(Name.of("reqModification"), None)
                             except Exception:
                                 pass
+                            # 普通整机预设行是「免费行」：原版 13353 条全是 value=0、且**不带**
+                            # maxCount/validIfBought。maxCount 会被 wp_get_weapon_max_count 读走，
+                            # 对局按「0/30」判弹药不足 → respawn.nut 弹 zero_ammo_warning 拒绝出击。
+                            # 只有 value>0 的可购买挂载才允许带这两个字段。
+                            W.set_int(np, "value", 0)
+                            for _bad in ("maxCount", "validIfBought"):
+                                try:
+                                    np.pop(Name.of(_bad), None)
+                                except Exception:
+                                    pass
                             sw = W.first(np, "sum_weapons")
                             if isinstance(sw, dict):
                                 for kk in list(sw.keys()):
                                     del sw[kk]
                                 sw[Name.of(new_key)] = [Int(max(1, mount_count))]
+                            elif W.first(ws2, new_key) is not None:
+                                # 模板没有 sum_weapons（如 me-262 的默认预设），但这次确实新建了
+                                # 该弹药的 wpcost 条目 → 补一条账目，和带 sum_weapons 的原版整机预设
+                                # 保持一致（旧格式整机预设的弹药统计就靠它）。
+                                sw = W.DictSection()
+                                sw[Name.of(new_key)] = [Int(max(1, mount_count))]
+                                np[Name.of("sum_weapons")] = [sw]
+                            self._mount_row_selftest(unit, new_id, np, tree)
                             ws2[Name.of(new_id)] = [np]
                 self.char.put(W.WPC, wc)
             return {"blk": src_rel, "newRel": new_rel, "newId": new_id,
@@ -4774,6 +6416,10 @@ class Store:
                             continue
                         if preset_name and W.gvt(pr, "name") == preset_name:
                             removed.append(W.gvt(pr, "name"))
+                            _pblk = W.gvt(pr, "blk")
+                            _prel = self.aces.resolve(_pblk) if _pblk else None
+                            if _prel and self._is_new_member(self.aces, _prel):
+                                self.aces.remove_new(_prel)   # 预设文件一起删，否则又成孤儿
                             continue
                         pblk = W.gvt(pr, "blk")
                         prel = self.aces.resolve(pblk) if pblk else None
@@ -4804,6 +6450,11 @@ class Store:
                         names = {str(x) for x in removed}
                         if preset_name:
                             names.add(str(preset_name))
+                        # 旧格式的 wpcost「整机预设行」必须一起删，否则游戏挂载列表里会留下
+                        # 一行找不到同名预设的「孤儿行」（选中=空挂载/不可用）。
+                        for _nm in list(names):
+                            if _nm and _nm != "index" and W.first(ws2, _nm) is not None:
+                                ws2.pop(Name.of(_nm), None)
                         akey = wpcost_weapon_key(blk) if blk else ""
                         cp = W.first(ws2, "custom_presets")
                         if isinstance(cp, dict):
@@ -5297,6 +6948,8 @@ class Store:
             "dirty": {p.key: p.dirty() for p in self.packages if p.edited},
             "lastInstall": self.last_install,
             "log": MSG[-40:],
+            # 跨国复制写 vehicles.json 时的目标格式（由游戏 backend/mod_loader.py 白名单决定）
+            "modLoader": self._cross_mod_probe(),
             "game": W.proc_running("aces.exe"),
             "python": W.python_running(),
             "work": str(W.WT_HOME),
@@ -5400,10 +7053,45 @@ class Handler(BaseHTTPRequestHandler):
                                         "branches": ["aviation", "helicopters", "army", "ships", "boats"]})
             if p == "/api/cross-mod":
                 # 跨国复制（mod 系统版）：Mod/wt_cross_nation/vehicles.json 的列表 + 国家
-                items = STORE._cross_mod_load()
+                # 0.9.5+ 条目里没有 base=母体（换壳后 base 是目标国同型车），所以额外补两条
+                # **仅供界面显示** 的派生字段（不回写文件）：unit=母体单位、country=目标国。
+                items = []
+                for ent in STORE._cross_mod_load():
+                    if not isinstance(ent, dict):
+                        continue
+                    item = dict(ent)
+                    try:
+                        spec = STORE._cross_mod_spec(ent)
+                    except Exception:
+                        spec = {}
+                    if "country" not in item and spec.get("country"):
+                        item["country"] = spec["country"]
+                    item["unit"] = spec.get("src") or item.get("base") or ""
+                    items.append(item)
+                # 可选 unit=：带出该载具在 catalog 里的本国（「复制载具」弹窗显示用）
+                unit = (parse_qs(urlparse(self.path).query).get("unit") or [""])[0].strip()
+                unit_country = ""
+                if unit:
+                    unit_country = str((_load_catalog().get(unit.lower()) or {}).get("country") or "")
+                    if not unit_country:
+                        # 隐藏载具不在 catalog：国别从工具单位索引推
+                        hit = next((u for u in (STORE.units or [])
+                                    if str(u.get("id") or "").lower() == unit.lower()), None)
+                        if hit:
+                            unit_country = COUNTRY_IDS.get(hit.get("country") or "", "")
+                probe = STORE._cross_mod_probe()
                 return self._send(200, {"items": items,
                                         "countries": list(REAL_COUNTRIES),
                                         "countryNames": COUNTRY_CN,
+                                        "unitCountry": unit_country,
+                                        "unitCountryName": COUNTRY_CN.get(unit_country, ""),
+                                        # 写入格式取决于游戏 backend/mod_loader.py 的版本
+                                        # 0.9.5=旧 schema(country/gold) / 0.9.5+=新 schema(换壳)
+                                        "modLoader": {"version": probe["version"],
+                                                      "schema": probe["schema"],
+                                                      "fields": list(probe["fields"]),
+                                                      "note": probe["note"],
+                                                      "path": probe["path"]},
                                         "modId": STORE.CROSS_MOD_ID})
             if p == "/api/country-changes":
                 # 改国籍清单（只动 wpcost.country，不碰科技树）
@@ -5442,6 +7130,18 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(404, {"error": "no icon"})
                 data, mime = got
                 return self._send(200, data, mime)
+            if p.startswith("/api/ammoicon/"):
+                # 只读：弹药图标（游戏原版 UI 图集 client/ui/atlases.vromfs.bin → gameuiskin/<bulletType>.avif）
+                # <name> = bulletType（如 ac_shell_tank / ap_ball_M2），?sub=ap 供退化映射用。
+                if STORE.busy:
+                    return self._send(503, {"error": "正在安装，稍等（打包中不能读归档）"})
+                _iname = unquote(p[len("/api/ammoicon/"):]).strip()
+                _iqs = parse_qs(urlparse(self.path).query)
+                _isub = (_iqs.get("sub") or [""])[0].strip()
+                _idata, _imime = STORE.ammoicon_bytes(_iname, _isub)
+                if _idata is None:
+                    return self._send(404, {"error": str(_imime)})
+                return self._send(200, _idata, _imime)
             if p.startswith("/api/unitimg/"):
                 # /api/unitimg/<kind>/<uid>  → 科技树侧视图 AVIF
                 rest = p[len("/api/unitimg/"):].split("/", 1)
@@ -5492,6 +7192,39 @@ class Handler(BaseHTTPRequestHandler):
                 if STORE.busy:
                     return self._send(503, {"error": "正在安装，稍等（打包中不能读归档）"})
                 return self._send(200, STORE.ammo_catalog(), gzip_ok=True)
+            if p == "/api/flag/list":
+                # 只读：全部可用国旗清单（86 面 = 10 主国家 + 76 面子国家 / 历史国旗）。
+                # 名称来自 lang/menu_options.csv 的 country_<code> 行；供「设置 → 科技树背景旗」选择器用。
+                if STORE.busy:
+                    return self._send(503, {"error": "正在安装，稍等（打包中不能读归档）"})
+                return self._send(200, STORE.flag_names(), gzip_ok=True)
+            if p.startswith("/api/flag/"):
+                # 只读：国旗图（科技树背景旗 / 对比器「选国家」卡片）。读游戏归档原图，绝不写任何数据。
+                # <code> 可为 10 主国家（usa/germany/…）或归档里任意子国家 / 历史国旗（germany_empire/russia/…）。
+                # ?kind=bg → 国卡上半部分主视觉（官方 new_rank_<c> 800×400 横幅，缺的依次退回
+                #             first_battle_<c> / country_<c>_controls_help；仅对 10 主国家可用）
+                if STORE.busy:
+                    return self._send(503, {"error": "正在安装，稍等（打包中不能读归档）"})
+                _code = p[len("/api/flag/"):].strip().lower()
+                _qs = parse_qs(urlparse(self.path).query)
+                _kind = (_qs.get("kind") or ["flag"])[0].strip().lower()
+                if _kind == "bg":
+                    _data, _mime, _used = STORE.country_bg_bytes(_code)
+                else:
+                    _data, _mime = STORE.flag_bytes(_code)
+                if _data is None:
+                    return self._send(404, {"error": str(_mime)})
+                return self._send(200, _data, _mime)
+            if p == "/api/ammo-detail":
+                # 只读：单份武器 blk 的完整明细（「弹药 / 弹道对比器」用）。
+                # 这里只 LOAD 归档 + 返回 JSON，绝不写 aces、不产生 change kind。
+                if STORE.busy:
+                    return self._send(503, {"error": "正在安装，稍等（打包中不能读归档）"})
+                qs = parse_qs(urlparse(self.path).query)
+                _blk = (qs.get("blk") or [""])[0].strip()
+                if not _blk:
+                    return self._send(400, {"error": "缺少 blk 参数"})
+                return self._send(200, STORE.ammo_detail(_blk), gzip_ok=True)
             if p == "/api/rack-library":
                 if STORE.busy:
                     return self._send(503, {"error": "正在安装，稍等（打包中不能读归档）"})
@@ -5653,6 +7386,19 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, rep)
                 if action == "remove":
                     rep = STORE._cross_mod_remove(payload.get("id") or "")
+                    return self._send(200, rep)
+                if action == "duplicate":
+                    # 复制载具：在本国高级载具栏复制 N 份
+                    rep = STORE._cross_mod_duplicate(
+                        payload.get("unit") or "", payload.get("count"),
+                        payload.get("gold"))
+                    return self._send(200, rep)
+                if action == "hidden-batch":
+                    # 隐藏载具（无 shopGroup）批量进高级栏；默认 dry-run
+                    rep = STORE._cross_mod_add_hidden(
+                        include_props=bool(payload.get("includeProps")),
+                        write=bool(payload.get("write")),
+                        gold=payload.get("gold"))
                     return self._send(200, rep)
                 return self._send(400, {"error": "unknown action"})
             return self._send(404, {"error": "not found"})

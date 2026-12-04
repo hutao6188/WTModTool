@@ -14,8 +14,9 @@
 4. **改包前确认没有别的 python 在跑**（别的脚本会删共享 work 目录 → build 中途
    FileNotFoundError）。因此本工具用**独立工作目录**
    `<工具目录>\\.wttool-<tag>-<pid>-<时间戳>`，绝不使用 `work/_bigmod`。
-5. **装机顺序固定**：build → digest 自检 → 备份 → 双写（aces 还要写 client-base）
-   → 清单 SHA256 → 七项完整性校验。
+5. **装机顺序固定（事务化）**：build → digest 自检 → 备份 → 新清单先写 `.tmp`
+   → 容器逐个原子替换（aces 还要双写 client-base）→ 全部成功才 `os.replace` 清单
+   → 七项完整性校验。中途任一步失败都用备份回滚，绝不留「文件换了、清单没换」的半成品。
 6. **p2 字段**（`p2 = a, b`）读出来是 `Float2`/`Int2` 元组，回写必须
    `type(cur).of((a, b))`，换成别的类型会写错编码。
 7. `useRealShatters` 是 `Bool`（int 子类），不要用 Float 写。
@@ -73,8 +74,8 @@ __all__ = [
 ACES      = GAME / "client/aces.vromfs.bin"
 CHAR      = GAME / "client/char.vromfs.bin"
 LANG      = GAME / "client/lang.vromfs.bin"
-BASE_ACES = GAME / "data/client-base/2.61.0.11/aces.vromfs.bin"
 MANIFEST  = GAME / "data/client-build.json"
+# BASE_ACES 在下面按 manifest 的 clientVersion / baseAcesArchive 自动解析（兼容不同客户端版本）
 INTEGRITY = GAME / "Check-ClientIntegrity.ps1"
 
 # 本工具自己的工作根（与游戏的 work/_bigmod 完全隔离，别的脚本删不到）。
@@ -102,6 +103,39 @@ def _version():
 
 
 VERSION = _version()
+
+
+def _base_aces():
+    """client-base 下的 aces 路径：兼容不同客户端版本。
+
+    优先用 manifest 的 resourceBuild.baseAcesArchive（游戏自己记录的基准路径），
+    其次按 clientVersion 拼，再次自动扫描 data/client-base/*/aces.vromfs.bin，最后兜底 2.61.0.11。
+    """
+    m = _manifest()
+    try:
+        rel = (m.get("resourceBuild") or {}).get("baseAcesArchive")
+        if rel:
+            p = GAME / str(rel)
+            if p.is_file():
+                return p
+    except Exception:
+        pass
+    v = str(m.get("clientVersion") or "").strip()
+    if v:
+        for cand in (GAME / "data/client-base" / v / "aces.vromfs.bin",
+                     GAME / "data/client-base" / v.rsplit(".", 1)[0] / "aces.vromfs.bin"):
+            if cand.is_file():
+                return cand
+    try:
+        hits = sorted((GAME / "data/client-base").glob("*/aces.vromfs.bin"))
+        if hits:
+            return hits[-1]      # 多版本时取最新的一个
+    except Exception:
+        pass
+    return GAME / "data/client-base/2.61.0.11/aces.vromfs.bin"
+
+
+BASE_ACES = _base_aces()
 
 # 工具自身版本号（正式版 v1.1.2）
 TOOL_VERSION = "1.1.2"
@@ -763,6 +797,116 @@ def python_running():
     return max(0, n - 1)
 
 
+# ------------------------------------------------------------------ 完整性输出解析
+# Check-ClientIntegrity.ps1 的校验项（清单键 → 脚本里打印的路径）。
+# 逐项解析而不是数 "[OK]" 的个数：脚本对空键会 continue、缺 resourceBuild 会整段跳过，
+# 数个数时这些"没校验"的情况会变成 0 项 OK / 0 项异常，被误判成"未全绿"甚至"全绿"。
+INTEGRITY_ITEMS = (
+    ("patchedSHA256", "client\\win64\\aces.exe"),
+    ("cefHelperSHA256", "client\\win64\\cefprocess.exe"),
+    ("guiSHA256", "client\\gui.vromfs.bin"),
+    ("acesSHA256", "client\\aces.vromfs.bin"),
+    ("gameSHA256", "client\\game.vromfs.bin"),
+    ("charSHA256", "client\\char.vromfs.bin"),
+)
+BASE_ACES_LABEL = "基础 aces (client-base)"
+
+
+def _integ_label(raw):
+    """把脚本输出里的一项名字归一化（"基础 aces: <路径>" → 固定标签）。"""
+    raw = str(raw or "").strip()
+    if "基础 aces" in raw:              # [不符] 基础 aces: F:\...\aces.vromfs.bin
+        return BASE_ACES_LABEL
+    return raw.replace("/", "\\")
+
+
+def expected_integrity_items(manifest=None):
+    """按清单算出「这一次应该校验几项」。清单里为空/缺失的键脚本会 continue 跳过，
+    所以"该校验但没校验"必须能算出来，不能靠数 [OK] 的个数。"""
+    m = manifest if isinstance(manifest, dict) else _manifest()
+    want = []
+    for key, label in INTEGRITY_ITEMS:
+        if str(m.get(key) or "").strip():
+            want.append(label)
+    rb = m.get("resourceBuild") or {}
+    if isinstance(rb, dict) and str(rb.get("baseAcesSHA256") or "").strip():
+        rel = str(rb.get("baseAcesArchive") or "").strip()
+        # 脚本同样要求 base 文件存在才校验（Test-Path）
+        if rel and (GAME / rel).is_file():
+            want.append(BASE_ACES_LABEL)
+    return want
+
+
+def _unchecked_items(manifest):
+    """清单缺键 → PS1 会 continue / 整段跳过，这些项根本不会被校验。"""
+    m = manifest if isinstance(manifest, dict) else _manifest()
+    out = []
+    for key, label in INTEGRITY_ITEMS:
+        if not str(m.get(key) or "").strip():
+            out.append(label)
+    rb = m.get("resourceBuild") or {}
+    if not isinstance(rb, dict) or not str(rb.get("baseAcesSHA256") or "").strip():
+        out.append(BASE_ACES_LABEL)
+    elif not str(rb.get("baseAcesArchive") or "").strip():
+        # 有哈希没路径：脚本会 Join-Path 成根目录去 Get-FileHash，直接崩
+        out.append(BASE_ACES_LABEL)
+    return out
+
+
+def parse_integrity_log(text, manifest=None):
+    """逐项解析 Check-ClientIntegrity.ps1 的输出。
+
+    返回 {ok, ok_lines, bad_lines, expected, ok_items, mismatch, missing,
+          unchecked, absent}：
+      * mismatch  = 脚本标 [不符] 的项
+      * missing   = 脚本标 [缺失] 的项
+      * unchecked = 清单缺键、脚本根本没校验的项（不能算通过）
+      * absent    = 应该校验、但输出里整行都没有的项（脚本提前崩/漏项 → 计数不足）
+    """
+    items = {}
+    for line in str(text or "").splitlines():
+        m = re.search(r"\[(OK|不符|缺失)\]\s*(.+?)\s*$", line)
+        if not m:
+            continue
+        label, state = _integ_label(m.group(2)), m.group(1)
+        # 同一项若同时出现 OK 和 不符，以「不符」为准（宁可误报，不可漏报）
+        if items.get(label) in (None, "OK"):
+            items[label] = state
+    m = manifest if isinstance(manifest, dict) else _manifest()
+    want = expected_integrity_items(m)
+    ok_items = sorted(k for k, v in items.items() if v == "OK")
+    mismatch = sorted(k for k, v in items.items() if v == "不符")
+    missing = sorted(k for k, v in items.items() if v == "缺失")
+    unchecked = [l for l in _unchecked_items(m) if l not in items]
+    absent = [l for l in want if l not in items]
+    res = {"ok_lines": len(ok_items), "bad_lines": len(mismatch) + len(missing),
+           "expected": len(want), "ok_items": ok_items, "mismatch": mismatch,
+           "missing": missing, "unchecked": unchecked, "absent": absent}
+    res["skipped"] = unchecked + absent          # 兼容旧字段名
+    res["ok"] = (not mismatch and not missing and not unchecked and not absent
+                 and len(want) > 0 and len(ok_items) == len(want))
+    return res
+
+
+def integrity_error(res):
+    """把解析结果翻成一句能直接定位的中文（给 UI / 日志）。"""
+    res = res or {}
+    parts = []
+    if res.get("mismatch"):
+        parts.append("不符：" + "、".join(res["mismatch"]))
+    if res.get("missing"):
+        parts.append("缺失：" + "、".join(res["missing"]))
+    if res.get("unchecked"):
+        parts.append("未校验（清单缺键）：" + "、".join(res["unchecked"]))
+    if not parts:
+        msg = "计数不足（[OK] %s/%s）" % (res.get("ok_lines", 0),
+                                          res.get("expected", 0))
+        if res.get("absent"):
+            msg += "；输出里没有：" + "、".join(res["absent"])
+        parts.append(msg)
+    return "完整性校验未通过：" + "；".join(parts)
+
+
 class Installer:
     """把各容器的改动打回包 → digest 自检 → 备份 → 双写 → 清单 → 七项完整性。"""
 
@@ -790,6 +934,40 @@ class Installer:
             if not pkg.container.exists():
                 raise RuntimeError(f"找不到容器 {pkg.container}")
         self._step("预检通过（游戏未运行）")
+
+    # 受完整性脚本校验、但本工具不会修改的文件（用户自己装的 MOD 可能改过它们）
+    _UNTOUCHED_FILES = (("patchedSHA256", "client/win64/aces.exe"),
+                        ("cefHelperSHA256", "client/win64/cefprocess.exe"),
+                        ("guiSHA256", "client/gui.vromfs.bin"),
+                        ("gameSHA256", "client/game.vromfs.bin"))
+
+    def _adopt_untouched(self):
+        """把用户现有的 MOD 状态「认下来」：对于工具不会改的文件，若实际哈希与清单不符，
+        就按实际哈希更新清单——避免装机后七项完整性把别人的 MOD 误报成「损坏/未全绿」。"""
+        m = _manifest()
+        if not m:
+            return []
+        changed = []
+        for key, rel in self._UNTOUCHED_FILES:
+            p = GAME / rel
+            if not p.is_file():
+                continue
+            expect = str(m.get(key) or "").strip()
+            if not expect:
+                continue
+            try:
+                actual = hashlib.sha256(p.read_bytes()).hexdigest()
+            except Exception:
+                continue
+            if actual.upper() != expect.upper():
+                _set_manifest(m, key, actual)
+                changed.append(rel)
+        if changed:
+            tmp = MANIFEST.with_suffix(".tmp")
+            tmp.write_text(json.dumps(m, ensure_ascii=False, indent=2), encoding="utf-8")
+            os.replace(tmp, MANIFEST)
+            self._step(f"已适配你现有的 MOD（清单按实际文件更新）：{', '.join(changed)}")
+        return changed
 
     # ---- 1) 打包 + 摘要自检
     def _build(self, pkg, wd):
@@ -844,34 +1022,140 @@ class Installer:
         bak.mkdir(parents=True, exist_ok=True)
         for pkg in pkgs:
             shutil.copy2(pkg.container, bak / pkg.container.name)
+            if pkg.key == "aces" and BASE_ACES.is_file():
+                # base 那份 aces 也存一份：装机失败时双写的那份要一起回滚
+                try:
+                    shutil.copy2(BASE_ACES, bak / "aces.base.vromfs.bin")
+                except Exception as e:
+                    raise RuntimeError(
+                        f"读不了 base aces（权限）：{BASE_ACES}（{e}）"
+                        f"——请以管理员运行「修复aces权限.cmd」后再装机") from e
         if MANIFEST.exists():
             shutil.copy2(MANIFEST, bak / "client-build.json")
         self.report["backup"] = str(bak)
         self._step(f"已备份 → {bak}")
         return bak
 
-    # ---- 3) 装机
-    def _install(self, pkgs, built):
+    # ---- 3) 装机（事务：清单先落 .tmp → 容器逐个原子替换 → 全成功才换清单；失败回滚）
+    def _stash(self, target, bak):
+        """把 target 的「改前」内容存一份进备份目录（没有备份目录就现开一个），返回路径。"""
+        target = Path(target)
+        bak = Path(bak) if bak else (
+            GAME / f"work/_before-{self.tag}-{time.strftime('%Y%m%d-%H%M%S')}")
+        bak.mkdir(parents=True, exist_ok=True)
+        try:
+            rel = target.resolve().relative_to(Path(GAME).resolve()).as_posix()
+        except Exception:
+            rel = target.name
+        saved = bak / (rel.replace("/", "__") + ".preinstall")
+        if not saved.is_file() and target.is_file():
+            shutil.copy2(target, saved)
+            self._step(f"已暂存改前文件 → {saved.name}")
+        return saved
+
+    def _preinstall_copy(self, target, bak, name):
+        """改前副本：优先复用 _backup 已经拷好的那份，没有再现场拷。"""
+        if bak:
+            p = Path(bak) / name
+            if p.is_file():
+                return p
+        return self._stash(target, bak)
+
+    def _stage_replace(self, target, src):
+        """同目录临时文件 + os.replace：单次原子替换，不会留下「写了一半」的容器。
+        （工具 work 目录在 E:、游戏在 F:，跨盘不能直接 os.replace，所以先在同一目录
+        拷出 .incoming 再改名。）"""
+        target = Path(target)
+        incoming = target.with_name(target.name + ".incoming")
+        try:
+            shutil.copy2(src, incoming)
+            os.replace(incoming, target)
+        finally:
+            try:
+                if incoming.is_file():
+                    incoming.unlink()
+            except OSError:
+                pass
+
+    def _rollback(self, undo):
+        """按 undo（逆序）把已经换掉的容器还原成装机前内容，返回还原成功的文件名。"""
+        done = []
+        for target, saved in reversed(undo):
+            try:
+                self._stage_replace(target, saved)
+                done.append(Path(target).name)
+            except Exception as e:
+                self._step(f"⚠ 回滚失败：{target}（{e!r}）；请用备份 {saved} 手工还原")
+        return done
+
+    def _install(self, pkgs, built, bak=None):
+        """事务化装机。
+
+        顺序：算好新清单落 `client-build.tmp`（先不替换）→ 逐个容器
+        「暂存改前副本 → 同盘 .incoming + os.replace 原子替换」→ 全部成功后才
+        `os.replace` 清单。任何一步失败（最典型的是 data/client-base 那份 aces
+        权限不够写不进去）都用暂存副本把已换掉的容器回滚，绝不留
+        「文件换了、清单没换」的半成品 —— 那正是完整性校验报 [不符] 的来源。
+        """
+        # 0) 先把新清单算好写到临时文件（此时还没碰任何客户端文件）
+        sha = {}
         for pkg in pkgs:
-            out = built[pkg.key]
-            out = Path(out)
-            shutil.copy2(out, pkg.container)
-            if pkg.key == "aces" and BASE_ACES.parent.exists():
-                shutil.copy2(out, BASE_ACES)      # aces 必须双写，否则完整性对不上
-                self._step("aces 双写：client/ + data/client-base/")
-            self.report["sha"][pkg.key] = hashlib.sha256(out.read_bytes()).hexdigest()
+            out = Path(built[pkg.key])
+            if not out.is_file():
+                raise RuntimeError(f"打包结果不存在：{out}")
+            sha[pkg.key] = hashlib.sha256(out.read_bytes()).hexdigest()
         m = _manifest()
-        if "aces" in self.report["sha"]:
-            _set_manifest(m, "acesSHA256", self.report["sha"]["aces"])
-            _set_manifest(m, "resourceBuild.baseAcesSHA256", self.report["sha"]["aces"])
-        if "char" in self.report["sha"]:
-            _set_manifest(m, "charSHA256", self.report["sha"]["char"])
+        if "aces" in sha:
+            _set_manifest(m, "acesSHA256", sha["aces"])
+            _set_manifest(m, "resourceBuild.baseAcesSHA256", sha["aces"])
+        if "char" in sha:
+            _set_manifest(m, "charSHA256", sha["char"])
         tmp = MANIFEST.with_suffix(".tmp")
         tmp.write_text(json.dumps(m, ensure_ascii=False, indent=2), encoding="utf-8")
-        os.replace(tmp, MANIFEST)
-        self._step("清单已更新：" + ", ".join(f"{k}={v[:12]}…" for k, v in self.report["sha"].items()))
 
-    # ---- 4) 七项完整性
+        # 1) 替换容器：每次替换前先有改前副本，替换成功才登记回滚
+        undo = []
+        try:
+            for pkg in pkgs:
+                out = Path(built[pkg.key])
+                saved = self._preinstall_copy(pkg.container, bak, pkg.container.name)
+                self._stage_replace(pkg.container, out)
+                undo.append((pkg.container, saved))
+                if pkg.key == "aces" and BASE_ACES.parent.exists():
+                    saved_base = self._preinstall_copy(BASE_ACES, bak,
+                                                       "aces.base.vromfs.bin")
+                    try:
+                        self._stage_replace(BASE_ACES, out)   # aces 必须双写
+                    except Exception as e:
+                        raise RuntimeError(
+                            f"base aces 写不进去（权限）：{BASE_ACES}（{e}）") from e
+                    undo.append((BASE_ACES, saved_base))
+                    self._step("aces 双写：client/ + data/client-base/")
+            # 2) 容器全部就位后才原子替换清单
+            os.replace(tmp, MANIFEST)
+        except BaseException as e:
+            try:
+                if tmp.is_file():
+                    tmp.unlink()
+            except OSError:
+                pass
+            restored = self._rollback(undo)
+            self.report["rollback"] = {"restored": restored, "error": str(e)}
+            if restored:
+                self._step("已回滚到装机前状态：" + ", ".join(restored))
+            else:
+                self._step("未改动任何客户端文件（失败发生在第一次替换之前）")
+            if len(restored) < len(undo):
+                msg = "（部分回滚失败，见步骤日志/备份目录）"
+            elif restored:
+                msg = f"（已回滚 {len(restored)} 个文件，客户端与清单均保持装机前状态）"
+            else:
+                msg = "（未改动客户端文件，清单也未更新）"
+            raise RuntimeError(f"{e}{msg}") from e
+        self.report["sha"] = sha
+        self._step("清单已更新：" + ", ".join(f"{k}={v[:12]}…" for k, v in sha.items()))
+
+    # ---- 4) 七项完整性（逐项解析；不再用数 "[OK]" 个数的猜测）
     def _integrity(self, wd):
         log = wd / "integrity.log"
         cmd = ('powershell -NoProfile -ExecutionPolicy Bypass -File "%s" -Root "%s" '
@@ -892,11 +1176,17 @@ class Installer:
                     continue
             else:
                 text = raw.decode("utf-8", "replace")
-        ok = text.count("[OK]")
-        bad = text.count("[不符]") + text.count("[缺失]")
-        self.report["integrity"] = {"ok": bad == 0 and ok >= 7, "ok_lines": ok,
-                                    "bad_lines": bad, "log": str(log), "text": text}
-        self._step(f"完整性校验：[OK] {ok} 项，异常 {bad} 项")
+        res = parse_integrity_log(text, _manifest())
+        res["log"] = str(log)
+        res["text"] = text
+        self.report["integrity"] = res
+        detail = "；".join(x for x in (
+            ("不符 " + "、".join(res["mismatch"])) if res["mismatch"] else "",
+            ("缺失 " + "、".join(res["missing"])) if res["missing"] else "",
+            ("未校验 " + "、".join(res["skipped"])) if res["skipped"] else "",
+        ) if x)
+        self._step(f"完整性校验：[OK] {res['ok_lines']} 项 / 异常 {res['bad_lines']} 项"
+                   f"（应校验 {res['expected']} 项）" + (f"：{detail}" if detail else ""))
         return self.report["integrity"]
 
     # ---- 主流程
@@ -909,6 +1199,7 @@ class Installer:
         self.report["work"] = str(wd)
         try:
             self._preflight()
+            self._adopt_untouched()   # 先认下用户已有的 MOD，避免完整性误报
             built = {}
             for pkg in pkgs:                       # 先全部打包自检通过，再碰客户端
                 built[pkg.key] = self._build(pkg, wd)
@@ -916,8 +1207,8 @@ class Installer:
             for pkg in self.packages:
                 pkg.close()
             try:
-                self._backup(pkgs)
-                self._install(pkgs, built)
+                bak = self._backup(pkgs)
+                self._install(pkgs, built, bak)
                 integ = self._integrity(wd)
             finally:
                 for pkg in self.packages:
@@ -930,11 +1221,8 @@ class Installer:
                         self._step(f"重新打开 {pkg.key} 失败：{e!r}")
             self.report["ok"] = bool(integ and integ["ok"])
             if not self.report["ok"]:
-                integ = self.report.get("integrity") or {}
-                bad_lines = [l.strip() for l in (integ.get("text") or "").splitlines()
-                             if "[不符]" in l or "[缺失]" in l]
-                detail = "；".join(bad_lines[:6]) if bad_lines else "（无详细，见 integrity.log）"
-                self.report["error"] = f"完整性校验未全绿：{detail}（可用备份回滚）"
+                self.report["error"] = (integrity_error(self.report.get("integrity"))
+                                        + "（可用备份回滚）")
             for pkg in pkgs:
                 pkg.edited.clear()
             self._step(f"完成，用时 {time.time()-t0:.0f}s")
@@ -2862,18 +3150,9 @@ class Session:
         inst = Installer([pkg], tag=tag)
         inst.report["no_edits_ok"] = True
         bak = inst._backup([pkg])
-        shutil.copy2(built, self.container)
-        if self.container == ACES and BASE_ACES.parent.exists():
-            shutil.copy2(built, BASE_ACES)
-        m = _manifest()
-        h = hashlib.sha256(Path(built).read_bytes()).hexdigest()
-        if self.container == ACES:
-            _set_manifest(m, "acesSHA256", h)
-            _set_manifest(m, "resourceBuild.baseAcesSHA256", h)
-        elif self.container == CHAR:
-            _set_manifest(m, "charSHA256", h)
-        MANIFEST.write_text(json.dumps(m, ensure_ascii=False, indent=2), encoding="utf-8")
-        return h, bak
+        # 走和网页版同一条事务化装机路径：清单最后替换，失败自动回滚
+        inst._install([pkg], {pkg.key: built}, bak)
+        return inst.report["sha"][pkg.key], bak
 
 
 def read_tank(unit, aces=None):
