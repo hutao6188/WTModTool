@@ -576,7 +576,7 @@ window.__WTV='v2.9.8';
 </script>
 <div id="wm" data-notice="本模组为免费创作，任何收费售卖均为诈骗，谨防上当受骗" aria-hidden="true"></div>
 <header>
-  <h1>WT 改模工具 <span class="badge">v2.5.2</span></h1>
+  <h1>WT 改模工具 <span class="badge">v2.8.0</span></h1>
   <span id="st" class="badge warn">连接中…</span>
   <span id="cnt" class="badge"></span>
   <input id="q" placeholder="搜索载具名或 ID…" style="width:210px">
@@ -5759,6 +5759,15 @@ $('#btnBackups').onclick=async()=>{
 function showChangelog(){
   $('#dlg').innerHTML=`<h3>WT 改模工具 · 更新日志</h3>
     <div class="changelog">
+      <h4>v2.8.0</h4>
+      <ul>
+        <li>新增：火炮俯角/水平射界编辑（坦克 + 防空等有炮塔车通用）。</li>
+        <li>新增：跨国复制——载具复制到他国高级栏（改国籍/金币）。</li>
+        <li>新增：载具数据缓存（连改多辆秒开不丢）、安装进度条+步骤反馈。</li>
+        <li>修复：vromfs 大小写 bug（flightmodels 撞车导致崩溃，根治）；俯仰角序列化丢失。</li>
+        <li>修复：292 钢针漏弹、me_264 引擎数量、换页竞态、安装 .dict 间歇失败、工具锁文件、乱码、aces 权限。</li>
+        <li>说明：无炮塔固定炮车（犟埃米尔等）俯角受首上装甲模型限制，UI 已标注。</li>
+      </ul>
       <h4>v2.5.2</h4>
       <ul>
         <li>新增：自制武器（母体四列抽屉分类+搜索、装药抽屉、常规/原子弹模式、自动折叠、id 提示）。</li>
