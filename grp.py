@@ -36,6 +36,9 @@ import zstandard
 #   res/equipment      6 个 .grp
 #   res/characters     7 个 .grp
 RES_SUBDIRS = ("tanks", "aircrafts", "ships", "equipment", "characters")
+# 顶层 res/ 下还散落着几包不在子目录里的航空/直升机模型包（实测 2.61）：
+# 直升机全在 heliaircrafts.grp，固定翼共享件在 aircrafts.grp，X 光/碰撞在 *_xray / *_logic。
+RES_EXTRA_FILES = ("heliaircrafts.grp", "aircrafts.grp", "aircraft_xray.grp", "aircraft_logic.grp")
 
 
 def res_dirs():
@@ -174,12 +177,27 @@ def tank_dir():
     raise GrpError("找不到 res/tanks 目录")
 
 
+def _extra_grp_files():
+    """顶层 res/ 下的航空/直升机模型包（不在 RES_SUBDIRS 子目录里）。"""
+    out = []
+    for base in (GAME / "client/content/base/res",
+                 GAME / "client/patch/content/base/res",
+                 GAME / "content/base/res"):
+        for fn in RES_EXTRA_FILES:
+            p = base / fn
+            if p.is_file() and p not in out:
+                out.append(p)
+    return out
+
+
 def _all_grp_files():
     """{文件名(小写) -> 路径}，跨所有资源目录（base 在前，同名以 base 为准）。"""
     files = {}
     for d in res_dirs():
         for p in d.glob("*.grp"):
             files.setdefault(p.name.lower(), p)
+    for p in _extra_grp_files():
+        files.setdefault(p.name.lower(), p)
     return files
 
 
@@ -243,6 +261,13 @@ def res_index():
             for name, cls in meta:
                 if cls == 0xB4B7D9C4:       # DynModel（模型基名）
                     idx.setdefault(name.lower(), p)
+    for p in _extra_grp_files():
+        meta = _grp_meta(p)
+        if not meta:
+            continue
+        for name, cls in meta:
+            if cls == 0xB4B7D9C4:
+                idx.setdefault(name.lower(), p)
     _res_index_cache = idx
     return idx
 

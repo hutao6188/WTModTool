@@ -148,6 +148,8 @@ def _normalize_elec_entry(e):
     删前置/联动/教程任务字段、经济字段清零、tier 压到 1（最底层免费层）。
     注意：很多老车的条目是空 DictSection（连 tier/value 都没有），游戏会当「无效改装件」
     显示但装配不了——所以这里无条件补字段（set_* 新建叶子是允许的）。"""
+    if e is None:
+        e = W.DictSection()   # 源条目/模板取不到时兜底成空块，避免 in 报 NoneType
     for k in ("prevModification", "weaponUpgrade1", "weaponUpgrade2", "weaponUpgrade3",
               "tutorialMission"):
         if Name.of(k) in e:
@@ -157,6 +159,37 @@ def _normalize_elec_entry(e):
     W.set_int(e, "tier", 1)
     W.set_float(e, "repairCostCoef", 0.0)
     return e
+
+
+# ---- 全局数值校验：拒绝 NaN/Inf/超大值，防「改坏数据把游戏改崩」
+_MAX_NUM = 1e8   # 绝对值上限（超过必然不是真实游戏数据，如装甲 1e20、马力 -1e9）
+def _validate_change(ch):
+    """遍历一批改动里的所有数值字段，拒绝 NaN/Inf 与异常大值。"""
+    import math
+    def chk(v, where):
+        if isinstance(v, bool) or not isinstance(v, (int, float)):
+            return
+        if isinstance(v, float) and (math.isnan(v) or math.isinf(v)):
+            raise ValueError(f"{where} 不是有效数值（NaN/Inf）")
+        if abs(v) > _MAX_NUM:
+            raise ValueError(f"{where} 数值过大（{v}），已拒绝写入，避免改崩游戏")
+    for k, v in ch.items():
+        if k in ("unit", "kind", "tag"):
+            continue
+        if isinstance(v, (list, tuple)):
+            for i, x in enumerate(v):
+                if isinstance(x, dict):
+                    for kk, xv in x.items(): chk(xv, f"{k}[{i}].{kk}")
+                else:
+                    chk(x, f"{k}[{i}]")
+        elif isinstance(v, dict):
+            for kk, xv in v.items():
+                if isinstance(xv, (list, tuple)):
+                    for i, x2 in enumerate(xv): chk(x2, f"{k}.{kk}[{i}]")
+                else:
+                    chk(xv, f"{k}.{kk}")
+        else:
+            chk(v, k)
 
 
 UNIT_IMG_DIR = W.GAME / "data/shop/assets/units"
@@ -3104,6 +3137,7 @@ class Store:
         for ch in payload.get("changes") or []:
             k = ch.get("kind")
             try:
+                _validate_change(ch)   # 先做数值合理性校验，NaN/Inf/超大值直接拒绝
                 r = self._apply_one(k, ch)
                 results.append({"kind": k, "ok": True, **(r or {})})
             except Exception as e:

@@ -1,4 +1,18 @@
 <!DOCTYPE html>
+<!--
+  ============================================================================
+  WT 改模工具（War Thunder 离线改模）· 原创作品 · 版权声明
+  ============================================================================
+  本文件与其同目录全部源码（前端 index.html / 后端 server.py / wtlib.py 等）
+  由原作者独立开发，仅供个人游戏离线修改使用。
+  未经原作者书面许可，禁止：
+    · 二次打包 / 改名再发布 / 上架销售 / 挂淘宝/咸鱼/闲鱼/拼多多等平台售卖；
+    · 抹除或隐藏本声明、水印与作者署名后再分发；
+    · 把本源码作为自己的作品交付给第三方。
+  若你在非官方渠道付费购买到本工具，说明你买到的是盗版，请退款并举报。
+  举报/反馈：在作者发布渠道留言。
+  ============================================================================
+-->
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
@@ -84,7 +98,17 @@ input[type=checkbox]{width:auto;vertical-align:-2px}
 .segbar button.on{background:var(--color-bg-surface);border-color:var(--color-border-default);
   color:var(--color-text-primary);font-weight:600;box-shadow:0 1px 2px rgba(15,23,42,.10)}
 #layout{flex:1;display:flex;min-height:0;position:relative;z-index:1}
-#side{width:270px;min-width:270px;border-right:1px solid var(--line);display:flex;flex-direction:column;background:var(--color-bg-surface)}
+#side{width:clamp(220px,17vw,340px);min-width:0;border-right:1px solid var(--line);display:flex;flex-direction:column;background:var(--color-bg-surface)}
+/* 一级栏目图标栏（QQ 左侧图标栏思路） */
+#rail{width:60px;min-width:60px;flex:none;display:flex;flex-direction:column;gap:2px;padding:6px 3px;
+  background:var(--color-bg-subtle);border-right:1px solid var(--line);overflow-y:auto;z-index:2}
+.rail-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+  padding:7px 1px;border-radius:8px;border:1px solid transparent;background:none;
+  color:var(--color-text-secondary);font-size:10.5px;line-height:1.15;cursor:pointer;white-space:nowrap}
+.rail-btn .ri{font-size:17px;line-height:1}
+.rail-btn:hover{background:var(--color-bg-muted);color:var(--color-text-primary)}
+.rail-btn.on{background:var(--color-bg-surface);color:var(--acc);border-color:var(--line);font-weight:600;
+  box-shadow:0 1px 2px rgba(0,0,0,.08)}
 #side .filters{padding:8px 10px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
 #side .chips{display:flex;flex-wrap:wrap;gap:4px}
 .chip{padding:2px 8px;border-radius:99px;border:1px solid var(--line);background:var(--card2);
@@ -266,6 +290,16 @@ padding:16px 18px;display:none;z-index:51}
 border:1px solid var(--line);padding:12px 20px;border-radius:8px;display:none;z-index:60;max-width:92vw;
 font-size:15px;line-height:1.55;word-break:break-all;box-shadow:0 4px 16px rgba(0,0,0,.25)}
 #toast.err{border-color:var(--warn);background:rgba(120,40,30,.95);color:#fff}
+/* 全局自定义提示框：深色圆角，替代浏览器原生 title 提示（原生提示在暗色主题下难读） */
+#wl-tip{position:fixed;z-index:9999;max-width:380px;background:var(--color-bg-surface);color:var(--color-text-primary);
+  border:1px solid var(--color-border-default);
+  padding:9px 12px;border-radius:8px;font-size:12.5px;line-height:1.6;letter-spacing:.2px;
+  box-shadow:0 6px 24px rgba(0,0,0,.22);pointer-events:none;opacity:0;transform:translateY(2px);
+  transition:opacity .12s ease,transform .12s ease;white-space:pre-line;word-break:break-word}
+#wl-tip.on{opacity:1;transform:translateY(0)}
+/* 右下角水印 + 声明（防盗用；轻量、不挡操作）。注意用 #wm-mark 避免和已有的 #wm（底部渐变遮罩）撞 id */
+#wm-mark{position:fixed;right:10px;bottom:30px;z-index:8;font-size:11px;color:var(--color-text-tertiary);
+  opacity:.6;pointer-events:none;user-select:none;letter-spacing:.4px;text-shadow:0 0 4px var(--color-bg-canvas)}
 #bar{position:fixed;left:0;right:0;bottom:0;height:26px;background:var(--color-bg-surface);border-top:1px solid var(--line);
 display:flex;align-items:center;gap:14px;padding:0 14px;font-size:12px;color:var(--dim);z-index:9;overflow:hidden}
 #bar .d{color:var(--warn)}
@@ -375,6 +409,7 @@ padding:6px 9px;border-radius:8px;background:var(--color-bg-surface);margin:5px 
   border-radius:12px;overflow:hidden;background:var(--color-bg-subtle)}
 #v3d .view3d-canvas{display:block;width:100%;height:100%;outline:none}
 #v3d .v3d-ov{position:absolute;left:10px;top:10px;display:flex;gap:6px;flex-wrap:wrap;z-index:2}
+#v3d .v3d-ov button{background:var(--color-bg-surface);color:var(--color-text-primary);border:1px solid var(--color-border-default);box-shadow:0 1px 3px rgba(0,0,0,.25)}
 #v3d .v3d-msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
   color:var(--color-text-secondary);font-size:13px;text-align:center;padding:24px;pointer-events:none}
 /* 筛选栏 */
@@ -500,7 +535,7 @@ td input:not([data-f="class"]):not([data-f="name"]){text-align:right}
 .ammo-variants{margin:8px 0 2px;border-left:3px solid var(--line);padding-left:9px}
 .ammo-variants-head{font-size:12px;font-weight:600;color:var(--dim);margin:2px 0 5px;
   display:flex;gap:8px;align-items:center}
-.ammo-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;align-items:stretch}
+.ammo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px;align-items:stretch}
 .ammo-card{border:1px solid var(--line);border-radius:8px;background:var(--card2);cursor:pointer;padding:9px 8px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;min-width:0;min-height:150px}
 .ammo-card:hover{background:var(--color-bg-surface)}
 .ammo-card .id{font-weight:600;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
@@ -547,6 +582,17 @@ td input:not([data-f="class"]):not([data-f="name"]){text-align:right}
 .rwr-band input{margin:0}
 .rwr-switch{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;cursor:pointer}
 .rwr-switch input{margin:0}
+/* ===== 多分辨率 / 比例适配（4K/2K 宽屏放大侧栏；1366/4:3 窄屏收窄） ===== */
+@media (min-width:2400px){
+  #side{width:clamp(300px,14vw,400px)}
+  .card{padding:14px 16px}
+  .kv{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
+}
+@media (max-width:1366px){
+  #side{width:200px}
+  .card{padding:10px 12px}
+  .ammo-grid{grid-template-columns:repeat(auto-fill,minmax(116px,1fr))}
+}
 </style>
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
@@ -607,6 +653,14 @@ window.__WTV='v2.9.8';
 </header>
 
 <div id="layout">
+  <nav id="rail" aria-label="主栏目">
+    <button class="rail-btn on" data-rail="vehicle" title="单位修改（载具）"><span class="ri">🚗</span>载具</button>
+    <button class="rail-btn" data-rail="ammo" title="弹药管理"><span class="ri">🔫</span>弹药</button>
+    <button class="rail-btn" data-rail="mod" title="玩家自制武器"><span class="ri">🧪</span>自制</button>
+    <button class="rail-btn" data-rail="cross" title="跨国复制（载具复制到他国）"><span class="ri">⇄</span>跨国</button>
+    <button class="rail-btn" data-rail="backup" title="备份 / 回滚"><span class="ri">💾</span>备份</button>
+    <button class="rail-btn" data-rail="setting" title="游戏目录设置"><span class="ri">⚙</span>设置</button>
+  </nav>
   <aside id="side">
     <div class="filters">
       <div class="segbar" id="kindChips" role="radiogroup" aria-label="载具类型"></div>
@@ -635,6 +689,7 @@ window.__WTV='v2.9.8';
 <div id="mask"></div>
 <div id="dlg"></div>
 <div id="toast"></div>
+<div id="wm-mark" aria-hidden="true">WT 改模工具 · 原创作者</div>
 
 <!-- 3D 视图：three.js 走 ESM（本地 vendor，离线可用） -->
 <script type="importmap">
@@ -663,6 +718,52 @@ $('#btnTheme').onclick=()=>applyTheme(!document.documentElement.classList.contai
 (function(){const b=$('#btnTheme');if(b)b.textContent=document.documentElement.classList.contains('dark')?'☀️':'🌙';})();
 function toast(m,ms=3200,isErr){const t=$('#toast');t.innerHTML=m;t.classList.toggle('err',!!isErr);t.style.display='block';
   clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',ms)}
+/* 全局自定义提示：接管所有 title，用深色圆角框替代原生提示（原生提示在暗色主题下难读） */
+(function(){
+  const tip=document.createElement('div'); tip.id='wl-tip'; document.body.appendChild(tip);
+  let cur=null, tm=null;
+  const show=(el,x,y)=>{
+    tip.textContent=el.dataset.wlTip||'';
+    tip.classList.add('on');
+    const r=tip.getBoundingClientRect();
+    let left=x+14, top=y+18;
+    if(left+r.width>innerWidth-8) left=innerWidth-r.width-8;
+    if(top+r.height>innerHeight-8) top=y-r.height-10;
+    tip.style.left=Math.max(8,left)+'px';
+    tip.style.top=Math.max(8,top)+'px';
+  };
+  const hide=()=>{
+    tip.classList.remove('on');
+    if(cur&&cur.dataset.wlTip!=null){ cur.title=cur.dataset.wlTip; delete cur.dataset.wlTip; }
+    cur=null;
+  };
+  document.addEventListener('mouseover', e=>{
+    const el=e.target.closest&&e.target.closest('[title]');
+    if(!el||el===cur) return;
+    if(el.title){ el.dataset.wlTip=el.title; el.title=''; }
+    if(!el.dataset.wlTip) return;
+    clearTimeout(tm); cur=el;
+    tm=setTimeout(()=>{ if(cur===el) show(el,e.clientX,e.clientY); }, 300);
+  });
+  document.addEventListener('mousemove', e=>{
+    if(cur&&tip.classList.contains('on')) show(cur,e.clientX,e.clientY);
+  });
+  document.addEventListener('mouseout', e=>{
+    if(!cur) return;
+    const rt=e.relatedTarget;
+    if(rt&&cur.contains(rt)) return;
+    hide();
+  });
+  document.addEventListener('scroll', hide, true);
+  window.addEventListener('blur', hide);
+})();
+/* 版权声明（控制台可见，源码内也藏一份，防盗用上架售卖） */
+try{
+  console.log('%c WT 改模工具 ','background:#2b6cb0;color:#fff;padding:2px 6px;border-radius:4px;font-weight:700',
+              'color:#2b6cb0;font-weight:700');
+  console.log('%c原创作者 · 版权所有 · 禁止改名/二次打包/上架售卖；若你是付费买到的，买到的是盗版。',
+              'color:#888;font-size:12px');
+}catch(_){}
 async function api(url,opt){const r=await fetch(url,opt);const j=await r.json().catch(()=>({error:'bad json'}));
   if(!r.ok&&!j.error) j.error='HTTP '+r.status; return j}
 const post=(url,body)=>api(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})});
@@ -896,6 +997,9 @@ async function loadExplosives(){
 
 /* ==================================================================== 状态 */
 let UNITS=[], curUnit=null, tab='armor', A=null, M=null, P=null, AIR=null;
+/* 国家中文名（面包屑 / 过滤用，与后端 COUNTRY_CN 一致） */
+const COUNTRY_CN={country_usa:'美国',country_germany:'德国',country_ussr:'苏联',country_britain:'英国',country_uk:'英国',country_japan:'日本',country_france:'法国',country_italy:'意大利',country_china:'中国',country_sweden:'瑞典',country_israel:'以色列'};
+const KIND_CN={tank:'陆军',air:'空军',helicopter:'直升机',ship:'海军',human:'步兵'};
 let _openSeq=0;                // 载具/页签切换序号，防止异步回填错位（换页闪不出、页签与内容不一致）
 const UNIT_CACHE=new Map();    // 载具数据缓存：{uid -> {A,M,AIR}}，连改多辆时切换回来秒开、不丢数据
 let curKind=null;              // 当前载具 kind（tank/air/ship），驱动页签重绘
@@ -1005,12 +1109,29 @@ function setMode(m){
       setView('ammo');
       renderAmmoCatalog();
     }
+    if(typeof syncRail==='function') syncRail();
     _saveState();
   });
 }
 $('#modeVehicle').onclick=()=>setMode('vehicle');
 $('#modeMod').onclick=()=>setMode('mod');
 $('#modeAmmo').onclick=()=>setMode('ammo');
+
+/* 一级栏目图标栏：载具/弹药/自制切换模式，跨国/备份/设置复用已有弹窗 */
+function syncRail(){
+  let act='vehicle';
+  if(typeof MOD_ONLY!=='undefined'&&MOD_ONLY) act='mod';
+  else if(typeof mode!=='undefined'&&mode==='ammo') act='ammo';
+  $$('#rail .rail-btn').forEach(b=>b.classList.toggle('on', b.dataset.rail===act));
+}
+$$('#rail .rail-btn').forEach(b=>b.onclick=()=>{
+  const r=b.dataset.rail;
+  if(r==='vehicle'||r==='ammo'||r==='mod'){ setMode(r); }
+  else if(r==='cross'){ const e=$('#btnCross'); if(e) e.click(); }
+  else if(r==='backup'){ const e=$('#btnBackups'); if(e) e.click(); }
+  else if(r==='setting'){ const e=$('#btnGameDir'); if(e) e.click(); }
+  setTimeout(syncRail, 50);
+});
 
 /* 科技树全屏：点载具跳到详情，返回按钮回科技树 */
 function setView(v){
@@ -1806,11 +1927,26 @@ function _loadState(){
 }
 window.addEventListener('beforeunload', _saveState);
 window.addEventListener('pagehide', _saveState);
+// 未保存改动检测：还有没安装的改动时，关闭/刷新页面前弹浏览器确认，防止小白改完没保存就关掉
+window.addEventListener('beforeunload', e=>{
+  try{ if(dirtyCount()>0){ e.preventDefault(); e.returnValue='还有未安装的改动，直接离开会丢失，确定？'; return e.returnValue; } }catch(_){}
+});
+// 定时自动落内存：当前页签未提交的输入每 30s 自动写进服务器内存，防崩溃/断电丢失
+setInterval(()=>{ try{ if(dirtyCount()>appliedChanges){ flushPendingEdits(); } }catch(_){} }, 30000);
 function updateCrumbs(){
   const name=A?A.name:'未选载具';
   const label=((KIND_TABS[curKind]||[]).find(([k])=>k===tab)||[,''])[1]||'';
+  // 面包屑：单位修改 › 陆军 › 德国 › 虎式 › 性能（层级路径，像 C盘›a›b›c）
+  let country='';
+  try{ const u=UNITS.find(x=>x.id===(A&&A.unit)); if(u&&u.country) country=COUNTRY_CN[u.country]||String(u.country).replace(/^country_/,''); }catch(_){}
+  const parts=['单位修改'];
+  if(KIND_CN[curKind]) parts.push(KIND_CN[curKind]);
+  if(country) parts.push(country);
+  parts.push(name);
+  if(label) parts.push(label);
   const back='<button type="button" class="sm" id="btnBackTree" title="返回一览">← '+(VIEW==='list'?'列表':'科技树')+'</button>';
-  $('#crumbs').innerHTML=back+(label?`<b>${esc(name)}</b><span class="sep">›</span><span>${esc(label)}</span>`:`<b>${esc(name)}</b>`);
+  const crumb=parts.map((p,i)=> i===parts.length-1 ? `<b>${esc(p)}</b>` : `<span class="cprev">${esc(p)}</span>`).join('<span class="sep">›</span>');
+  $('#crumbs').innerHTML=back+crumb;
   const bb=$('#btnBackTree'); if(bb) bb.onclick=()=>showTree();
 }
 $('#tabs').onclick=async e=>{
@@ -3897,7 +4033,7 @@ function avionicsHtml(d){
   return `<div class="card"><h3>航电注入 <span class="sub">直接改 ${esc(d.unit)} 的 blk（火控/RWR/雷达）</span></h3>
     <div class="alert warn">${esc(d.note||'')}</div>
     <div class="ee-grid">
-      <label class="ee-item" title="顶层布尔：CCIP（对地连续计算命中点）、CCRP（连续计算投放点）、EEGS（传感器锁定后自动计算机炮提前量）、陀螺/光电瞄准具。需有可锁定的传感器才生效。">
+      <label class="ee-item" title="顶层布尔：CCIP（对地连续计算命中点）、CCRP（连续计算投放点）、EEGS（传感器锁定后自动计算机炮提前量）、陀螺/光电瞄准具。需有可锁定的传感器，且游戏里要按「弹道计算机开关键」启用，否则设了也不显示。">
         <input type="checkbox" data-av="fire_control" ${fc.equipped?'checked':''}>
         <span class="ee-label">火控计算机（CCIP / CCRP / EEGS 机炮前置量）</span>
         <span class="ee-detail">${fcDetail}</span>
