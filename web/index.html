@@ -1887,6 +1887,33 @@ function updateDirtyBadge(){
     if(e.key==='Enter'||e.key===' '){ e.preventDefault(); openPendingPanel(); }
   });
 })();
+/* ==================================================================== 开关类改动的计数校准
+ * 勾选/取消（航电、设备块、ECM/IRCM、APS…）是「按次追加」的：每次成功写入都 appliedChanges++，
+ * 反复点同一个开关 N 次就虚增 N 项 —— 哪怕最后回到原值（玩家实测：反复点 ECM，顶栏一路涨）。
+ * 真实"待改动条数"只有服务端算得准（/api/pending 是逐字段 diff，且 apply 会清缓存），
+ * 所以写成功后不再盲目 +1，而是**拿服务端条数校准**：回到原值 → 0 条；改了一处 → 1 条。
+ * 防抖 + 单飞：连点时最多一个在跑，避免打爆 /api/pending。 */
+let _dirtySyncTimer=null, _dirtySyncBusy=false, _dirtySyncAgain=false;
+async function syncDirtyFromServer(){
+  if(_dirtySyncBusy){ _dirtySyncAgain=true; return; }
+  _dirtySyncBusy=true;
+  try{
+    const j=await api('/api/pending');
+    if(j && !j.error && typeof j.count==='number'){
+      appliedChanges=Math.max(0,Number(j.count)||0);
+      dirtySeeded=true;
+    }
+  }catch(e){ /* 校准失败不影响使用：保留旧计数，下次再校准 */ }
+  finally{
+    _dirtySyncBusy=false;
+    updateDirtyBadge();
+    if(_dirtySyncAgain){ _dirtySyncAgain=false; scheduleDirtySync(120); }
+  }
+}
+function scheduleDirtySync(delay){
+  clearTimeout(_dirtySyncTimer);
+  _dirtySyncTimer=setTimeout(syncDirtyFromServer, (delay==null)?350:delay);
+}
 /* 把服务端已编辑的状态拉回本地 A/M/AIR（不重渲染）。任何 re-render 都用“已进内存的新值”填充，
  * 这样改完数值再点筛选 chip / 切页签时，重渲染不会再从旧 A 数据重填 input 把改动冲掉。 */
 async function refetchData(){
@@ -7485,7 +7512,8 @@ async function renderElectronics(){
       const on=cb.checked, key=cb.dataset.ee;
       const j=await post('/api/save',{changes:[{kind:'electronics',unit:curUnit,key,on}]});
       if(j.ok){
-        appliedChanges++;
+        // 开关类改动不要盲目 +1（反复点会虚增）：写成功后按服务端逐字段 diff 校准
+        scheduleDirtySync();
         toast((on?'已加装 ':'已卸下 ')+key);
       }else{
         const bad=(j.results||[]).filter(r=>!r.ok);
@@ -7509,7 +7537,7 @@ async function renderElectronics(){
       const on=cb.checked, key=cb.dataset.dv;
       const j=await post('/api/save',{changes:[{kind:'devices',unit:curUnit,key,on,params:on?dvParams(key):null}]});
       if(j.ok){
-        appliedChanges++;
+        scheduleDirtySync();
         toast((on?'已注入 ':'已删除 ')+key+' 块');
         await renderElectronics();   // 让注入状态立刻刷新（别留"未装/已装"的旧标签）
       }else{
@@ -7526,7 +7554,7 @@ async function renderElectronics(){
       const cb=document.querySelector(`input[data-dv="${cssq(key)}"]`);
       if(!cb || !cb.checked){ toast('已选热成像分代，勾选后生效'); return; }
       const j=await post('/api/save',{changes:[{kind:'devices',unit:curUnit,key,on:true,params:dvParams(key)}]});
-      if(j.ok){ appliedChanges++; toast('热成像分代已更新'); }
+      if(j.ok){ scheduleDirtySync(); toast('热成像分代已更新'); }
       else{ const bad=(j.results||[]).filter(r=>!r.ok); toast('更新失败：'+bad.map(b=>esc(b.error)).join('；'),6000); }
       updateDirtyBadge();
 
@@ -7569,7 +7597,7 @@ async function renderElectronics(){
       }
       const j=await post('/api/save',{changes:[{kind:'avionics',unit:curUnit,key,on,params}]});
       if(j.ok){
-        appliedChanges++;
+        scheduleDirtySync();
         toast((on?'已注入 ':'已删除 ')+key);
         // 重新拉一遍航电状态并重绘：让「已开 N 项 / 未装」立即准确、复选框与服务器一致
         //（旧代码不重绘 → 关掉后还写着"已开 9 项"，误导玩家以为没生效）
@@ -7594,7 +7622,7 @@ async function renderElectronics(){
       }
       const params=isCm?{kit:sel.value}:{stem:sel.value};
       const j=await post('/api/save',{changes:[{kind:'avionics',unit:curUnit,key,on:true,params}]});
-      if(j.ok){ appliedChanges++; toast('型号已更新'); await renderElectronics(); }
+      if(j.ok){ scheduleDirtySync(); toast('型号已更新'); await renderElectronics(); }
       else{ const bad=(j.results||[]).filter(r=>!r.ok); toast('更新失败：'+bad.map(b=>esc(b.error)).join('；'),6000); }
       updateDirtyBadge();
     });
@@ -7613,7 +7641,7 @@ async function renderElectronics(){
       if(!Object.keys(fields).length){ toast('没有改动'); return; }
       const j=await post('/api/save',{changes:[{kind:'cm_kit',kit,fields}]});
       if(j.ok){
-        appliedChanges++;
+        scheduleDirtySync();
         toast('已写入 kit 参数（全局，影响所有用 '+esc(kit)+' 的载具）');
         await renderElectronics();
       }else{
@@ -7631,7 +7659,7 @@ async function renderElectronics(){
     const donor=(document.querySelector('select[data-aps-donor]')||{}).value;
     const j=await post('/api/save',{changes:[{kind:'aps',unit:curUnit,on,donor}]});
     if(j.ok){
-      appliedChanges++;
+      scheduleDirtySync();
       toast(on?('已复制 APS 到 '+esc(curUnit)+'（含 DamageParts 配套）'):'已删除 APS');
       await renderElectronics();
     }else{
@@ -7657,7 +7685,7 @@ async function renderElectronics(){
     const fields=Object.assign({},f,{modules:mods});
     const j=await post('/api/save',{changes:[{kind:'aps',unit:curUnit,on:true,fields}]});
     if(j.ok){
-      appliedChanges++;
+      scheduleDirtySync();
       toast('APS 参数已写入内存');
       await renderElectronics();
     }else{
