@@ -205,6 +205,9 @@ font-size:12px;cursor:pointer;color:var(--dim)}
 .tt-rksep{height:0;border-top:1px dashed var(--line);opacity:.45;align-self:start;justify-self:stretch}
 .ttv:hover{background:var(--color-bg-surface)}
 .ttv.on{outline:2px solid var(--acc);outline-offset:-1px}
+/* 对比器「← 返回载具」：在科技树里把刚选的那台车高亮一下（3 秒后自动消失） */
+.ttv.cmp-focus,.u.cmp-focus{outline:3px solid var(--color-brand-primary);outline-offset:2px;
+  border-radius:8px;box-shadow:0 0 0 6px var(--color-brand-subtle)}
 .tt-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;overflow:hidden}
 .ttv .ttn{font-size:11px;font-weight:600;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ttv .tti{font-size:9.5px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -492,6 +495,11 @@ button.sm.danger:hover{background:#fee2e2}
 .changelog .sign{margin-top:10px;font-size:12px;color:var(--dim);text-align:right}
 .changelog ul{margin:0 0 0 18px;padding:0}
 .changelog li{margin:4px 0;font-size:12.5px;line-height:1.55;color:var(--color-text-primary)}
+/* 弹药页：共享炮文件里「本车没有」的弹种默认收起（勾选才显示） */
+#tabbox:not(.show-shared) .belt[data-shared="1"]{display:none}
+.ammo-shared-toggle{display:inline-flex;align-items:center;gap:4px;font-size:12px;
+  color:var(--color-text-secondary);cursor:pointer}
+.ammo-shared-toggle input{margin:0}
 /* ===== 更新日志：分页导航 + 「详情」二级弹窗（盖在 #dlg 之上，内部滚动） ===== */
 .cl-detailbar{display:flex;justify-content:center;margin:14px 0 2px}
 .cl-pager{display:flex;align-items:center;gap:8px;margin-top:12px;padding-top:12px;
@@ -1233,7 +1241,7 @@ html.dark .ammo-card:hover{background:var(--color-bg-surface)}
 </head>
 <body>
 <script>
-window.__WTV='v3.4.0';
+window.__WTV='v3.4.2';
 /* 把 JS 报错直接显示在页面上（排查用，不影响正常使用） */
 (function(){
   function show(msg){
@@ -1258,7 +1266,7 @@ window.__WTV='v3.4.0';
   <!-- ===== 第一行：浏览区（品牌 | 浏览 | 工具 | 声明）===== -->
   <div class="hdr-row hdr-main" role="group" aria-label="顶栏浏览区">
     <div class="hdr-grp">
-      <h1>WT 改模工具 <span class="badge">v3.4.0</span></h1>
+      <h1>WT 改模工具 <span class="badge">v3.4.2</span></h1>
       <span id="st" class="badge warn">连接中…</span>
       <span id="cnt" class="badge"></span>
     </div>
@@ -2908,15 +2916,7 @@ function cmpCandList(){
   const uf=(CMP.unitFilter&&!CMP.unitAll)?CMP.unitFilter:null;
   const out=[];
   for(const e of CMP_POOL){
-    if(uf){
-      let hit=false;
-      if(e.type==='shell'){
-        hit=uf.keys.has(String(e.blk||'').toLowerCase()+'|'+e.belt+'|'+e.index);
-      }else{
-        hit=uf.blks.has(String(e.blk||'').toLowerCase());
-      }
-      if(!hit) continue;
-    }
+    if(uf && uf.hit && !uf.hit.has(e.key)) continue;   // 该车实际能用的弹药（含「弹名+口径」认领）
     if(terms.length){
       const hay=(e.label+' '+e.name+' '+e.bulletType+' '+e.country+' '+(e.subCn||'')+' '+
         (e.groupCn||'')+' '+(e.belt||'')+' '+(e.blk||'')).toLowerCase();
@@ -2947,6 +2947,12 @@ function renderCmpCands(){
     if(e.country) tags.push('<span class="tag ok">'+esc(e.country)+'</span>');
     if(e.type==='shell'&&e.subCn) tags.push('<span class="tag">'+esc(e.subCn)+'</span>');
     if(e.type==='catalog'&&e.groupCn) tags.push('<span class="tag mis">'+esc(e.groupCn)+'</span>');
+    // 口径标签：弹名（如 3BM7）容易和别的口径串台，直接标出 mm，一眼能对
+    const cal=cmpNum(e.caliber);
+    if(cal!=null) tags.push('<span class="tag" title="口径">'+Math.round(cal*1000)+' mm</span>');
+    if(CMP.unitFilter && CMP.unitFilter.lock && CMP.unitFilter.lock.has(e.key)){
+      tags.push('<span class="tag mis" title="该弹链不在本地存档已解锁的弹药改装里（可能需要在游戏里研发）">未解锁</span>');
+    }
     if(e.speed!=null) tags.push('<span class="tag">'+Math.round(e.speed)+' m/s</span>');
     else if(e.mass!=null) tags.push('<span class="tag">'+cmpN(e.mass,2)+' kg</span>');
     return '<div class="cmp-pick">'+cmpIcon(e)+
@@ -3795,6 +3801,74 @@ function cmpTreeBar(show){
     renderAmmoCompare();
   };
 }
+/* 「← 返回载具」：回到**真正的科技树**（不是对比器内部的第 2 步载具列表），
+   并把刚选的那台车高亮 + 滚到视野中间。保留 CMP_TREE_PICK：在树里点另一台车可直接回
+   对比器第 3 步；不想选了就点浮动条「← 返回对比器」。 */
+async function cmpBackToVehicleTree(){
+  const u=(CMP.unit&&(UNITS||[]).find(x=>x.id===CMP.unit.id))||null;
+  if(!u){                                   // 没有载具上下文（纯按弹药查）→ 退回选国家
+    CMP.step='country'; renderAmmoCompare(); return;
+  }
+  const c=CMP_COUNTRIES.find(x=>x.cn===u.country)||null;
+  if(c){ CMP.ccode=c.code; CMP.ccn=c.cn; }
+  CMP_TREE_PICK=true;
+  VIEW='tree';                              // 强制科技树视图（不是老版列表）
+  FILTER.country=u.country||'全部';
+  FILTER.kind=u.kind||'tank';               // 用这台车真实的兵种（原来硬编码 tank）
+  FILTER.water='全部';
+  FILTER.q='';
+  mode='vehicle'; MOD_ONLY=false;           // 等价 setMode('vehicle') 的载具分支，避免异步竞态
+  $('#modeVehicle')?.classList.add('on');
+  $('#modeMod')?.classList.remove('on');
+  $('#modeAmmo')?.classList.remove('on');
+  ['modeVehicle','modeMod','modeAmmo'].forEach((id,i)=>{
+    const e=document.getElementById(id); if(e) e.setAttribute('aria-selected', String(i===0));
+  });
+  const vs=$('#viewSwitch'); if(vs) vs.style.display='';
+  const qq=$('#q'); if(qq){ qq.placeholder='搜索载具名或 ID…'; qq.value=''; }
+  if(typeof applyViewUI==='function') applyViewUI();
+  setView('tree');
+  buildFilters();
+  try{ await loadLayouts(); }catch(e){}
+  renderUnits();
+  if(typeof syncRail==='function') syncRail();
+  cmpTreeBar(true);
+  _saveState();
+  if(!cmpFocusTreeUnit(u.id)){
+    toast('已回到科技树；这台车在折叠编组里 —— 点带「+」的格子展开即可看到它',6000);
+  }
+}
+/* 在科技树里高亮 + 滚动到某台车；该车被折叠进编组时，退而高亮它所在的编组卡 */
+function cmpFocusTreeUnit(uid){
+  const box=$('#unitlist'); if(!box||!uid) return false;
+  let el=box.querySelector('[data-u="'+cssq(uid)+'"]');
+  if(!el){
+    for(const card of box.querySelectorAll('[data-grp]')){
+      if(cmpGroupHasUnit(card.dataset.grp, uid)){ el=card; break; }
+    }
+  }
+  if(!el) return false;
+  el.classList.add('cmp-focus');
+  try{ el.scrollIntoView({block:'center',behavior:'auto'}); }catch(e){ try{el.scrollIntoView()}catch(_){} }
+  setTimeout(()=>el.classList.remove('cmp-focus'),5000);
+  return true;
+}
+function cmpGroupHasUnit(gid, uid){
+  for(const ck in LAYOUTS){
+    for(const cell of (LAYOUTS[ck].cells||[])){
+      if(cell.id!==gid) continue;
+      return (cell.children||[]).some(k=>k.id===uid);
+    }
+  }
+  return false;
+}
+/* 「← 返回弹药列表」：**留在对比器里**，切到「按弹药查」的全库列表（清掉该车过滤），
+   之后照常勾 2~4 发 → 确定选择；不再跳到工具的全库弹药管理页。 */
+function cmpOpenAmmoLibrary(){
+  CMP.unit=null; CMP.unitFilter=null; CMP.unitAll=false; CMP.q='';
+  CMP.step='ammo';
+  enterCmpAmmoStep();
+}
 /* 第 1 步整页：上半 10 张国卡（≈1/3）+ 1px 分割线 + 下半 10 国各一段（大旗+一排载具卡）竖排，整块可滚 */
 function renderCmpCountries(box){
   const cur=CMP_COUNTRIES.find(c=>c.code===CMP.ccode)||CMP_COUNTRIES[0];
@@ -3985,7 +4059,19 @@ function bindAmmoCompareSteps(){
     btn.onclick=()=>cmpSelectCountry(btn.dataset.cmpAll||'');
   });
 }
-/* 第 3 步：把该车的弹药从全局弹药库里挑出来（只读 /api/ammo/<unit>，拿不到就退回全部） */
+/* 第 3 步：把该车的弹药从全局弹药库里挑出来（只读 /api/ammo/<unit>，拿不到就退回全部）
+ *
+ * 修复「IS-2 列出 100mm 3BM7」这类问题：
+ *   · 弹药库 /api/ammo-library 按 (bulletType, bulletName) 去重，只保留第一个来源炮文件，
+ *     所以同一发弹挂在别的炮上时 blk|belt|index 根本对不上 —— 旧逻辑只按这三个 key 精确匹配：
+ *     IS-2 只命中 1 发、T-54 / M4A1(76) / 虎王 命中 0 发；命中 0 时旧代码直接「不过滤」，
+ *     于是列表变成全库（100mm/122mm/什么口径都有），这才是「弹药不对」的根因。
+ *   · 现在：key 精确命中 **或** 「弹名 + 口径」命中同型弹（同口径才算，7.62/12.7 不会串）；
+ *     挂架（炸弹/导弹/火箭）也走进 blks —— 飞机外挂弹药本来就是该车能用弹药的一部分。
+ *   · 不按「存档已解锁的弹药改装」硬筛（wpcost 的 registered 只反映本地存档解锁状态，
+ *     虎式 H1 的 PzGr 40、T-34 1941 的 BR-354P 等都是 false，硬筛会把合法弹药藏掉）；
+ *     只把没解锁的条目标成「未解锁」提示，不隐藏。
+ */
 async function cmpLoadUnitAmmoFilter(){
   CMP.unitFilter=null; CMP.unitAll=false;
   const u=CMP.unit;
@@ -3993,25 +4079,68 @@ async function cmpLoadUnitAmmoFilter(){
   let j=null;
   try{ j=await api('/api/ammo/'+encodeURIComponent(u.id)); }catch(e){ j=null; }
   if(!j||j.error) return;
-  const keys=new Set(), blks=new Set();
+  const keys=new Set(), blks=new Set(), shells=new Set(), stated=new Map();  // stated: 弹名|口径 → 'ok'/'locked'
+  const beltLocked=new Map();                                                // blk|belt|index → 未解锁?
+  const shellKey=(nm,cal)=>{
+    const n=String(nm||'').trim().toLowerCase();
+    const c=cmpNum(cal);
+    return n? n+'|'+(c==null?'':Math.round(c*1000)) : '';
+  };
   for(const w of (j.weapons||[])){
     const b=String(w.path||w.blk||'').toLowerCase();
     if(b) blks.add(b);
     for(const belt of (w.belts||[])){
       const bid=(belt.id==null?'<default>':belt.id);
+      const unlocked=(belt.registered===true || belt.id==null || String(belt.id)==='<default>');
       for(const bullet of (belt.bullets||[])){
-        keys.add(b+'|'+bid+'|'+(bullet.i==null?0:bullet.i));
+        const k=b+'|'+bid+'|'+(bullet.i==null?0:bullet.i);
+        keys.add(k);
+        beltLocked.set(k, unlocked?'ok':'locked');
+        // 有些炮文件的弹没有 bulletName（只有 bulletType）→ 与弹药库同规则：用 bulletType 当弹名
+        const sk=shellKey(bullet.bulletName || bullet.bulletType, bullet.caliber);
+        if(sk){
+          shells.add(sk);
+          if(stated.get(sk)!=='ok') stated.set(sk, unlocked?'ok':'locked');
+        }
       }
     }
   }
-  let hit=0;
+  // 挂架/挂载里的武器 blk（递归找 blk / path）
+  const walkB=o=>{
+    if(!o||typeof o!=='object') return;
+    if(Array.isArray(o)){ for(const x of o) walkB(x); return; }
+    for(const k in o){
+      const v=o[k];
+      if((k==='blk'||k==='path') && typeof v==='string' && v.toLowerCase().endsWith('.blk')){
+        blks.add(v.toLowerCase());
+      }else if(v&&typeof v==='object'){
+        walkB(v);
+      }
+    }
+  };
+  try{ walkB(j.hardpoints); }catch(e){}
+
+  const hit=new Set(), lock=new Set();
   for(const e of CMP_POOL){
+    let ok=false, byShell='', kk='';
     if(e.type==='shell'){
-      if(keys.has(String(e.blk||'').toLowerCase()+'|'+e.belt+'|'+e.index)) hit++;
-    }else if(blks.has(String(e.blk||'').toLowerCase())) hit++;
+      kk=String(e.blk||'').toLowerCase()+'|'+e.belt+'|'+e.index;
+      ok=keys.has(kk);
+      if(!ok){
+        byShell=shellKey(e.name,e.caliber);
+        ok=!!byShell&&shells.has(byShell);
+      }
+      if(ok){
+        const lk=(ok && keys.has(kk)) ? beltLocked.get(kk) : stated.get(byShell||'');
+        if(lk==='locked') lock.add(e.key);
+      }
+    }else{
+      ok=blks.has(String(e.blk||'').toLowerCase());
+    }
+    if(ok) hit.add(e.key);
   }
-  if(!hit) return;             // 该车没匹配到弹药库条目（纯导弹挂载等）→ 不做过滤，别给空列表
-  CMP.unitFilter={keys,blks,count:hit};
+  if(!hit.size) return;        // 该车没匹配到弹药库条目（纯导弹挂载等）→ 不做过滤，别给空列表
+  CMP.unitFilter={keys,shells,blks,hit,lock,count:hit.size};
 }
 async function enterCmpAmmoStep(){
   CMP.step='ammo';
@@ -4066,11 +4195,12 @@ function renderCmpAmmoPicker(){
     ?'<button type="button" class="sm" id="cmp_uvtoggle" title="切换：只看该车弹药 / 全部弹药">'+
       (CMP.unitAll?'只看该车弹药（'+CMP.unitFilter.count+' 发）':'显示全部弹药')+'</button>':'';
   box.innerHTML='<div class="card">'+
-    '<h3>弹药 / 弹道对比器 <span class="sub">第 3 步：选弹药（勾选 2~4 发 → 确定选择）</span>'+unitTag+
+    '<h3>弹药 / 弹道对比器 <span class="sub">第 3 步：选弹药'+(un?'':' · 全库（按弹药查）')+'（勾选 2~4 发 → 确定选择）</span>'+unitTag+
     '<span class="tag ok">只读</span><span class="sp"></span>'+unitToggle+
     '<button type="button" class="sm" id="cmp_pickdone">确定选择（'+CMP.sel.length+' 发）→</button>'+
-    '<button type="button" class="sm" id="cmp_back_cc">'+(un?'← 返回载具':'← 返回国家')+'</button>'+
-    '<button type="button" class="sm" id="cmp_back">← 返回弹药列表</button></h3>'+
+    '<button type="button" class="sm" id="cmp_back_cc" title="'+
+      (un?'回到科技树，并高亮刚才那台车':'回到第 1 步选国家')+'">'+(un?'← 返回载具':'← 返回国家')+'</button>'+
+    '<button type="button" class="sm" id="cmp_back" title="切到全库弹药列表（按弹药查），留在对比器里">← 返回弹药列表</button></h3>'+
     '<div class="cmp-ro">本页只读：只调用查询接口（GET），<b>不会修改任何游戏数据</b>（不写 aces、不调 /api/save）。</div>'+
     empty+
     '<div class="cmp-bar"><input type="text" id="cmp_q" placeholder="搜索：名称 / 弹种 / 国别 / 出处（炮文件名），空格可多词" value="'+esc(CMP.q)+'">'+
@@ -4081,9 +4211,12 @@ function renderCmpAmmoPicker(){
   bindAmmoCompare();
   const backCc=$('#cmp_back_cc');
   if(backCc) backCc.onclick=()=>{
-    CMP.step=un?'vehicle':'country';
-    renderAmmoCompare();
+    if(un&&un.id){ cmpBackToVehicleTree(); return; }   // 回真正的科技树 + 高亮这台车
+    CMP.step='country'; renderAmmoCompare();            // 没载具上下文 → 回第 1 步
   };
+  // 「← 返回弹药列表」在这里 = 对比器内的「按弹药查」全库列表（不离开对比器）
+  const backList=$('#cmp_back');
+  if(backList) backList.onclick=()=>cmpOpenAmmoLibrary();
   const uvt=$('#cmp_uvtoggle');
   if(uvt) uvt.onclick=()=>{ CMP.unitAll=!CMP.unitAll; renderCmpAmmoPicker(); };
   const done=$('#cmp_pickdone');
@@ -6202,6 +6335,35 @@ async function customWeaponDialog(){
   };
 }
 
+/* 本车游戏内到底有没有这条弹链：
+   · 默认弹链（顶层 bullet / kind=default）永远有；
+   · 其余看载具 blk 的 modifications —— API 已经给每条弹链带上 mod（改装条目）和 registered。
+   共享炮文件（*_user_cannon.blk 等）里常带着同类炮的全部弹种，但车没有的弹种游戏里用不到。 */
+let AMMO_SHOW_SHARED=false;      // 是否显示「炮文件里有、但本车没有」的弹种（默认收起）
+function ammoBeltUsable(b){
+  if(!b) return true;
+  if(b.kind==='default') return true;
+  if(!b.id || String(b.id)==='<default>') return true;
+  return b.registered===true || !!b.mod;
+}
+/* 只有「有改装解锁树的炮」才做这个区分：机枪/机炮的弹种节本来就不在改装列表里，
+   一律显示，避免把本来就在用的弹链藏起来。 */
+function ammoGunHasModTree(w){
+  return ((w&&w.belts)||[]).filter(b=>!!b.mod).length>=2;
+}
+function ammoBeltShared(w,b){
+  return ammoGunHasModTree(w) && !ammoBeltUsable(b);
+}
+function ammoBeltStats(d){
+  let shown=0, extra=0;
+  for(const w of (d&&d.weapons)||[]){
+    for(const b of (w.belts||[])){
+      if(ammoBeltShared(w,b)) extra++; else shown++;
+    }
+  }
+  return {shown, extra, total: shown+extra};
+}
+
 function renderAmmo(){
   if(!M){
     $('#tabbox').innerHTML='<div class="hint">读取弹药中…</div>';
@@ -6213,17 +6375,24 @@ function renderAmmo(){
   }
   const d=M;
   const nMissile=d.weapons.filter(w=>w.rocket||w.bomb).length;
+  /* 共享炮文件（如 122mm_D25T_user_cannon.blk）里带着同类炮的全部弹种，
+     但一辆车游戏里能用哪些，由载具 blk 的 modifications 决定（API 已给每条弹链标 mod/registered）。
+     默认只显示「本车有的」，其余收起来（可勾选查看），避免 IS-2 显示出 3BM7/3BK10 这种它没有的弹。 */
+  const beltStats=ammoBeltStats(d);
   const head=`<div class="card"><h3>${esc(d.name)} <span class="sub">${esc(d.unit)} · ${esc(d.kind)} · wpcost ${esc(d.wpcostKey||'—')}</span>
     <span class="tag">武器 ${d.weapons.length}</span>
     ${nMissile?`<span class="tag mis">导弹/炸弹 ${nMissile}</span>`:''}
-    <span class="tag">弹链 ${d.weapons.reduce((a,w)=>a+w.belts.length,0)}</span>
+    <span class="tag" id="ammoBeltCnt" title="本车游戏里实际能用的弹链数（默认弹链 + 本车改装列表里有的弹种）；勾上「显示本车没有的弹种」后把额外那些也计进来">弹链 ${AMMO_SHOW_SHARED?beltStats.total:beltStats.shown}</span>
+    ${beltStats.extra?`<span class="tag bad" id="ammoBeltMore" title="这些弹链只存在于共享的炮文件里，本车 blk 的 modifications 没有它们 —— 游戏内用不到。勾下面的勾可以显示/编辑">另有 ${beltStats.extra} 个本车没有</span>`:''}
     <span class="sp"></span>
+    ${beltStats.extra?`<label class="ammo-shared-toggle" title="共享炮文件里带着同类炮的全部弹种；勾上可显示/编辑本车游戏内用不到的弹种（改动仍会写进共享炮文件，会影响所有用这门炮的车）"><input type="checkbox" id="cbShowShared" ${AMMO_SHOW_SHARED?'checked':''}> 显示本车没有的弹种</label>`:''}
     <button class="sm" id="btnAmmoDist" title="按门设定携弹量，或填该枪炮的总备弹量后均分（不能整除时自动上调到最近的整除值并提示）">总备弹分配</button>
     <button class="sm" onclick="customWeaponDialog()" title="玩家自制武器：选母体武器，常规/原子弹模式，改装药与弹道参数">自制武器</button>
     <button class="sm" id="btnExplosives" title="gamedata/damage_model/explosive.blk → explosiveTypes/<装药>/strengthEquivalent（相对 TNT 强度，全局表，改一处影响所有用该装药的弹药）">装药能量密度（全局）</button></h3>
     <div class="alert info">弹链 = 炮文件里的一个顶层 section（地面/舰炮）或顶层 <code>bullet</code> 列表（飞机机炮）；
       导弹/炸弹走 <code>rocket</code>/<code>bomb</code> 块。<b>弹巢容量</b> = 各发 <code>bulletCount</code> 之和；
-      <b>备弹</b> = char/wpcost 里的 <code>ammoCount</code>（游戏里能带多少发）。改弹夹不会改备弹，两个都要调。</div></div>`;
+      <b>备弹</b> = char/wpcost 里的 <code>ammoCount</code>（游戏里能带多少发）。改弹夹不会改备弹，两个都要调。
+      炮文件是<b>多车共用</b>的：本车改装列表（<code>modifications</code>）里没有的弹种游戏内用不到，默认不显示。</div></div>`;
 
   $('#tabbox').innerHTML=head+dartBlockHtml(d)+ammoWeaponCards(d)+
     `<div class="card"><h3>添加弹药</h3>
@@ -6231,6 +6400,7 @@ function renderAmmo(){
         或「自定义」自由编辑字段（弹速/装药/后坐力/破片…）。裸 <code>{}</code> 拼的节点会被序列化器静默丢弃，所以只能复制。</div>
       <button id="btnAddAmmo" class="primary">添加弹药（按弹种分类）</button>
       <button id="btnNew" class="ghost">从本车弹链复制（旧方式）</button></div>`;
+  $('#tabbox').classList.toggle('show-shared', !!AMMO_SHOW_SHARED);
   bindAmmo();
   bindDarts();
 }
@@ -6580,6 +6750,8 @@ function ammoWeaponCards(d){
 }
 
 function beltHtml(w,b){
+  const shared=ammoBeltShared(w,b);
+  const added=!!b.addedByTool;         // 由「加入此炮弹」登记进本车（可移除）
   const reg=b.registered?`<span class="tag ok">已注册 wpcost</span>`:`<span class="tag">未注册</span>`;
   const mod=b.mod?`<span class="tag">ammoCount ${num(b.mod.ammoCount)} · maxCount ${num(b.mod.maxCount)}</span>`:'';
   const mag=`
@@ -6622,14 +6794,21 @@ function beltHtml(w,b){
         bulletEditorHtml(w,b,bl)}</td></tr>`;
   }).join('');
 
-  return `<div class="belt">
+  return `<div class="belt"${shared?' data-shared="1"':''}>
     <div class="bh"><span class="id" title="原始弹链名：${esc(b.id)}">${esc(beltNameCn(b.id))}</span>
       <span class="tag" title="默认弹链 = 顶层 bullet 列表；section = 炮文件里的具名弹种节">${b.kind==='default'?'默认弹链':'弹种节'}</span>
       <span class="tag">${b.bullets.length} 种弹</span>${reg}${mod}
+      ${shared?`<span class="tag bad" title="这条弹链只在共享炮文件里；本车 wpcost 的 modifications 没有它 → 游戏内用不到">本车没有</span>`:''}
+      ${added?`<span class="tag ok" title="由「加入此炮弹」登记进本车（只改了本车 wpcost，没动共享炮文件）">工具加入</span>`:''}
       <span class="sp"></span>
+      ${shared&&b.canAdd?`<button type="button" class="sm" data-ammo-unlock="${esc(w.path||'')}|${esc(b.id)}"
+        title="把这发弹登记进本车（免费、无前置；只写本车 wpcost + 本车 blk 占位，不改共享炮文件）。保存并安装后，进游戏改装界面可能需要免费购买/装配一次">＋ 加入此炮弹</button>`:''}
+      ${shared&&!b.canAdd?`<span class="tag bad" title="这个弹种只存在于炮文件、游戏的改装体系（config/modifications.blk）里没有定义，无法加入">无法加入</span>`:''}
+      ${added?`<button type="button" class="sm danger" data-ammo-lock="${esc(w.path||'')}|${esc(b.id)}"
+        title="从本车移除这条弹种（只删本工具加的 wpcost 条目与占位块，不动共享炮文件）">移除此炮弹</button>`:''}
       <button class="sm" data-mult="${esc(w.path||'')}|${esc(b.id)}">整条弹链（所有弹位） ×N</button>
     </div>
-    <div class="bb">${mag}
+    <div class="bb">${shared&&b.canAdd?`<div class="hint" style="margin:2px 0 5px">「加入此炮弹」只把这发弹登记进本车（免费、无前置；<b>不改共享炮文件</b>，不影响别的车）。保存并安装后，<b>进游戏「改装」界面可能需要免费购买 / 装配一次</b>，弹种才会出现在弹药列表。</div>`:''}${added?`<div class="hint" style="margin:2px 0 5px">这是本工具加进来的弹种（只写在本车 wpcost）。游戏里若没看到，去改装界面免费购买 / 装配一次；不想保留点右上「移除此炮弹」。</div>`:''}${mag}
       <div style="max-height:420px;overflow:auto"><table>
         <thead><tr><th title="这一发在弹链里的序号（从上到下依次装填）">序号</th>
         <th title="弹种名（bulletName）：游戏里显示的中文全名">弹种名</th>
@@ -6733,6 +6912,22 @@ function bindAmmo(){
   const aa=$('#btnAddAmmo'); if(aa) aa.onclick=addAmmoDialog;
   const eb=$('#btnExplosives'); if(eb) eb.onclick=explosivesDialog;
   const bd=$('#btnAmmoDist'); if(bd) bd.onclick=openAmmoDistributeDialog;
+  /* 「加入此炮弹 / 移除此炮弹」：只改本车 wpcost（+ 本车 blk 占位），不动共享炮文件 */
+  $$('#tabbox button[data-ammo-unlock]').forEach(btn=>{
+    btn.onclick=()=>ammoUnlockToggle(btn, btn.dataset.ammoUnlock, true);
+  });
+  $$('#tabbox button[data-ammo-lock]').forEach(btn=>{
+    btn.onclick=()=>ammoUnlockToggle(btn, btn.dataset.ammoLock, false);
+  });
+  /* 显示/收起「本车没有的弹种」：只切 CSS 类 + 计数，不重渲染（免得把正在编辑的输入值冲掉） */
+  const cbs=$('#cbShowShared');
+  if(cbs) cbs.onchange=()=>{
+    AMMO_SHOW_SHARED=cbs.checked;
+    const tb=$('#tabbox'); if(tb) tb.classList.toggle('show-shared', AMMO_SHOW_SHARED);
+    const st=ammoBeltStats(M);
+    const cnt=$('#ammoBeltCnt');
+    if(cnt) cnt.textContent='弹链 '+(AMMO_SHOW_SHARED?st.total:st.shown);
+  };
   $$('#tabbox input,#tabbox select').forEach(inp=>{
     const refresh=()=>{
       let seg=inp.closest('.seg');
@@ -6749,6 +6944,24 @@ function bindAmmo(){
     inp.addEventListener('input',onChange);
     inp.addEventListener('change',onChange);
   });
+}
+/* 「加入此炮弹 / 移除此炮弹」：只改本车 wpcost（后端 ammo_unlock），不动共享炮文件。
+   加/删后重拉弹药页：按钮状态、条数、「本车没有」分组都会跟着变。 */
+async function ammoUnlockToggle(btn, spec, on){
+  const belt=String(spec||'').split('|').pop();
+  if(!belt){ toast('缺弹链名'); return; }
+  btn.disabled=true;
+  const j=await post('/api/save',{changes:[{kind:'ammo_unlock',unit:curUnit,belt,on:!!on}]});
+  const r=(j.results||[])[0]||{};
+  btn.disabled=false;
+  if(j.ok&&r.ok){
+    appliedChanges++; if(typeof updateDirtyBadge==='function') updateDirtyBadge();
+    toast((on?'已加入「':'已移除「')+beltNameCn(belt)+'」'
+      +(on?'：保存并安装后，进游戏改装界面可能需要免费购买 / 装配一次':''),10000);
+    await reloadAmmo();
+  }else{
+    toast('失败：'+esc(r.error||j.error||'未知错误'),10000,true);
+  }
 }
 async function reloadAmmo(){
   const m=await api('/api/ammo/'+encodeURIComponent(curUnit));
@@ -9631,8 +9844,8 @@ $('#btnBackups').onclick=async()=>{
    「上一页 / 下一页」按版本翻页，翻页自动收起详情并回到顶部。
    数据按 新 → 旧 排；正文沿用原来的 .changelog h4 / h5 / ul 结构，详情里的表格用 .cld-body table。 */
 const CHANGELOG_PAGES=[
-  {v:'v3.4.0', body:`
-    <h4>v3.4.0 · 2026-12-05 <span class="tag ok">最新</span></h4>
+  {v:'v3.4.2', body:`
+    <h4>v3.4.2 · 2026-12-05 <span class="tag ok">最新</span></h4>
     <div class="announce">
       <p class="announce-t">【更新通告】</p>
       <p>本次更新集中在 <b>界面、操作逻辑与响应速度</b> 三块：整理 4 处重复入口、重做 3D 筛选交互、修掉 8 个操作层面的问题。</p>

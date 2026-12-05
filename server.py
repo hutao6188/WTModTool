@@ -1,4 +1,4 @@
-"""WT 改模工具 —— 本地网页版服务端（端口 8850）。
+﻿"""WT 改模工具 —— 本地网页版服务端（端口 8850）。
 
 启动（独立进程，不要占用终端）：
   Start-Process "<游戏目录>\\runtime\\python\\python.exe" -ArgumentList '"<工具目录>\\server.py"' -WindowStyle Hidden
@@ -199,6 +199,35 @@ def _normalize_elec_entry(e):
         W.set_int(e, k, 0)
     W.set_int(e, "tier", 1)
     W.set_float(e, "repairCostCoef", 0.0)
+    return e
+
+
+def _normalize_ammo_mod_entry(e, fallback_max=None):
+    """把深拷贝来的「弹种改装」条目规整成免费、无前置（方案 A：删 reqModification）。
+
+    和电子设备的 _normalize_elec_entry 同一套思路，但弹种条目要保留
+    ammoCount / maxCount / bulletsIconParam / validIfBought 这些「备弹与图标」字段：
+      · 删 reqModification / prevModification / 升级链 / 教程任务（否则前置的
+        *_ammo_pack 在本车不存在 = 游戏里锁定或不可用）；
+      · 经济字段清零、tier 压到 0（免费层）；
+      · ammoCount 缺省 1、maxCount 缺省用同车已有弹种（fallback_max）。
+    """
+    if e is None:
+        e = W.DictSection()
+    for k in ("reqModification", "prevModification", "weaponUpgrade1", "weaponUpgrade2",
+              "weaponUpgrade3", "tutorialMission"):
+        if Name.of(k) in e:
+            del e[Name.of(k)]
+    for k in ("value", "costGold", "openCostGold", "reqExp"):
+        if Name.of(k) in e:
+            W.set_int(e, k, 0)
+    W.set_int(e, "tier", 0)
+    if W.gv(e, "ammoCount") is None:
+        W.set_int(e, "ammoCount", 1)
+    if W.gv(e, "maxCount") is None:
+        W.set_int(e, "maxCount", int(fallback_max or 0))
+    if Name.of("validIfBought") in e:
+        W.set_int(e, "validIfBought", 1)
     return e
 
 
@@ -1301,6 +1330,8 @@ class Store:
         self._flag_list = None    # /api/flag/list 缓存（code / en / cn / main / group）
         self._elec_sources = None # 电子设备键 → 该键在某台真实载具 wpcost 里的源单位
         self._elec_template = None# 无 wpcost 源（RWR）时用的免费开关模板（deepcopy 真实条目而来）
+        self._ammo_defs_cache = None  # 弹种改装映射：beltId → [modKey]、modKey → 定义（config/modifications.blk）
+        self._ammo_donors = None      # 弹种 modKey → 装了它的第一台真实载具（深拷贝源）
         self._dev_sources = None  # 设备块注入的 deepcopy 源块（devices.source_pieces）
         self._avionics_meta = None  # 航电传感器目录 {stem: {type,name,band,tree}}（avionics.build_meta）
         self._avionics_src = None   # 航电 deepcopy 源块（avionics.source_pieces）
@@ -5323,6 +5354,104 @@ class Store:
             pass
         return {"unit": unit, "name": page.get("name"), "xlsx": xlsx, "saved": saved}
 
+    # ---------------- 弹种「本车有没有」映射（belt id ↔ 改装键）
+    def _ammo_def_map(self):
+        """读 char:config/modifications.blk，建两份映射（首次调用缓存，只读）：
+          belt2keys: belt id → [modKey, ...]（靠 effects/additiveBulletMod 回指，**不是键名相等**）
+          key2def:   modKey → 定义
+        反例：T-34 1941 的弹链叫 76mm_ussr_AP_1942，改装键却叫 76mm_AP_1942，键名不相等；
+        老代码按键名相等判断会把「本车其实有」的弹种误判成本车没有。
+        """
+        if self._ammo_defs_cache is not None:
+            return self._ammo_defs_cache
+        belt2keys, key2def = {}, {}
+        try:
+            mods = self.char.load(W.MODS)
+            mt = W.first(mods, "modifications")
+            if isinstance(mt, dict):
+                for k in mt.keys():
+                    kk = str(k)
+                    d = W.first(mt, kk)
+                    if not isinstance(d, dict):
+                        continue
+                    eff = W.first(d, "effects")
+                    if not isinstance(eff, dict):
+                        continue
+                    if W.first(eff, "additiveBulletMod") is None:
+                        continue
+                    bid = W.gvt(eff, "additiveBulletMod")
+                    if not bid:
+                        continue
+                    belt2keys.setdefault(bid, []).append(kk)
+                    key2def[kk] = d
+        except Exception as e:
+            note(f"读弹种定义失败: {e!r}")
+        self._ammo_defs_cache = {"belt2keys": belt2keys, "key2def": key2def}
+        return self._ammo_defs_cache
+
+    def _ammo_donor_map(self):
+        """modKey → 第一台真的装了它的载具 wpcost 键（深拷贝源）；只扫 wpcost，惰性一次。"""
+        if self._ammo_donors is not None:
+            return self._ammo_donors
+        donors = {}
+        try:
+            wc = self.char.load(W.WPC)
+            keys = set(self._ammo_def_map()["key2def"].keys())
+            for uk in wc.keys():
+                u = W.first(wc, uk)
+                if not isinstance(u, dict):
+                    continue
+                m = W.first(u, "modifications")
+                if not isinstance(m, dict):
+                    continue
+                for k in m.keys():
+                    kk = str(k)
+                    if kk in keys and kk not in donors:
+                        if isinstance(W.first(m, kk), dict):
+                            donors[kk] = str(uk)
+        except Exception as e:
+            note(f"扫描弹种母车失败: {e!r}")
+        self._ammo_donors = donors
+        return donors
+
+    def _ammo_unlocks_path(self):
+        return TOOL_DIR / "_ammo_unlocks.json"
+
+    def _load_ammo_unlocks(self):
+        """本工具加过的弹种记账：{unit: [modKey, ...]}（只允许移除这里记过的）。"""
+        try:
+            p = self._ammo_unlocks_path()
+            if p.exists():
+                d = json.loads(p.read_text(encoding="utf-8"))
+                if isinstance(d, dict):
+                    return {str(k): [str(x) for x in (v or [])] for k, v in d.items()}
+        except Exception:
+            pass
+        return {}
+
+    def _save_ammo_unlocks(self, d):
+        try:
+            p = self._ammo_unlocks_path()
+            p.write_text(json.dumps(d, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        except Exception as e:
+            note(f"写 _ammo_unlocks.json 失败: {e!r}")
+
+    def _ammo_fallback_max(self, m, key2def):
+        """同车已有弹种条目的 maxCount（当从空模板合成时拿来当备弹上限）。"""
+        if isinstance(m, dict):
+            for k in m.keys():
+                if str(k) not in key2def:
+                    continue
+                e = W.first(m, k)
+                if isinstance(e, dict):
+                    mx = W.gv(e, "maxCount")
+                    if mx:
+                        try:
+                            return int(mx)
+                        except Exception:
+                            pass
+        return None
+
     def ammo_page(self, unit):
         kind, rel = self.unit_rel(unit)
         if not rel:
@@ -5387,12 +5516,22 @@ class Store:
                 custom = self._custom_presets(node)
             except Exception as e:
                 note(f"读 wpcost 失败 {unit}: {e!r}")
-        # 把弹链和 wpcost 弹药条目对起来（同名即同一条）
+        # 把弹链和 wpcost 弹药条目对起来：靠 config/modifications.blk 的
+        # effects/additiveBulletMod 从 belt id 反查改装键（**不能按键名相等**，见 _ammo_def_map）。
+        dmap = self._ammo_def_map()
+        belt2keys = dmap["belt2keys"]
+        unlocks = set(self._load_ammo_unlocks().get(str(unit), []))
         for w in out:
             for b in w["belts"]:
-                md = mods.get(b["id"])
-                b["mod"] = md
-                b["registered"] = md is not None
+                keys = belt2keys.get(str(b["id"]), [])
+                mk = next((k for k in keys if k in mods), (keys[0] if keys else None))
+                if not keys and str(b["id"]) in mods:      # 兜底：键名相等（极端情况）
+                    mk = str(b["id"])
+                b["modKey"] = mk
+                b["mod"] = mods.get(mk) if mk else None
+                b["registered"] = bool(mk and mk in mods)
+                b["canAdd"] = bool(keys)                   # 有游戏定义才谈得上「加入」
+                b["addedByTool"] = bool(mk and mk in unlocks)
         cannons = [w for w in out
                    if not any(m.get("external") for m in w["mounts"])
                    and not W.is_countermeasure_blk(w["blk"] or "")]
@@ -8604,6 +8743,101 @@ class Store:
                     wrote.append(f)
             self.aces.put(rel, gun)
             return {"blk": rel, "wrote": wrote}
+
+        if kind == "ammo_unlock":
+            """把「本车没有」的弹种加进本车（on）或移除（off）。
+
+            只写 char:wpcost/<本车>/modifications/<modKey>（+ 本车 blk 的同键空块占位），
+            **绝不改炮文件**（共享炮文件被多车共用，改了会影响所有用这门炮的车）。
+
+            modKey 靠 config/modifications.blk 的 effects/additiveBulletMod 从 belt id 反查。
+            on：深拷贝母车条目（没母车就用同车已有弹种条目/空模板）→ 删 reqModification
+                + 清经济 + tier=0（方案 A：免费无前置）。
+            off：只删本工具加过的（work/_ammo_unlocks.json 记账），原厂弹种不提供移除。
+            """
+            unit = ch["unit"]
+            belt_id = str(ch.get("belt") or "")
+            on = bool(ch.get("on"))
+            if not belt_id:
+                raise ValueError("缺 belt")
+            dmap = self._ammo_def_map()
+            key2def = dmap["key2def"]
+            keys = dmap["belt2keys"].get(belt_id) or []
+            if not keys:
+                raise ValueError("这个弹种在游戏的改装体系里没有定义（只存在于炮文件），不能加入/移除")
+            wkey = self.wpcost_key(unit) or ch.get("wpcostKey")
+            if not wkey:
+                raise KeyError("wpcost 里没有这台载具")
+            wc = self.char.load(W.WPC)
+            u = W.first(wc, wkey)
+            m = W.first(u, "modifications")
+            if not isinstance(m, dict):
+                raise KeyError(f"wpcost/{wkey} 没有 modifications 块")
+            have = [k for k in keys if W.first(m, k) is not None]
+            modKey = have[0] if have else keys[0]
+            unlocks = self._load_ammo_unlocks()
+            mine = unlocks.get(str(unit), [])
+            if on:
+                if have:
+                    return {"wpcost": wkey, "modKey": have[0], "state": "already_on"}
+                donors = self._ammo_donor_map()
+                donor = donors.get(modKey)
+                node = None
+                if donor:
+                    src = W.first(W.first(wc, donor), "modifications")
+                    entry = W.first(src, modKey) if isinstance(src, dict) else None
+                    if isinstance(entry, dict):
+                        node = W.copy.deepcopy(entry)
+                if node is None:      # 没母车：用同车已有弹种条目当模板，再不行用空块
+                    fallback = self._ammo_fallback_max(m, key2def)
+                    tmpl = None
+                    for k in m.keys():
+                        if str(k) in key2def:
+                            e = W.first(m, k)
+                            if isinstance(e, dict):
+                                tmpl = e
+                                break
+                    node = W.copy.deepcopy(tmpl) if isinstance(tmpl, dict) else W.DictSection()
+                _normalize_ammo_mod_entry(node, self._ammo_fallback_max(m, key2def))
+                m[Name.of(modKey)] = [node]
+                self.char.put(W.WPC, wc)
+                # 载具 blk 的同键空块占位（真实数据里每条弹种都有一份；写失败不影响 wpcost 生效）
+                wrote_blk = False
+                try:
+                    rel, t = self._unit_tree(unit)
+                    mb = W.first(t, "modifications")
+                    if isinstance(mb, dict) and W.first(mb, modKey) is None:
+                        mb[Name.of(modKey)] = [W.DictSection()]
+                        self.aces.put(rel, t)
+                        wrote_blk = True
+                except Exception as e:
+                    note(f"载具 blk 占位块写入失败（wpcost 已写，可忽略）: {e!r}")
+                if modKey not in mine:
+                    mine.append(modKey)
+                unlocks[str(unit)] = mine
+                self._save_ammo_unlocks(unlocks)
+                return {"wpcost": wkey, "modKey": modKey, "state": "on",
+                        "donor": donor, "blk": wrote_blk}
+            # ---- off
+            if not have:
+                return {"wpcost": wkey, "modKey": modKey, "state": "already_off"}
+            target = have[0]
+            if target not in mine and modKey not in mine:
+                raise ValueError("这条弹种不是本工具加的，不提供移除（原厂弹种可用「备份/回滚」恢复）")
+            del m[Name.of(target)]
+            self.char.put(W.WPC, wc)
+            try:
+                rel, t = self._unit_tree(unit)
+                mb = W.first(t, "modifications")
+                if isinstance(mb, dict) and W.first(mb, target) is not None:
+                    del mb[Name.of(target)]
+                    self.aces.put(rel, t)
+            except Exception as e:
+                note(f"载具 blk 占位块删除失败: {e!r}")
+            mine = [k for k in mine if k != target]
+            unlocks[str(unit)] = mine
+            self._save_ammo_unlocks(unlocks)
+            return {"wpcost": wkey, "modKey": target, "state": "off"}
 
         if kind == "electronics":
             """电子模块勾选：勾 = 给 char:wpcost/<unit>/modifications 加该改装件条目
