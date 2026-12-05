@@ -1233,7 +1233,7 @@ html.dark .ammo-card:hover{background:var(--color-bg-surface)}
 </head>
 <body>
 <script>
-window.__WTV='v3.3.7';
+window.__WTV='v3.4.0';
 /* 把 JS 报错直接显示在页面上（排查用，不影响正常使用） */
 (function(){
   function show(msg){
@@ -1258,7 +1258,7 @@ window.__WTV='v3.3.7';
   <!-- ===== 第一行：浏览区（品牌 | 浏览 | 工具 | 声明）===== -->
   <div class="hdr-row hdr-main" role="group" aria-label="顶栏浏览区">
     <div class="hdr-grp">
-      <h1>WT 改模工具 <span class="badge">v3.3.7</span></h1>
+      <h1>WT 改模工具 <span class="badge">v3.4.0</span></h1>
       <span id="st" class="badge warn">连接中…</span>
       <span id="cnt" class="badge"></span>
     </div>
@@ -9467,8 +9467,14 @@ $('#btnInstall').onclick=async()=>{
       // 安装结果分两类：写进容器 ≠ 游戏里能挂；自制武器要挂到挂点才可见
       const _ms=rep.mountSummary;
       const _extra=_ms?('　'+_ms.containerNote+(_ms.mountNote?('；'+_ms.mountNote):'')):'';
+      // 离线端后端还读两个 JSON：不同步 → 机库能选、出生报「无效的载具挂载预设 / Unknown spawn weapon preset」
+      const _ds=rep.dataSync;
+      const _dsTxt=(_ds&&_ds.ok&&!_ds.skipped)
+        ? ('　后端挂载校验：weapon-entitlements '+(_ds.entitlementUnits??0)+' 单位 / respawn-support-catalog '
+           +(_ds.catalogUnits??0)+' 单位已同步（后端有缓存，需完全退出并重启离线端才生效）')
+        : ((_ds&&_ds.error)?('　后端挂载校验同步失败：'+esc(_ds.error)):'');
       toast('安装成功　sha=('+Object.entries(rep.sha||{}).map(([k,v])=>k+':'+v.slice(0,8)).join(' ')+
-        ')　完整性 [OK] '+(rep.integrity?.ok_lines??'?')+' 项'+_extra,15000);
+        ')　完整性 [OK] '+(rep.integrity?.ok_lines??'?')+' 项'+_extra+_dsTxt,17000);
       V3=null; V3SHOWN=null;
       await loadUnits();                      // 刷新载具列表/科技树（装机可能改了 shop/wpcost，避免显示旧数据）
       if(mode==='ammo'){ AMMO_CAT=null; renderAmmoCatalog(); }
@@ -9625,8 +9631,8 @@ $('#btnBackups').onclick=async()=>{
    「上一页 / 下一页」按版本翻页，翻页自动收起详情并回到顶部。
    数据按 新 → 旧 排；正文沿用原来的 .changelog h4 / h5 / ul 结构，详情里的表格用 .cld-body table。 */
 const CHANGELOG_PAGES=[
-  {v:'v3.3.7', body:`
-    <h4>v3.3.7 · 2026-12-05 <span class="tag ok">最新</span></h4>
+  {v:'v3.4.0', body:`
+    <h4>v3.4.0 · 2026-12-05 <span class="tag ok">最新</span></h4>
     <div class="announce">
       <p class="announce-t">【更新通告】</p>
       <p>本次更新集中在 <b>界面、操作逻辑与响应速度</b> 三块：整理 4 处重复入口、重做 3D 筛选交互、修掉 8 个操作层面的问题。</p>

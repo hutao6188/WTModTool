@@ -8766,6 +8766,223 @@ class Store:
             self.char.put(W.MODS, mods)
         return {"wpcostKey": wkey, "modsBlk": isinstance(srcm, dict)}
 
+    # ---------------- WOP 后端挂载校验数据（weapon-entitlements / respawn-support-catalog）
+    def _blk_plain(self, value):
+        """blk 树 → JSON 形态（与 tools/build_dynamic_battle_ratings.py 的 plain() 一致）：
+        单值取标量、同名多值取列表、Bool→bool、标量取 .value。"""
+        if isinstance(value, dict):
+            out = {}
+            for name, vals in value.items():
+                if isinstance(vals, (list, tuple)):
+                    out[str(name)] = (self._blk_plain(vals[0]) if len(vals) == 1
+                                      else [self._blk_plain(v) for v in vals])
+                else:
+                    out[str(name)] = self._blk_plain(vals)
+            return out
+        if isinstance(value, Bool):          # Bool 是 int 子类：必须转成真正的 bool，否则 JSON 会写成 1/0
+            return bool(value)
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, tuple):
+            return [self._blk_plain(v) for v in value]
+        return getattr(value, "value", value)
+
+    @staticmethod
+    def _blk_text(value):
+        v = getattr(value, "value", value)
+        return "" if v is None else str(v)
+
+    def _entitlement_rules(self, unit_tree):
+        """按 tools/build_weapon_entitlements.py 的 unit_rules 算法，算出
+        {moveType, presets:{预设: [requiredModification...]}, slots:{index:{预设:[组件, required]}}}。
+        只依赖 wpcost，不动 requiredModDefinitions（那是 modification-catalog 派生的）。"""
+        wb = W.first(unit_tree, "weapons")
+        if not isinstance(wb, dict):
+            return None
+        weapons = {}
+        for k in wb.keys():
+            vals = wb[k]
+            if isinstance(vals, (list, tuple)) and vals and isinstance(vals[0], dict):
+                weapons[str(k)] = vals[0]
+        custom = weapons.pop("custom_presets", None)
+
+        def req_names(sec):
+            out = set()
+            if isinstance(sec, dict):
+                for v in (sec.get(Name.of("reqModification")) or []):
+                    s = self._blk_text(v)
+                    if s:
+                        out.add(s)
+            return out
+
+        def comp_counts(sec):
+            out = {}
+            if not isinstance(sec, dict):
+                return out
+            for k, vals in sec.items():
+                v = vals[0] if isinstance(vals, (list, tuple)) and vals else vals
+                v = getattr(v, "value", v)
+                if isinstance(v, bool) or not isinstance(v, (int, float)):
+                    continue
+                out[str(k)] = v
+            return out
+
+        def required_by(name, visited):
+            if name in visited or name not in weapons:
+                return set()
+            visited.add(name)
+            d = weapons[name]
+            res = req_names(d)
+            children = [self._blk_text(v) for v in (d.get(Name.of("reqWeapon")) or [])]
+            children += list(comp_counts(W.first(d, "sum_weapons")))
+            for ch in children:
+                res |= required_by(ch, visited)
+            return res
+
+        presets = {name: sorted(required_by(name, set())) for name in weapons}
+        slots = {}
+        cps = W.all_of(custom, "slot") if isinstance(custom, dict) else []
+        for slot in cps:
+            if not isinstance(slot, dict):
+                continue
+            idx = W.num_plain(W.gv(slot, "index"))
+            if idx is None:
+                continue
+            variants = {}
+            for name in slot.keys():
+                vals = slot.get(name)
+                variant = (vals[0] if isinstance(vals, (list, tuple)) and vals else vals)
+                if not isinstance(variant, dict):
+                    continue
+                comps = {k: c for k, c in comp_counts(variant).items() if k in weapons}
+                required = req_names(variant)
+                children = list(comps) + [self._blk_text(v)
+                                          for v in (variant.get(Name.of("reqWeapon")) or [])]
+                for ch in children:
+                    required |= set(presets.get(ch, ()))
+                variants[str(name)] = [comps, sorted(required)]
+            slots[str(int(idx))] = variants
+        return {"moveType": self._blk_text(W.gv(unit_tree, "unitMoveType") or ""),
+                "presets": presets, "slots": slots}
+
+    def _backend_sync_payload(self, wpcost_tree=None, units=None):
+        """算出后端两个 JSON 的新内容（不落盘）。
+
+        units: 只同步这些载具（装机时传本次改动的载具 id 集合）；None = 全量（自检/修复用）。
+        返回 {ok, skipped, ent, cat, entChanged, catChanged, shaChanged, note}
+
+        注意：respawn-support-catalog.json 是从 datamine 快照生成的，和当前 char 可能本来就
+        有一批陈旧差异（实测 1148 台）。装机时按「本次改到的载具」定向同步，避免把无关的
+        陈旧单位一起改写。
+        """
+        ent_path = W.GAME / "data/weapon-entitlements.json"
+        cat_path = W.GAME / "data/respawn-support-catalog.json"
+        if not ent_path.is_file() or not cat_path.is_file():
+            return {"ok": False, "skipped": True,
+                    "note": "该离线端没有 data/weapon-entitlements.json / respawn-support-catalog.json，无需同步"}
+        try:
+            ent = json.loads(ent_path.read_text(encoding="utf-8"))
+            cat = json.loads(cat_path.read_text(encoding="utf-8"))
+        except Exception as e:
+            return {"ok": False, "error": "读取后端 JSON 失败：%s" % e}
+        try:
+            tree = wpcost_tree if wpcost_tree is not None else self.char.load(W.WPC)
+        except Exception as e:
+            return {"ok": False, "error": "读取 wpcost 失败：%s" % e}
+        ent_units = ent.setdefault("units", {})
+        cat_units = cat.setdefault("units", {})
+        ent_changed = cat_changed = 0
+        pool = list(tree.keys()) if units is None else [Name.of(str(u)) for u in units]
+        for unit in pool:
+            uid = str(unit)
+            ut = W.first(tree, uid)
+            if not isinstance(ut, dict):
+                continue
+            rules = self._entitlement_rules(ut)
+            if rules is not None and uid in ent_units:
+                cur = ent_units[uid] if isinstance(ent_units[uid], dict) else {}
+                if (cur.get("moveType") != rules["moveType"] or cur.get("presets") != rules["presets"]
+                        or cur.get("slots") != rules["slots"]):
+                    cur.update(rules)          # 保留 requiredModDefinitions 等派生字段
+                    ent_units[uid] = cur
+                    ent_changed += 1
+            if uid in cat_units:
+                u = cat_units[uid] if isinstance(cat_units[uid], dict) else {}
+                wb = W.first(ut, "weapons")
+                changed = False
+                if isinstance(wb, dict):
+                    new_weapons = self._blk_plain(wb)
+                    if u.get("weapons") != new_weapons:
+                        u["weapons"] = new_weapons
+                        changed = True
+                mods = W.first(ut, "modifications")
+                cost_mods = {}
+                if isinstance(mods, dict):
+                    for k in mods.keys():
+                        e = W.first(mods, k)
+                        if isinstance(e, dict) and W.gv(e, "spawnCostMul") is not None:
+                            cost_mods[str(k)] = {"spawnCostMul": W.num_plain(W.gv(e, "spawnCostMul"))}
+                if cost_mods and u.get("modifications") != cost_mods:
+                    u["modifications"] = cost_mods
+                    changed = True
+                dbp = W.first(ut, "defaultBeltParam")
+                if isinstance(dbp, dict):
+                    ndbp = self._blk_plain(dbp)
+                    if u.get("defaultBeltParam") != ndbp:
+                        u["defaultBeltParam"] = ndbp
+                        changed = True
+                if changed:
+                    cat_units[uid] = u
+                    cat_changed += 1
+        # entitlements 记录 char.vromfs.bin 的 sha256；装机后要更新
+        sha_changed = False
+        try:
+            import hashlib as _hl
+            _h = _hl.sha256()
+            with open(W.CHAR, "rb") as f:
+                for chunk in iter(lambda: f.read(1 << 20), b""):
+                    _h.update(chunk)
+            _sha = _h.hexdigest()
+            if ent.get("economySHA256") != _sha:
+                ent["economySHA256"] = _sha
+                sha_changed = True
+        except Exception:
+            pass
+        return {"ok": True, "skipped": False, "ent": ent, "cat": cat,
+                "entChanged": ent_changed, "catChanged": cat_changed, "shaChanged": sha_changed,
+                "note": "已同步后端挂载校验数据（weapon-entitlements / respawn-support-catalog）；"
+                        "后端有进程内缓存，需完全退出离线端再重开才生效"}
+
+    def _sync_backend_catalogs(self, wpcost_tree=None, write=True, paths=None, units=None):
+        """装机后同步后端两个挂载校验 JSON。paths 仅供测试；units=本次改动的载具集合。"""
+        p = self._backend_sync_payload(wpcost_tree, units=units)
+        if not p.get("ok"):
+            return {"ok": False, "skipped": bool(p.get("skipped")),
+                    "error": p.get("error"), "note": p.get("note")}
+        ent_changed, cat_changed, sha_changed = p["entChanged"], p["catChanged"], p["shaChanged"]
+        if not (ent_changed or cat_changed or sha_changed):
+            return {"ok": True, "skipped": False, "entitlementUnits": 0, "catalogUnits": 0,
+                    "note": "后端挂载校验数据已是最新（无需改动）"}
+        if write:
+            ent_path, cat_path = (paths or (W.GAME / "data/weapon-entitlements.json",
+                                            W.GAME / "data/respawn-support-catalog.json"))
+            try:
+                # 只写真正变了的文件：catalog 是排序紧凑编码，没必要为 sha 变化整体重写
+                if ent_changed or sha_changed:
+                    Path(ent_path).write_text(
+                        json.dumps(p["ent"], ensure_ascii=False, separators=(",", ":")) + "\n",
+                        encoding="utf-8")
+                if cat_changed:
+                    Path(cat_path).write_text(
+                        json.dumps(p["cat"], ensure_ascii=False, sort_keys=True,
+                                   separators=(",", ":")) + "\n",
+                        encoding="utf-8", newline="\n")
+            except Exception as e:
+                return {"ok": False, "error": "写后端 JSON 失败：%s" % e,
+                        "entitlementUnits": ent_changed, "catalogUnits": cat_changed}
+        return {"ok": True, "skipped": False, "entitlementUnits": ent_changed,
+                "catalogUnits": cat_changed, "shaChanged": sha_changed, "note": p["note"]}
+
     # ---------------- 安装
     def install(self, tag="webtool"):
         self.busy = "安装中"
@@ -8774,9 +8991,19 @@ class Store:
         dirty_files = 0
         try:
             # 装机前先从内存账本统计「自制武器挂载状态」（Installer.run() 之后内存树会被清空）
+            dirty_units = set()
             try:
                 pre_mounts = self._mod_weapon_mounts()
                 dirty_files = sum(len(p.dirty()) for p in self.packages)
+                # 本次改到哪些载具（挂载会同时改「机体 blk + wpcost」）→ 只同步它们的后端数据
+                for _p in self.packages:
+                    for _rel in _p.dirty():
+                        _low = str(_rel).lower()
+                        for _pref in ("gamedata/flightmodels/", "gamedata/units/tankmodels/",
+                                      "gamedata/units/ships/", "gamedata/units/humans/"):
+                            if _low.startswith(_pref) and _low.endswith(".blk") \
+                                    and "weaponpresets" not in _low:
+                                dirty_units.add(_low.rsplit("/", 1)[-1][:-4])
             except Exception:
                 pre_mounts, dirty_files = None, 0
             inst = W.Installer(self.packages, tag=tag,
@@ -8802,6 +9029,19 @@ class Store:
                 rep["mountSummary"] = ms
                 self._mod_mounts = None   # 装机后按新归档重算
                 note(ms["containerNote"] + ("；" + ms["mountNote"] if ms.get("mountNote") else ""))
+            if rep.get("ok"):
+                # WOP 后端还读 data/weapon-entitlements.json + data/respawn-support-catalog.json：
+                # 不同步 → 机库能选但出生报「无效的载具挂载预设 / Unknown spawn weapon preset」。
+                try:
+                    ds = self._sync_backend_catalogs(units=dirty_units)
+                except Exception as _e:
+                    ds = {"ok": False, "error": str(_e)}
+                rep["dataSync"] = ds
+                if ds.get("note"):
+                    note(ds["note"])
+                if ds.get("ok") and (ds.get("entitlementUnits") or ds.get("catalogUnits")):
+                    note("  后端数据：weapon-entitlements 更新 %s 个单位 / respawn-support-catalog 更新 %s 个单位"
+                         % (ds.get("entitlementUnits"), ds.get("catalogUnits")))
             self.last_install = {**rep, "when": time.strftime("%Y-%m-%d %H:%M:%S")}
             note(("安装成功" if rep["ok"] else "安装失败") + f"：{rep.get('error') or ''}")
             for k, v in (rep.get("sha") or {}).items():
