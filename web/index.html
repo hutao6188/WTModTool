@@ -1262,7 +1262,7 @@ html.dark .ammo-card:hover{background:var(--color-bg-surface)}
 </head>
 <body>
 <script>
-window.__WTV='v3.5.3';
+window.__WTV='v3.5.4';
 /* 把 JS 报错直接显示在页面上（排查用，不影响正常使用） */
 (function(){
   function show(msg){
@@ -1287,7 +1287,7 @@ window.__WTV='v3.5.3';
   <!-- ===== 第一行：浏览区（品牌 | 浏览 | 工具 | 声明）===== -->
   <div class="hdr-row hdr-main" role="group" aria-label="顶栏浏览区">
     <div class="hdr-grp">
-      <h1>WT 改模工具 <span class="badge">v3.5.3</span></h1>
+      <h1>WT 改模工具 <span class="badge">v3.5.4</span></h1>
       <span id="st" class="badge warn">连接中…</span>
       <span id="cnt" class="badge"></span>
     </div>
@@ -1329,6 +1329,8 @@ window.__WTV='v3.5.3';
     </div>
     <div class="hdr-grp">
       <button id="btnInstall" class="primary" disabled>保存并安装到游戏</button>
+      <button id="btnLaunchGame" class="ghost" title="一键启动游戏（已在运行则把窗口切到前台；aces 不可读会先尝试修权限）">启动游戏</button>
+      <button id="btnFixAcl" class="ghost" title="修复 aces/char/lang 文件权限，并尝试重开归档（装机后界面一直显示旧值 / 服务未就绪时用）">修复权限</button>
       <button id="btnStop" class="ghost hdr-danger" title="结束本工具进程（server.py，8850 端口）">停止</button>
       <span id="installWhy" hidden></span>
     </div>
@@ -2965,10 +2967,26 @@ function cmpTraj(rec,maxD){
   if(pts.length<2) return null;   // 慢弹在 45s 内没飞到 maxD 就不再硬补点（画到实际到达处）
   return pts.map(p=>({x:p.x,y:-p.y}));   // 下坠取正数
 }
-async function ensureCmpPool(){
-  if(CMP_POOL.length) return;
+let CMP_LIB_ERR='';      // /api/ammo-library 不可用的原因（给界面看）
+let CMP_LIB_REASON='';   // 服务端给的 reason：game_running / archive_unreadable / …
+let CMP_LIB_STALE=false; // 用的是「上次成功缓存」（服务端降级时标记）
+async function ensureCmpPool(force){
+  if(CMP_POOL.length && !force) return;
   const jobs=[];
-  if(!CMP_LIB) jobs.push(api('/api/ammo-library').then(j=>{ if(j&&!j.error) CMP_LIB=j; }).catch(()=>{}));
+  if(!CMP_LIB) jobs.push(
+    api('/api/ammo-library').then(j=>{
+      // 服务端现在会「降级」而不是 500：{ok:false,reason,message} 或 {stale:true,...} 的完整库
+      if(j && j.ok !== false && !j.error && Array.isArray(j.groups)){
+        CMP_LIB=j; CMP_LIB_ERR=''; CMP_LIB_REASON=''; CMP_LIB_STALE=!!j.stale;
+      }else{
+        CMP_LIB_ERR=String((j&&(j.message||j.error))||'返回空数据');
+        CMP_LIB_REASON=String((j&&j.reason)||'');
+      }
+    }).catch(e=>{
+      CMP_LIB_ERR='请求失败（'+((e&&e.message)||e)+'）';
+      CMP_LIB_REASON='request_failed';
+    })
+  );
   if(!AMMO_CAT) jobs.push(api('/api/ammo-catalog').then(j=>{ if(j&&!j.error) AMMO_CAT=j; }).catch(()=>{}));
   if(jobs.length) await Promise.all(jobs);
   const pool=[], seen=new Set();
@@ -3068,7 +3086,13 @@ function renderCmpCands(){
       (on?'已选':'＋ 加入')+'</button></div>';
   }).join('')||'<div style="padding:8px 4px;color:var(--dim);font-size:12px">没有匹配的弹药</div>';
   const cnt=$('#cmp_cnt');
-  if(cnt) cnt.textContent='匹配 '+list.length+(list.length>=80?'+':'')+' 条 / 共 '+CMP_POOL.length+' 条';
+  if(cnt){
+    const uf=(CMP.unitFilter&&!CMP.unitAll)?CMP.unitFilter:null;
+    if(uf && uf.hit) cnt.textContent='该车弹药 '+list.length+' 发'+(list.length>=80?'（前 80）':'');
+    else if(uf && !uf.hit) cnt.textContent='未过滤（本车无炮弹数据）· 列表 '+list.length+
+      (list.length>=80?'+':'')+' 条 / 共 '+CMP_POOL.length+' 条';
+    else cnt.textContent='匹配 '+list.length+(list.length>=80?'+':'')+' 条 / 共 '+CMP_POOL.length+' 条';
+  }
 }
 function renderCmpSel(){
   const box=$('#cmp_sel');
@@ -4165,18 +4189,18 @@ function bindAmmoCompareSteps(){
     btn.onclick=()=>cmpSelectCountry(btn.dataset.cmpAll||'');
   });
 }
-/* 第 3 步：把该车的弹药从全局弹药库里挑出来（只读 /api/ammo/<unit>，拿不到就退回全部）
+/* 第 3 步：把该车的弹药从全局弹药库里挑出来（只读 /api/ammo/<unit>）
  *
- * 修复「IS-2 列出 100mm 3BM7」这类问题：
- *   · 弹药库 /api/ammo-library 按 (bulletType, bulletName) 去重，只保留第一个来源炮文件，
- *     所以同一发弹挂在别的炮上时 blk|belt|index 根本对不上 —— 旧逻辑只按这三个 key 精确匹配：
- *     IS-2 只命中 1 发、T-54 / M4A1(76) / 虎王 命中 0 发；命中 0 时旧代码直接「不过滤」，
- *     于是列表变成全库（100mm/122mm/什么口径都有），这才是「弹药不对」的根因。
- *   · 现在：key 精确命中 **或** 「弹名 + 口径」命中同型弹（同口径才算，7.62/12.7 不会串）；
- *     挂架（炸弹/导弹/火箭）也走进 blks —— 飞机外挂弹药本来就是该车能用弹药的一部分。
- *   · 不按「存档已解锁的弹药改装」硬筛（wpcost 的 registered 只反映本地存档解锁状态，
- *     虎式 H1 的 PzGr 40、T-34 1941 的 BR-354P 等都是 false，硬筛会把合法弹药藏掉）；
- *     只把没解锁的条目标成「未解锁」提示，不隐藏。
+ * 三道保险（修复「所有陆战载具都不过滤、出现空对空导弹」）：
+ *  1) 全局弹药库 /api/ammo-library 可能整个 500（游戏 WarThunderOffline 正在跑，
+ *     独占 client/aces.vromfs.bin，服务端重建弹药库时 PermissionError）——
+ *     这时 CMP_POOL 里只有挂载目录（/api/ammo-catalog 还活着），一辆坦克一发炮弹都匹配不上，
+ *     旧代码 `if(!hit) return` 直接「不过滤」→ 列表退化成全库挂载（AAM/反辐射都有）。现在会：
+ *       · 进这一步时如果没拿到弹药库，先强制重试一次；
+ *       · 匹配为 0 或弹药库缺失时，**直接拿该车自己的炮文件造候选**（/api/ammo/<unit> 走内存里的
+ *         归档包，游戏占用文件也不影响），口径/初速/质量/装药全来自该车，不会退化成全库。
+ *  2) 命中判定：blk|belt|index 精确命中 **或**「弹名 + 口径」同型弹（库按弹种+弹名去重，只保留首个来源炮）。
+ *  3) 不按「存档已解锁」硬筛（registered 只是本地存档解锁状态），只给未解锁弹打标提示。
  */
 async function cmpLoadUnitAmmoFilter(){
   CMP.unitFilter=null; CMP.unitAll=false;
@@ -4187,13 +4211,15 @@ async function cmpLoadUnitAmmoFilter(){
   if(!j||j.error) return;
   const keys=new Set(), blks=new Set(), shells=new Set(), stated=new Map();  // stated: 弹名|口径 → 'ok'/'locked'
   const beltLocked=new Map();                                                // blk|belt|index → 未解锁?
+  const unitShells=[];                                                       // 该车自己的每一发弹（兜底造候选用）
   const shellKey=(nm,cal)=>{
     const n=String(nm||'').trim().toLowerCase();
     const c=cmpNum(cal);
     return n? n+'|'+(c==null?'':Math.round(c*1000)) : '';
   };
   for(const w of (j.weapons||[])){
-    const b=String(w.path||w.blk||'').toLowerCase();
+    const blkRaw=String(w.path||w.blk||'');      // 用 path（小写、服务端已解析）→ /api/ammo-detail 能读
+    const b=blkRaw.toLowerCase();
     if(b) blks.add(b);
     for(const belt of (w.belts||[])){
       const bid=(belt.id==null?'<default>':belt.id);
@@ -4208,6 +4234,11 @@ async function cmpLoadUnitAmmoFilter(){
           shells.add(sk);
           if(stated.get(sk)!=='ok') stated.set(sk, unlocked?'ok':'locked');
         }
+        unitShells.push({
+          blk:blkRaw, blkLow:b, belt:bid, index:(bullet.i==null?0:bullet.i),
+          name:String(bullet.bulletName||bullet.bulletType||''), bulletType:String(bullet.bulletType||''),
+          caliber:cmpNum(bullet.caliber), mass:cmpNum(bullet.mass), speed:cmpNum(bullet.speed),
+          explosiveMass:cmpNum(bullet.explosiveMass), locked:!unlocked});
       }
     }
   }
@@ -4245,8 +4276,42 @@ async function cmpLoadUnitAmmoFilter(){
     }
     if(ok) hit.add(e.key);
   }
-  if(!hit.size) return;        // 该车没匹配到弹药库条目（纯导弹挂载等）→ 不做过滤，别给空列表
-  CMP.unitFilter={keys,shells,blks,hit,lock,count:hit.size};
+
+  /* ★ 本车弹药全量补进候选池（P1-5：不只「命中为空」时补）：
+   *   弹药库按 (弹种,弹名,口径) 去重、只保留首个来源炮文件，本车这发弹可能挂在别的炮上
+   *   → 池里没有 → 老逻辑直接漏掉。这里总是把「本车炮文件里的每一发弹」确保在池里。 */
+  let synth=0;
+  if(unitShells.length){
+    const inPool=new Set();
+    for(const e of CMP_POOL){ if(e.type==='shell') inPool.add(String(e.blk||'').toLowerCase()+'|'+e.belt+'|'+e.index); }
+    const dedupe=new Set();
+    for(const s of unitShells){
+      const kk=s.blkLow+'|'+s.belt+'|'+s.index;
+      const key='sh:'+s.blk+'|'+s.belt+'|'+s.index;
+      if(inPool.has(kk)){ hit.add(key); if(s.locked) lock.add(key); continue; }
+      const ck=s.caliber==null?'':Math.round(s.caliber*1000);
+      const dk=String(s.name).toLowerCase()+'|'+ck+'|'+s.bulletType;
+      if(dedupe.has(dk)) continue;     // 同一发弹（多弹链/多弹位）只出一条
+      dedupe.add(dk);
+      CMP_POOL.push({key, type:'shell', name:s.name, label:wname(s.name,s.name),
+        bulletType:s.bulletType, subId:'', subCn:'', groupCn:'',
+        country: cmpCountryOfBelt(s.belt)||(u.country||''), blk:s.blk, belt:s.belt, index:s.index,
+        mass:s.mass, caliber:s.caliber, speed:s.speed, explosiveMass:s.explosiveMass});
+      hit.add(key);
+      if(s.locked) lock.add(key);
+      synth++;
+    }
+  }
+  if(!hit.size){
+    /* P1-5：本车炮文件里连一发弹都读不到（纯导弹/挂架载具等）→ 过滤确实无法生效。
+     * 不再「静默放行」：留一条可见说明，前端列表页会提示「本车无炮弹数据，已关闭过滤」。 */
+    CMP.unitFilter={keys,shells,blks,hit:null,lock,count:0,synth:0,
+                    libDown:!CMP_LIB, libErr:CMP_LIB_ERR, libReason:CMP_LIB_REASON,
+                    note:'本车没有炮弹数据（只有挂架/导弹），已关闭弹药过滤'};
+    return;
+  }
+  CMP.unitFilter={keys,shells,blks,hit,lock,count:hit.size,synth,
+                  libDown:!CMP_LIB, libErr:CMP_LIB_ERR, libReason:CMP_LIB_REASON};
 }
 async function enterCmpAmmoStep(){
   CMP.step='ammo';
@@ -4256,7 +4321,7 @@ async function enterCmpAmmoStep(){
     (un?' · '+esc(un.name):'')+'</span></h3>'+
     '<div class="cmp-ro">本页只读：只调用查询接口（GET），<b>不会修改任何游戏数据</b>（不写 aces、不调 /api/save）。</div>'+
     '<div style="color:var(--dim);font-size:12.5px">正在同步数据中…（首次需解析游戏数据，之后秒开）</div></div>';
-  await ensureCmpPool();
+  await ensureCmpPool(!CMP_LIB);      // 上次没拿到弹药库（接口 500）→ 进这一步强制重试一次
   await cmpLoadUnitAmmoFilter();
   renderCmpAmmoPicker();
 }
@@ -4296,6 +4361,28 @@ function renderCmpAmmoPicker(){
   const un=CMP.unit;
   const empty=CMP_POOL.length?''
     :'<div style="margin:0 0 10px;color:var(--bad);font-size:12px">全局弹药库没读到（<code>/api/ammo-library</code> 失败或为空），候选列表会是空的；稍后重试，或先看右上角服务状态。</div>';
+  // 弹药库整条接口不可用（典型原因：游戏客户端正在跑，独占 client/aces.vromfs.bin）
+  // 服务端已降级为「200 + 说明」；这里明确告知已切到「只读该车炮文件」
+  const libDown=!!(CMP.unitFilter&&CMP.unitFilter.libDown);
+  const libMsg=String((CMP.unitFilter&&CMP.unitFilter.libErr)||CMP_LIB_ERR||'');
+  const isGameRunning=(CMP.unitFilter&&CMP.unitFilter.libReason==='game_running')||
+                      CMP_LIB_REASON==='game_running'||/游戏运行中/.test(libMsg);
+  const libWarn=!libDown?''
+    :'<div style="margin:0 0 10px;color:var(--bad);font-size:12px">⚠ '+
+      (isGameRunning?'<b>游戏运行中，弹药库暂不可用</b>（关闭游戏后刷新即恢复）'
+                   :'全局弹药库 <code>/api/ammo-library</code> 暂不可用')+
+      (!isGameRunning&&libMsg?('：'+esc(libMsg).slice(0,120)):'')+
+      '。已改为<b>直接读该车的炮文件</b>：下面只列这台车档案里的真实弹药'+
+      '（口径 / 初速 / 质量 / 装药都来自该车），不会被全库的其他弹药污染。</div>';
+  const staleWarn=(CMP_LIB_STALE&&!libDown)
+    ?'<div style="margin:0 0 10px;color:var(--warn,#b45309);font-size:12px">⚠ 弹药库接口刚才不可用，当前用的是<b>上次成功读取的缓存</b>（可能与当前版本略有差异）；关掉游戏后刷新即可重建。</div>'
+    :'';
+  // P1-5：本车没有炮弹数据时过滤无法生效 → 明确告知，不再静默放行（用户不会以为自己选错了车）
+  const noShellWarn=(CMP.unitFilter&&CMP.unitFilter.hit==null)
+    ?'<div style="margin:0 0 10px;color:var(--warn,#b45309);font-size:12px">⚠ '+
+      esc(CMP.unitFilter.note||'本车没有炮弹数据，已关闭过滤')+
+      '：下面列的是全库弹药（含其他载具的炮弹/挂载），请按名称自行核对。</div>'
+    :'';
   const unitTag=un?'<span class="tag ok" title="当前选中的载具">载具：'+esc(un.name)+'</span>':'';
   const unitToggle=(un&&CMP.unitFilter)
     ?'<button type="button" class="sm" id="cmp_uvtoggle" title="切换：只看该车弹药 / 全部弹药">'+
@@ -4308,7 +4395,7 @@ function renderCmpAmmoPicker(){
       (un?'回到科技树，并高亮刚才那台车':'回到第 1 步选国家')+'">'+(un?'← 返回载具':'← 返回国家')+'</button>'+
     '<button type="button" class="sm" id="cmp_back" title="切到全库弹药列表（按弹药查），留在对比器里">← 返回弹药列表</button></h3>'+
     '<div class="cmp-ro">本页只读：只调用查询接口（GET），<b>不会修改任何游戏数据</b>（不写 aces、不调 /api/save）。</div>'+
-    empty+
+    empty+libWarn+staleWarn+noShellWarn+
     '<div class="cmp-bar"><input type="text" id="cmp_q" placeholder="搜索：名称 / 弹种 / 国别 / 出处（炮文件名），空格可多词" value="'+esc(CMP.q)+'">'+
     '<span id="cmp_cnt" style="color:var(--dim);font-size:11.5px"></span><span class="sp"></span>'+
     '<span style="color:var(--dim);font-size:12px" id="cmp_selcnt">已选 '+CMP.sel.length+'/'+CMP_MAX+'</span></div>'+
@@ -6262,8 +6349,9 @@ function newBeltDialog(blk, gunName){
       if(cnt>0) order.push({bullet:b.key, count:cnt});
     });
     if(!order.length){ toast('至少给一种弹填数量'); return; }
-    const j=await post('/api/save',{changes:[{kind:'new_belt',blk:blk,name:nm,
-      source:(belts[0]||{}).id, order, isBulletBelt:$('#nb_belt').checked}]});
+    const j=await post('/api/save',{changes:[{kind:'new_belt',blk,unit:curUnit,name:nm,
+      source:(belts[0]||{}).id, order, isBulletBelt:$('#nb_belt').checked,
+      register:true, label:nm}]});   // 默认登记进 wpcost（否则游戏里看不到新弹链）
     const r=(j.results||[])[0]||{};
     if(!j.ok||!r.ok){ toast('失败：'+esc(r.error||''),8000); return; }
     appliedChanges++; closeDlg();
@@ -7371,7 +7459,8 @@ function newBulletDialog(){
       fromIndex: idx===undefined ? null : idx,     // 传了 fromIndex = 只复制一发
       newId:$('#nb_id').value.trim(),label:$('#nb_label').value.trim(),
       short:$('#nb_short').value.trim(),bulletCount:$('#nb_cnt').value.trim(),
-      addToBelt:$('#nb_belt').value||null};
+      addToBelt:$('#nb_belt').value||null,
+      register:true};   // 默认登记进 wpcost（否则游戏里看不到新弹种）
     const j=await post('/api/save',{changes:[ch]});
     closeDlg();
     if(j.ok){
@@ -10448,8 +10537,8 @@ $('#btnBackups').onclick=async()=>{
    「上一页 / 下一页」按版本翻页，翻页自动收起详情并回到顶部。
    数据按 新 → 旧 排；正文沿用原来的 .changelog h4 / h5 / ul 结构，详情里的表格用 .cld-body table。 */
 const CHANGELOG_PAGES=[
-  {v:'v3.5.3', body:`
-    <h4>v3.5.3 · 2026-12-05 <span class="tag ok">最新</span></h4>
+  {v:'v3.5.4', body:`
+    <h4>v3.5.4 · 2026-12-05 <span class="tag ok">最新</span></h4>
     <div class="announce">
       <p class="announce-t">【更新通告】</p>
       <p>本次更新集中在 <b>界面、操作逻辑与响应速度</b> 三块：整理 4 处重复入口、重做 3D 筛选交互、修掉 8 个操作层面的问题。</p>
@@ -10901,6 +10990,16 @@ async function openSettingsDialog(){
       <p class="hint" style="margin:8px 0 0">保存后写入 <code>config.json</code>，需<b>重启服务</b>（关闭后重新用「网页版」启动）才会生效。</p>
     </div>
     <div class="settings-sec" style="margin-top:14px">
+      <h4>便捷更新</h4>
+      <p class="hint" style="margin:0 0 8px">当前版本 <b id="st_ver">…</b>。一键从 GitHub 检查并更新到最新版；只覆盖代码文件（.py/.html/.bat 等），
+        <code>config.json</code> / <code>cache</code> / <code>work</code> 备份 / 日志一律保留，更新前自动备份、失败自动回滚。</p>
+      <div class="settings-row">
+        <button class="sm" id="st_checkupd">检查更新</button>
+        <button class="sm" id="st_applyupd" hidden>更新到最新版</button>
+        <span class="hint" id="st_upd_msg">尚未检查</span>
+      </div>
+    </div>
+    <div class="settings-sec" style="margin-top:14px">
       <h4>挂载权重限制</h4>
       <div class="settings-row">
         <label class="rwr-switch"><input type="checkbox" id="st_noloadoutbr">
@@ -11055,7 +11154,82 @@ async function openSettingsDialog(){
   acesAct($('#st_aces_restore'),'restore','还原 aces 权限补丁');
   acesAct($('#st_aces_repair'),'repair','修复 aces 权限');
   refreshAces();
+
+  /* ---- 便捷更新：检查更新 / 一键自更新（备份→替换→校验→失败回滚，只覆盖代码文件） ---- */
+  const stVer=$('#st_ver'), chkBtn=$('#st_checkupd'), updBtn=$('#st_applyupd'), updMsg=$('#st_upd_msg');
+  if(stVer){
+    try{
+      const s=await api('/api/status');
+      if(stVer) stVer.textContent='v'+(s.toolVersion||'?');
+    }catch(e){ if(stVer) stVer.textContent='v?'; }
+  }
+  if(chkBtn) chkBtn.onclick=async()=>{
+    chkBtn.disabled=true;
+    if(updMsg) updMsg.textContent='正在检查 GitHub（raw → api 双通道）…';
+    try{
+      const r=await api('/api/update/check');
+      if(r.error){
+        if(updMsg) updMsg.textContent='检查失败：'+r.error;
+        if(updBtn) updBtn.hidden=true;
+      }else if(r.hasUpdate){
+        if(updMsg) updMsg.textContent='发现新版本 v'+r.latest+'（当前 v'+r.current+'）';
+        if(updBtn){ updBtn.hidden=false; updBtn.textContent='更新到 v'+r.latest; }
+      }else{
+        if(updMsg) updMsg.textContent='已是最新 v'+(r.latest||r.current);
+        if(updBtn) updBtn.hidden=true;
+      }
+    }catch(e){ if(updMsg) updMsg.textContent='检查失败：'+(e&&e.message||e); }
+    chkBtn.disabled=false;
+  };
+  if(updBtn) updBtn.onclick=async()=>{
+    if(!confirm('更新会先备份当前代码文件，再覆盖 .py/.html/.bat 等代码文件（不碰 config.json / cache / work 备份 / 日志），替换后自动校验，失败自动回滚。\n\n确定立即更新？更新完成后需重启服务生效。'))return;
+    updBtn.disabled=true; updBtn.textContent='更新中…';
+    if(updMsg) updMsg.textContent='正在下载并替换（成功后需重启服务）…';
+    try{
+      const r=await post('/api/update/apply',{});
+      if(r.ok){
+        const n=(r.replaced||[]).length, d=(r.deferred||[]).length;
+        if(updMsg) updMsg.textContent='更新成功：v'+r.latest+'（替换 '+n+' 个文件'+(d?'，'+d+' 个待重启':'')+'）→ 请重启服务生效';
+        toast('更新成功：'+esc(r.message||'')+'（替换 '+n+' 个文件，备份 '+esc(r.backupDir||'')+'）',14000);
+        if(updBtn){ updBtn.textContent='已更新，请重启'; updBtn.disabled=true; }
+      }else{
+        if(updMsg) updMsg.textContent='更新失败：'+(r.error||r.message||'未知');
+        toast('更新失败：'+esc(r.error||r.message||'未知'),16000);
+      }
+    }catch(e){ if(updMsg) updMsg.textContent='更新失败：'+(e&&e.message||e); toast('更新失败：'+esc(e&&e.message||e),16000); }
+    updBtn.disabled=false;
+  };
 }
+/* ===== 「启动游戏」一键入口（已在运行则切前台；aces 不可读会先尝试修权限）===== */
+(function(){
+  const b=$('#btnLaunchGame'); if(!b) return;
+  b.onclick=async()=>{
+    b.disabled=true; const old=b.textContent; b.textContent='启动中…';
+    try{
+      const j=await post('/api/launch_game',{});
+      if(j && j.state==='already_running'){ toast('游戏已经在运行，已尝试切到前台',5000); }
+      else if(j && j.state==='launched'){ toast('已启动游戏：'+esc(j.exe||''),7000); }
+      else if(j && j.state==='acl_need_fix'){ toast('无法启动：aces 权限不可读——'+(j.hint||'请先修复权限'),12000,true); }
+      else if(j && j.state==='no_exe'){ toast('无法启动：'+(j.error||'找不到游戏启动程序'),8000,true); }
+      else { toast('启动失败：'+esc((j&&j.error)||'未知错误'),8000,true); }
+    }catch(e){ toast('启动失败：'+esc(String(e)),8000,true); }
+    b.disabled=false; b.textContent=old;
+  };
+})();
+/* ===== 「修复权限 / 重开归档」===== */
+(function(){
+  const b=$('#btnFixAcl'); if(!b) return;
+  b.onclick=async()=>{
+    b.disabled=true; const old=b.textContent; b.textContent='修复中…';
+    try{
+      const j=await post('/api/fix_acl',{});
+      if(j && j.ready){ toast('权限已修复，归档已重新打开',6000); location.reload(); }
+      else if(j && j.reloaded===true){ toast('归档已重开',5000); location.reload(); }
+      else { toast('仍未就绪：'+esc((j&&(j.reopenError||j.msg))||'未知错误')+'（可能需要管理员运行「修复aces权限.cmd」）',12000,true); }
+    }catch(e){ toast('修复失败：'+esc(String(e)),8000,true); }
+    b.disabled=false; b.textContent=old;
+  };
+})();
 $('#btnSettings').onclick=openSettingsDialog;
 
 /* ===== 「设置 → 查看错误日志」：只读展示工具目录里的 _server_errors.log 末尾若干行 =====

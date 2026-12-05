@@ -612,3 +612,1602 @@ ConnectionAbortedError: [WinError 10053] 你的主机中的软件中止了一个
 2026-12-06 01:15:52,318 INFO 01:15:52 已关闭「解除挂载权重限制」：backend 补丁已还原、Mod/noloadoutbr 已删除、config 已撤销
 2026-12-06 01:16:08,205 INFO 01:16:08 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
 2026-12-06 01:16:13,568 INFO 01:16:13 就绪：3890 台载具 / 3890 条索引，用时 6.2s
+2026-12-06 01:16:44,013 INFO 01:16:44 载具分类已就绪
+2026-12-06 01:20:51,128 INFO 01:20:51 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 11 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 01:29:07,249 INFO 01:29:07 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.63s）
+2026-12-06 01:29:07,250 INFO 01:29:07 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:29:07,259 ERROR 内部错误 id=1e3a5db6 /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    return self._send(200, STORE.ammo_library(), gzip_ok=True)
+                           ~~~~~~~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    return self._build_ammo_library()
+           ~~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    lib = self._build_ammo_library_uncached(fp, gun_paths)
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    parsed = _parse_guns_parallel(todo, _prog)
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    out.update(_parse_guns_serial(miss, None))
+               ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    pk.open()
+    ~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:32:53,375 INFO 01:32:53 服务启动 http://127.0.0.1:8899  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 01:32:53,511 INFO 01:32:53 检测到资源包权限问题，已尝试自动修复：{"F:\\WarThunderOffline\\client\\aces.vromfs.bin": "failed", "F:\\WarThunderOffline\\data\\client-base\\2.61.0.11\\aces.vromfs.bin": "readable"}
+2026-12-06 01:32:53,516 INFO 01:32:53 启动失败：PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+2026-12-06 01:32:55,839 INFO 01:32:55 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.58s）
+2026-12-06 01:32:55,840 INFO 01:32:55 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:32:55,849 ERROR 内部错误 id=fd7d5c58 /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
+                       ^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    caliber,mass,speed,explosiveMass}]}]}],
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    fp = _archive_fp({"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json")})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    SYNC.set(done=len(gun_paths) // 4)
+                 ^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    return {}
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    except Exception:
+    ^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:33:01,683 INFO 01:33:01 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.65s）
+2026-12-06 01:33:01,684 INFO 01:33:01 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:33:01,687 ERROR 内部错误 id=5f8e69c0 /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
+                       ^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    caliber,mass,speed,explosiveMass}]}]}],
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    fp = _archive_fp({"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json")})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    SYNC.set(done=len(gun_paths) // 4)
+                 ^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    return {}
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    except Exception:
+    ^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:34:03,730 INFO 01:34:03 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.65s）
+2026-12-06 01:34:03,734 INFO 01:34:03 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:34:03,737 ERROR 内部错误 id=eb566d9f /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
+                       ^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    caliber,mass,speed,explosiveMass}]}]}],
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    fp = _archive_fp({"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json")})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    SYNC.set(done=len(gun_paths) // 4)
+                 ^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    return {}
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    except Exception:
+    ^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:34:39,903 INFO 01:34:39 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.65s）
+2026-12-06 01:34:39,904 INFO 01:34:39 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:34:39,906 ERROR 内部错误 id=038aa6e5 /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
+                       ^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    caliber,mass,speed,explosiveMass}]}]}],
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    fp = _archive_fp({"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json")})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    SYNC.set(done=len(gun_paths) // 4)
+                 ^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    return {}
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    except Exception:
+    ^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:34:40,602 INFO 01:34:40 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.63s）
+2026-12-06 01:34:40,602 INFO 01:34:40 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:34:40,605 ERROR 内部错误 id=2ec49bec /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
+                       ^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    caliber,mass,speed,explosiveMass}]}]}],
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    fp = _archive_fp({"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json")})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    SYNC.set(done=len(gun_paths) // 4)
+                 ^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    return {}
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    except Exception:
+    ^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:34:46,776 INFO 01:34:46 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.44s）
+2026-12-06 01:34:46,777 INFO 01:34:46 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:34:46,779 ERROR 内部错误 id=5109f758 /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
+                       ^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    caliber,mass,speed,explosiveMass}]}]}],
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    fp = _archive_fp({"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json")})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    SYNC.set(done=len(gun_paths) // 4)
+                 ^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    return {}
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    except Exception:
+    ^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:34:47,342 INFO 01:34:47 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.46s）
+2026-12-06 01:34:47,343 INFO 01:34:47 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:34:47,345 ERROR 内部错误 id=12311d4c /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
+                       ^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    caliber,mass,speed,explosiveMass}]}]}],
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    fp = _archive_fp({"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json")})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    SYNC.set(done=len(gun_paths) // 4)
+                 ^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    return {}
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    except Exception:
+    ^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:34:48,059 INFO 01:34:48 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.44s）
+2026-12-06 01:34:48,059 INFO 01:34:48 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:34:48,061 ERROR 内部错误 id=e2c62fbe /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
+                       ^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    caliber,mass,speed,explosiveMass}]}]}],
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    fp = _archive_fp({"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json")})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    SYNC.set(done=len(gun_paths) // 4)
+                 ^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    return {}
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    except Exception:
+    ^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:34:48,616 INFO 01:34:48 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.44s）
+2026-12-06 01:34:48,616 INFO 01:34:48 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:34:48,618 ERROR 内部错误 id=400ffad0 /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
+                       ^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    caliber,mass,speed,explosiveMass}]}]}],
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    fp = _archive_fp({"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json")})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    SYNC.set(done=len(gun_paths) // 4)
+                 ^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    return {}
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    except Exception:
+    ^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:34:49,360 INFO 01:34:49 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.45s）
+2026-12-06 01:34:49,361 INFO 01:34:49 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:34:49,363 ERROR 内部错误 id=9d62c9f0 /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
+                       ^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    caliber,mass,speed,explosiveMass}]}]}],
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    fp = _archive_fp({"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json")})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    SYNC.set(done=len(gun_paths) // 4)
+                 ^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    return {}
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    except Exception:
+    ^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:34:50,080 INFO 01:34:50 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.44s）
+2026-12-06 01:34:50,081 INFO 01:34:50 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:34:50,084 ERROR 内部错误 id=8156718f /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
+                       ^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    caliber,mass,speed,explosiveMass}]}]}],
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    fp = _archive_fp({"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json")})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    SYNC.set(done=len(gun_paths) // 4)
+                 ^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    return {}
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    except Exception:
+    ^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:34:50,832 INFO 01:34:50 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.45s）
+2026-12-06 01:34:50,833 INFO 01:34:50 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:34:50,835 ERROR 内部错误 id=2ae96e72 /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
+                       ^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    caliber,mass,speed,explosiveMass}]}]}],
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    fp = _archive_fp({"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json")})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    SYNC.set(done=len(gun_paths) // 4)
+                 ^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    return {}
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    except Exception:
+    ^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:34:51,546 INFO 01:34:51 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.44s）
+2026-12-06 01:34:51,547 INFO 01:34:51 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:34:51,549 ERROR 内部错误 id=8cf66a6a /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
+                       ^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    caliber,mass,speed,explosiveMass}]}]}],
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    fp = _archive_fp({"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json")})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    SYNC.set(done=len(gun_paths) // 4)
+                 ^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    return {}
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    except Exception:
+    ^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:34:52,287 INFO 01:34:52 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.44s）
+2026-12-06 01:34:52,287 INFO 01:34:52 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:34:52,290 ERROR 内部错误 id=80a62398 /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
+                       ^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    caliber,mass,speed,explosiveMass}]}]}],
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    fp = _archive_fp({"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json")})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    SYNC.set(done=len(gun_paths) // 4)
+                 ^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    return {}
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    except Exception:
+    ^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:35:02,602 INFO 01:35:02 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.43s）
+2026-12-06 01:35:02,603 INFO 01:35:02 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:35:02,605 ERROR 内部错误 id=9891b32c /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
+                       ^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    caliber,mass,speed,explosiveMass}]}]}],
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    fp = _archive_fp({"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json")})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    SYNC.set(done=len(gun_paths) // 4)
+                 ^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    return {}
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    except Exception:
+    ^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:35:03,097 INFO 01:35:03 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.45s）
+2026-12-06 01:35:03,098 INFO 01:35:03 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:35:03,100 ERROR 内部错误 id=a46a09c6 /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
+                       ^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    caliber,mass,speed,explosiveMass}]}]}],
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    fp = _archive_fp({"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json")})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    SYNC.set(done=len(gun_paths) // 4)
+                 ^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    return {}
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    except Exception:
+    ^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:35:11,086 INFO 01:35:11 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.44s）
+2026-12-06 01:35:11,087 INFO 01:35:11 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:35:11,090 ERROR 内部错误 id=53ea7b67 /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
+                       ^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    caliber,mass,speed,explosiveMass}]}]}],
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    fp = _archive_fp({"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json")})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    SYNC.set(done=len(gun_paths) // 4)
+                 ^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    return {}
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    except Exception:
+    ^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:35:24,294 INFO 01:35:24 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.66s）
+2026-12-06 01:35:24,294 INFO 01:35:24 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:35:24,297 ERROR 内部错误 id=672f05a4 /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
+                       ^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    caliber,mass,speed,explosiveMass}]}]}],
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    fp = _archive_fp({"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json")})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    SYNC.set(done=len(gun_paths) // 4)
+                 ^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    return {}
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    except Exception:
+    ^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:35:25,052 INFO 01:35:25 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.70s）
+2026-12-06 01:35:25,053 INFO 01:35:25 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:35:25,056 ERROR 内部错误 id=95e555e1 /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
+                       ^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    caliber,mass,speed,explosiveMass}]}]}],
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    fp = _archive_fp({"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json")})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    SYNC.set(done=len(gun_paths) // 4)
+                 ^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    return {}
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    except Exception:
+    ^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:35:29,252 INFO 01:35:29 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.68s）
+2026-12-06 01:35:29,252 INFO 01:35:29 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:35:29,256 ERROR 内部错误 id=2a2e61af /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
+                       ^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    caliber,mass,speed,explosiveMass}]}]}],
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    fp = _archive_fp({"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json")})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    SYNC.set(done=len(gun_paths) // 4)
+                 ^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    return {}
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    except Exception:
+    ^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:35:34,263 INFO 01:35:34 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.68s）
+2026-12-06 01:35:34,264 INFO 01:35:34 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:35:34,276 ERROR 内部错误 id=22b6d6cd /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
+                       ^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    caliber,mass,speed,explosiveMass}]}]}],
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    fp = _archive_fp({"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json")})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    SYNC.set(done=len(gun_paths) // 4)
+                 ^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    return {}
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    except Exception:
+    ^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:35:35,036 INFO 01:35:35 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.72s）
+2026-12-06 01:35:35,037 INFO 01:35:35 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:35:35,040 ERROR 内部错误 id=c297a30f /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
+                       ^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    caliber,mass,speed,explosiveMass}]}]}],
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    fp = _archive_fp({"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json")})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    SYNC.set(done=len(gun_paths) // 4)
+                 ^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    return {}
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    except Exception:
+    ^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:35:35,818 INFO 01:35:35 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.70s）
+2026-12-06 01:35:35,819 INFO 01:35:35 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:35:35,822 ERROR 内部错误 id=02079da1 /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
+                       ^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    caliber,mass,speed,explosiveMass}]}]}],
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    fp = _archive_fp({"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json")})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    SYNC.set(done=len(gun_paths) // 4)
+                 ^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    return {}
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    except Exception:
+    ^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:35:36,625 INFO 01:35:36 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.69s）
+2026-12-06 01:35:36,626 INFO 01:35:36 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:35:36,629 ERROR 内部错误 id=ba10652e /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
+                       ^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    caliber,mass,speed,explosiveMass}]}]}],
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    fp = _archive_fp({"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json")})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    SYNC.set(done=len(gun_paths) // 4)
+                 ^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    return {}
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    except Exception:
+    ^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:35:37,369 INFO 01:35:37 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.62s）
+2026-12-06 01:35:37,370 INFO 01:35:37 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:35:37,373 ERROR 内部错误 id=0df55152 /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
+                       ^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    caliber,mass,speed,explosiveMass}]}]}],
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    fp = _archive_fp({"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json")})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    SYNC.set(done=len(gun_paths) // 4)
+                 ^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    return {}
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    except Exception:
+    ^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:35:38,324 INFO 01:35:38 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.76s）
+2026-12-06 01:35:38,324 INFO 01:35:38 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:35:38,328 ERROR 内部错误 id=cbfecf9f /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
+                       ^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    caliber,mass,speed,explosiveMass}]}]}],
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    fp = _archive_fp({"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json")})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    SYNC.set(done=len(gun_paths) // 4)
+                 ^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    return {}
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    except Exception:
+    ^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:35:39,176 INFO 01:35:39 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.65s）
+2026-12-06 01:35:39,177 INFO 01:35:39 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:35:39,180 ERROR 内部错误 id=487ffc77 /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
+                       ^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    caliber,mass,speed,explosiveMass}]}]}],
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    fp = _archive_fp({"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json")})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    SYNC.set(done=len(gun_paths) // 4)
+                 ^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    return {}
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    except Exception:
+    ^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:35:40,014 INFO 01:35:40 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.67s）
+2026-12-06 01:35:40,015 INFO 01:35:40 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:35:40,029 ERROR 内部错误 id=74992138 /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
+                       ^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    caliber,mass,speed,explosiveMass}]}]}],
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    fp = _archive_fp({"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json")})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    SYNC.set(done=len(gun_paths) // 4)
+                 ^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    return {}
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    except Exception:
+    ^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:35:40,944 INFO 01:35:40 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.87s）
+2026-12-06 01:35:40,944 INFO 01:35:40 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:35:40,956 ERROR 内部错误 id=26f50dc1 /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
+                       ^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    caliber,mass,speed,explosiveMass}]}]}],
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    fp = _archive_fp({"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json")})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    SYNC.set(done=len(gun_paths) // 4)
+                 ^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    return {}
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    except Exception:
+    ^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:35:41,606 INFO 01:35:41 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.61s）
+2026-12-06 01:35:41,607 INFO 01:35:41 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:35:41,609 ERROR 内部错误 id=046e54ed /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
+                       ^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    caliber,mass,speed,explosiveMass}]}]}],
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    fp = _archive_fp({"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json")})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    SYNC.set(done=len(gun_paths) // 4)
+                 ^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    return {}
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    except Exception:
+    ^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:35:59,386 INFO 01:35:59 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.45s）
+2026-12-06 01:35:59,387 INFO 01:35:59 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:35:59,390 ERROR 内部错误 id=d57db790 /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
+                       ^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    caliber,mass,speed,explosiveMass}]}]}],
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    fp = _archive_fp({"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json")})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    SYNC.set(done=len(gun_paths) // 4)
+                 ^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    return {}
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    except Exception:
+    ^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:35:59,886 INFO 01:35:59 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.45s）
+2026-12-06 01:35:59,887 INFO 01:35:59 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:35:59,889 ERROR 内部错误 id=c46bc72b /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
+                       ^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    caliber,mass,speed,explosiveMass}]}]}],
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    fp = _archive_fp({"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json")})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    SYNC.set(done=len(gun_paths) // 4)
+                 ^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    return {}
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    except Exception:
+    ^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:36:00,499 INFO 01:36:00 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.45s）
+2026-12-06 01:36:00,499 INFO 01:36:00 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:36:00,502 ERROR 内部错误 id=5eea1b56 /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
+                       ^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    caliber,mass,speed,explosiveMass}]}]}],
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    fp = _archive_fp({"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json")})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    SYNC.set(done=len(gun_paths) // 4)
+                 ^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    return {}
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    except Exception:
+    ^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:36:01,165 INFO 01:36:01 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.47s）
+2026-12-06 01:36:01,165 INFO 01:36:01 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:36:01,167 ERROR 内部错误 id=245c4b85 /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
+                       ^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    caliber,mass,speed,explosiveMass}]}]}],
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    fp = _archive_fp({"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json")})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    SYNC.set(done=len(gun_paths) // 4)
+                 ^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    return {}
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    except Exception:
+    ^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:36:01,801 INFO 01:36:01 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.45s）
+2026-12-06 01:36:01,802 INFO 01:36:01 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:36:01,804 ERROR 内部错误 id=86e7cdbc /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
+                       ^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    caliber,mass,speed,explosiveMass}]}]}],
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    fp = _archive_fp({"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json")})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    SYNC.set(done=len(gun_paths) // 4)
+                 ^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    return {}
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    except Exception:
+    ^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:36:02,433 INFO 01:36:02 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.43s）
+2026-12-06 01:36:02,433 INFO 01:36:02 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:36:02,435 ERROR 内部错误 id=90f34518 /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
+                       ^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    caliber,mass,speed,explosiveMass}]}]}],
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    fp = _archive_fp({"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json")})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    SYNC.set(done=len(gun_paths) // 4)
+                 ^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    return {}
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    except Exception:
+    ^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:36:03,107 INFO 01:36:03 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.45s）
+2026-12-06 01:36:03,108 INFO 01:36:03 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:36:03,111 ERROR 内部错误 id=fd3a0fa2 /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
+                       ^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    caliber,mass,speed,explosiveMass}]}]}],
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    fp = _archive_fp({"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json")})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    SYNC.set(done=len(gun_paths) // 4)
+                 ^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    return {}
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    except Exception:
+    ^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:36:12,395 INFO 01:36:12 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.67s）
+2026-12-06 01:36:12,396 INFO 01:36:12 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:36:12,399 ERROR 内部错误 id=1666d4cc /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
+                       ^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    caliber,mass,speed,explosiveMass}]}]}],
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    fp = _archive_fp({"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json")})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    SYNC.set(done=len(gun_paths) // 4)
+                 ^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    return {}
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    except Exception:
+    ^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:36:23,976 INFO 01:36:23 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.49s）
+2026-12-06 01:36:23,977 INFO 01:36:23 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:36:23,979 ERROR 内部错误 id=d859e986 /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
+                       ^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    caliber,mass,speed,explosiveMass}]}]}],
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    fp = _archive_fp({"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json")})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    SYNC.set(done=len(gun_paths) // 4)
+                 ^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    return {}
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    except Exception:
+    ^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:36:35,208 INFO 01:36:35 检测到资源包权限问题，已尝试自动修复：{"F:\\WarThunderOffline\\client\\aces.vromfs.bin": "failed", "F:\\WarThunderOffline\\data\\client-base\\2.61.0.11\\aces.vromfs.bin": "readable"}
+2026-12-06 01:36:35,215 INFO 01:36:35 启动失败：PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+2026-12-06 01:37:59,604 INFO 01:37:59 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.72s）
+2026-12-06 01:37:59,605 INFO 01:37:59 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:37:59,622 ERROR 内部错误 id=cf55a22c /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    if unit:
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    return {"blk": rel, "modes": modes}
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    pass
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    low = p.lower()
+             ~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    worker 必须是本模块的顶层函数（Windows spawn 按名字 import 回来）。
+                 ^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    """子进程初始化：只开一次 20MB 归档（每个 worker 一次，不是每批一次）。"""
+    ^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:38:02,737 INFO 01:38:02 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.81s）
+2026-12-06 01:38:02,738 INFO 01:38:02 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:38:02,743 ERROR 内部错误 id=d0fdad6b /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    if unit:
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    return {"blk": rel, "modes": modes}
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    pass
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    low = p.lower()
+             ~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    worker 必须是本模块的顶层函数（Windows spawn 按名字 import 回来）。
+                 ^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    """子进程初始化：只开一次 20MB 归档（每个 worker 一次，不是每批一次）。"""
+    ^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:38:06,889 INFO 01:38:06 串行解析打不开归档（PermissionError(13, 'Permission denied')）——多半是游戏正在运行、独占 aces.vromfs.bin
+2026-12-06 01:38:06,890 INFO 01:38:06 归档暂时读不了（游戏运行中？）→ 单进程用内存映像解析 1 份炮文件
+2026-12-06 01:38:06,890 INFO 01:38:06 串行解析打不开归档（PermissionError(13, 'Permission denied')）——多半是游戏正在运行、独占 aces.vromfs.bin
+2026-12-06 01:38:07,758 INFO 01:38:07 弹药库构建失败（PermissionError(13, 'denied')）→ 降级：游戏运行中=True 归档可读=False
+2026-12-06 01:39:06,828 INFO 01:39:06 归档暂时读不了（游戏运行中？）→ 单进程用内存映像解析 1 份炮文件
+2026-12-06 01:40:05,409 INFO 01:40:05 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 91.12s）
+2026-12-06 01:40:05,410 INFO 01:40:05 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:40:05,423 ERROR 内部错误 id=466ed5dd /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    if unit:
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    return {"blk": rel, "modes": modes}
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    pass
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    low = p.lower()
+             ~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    worker 必须是本模块的顶层函数（Windows spawn 按名字 import 回来）。
+                 ^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    """子进程初始化：只开一次 20MB 归档（每个 worker 一次，不是每批一次）。"""
+    ^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:40:05,989 INFO 01:40:05 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.53s）
+2026-12-06 01:40:05,989 INFO 01:40:05 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:40:06,001 ERROR 内部错误 id=07eef1c8 /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    if unit:
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    return {"blk": rel, "modes": modes}
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    pass
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    low = p.lower()
+             ~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    worker 必须是本模块的顶层函数（Windows spawn 按名字 import 回来）。
+                 ^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    """子进程初始化：只开一次 20MB 归档（每个 worker 一次，不是每批一次）。"""
+    ^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:40:06,528 INFO 01:40:06 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.49s）
+2026-12-06 01:40:06,529 INFO 01:40:06 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:40:06,543 ERROR 内部错误 id=276d1f47 /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    if unit:
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    return {"blk": rel, "modes": modes}
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    pass
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    low = p.lower()
+             ~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    worker 必须是本模块的顶层函数（Windows spawn 按名字 import 回来）。
+                 ^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    """子进程初始化：只开一次 20MB 归档（每个 worker 一次，不是每批一次）。"""
+    ^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:40:07,121 INFO 01:40:07 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.53s）
+2026-12-06 01:40:07,122 INFO 01:40:07 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:40:07,135 ERROR 内部错误 id=11f658ac /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    if unit:
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    return {"blk": rel, "modes": modes}
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    pass
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    low = p.lower()
+             ~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    worker 必须是本模块的顶层函数（Windows spawn 按名字 import 回来）。
+                 ^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    """子进程初始化：只开一次 20MB 归档（每个 worker 一次，不是每批一次）。"""
+    ^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:40:07,721 INFO 01:40:07 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.56s）
+2026-12-06 01:40:07,722 INFO 01:40:07 并行解析只拿到 0/2 份，单进程补全 2 份
+2026-12-06 01:40:07,727 ERROR 内部错误 id=c119ef9a /api/ammo-library
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11564, in do_GET
+    if unit:
+    
+  File "E:\DSH\_wt\WTModTool\server.py", line 3830, in ammo_library
+    return {"blk": rel, "modes": modes}
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 3863, in _build_ammo_library
+    pass
+  File "E:\DSH\_wt\WTModTool\server.py", line 3915, in _build_ammo_library_uncached
+    low = p.lower()
+             ~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1162, in _parse_guns_parallel
+    worker 必须是本模块的顶层函数（Windows spawn 按名字 import 回来）。
+                 ^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 1085, in _parse_guns_serial
+    """子进程初始化：只开一次 20MB 归档（每个 worker 一次，不是每批一次）。"""
+    ^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 720, in open
+    self._mem = io.BytesIO(_read_container_bytes(self.container))
+                           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\wtlib.py", line 690, in _read_container_bytes
+    with open(container, 'rb') as f:
+         ~~~~^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+
+2026-12-06 01:40:49,169 INFO 01:40:49 服务启动 http://127.0.0.1:8850  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 01:40:49,300 INFO 01:40:49 检测到资源包权限问题，已尝试自动修复：{"F:\\WarThunderOffline\\client\\aces.vromfs.bin": "failed", "F:\\WarThunderOffline\\data\\client-base\\2.61.0.11\\aces.vromfs.bin": "readable"}
+2026-12-06 01:40:49,305 INFO 01:40:49 启动失败：PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+2026-12-06 01:41:30,329 INFO 01:41:30 服务启动 http://127.0.0.1:8991  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 01:41:31,296 INFO 01:41:31 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 01:41:37,052 INFO 01:41:37 就绪：3890 台载具 / 3890 条索引，用时 6.7s
+2026-12-06 01:41:37,892 INFO 01:41:37 弹药库：1730 份炮文件，1728 份命中成员缓存、2 份要解析、0 份是内存改动（读成员 0.49s）
+2026-12-06 01:41:38,722 INFO 01:41:38 弹药库：解析 2 份用了 0.83s（8 进程池并行）
+2026-12-06 01:43:30,018 INFO 01:43:30 载具分类已就绪
+2026-12-06 01:50:32,333 INFO 01:50:32 服务启动 http://127.0.0.1:8850  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 01:50:33,224 INFO 01:50:33 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 01:50:38,683 INFO 01:50:38 就绪：3890 台载具 / 3890 条索引，用时 6.3s
+2026-12-06 01:50:40,278 INFO 01:50:40 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-06 01:51:02,335 INFO 01:51:02 服务启动 http://127.0.0.1:8992  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 01:51:03,225 INFO 01:51:03 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 01:51:08,567 INFO 01:51:08 就绪：3890 台载具 / 3890 条索引，用时 6.2s
+2026-12-06 01:51:09,649 ERROR 内部错误 id=dcec27a8 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 11643, in do_GET
+    return self._send(200, STORE.status())
+           ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11549, in _send
+    self.wfile.write(body)
+    ~~~~~~~~~~~~~~~~^^^^^^
+  File "F:\WarThunderOffline\runtime\python\Lib\socketserver.py", line 845, in write
+    self._sock.sendall(b)
+    ~~~~~~~~~~~~~~~~~~^^^
+ConnectionAbortedError: [WinError 10053] 你的主机中的软件中止了一个已建立的连接。
+
+2026-12-06 01:52:16,103 INFO 01:52:16 载具分类已就绪
+2026-12-06 01:57:45,468 INFO 01:57:45 服务启动 http://127.0.0.1:8850  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 01:57:46,377 INFO 01:57:46 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 01:57:51,795 INFO 01:57:51 就绪：3890 台载具 / 3890 条索引，用时 6.3s
+2026-12-06 01:57:54,361 INFO 01:57:54 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 01:57:54,627 INFO 01:57:54 弹药库：1730 份炮文件，1730 份命中成员缓存、0 份要解析、0 份是内存改动（读成员 0.46s）
+2026-12-06 01:57:59,840 INFO 01:57:59 就绪：3890 台载具 / 3890 条索引，用时 6.4s
+2026-12-06 01:59:44,643 INFO 01:59:44 载具分类已就绪
+2026-12-06 01:59:49,083 INFO 01:59:49 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 01:59:54,310 INFO 01:59:54 就绪：3890 台载具 / 3890 条索引，用时 6.1s
+2026-12-06 01:59:55,502 INFO 01:59:55 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-06 01:59:57,852 INFO 01:59:57 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:00:03,200 INFO 02:00:03 就绪：3890 台载具 / 3890 条索引，用时 6.2s
+2026-12-06 02:00:04,384 INFO 02:00:04 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-06 02:00:13,190 INFO 02:00:13 安装失败：stub-install
+2026-12-06 02:00:14,141 INFO 02:00:14 P1-6 落盘日志自检 23168
+2026-12-06 02:00:14,348 INFO 02:00:14 ▀ 加福德 / UnicodeEncodeError 兜底自检
+2026-12-06 02:02:19,157 INFO 02:02:19 安装失败：stub-install
+2026-12-06 02:02:20,080 INFO 02:02:20 P1-6 落盘日志自检 33596
+2026-12-06 02:02:20,285 INFO 02:02:20 ▀ 加福德 / UnicodeEncodeError 兜底自检
+2026-12-06 02:02:43,007 INFO 02:02:43 安装失败：stub-install
+2026-12-06 02:02:43,924 INFO 02:02:43 P1-6 落盘日志自检 3368
+2026-12-06 02:02:44,132 INFO 02:02:44 ▀ 加福德 / UnicodeEncodeError 兜底自检
+2026-12-06 02:03:05,280 INFO 02:03:05 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:03:10,545 INFO 02:03:10 就绪：3890 台载具 / 3890 条索引，用时 6.1s
+2026-12-06 02:03:11,714 INFO 02:03:11 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-06 02:03:49,520 INFO 02:03:49 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:03:54,770 INFO 02:03:54 就绪：3890 台载具 / 3890 条索引，用时 6.1s
+2026-12-06 02:03:55,905 INFO 02:03:55 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-06 02:03:57,918 INFO 02:03:57 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:04:03,157 INFO 02:04:03 就绪：3890 台载具 / 3890 条索引，用时 6.1s
+2026-12-06 02:04:04,290 INFO 02:04:04 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-06 02:04:31,608 INFO 02:04:31 服务启动 http://127.0.0.1:8850  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 02:04:32,488 INFO 02:04:32 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:04:37,829 INFO 02:04:37 就绪：3890 台载具 / 3890 条索引，用时 6.2s
+2026-12-06 02:04:38,968 INFO 02:04:38 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-06 02:05:20,847 INFO 02:05:20 已写入容器：0 个改动文件（aces/char）
+2026-12-06 02:05:20,848 INFO 02:05:20 装机后 aces 权限检查/修复：{"ok": true}
+2026-12-06 02:05:20,848 INFO 02:05:20 已重开归档：后续读接口直接返回装机后的新数据
+2026-12-06 02:05:20,848 INFO 02:05:20 安装成功：
+2026-12-06 02:05:20,851 INFO 02:05:20 安装异常：KeyError: 'ok_lines'
+2026-12-06 02:05:31,573 INFO 02:05:31 已写入容器：0 个改动文件（aces/char）
+2026-12-06 02:05:31,573 INFO 02:05:31 装机后 aces 权限检查/修复：{"ok": true}
+2026-12-06 02:05:31,573 INFO 02:05:31 已重开归档：后续读接口直接返回装机后的新数据
+2026-12-06 02:05:31,573 INFO 02:05:31 安装成功：
+2026-12-06 02:05:31,577 INFO 02:05:31 安装异常：KeyError: 'ok_lines'
+2026-12-06 02:05:36,218 INFO 02:05:36 服务启动 http://127.0.0.1:9001  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 02:05:37,115 INFO 02:05:37 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:05:42,444 INFO 02:05:42 就绪：3890 台载具 / 3890 条索引，用时 6.2s
+2026-12-06 02:05:43,615 INFO 02:05:43 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-06 02:05:44,873 INFO 02:05:44 启动游戏：E:\DSH\_wt\_devfix\_lgt2\launch\WarThunderOffline.exe（pid 60176）
+2026-12-06 02:05:48,251 INFO 02:05:48 服务启动 http://127.0.0.1:9002  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 02:05:49,128 INFO 02:05:49 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:05:54,487 INFO 02:05:54 就绪：3890 台载具 / 3890 条索引，用时 6.2s
+2026-12-06 02:05:55,644 INFO 02:05:55 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-06 02:06:01,520 INFO 02:06:01 服务启动 http://127.0.0.1:9003  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 02:06:01,650 INFO 02:06:01 检测到资源包权限问题，已尝试自动修复：{"E:\\DSH\\_wt\\_devfix\\_lgt2\\acl\\client\\aces.vromfs.bin": "reset", "E:\\DSH\\_wt\\_devfix\\_lgt2\\acl\\data\\client-base\\2.61.0.11\\aces.vromfs.bin": "readable"}
+2026-12-06 02:06:02,375 INFO 02:06:02 启动失败：FileNotFoundError: [Errno 2] No such file or directory: 'E:\\DSH\\_wt\\_devfix\\_lgt2\\acl\\client\\char.vromfs.bin'
+2026-12-06 02:07:11,324 INFO 02:07:11 启动游戏：E:\DSH\_wt\_devfix\_lgt2\acl\WarThunderOffline.exe（pid 19724）
+2026-12-06 02:07:14,647 INFO 02:07:14 服务启动 http://127.0.0.1:9004  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 02:07:15,542 INFO 02:07:15 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:07:20,890 INFO 02:07:20 就绪：3890 台载具 / 3890 条索引，用时 6.2s
+2026-12-06 02:07:22,055 INFO 02:07:22 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-06 02:07:22,680 INFO 02:07:22 启动游戏：E:\DSH\_wt\_devfix\_lgt2\noexe\client\win64\aces.exe（pid 24108）
+2026-12-06 02:07:37,708 INFO 02:07:37 服务启动 http://127.0.0.1:9001  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 02:07:38,624 INFO 02:07:38 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:07:38,997 INFO 02:07:38 启动游戏：E:\DSH\_wt\_devfix\_lgt3\launch\WarThunderOffline.exe（pid 1760）
+2026-12-06 02:07:42,486 INFO 02:07:42 服务启动 http://127.0.0.1:9002  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 02:07:43,381 INFO 02:07:43 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:07:48,716 INFO 02:07:48 就绪：3890 台载具 / 3890 条索引，用时 6.2s
+2026-12-06 02:07:51,896 INFO 02:07:51 服务启动 http://127.0.0.1:9003  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 02:07:52,027 INFO 02:07:52 检测到资源包权限问题，已尝试自动修复：{"E:\\DSH\\_wt\\_devfix\\_lgt3\\acl\\client\\aces.vromfs.bin": "reset", "E:\\DSH\\_wt\\_devfix\\_lgt3\\acl\\data\\client-base\\2.61.0.11\\aces.vromfs.bin": "readable"}
+2026-12-06 02:07:52,935 INFO 02:07:52 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:07:53,202 INFO 02:07:53 启动游戏：E:\DSH\_wt\_devfix\_lgt3\acl\WarThunderOffline.exe（pid 58268）
+2026-12-06 02:07:56,413 INFO 02:07:56 服务启动 http://127.0.0.1:9004  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 02:07:57,335 INFO 02:07:57 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:08:13,440 INFO 02:08:13 服务启动 http://127.0.0.1:9001  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 02:08:14,377 INFO 02:08:14 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:08:19,843 INFO 02:08:19 就绪：3890 台载具 / 3890 条索引，用时 6.4s
+2026-12-06 02:08:21,006 INFO 02:08:21 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-06 02:08:22,332 INFO 02:08:22 启动游戏：E:\DSH\_wt\_devfix\_lgt4\launch\WarThunderOffline.exe（pid 57824）
+2026-12-06 02:08:25,618 INFO 02:08:25 服务启动 http://127.0.0.1:9002  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 02:08:26,501 INFO 02:08:26 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:08:31,791 INFO 02:08:31 就绪：3890 台载具 / 3890 条索引，用时 6.2s
+2026-12-06 02:08:32,943 INFO 02:08:32 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-06 02:08:38,681 INFO 02:08:38 服务启动 http://127.0.0.1:9003  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 02:08:39,589 INFO 02:08:39 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:08:43,158 INFO 02:08:43 服务启动 http://127.0.0.1:9004  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 02:08:44,060 INFO 02:08:44 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:08:49,390 INFO 02:08:49 就绪：3890 台载具 / 3890 条索引，用时 6.2s
+2026-12-06 02:08:50,544 INFO 02:08:50 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-06 02:09:06,544 INFO 02:09:06 服务启动 http://127.0.0.1:9005  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 02:09:07,450 INFO 02:09:07 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:09:12,864 INFO 02:09:12 就绪：3890 台载具 / 3890 条索引，用时 6.3s
+2026-12-06 02:09:12,870 ERROR 内部错误 id=eb1762f6 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12255, in do_GET
+    return self._send(200, STORE.status())
+           ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 12161, in _send
+    self.wfile.write(body)
+    ~~~~~~~~~~~~~~~~^^^^^^
+  File "F:\WarThunderOffline\runtime\python\Lib\socketserver.py", line 845, in write
+    self._sock.sendall(b)
+    ~~~~~~~~~~~~~~~~~~^^^
+ConnectionAbortedError: [WinError 10053] 你的主机中的软件中止了一个已建立的连接。
+
+2026-12-06 02:11:37,407 INFO 02:11:37 已写入容器：0 个改动文件（aces/char）
+2026-12-06 02:11:37,407 INFO 02:11:37 装机后 aces 权限检查/修复：{"ok": true}
+2026-12-06 02:11:37,407 INFO 02:11:37 已重开归档：后续读接口直接返回装机后的新数据
+2026-12-06 02:11:37,408 INFO 02:11:37 安装成功：
+2026-12-06 02:11:37,408 INFO 02:11:37   完整性 [OK] 7 项 / 异常 0 项
+2026-12-06 02:11:41,999 INFO 02:11:41 服务启动 http://127.0.0.1:9001  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 02:11:42,961 INFO 02:11:42 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:11:48,286 INFO 02:11:48 就绪：3890 台载具 / 3890 条索引，用时 6.3s
+2026-12-06 02:11:51,078 INFO 02:11:51 启动游戏：E:\DSH\_wt\_devfix\_lgt4\launch\WarThunderOffline.exe（pid 6840）
+2026-12-06 02:11:54,347 INFO 02:11:54 服务启动 http://127.0.0.1:9002  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 02:11:55,241 INFO 02:11:55 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:12:00,583 INFO 02:12:00 就绪：3890 台载具 / 3890 条索引，用时 6.2s
+2026-12-06 02:12:07,448 INFO 02:12:07 服务启动 http://127.0.0.1:9003  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 02:12:08,328 INFO 02:12:08 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:12:14,183 INFO 02:12:14 启动游戏（UAC 提权）：F:\WarThunderOffline\WarThunderOffline.exe
+2026-12-06 02:12:17,405 INFO 02:12:17 服务启动 http://127.0.0.1:9004  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 02:12:18,334 INFO 02:12:18 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:12:26,207 INFO 02:12:26 就绪：3890 台载具 / 3890 条索引，用时 8.8s
+2026-12-06 02:12:26,213 ERROR 内部错误 id=229eb039 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12255, in do_GET
+    return self._send(200, STORE.status())
+           ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 12161, in _send
+    self.wfile.write(body)
+    ~~~~~~~~~~~~~~~~^^^^^^
+  File "F:\WarThunderOffline\runtime\python\Lib\socketserver.py", line 845, in write
+    self._sock.sendall(b)
+    ~~~~~~~~~~~~~~~~~~^^^
+ConnectionAbortedError: [WinError 10053] 你的主机中的软件中止了一个已建立的连接。
+
+2026-12-06 02:12:42,274 INFO 02:12:42 服务启动 http://127.0.0.1:9011  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 02:12:43,186 INFO 02:12:43 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:12:48,753 INFO 02:12:48 就绪：3890 台载具 / 3890 条索引，用时 6.5s
+2026-12-06 02:12:50,869 INFO 02:12:50 启动游戏：E:\DSH\_wt\_devfix\_lgt5\launch\WarThunderOffline.exe（pid 5832）
+2026-12-06 02:12:54,574 INFO 02:12:54 服务启动 http://127.0.0.1:9012  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 02:12:55,466 INFO 02:12:55 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:13:00,809 INFO 02:13:00 就绪：3890 台载具 / 3890 条索引，用时 6.2s
+2026-12-06 02:13:08,435 INFO 02:13:08 服务启动 http://127.0.0.1:9013  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 02:13:09,354 INFO 02:13:09 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:13:14,895 INFO 02:13:14 就绪：3890 台载具 / 3890 条索引，用时 6.5s
+2026-12-06 02:13:20,883 INFO 02:13:20 服务启动 http://127.0.0.1:9014  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 02:13:21,793 INFO 02:13:21 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:13:27,147 INFO 02:13:27 就绪：3890 台载具 / 3890 条索引，用时 6.3s
+2026-12-06 02:13:38,846 INFO 02:13:38 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:13:44,052 INFO 02:13:44 就绪：3890 台载具 / 3890 条索引，用时 6.1s
+2026-12-06 02:15:28,257 INFO 02:15:28 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:15:33,455 INFO 02:15:33 就绪：3890 台载具 / 3890 条索引，用时 6.1s
+2026-12-06 02:15:45,582 INFO 02:15:45 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:15:50,757 INFO 02:15:50 就绪：3890 台载具 / 3890 条索引，用时 6.0s

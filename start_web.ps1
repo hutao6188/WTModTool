@@ -7,10 +7,21 @@
 #   ② 旧代码用 Start-Process $url 依赖系统默认浏览器关联（玩家机器上关联指向已卸载的
 #      夸克 → 静默失败，服务起来了但没页面）→ 现在直接探测 Chrome/Edge 可执行文件，
 #      都不行才回退默认关联，并把 URL 打在控制台 + 写日志，绝不再"静默成功"。
+# 参数：-NoBrowser 不打开浏览器（自动化/自测用）；-NoPause 不等待按键（自动化/自测用）
+param(
+    [switch]$NoBrowser,
+    [switch]$NoPause
+)
 $ErrorActionPreference = 'Stop'
 $dir = $PSScriptRoot
 $cfgPath = Join-Path $dir 'config.json'
 $logPath = Join-Path $dir '_start_web.log'
+
+# 暂停等待（-NoPause 时直接返回，供自动化调用）
+function Wait-Key([int]$sec = 300) {
+    if ($NoPause) { return }
+    $null = Read-HostTimeout '按回车键退出' $sec
+}
 
 function Write-Log([string]$msg) {
     # 给"服务起了但没页面"这类问题留证据，玩家可以直接把这个文件发回来
@@ -194,7 +205,7 @@ function Show-ManualOpen([string]$u) {
     Write-Host ''
     Write-Host '  （把上面的地址复制到浏览器地址栏即可；服务已经在运行，别关这个窗口）'
     Write-Host '  ------------------------------------------------------------'
-    $null = Read-HostTimeout '按回车键退出' 300
+    Wait-Key 300
 }
 
 Write-Host '============================================================'
@@ -219,7 +230,7 @@ if ($found) {
     }
 } else {
     Write-Host '  [!] 自动探测没找到 WarThunderOffline（需要目录下有 client\aces.vromfs.bin）。'
-    $inputPath = Read-HostTimeout '请输入游戏根目录（直接回车=退出）' 45
+    if ($NoPause) { $inputPath = '' } else { $inputPath = Read-HostTimeout '请输入游戏根目录（直接回车=退出）' 45 }
     if ($inputPath) {
         $inputPath = $inputPath.Trim('"', ' ', "'")
         if (Test-GameDir $inputPath) {
@@ -241,7 +252,7 @@ if ($found) {
         Write-Host '       { "game_path": "D:\\WarThunderOffline_0.9.5\\WarThunderOffline.7z\\WarThunderOffline", "port": 8850 }'
         Write-Host '    3) 或先设环境变量 WT_GAME 指向游戏根目录再启动。'
         Write-Log '找不到游戏目录，退出'
-        $null = Read-HostTimeout '按回车键退出' 120
+        Wait-Key 120
         exit 1
     }
 }
@@ -255,7 +266,7 @@ if (-not $py) {
     Write-Host "  [!] 找不到 $g\runtime\python\python.exe。"
     Write-Host '      （游戏目录对，但游戏自带的 Python 运行时缺失或被删）'
     Write-Log "找不到 runtime python：$g"
-    $null = Read-HostTimeout '按回车键退出' 120
+    Wait-Key 120
     exit 1
 }
 
@@ -293,7 +304,8 @@ try {
     if ($r.ready) {
         Write-Host "  检测到服务已在运行（端口 $port），直接打开浏览器。"
         Write-Log "服务已在运行：$url"
-        if (-not (Open-UI $url)) { Show-ManualOpen $url }
+        if ($NoBrowser) { Write-Host ("  已跳过打开浏览器（-NoBrowser）：" + $url) }
+        elseif (-not (Open-UI $url)) { Show-ManualOpen $url }
         exit 0
     }
 } catch { }
@@ -332,11 +344,12 @@ if (-not $ok) {
     Write-Host "      `"$py`" `"$dir\server.py`""
     Write-Host "  然后在浏览器打开 $url"
     Write-Log '60 秒内没就绪，退出'
-    $null = Read-HostTimeout '按回车键退出' 180
+    Wait-Key 180
     exit 1
 }
 
-if (-not (Open-UI $url)) { Show-ManualOpen $url }
+if ($NoBrowser) { Write-Host ("  已跳过打开浏览器（-NoBrowser）：" + $url) }
+        elseif (-not (Open-UI $url)) { Show-ManualOpen $url }
 else { Write-Host "  浏览器已打开：$url"; Write-Host ("[OK] URL: " + $url) }
 Write-Log "就绪：$url"
 exit 0

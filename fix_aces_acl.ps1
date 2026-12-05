@@ -143,59 +143,103 @@ if (-not $isAdmin) {
 $targets = @($f1)
 if ($hasF2) { $targets += $f2 }
 
+# 只给这三类：Users/Authenticated Users 只读执行、管理员完全控制、当前登录用户可写。
+# 全部用 SID 形式，避免 "域\用户名" 字符串在陌生机器上解析失败。
+$sidUser = ([System.Security.Principal.WindowsIdentity]::GetCurrent()).User.Value
+
 $fail = 0
-for ($i = 0; $i -lt $targets.Count; $i++) {
-    $f = $targets[$i]
-    $n = $i + 1
+$idx = 0
+foreach ($f in $targets) {
+    $idx++
     Write-Host ''
-    Write-Host ("  [{0}/3] 取得所有者（管理员）：{1}" -f $n, $f)
+    Write-Host ("  [{0}/4] 取得所有者（管理员）：{1}" -f $idx, $f)
     $cmd = "takeown /f `"$f`" /a"
     if ($DryRun) { Write-Host ("        [dry] " + $cmd) }
     else {
         cmd /c $cmd 2>&1 | Out-Null
-        if ($LASTEXITCODE -ne 0) { Write-Host '        [!] takeown 失败（继续尝试重置 ACL）'; $fail++ }
+        if ($LASTEXITCODE -ne 0) { Write-Host '        [!] takeown 失败（继续：下面的授权仍会尝试）'; $fail++ }
     }
 
-    Write-Host ("  [{0}/3] 重置 ACL 为继承目录默认值：{1}" -f $n, $f)
-    $cmd = "icacls `"$f`" /reset"
+    # 关键：**不要再 /reset**！
+    # 旧版先 /reset 再 /grant，只要 /grant 那一行失败（账户串无效/为空），继承来的
+    # Users 读权限就被一起清掉 → 非管理员连读容器都读不了，服务启动直接 PermissionError。
+    # 这里只「删除旧的过宽显式授权 + 追加最小授权」，完全不动继承。
+    Write-Host ("  [{0}/4] 去掉过宽写权限（Authenticated Users 的 M，如果有）：{1}" -f $idx, $f)
+    $cmd = "icacls `"$f`" /remove:g `"*S-1-5-11`""
     if ($DryRun) { Write-Host ("        [dry] " + $cmd) }
     else {
         cmd /c $cmd 2>&1 | Out-Null
-        if ($LASTEXITCODE -ne 0) { Write-Host '        [!] icacls /reset 失败'; $fail++ }
+        if ($LASTEXITCODE -ne 0) { Write-Host '        [i] 没有可删除的显式 Authenticated Users 授权（正常）' }
     }
 
-    Write-Host ("  [{0}/3] 显式补普通用户可读（与 char.vromfs.bin 对齐）：{1}" -f $n, $f)
-    # 最小权限：Users 只读执行（RX）+ 当前登录用户可修改（M）。旧版给 Authenticated Users:(M)，
-# 等于本机任何账户都能改游戏容器（其它账户/来宾会话也能写）。
-$cmd = "icacls `"$f`" /grant `"Users:(RX)`" `"$env:USERDOMAIN\$env:USERNAME:(M)`""
-    if ($DryRun) { Write-Host ("        [dry] " + $cmd) }
+    Write-Host ("  [{0}/4] 追加最小授权（Users/Authenticated Users 只读 + 管理员/SYSTEM 完全 + 当前用户可写）：{1}" -f $idx, $f)
+    $cmd = "icacls `"$f`" /grant `"*S-1-5-32-545:(RX)`" `"*S-1-5-11:(RX)`" `"*S-1-5-32-544:(F)`" `"*S-1-5-18:(F)`" `"*$($sidUser):(M)`""
+    $grantOk = $false
+    if ($DryRun) { Write-Host ("        [dry] " + $cmd); $grantOk = $true }
     else {
         cmd /c $cmd 2>&1 | Out-Null
         if ($LASTEXITCODE -ne 0) { Write-Host '        [!] icacls /grant 失败'; $fail++ }
+        else { $grantOk = $true }
+    }
+
+    # 只有显式授权成功后才去掉继承：父目录给 Authenticated Users 的 (I)(M) 会跟着继承下来（过宽）。
+    # 先授权后去继承 + 读取自检，确保不会再次锁死（上一个版本就是「先 reset 再授权失败」锁死的）。
+    Write-Host ("  [{0}/4] 去掉继承来的过宽权限（保留上面显式授权）：{1}" -f $idx, $f)
+    $cmd = "icacls `"$f`" /inheritance:r"
+    if ($DryRun) { Write-Host ("        [dry] " + $cmd) }
+    elseif ($grantOk) {
+        cmd /c $cmd 2>&1 | Out-Null
+        if ($LASTEXITCODE -ne 0) { Write-Host '        [i] /inheritance:r 失败（不影响读写，可忽略）' }
+    }
+    else { Write-Host '        [i] 显式授权没成功，跳过去继承（安全第一）' }
+}
+
+Write-Host ''
+if ($DryRun) {
+    Write-Host '  当前权限（只读展示）：'
+    foreach ($f in $targets) { Write-Host ("    --- " + $f); Write-Host '        [dry] icacls <file>' }
+    Write-Host '  -DryRun 结束：以上命令没有真正执行。'
+    Write-Host '[OK] dry-run'
+    exit 0
+}
+
+Write-Host '  当前权限：'
+foreach ($f in $targets) {
+    Write-Host ("    --- " + $f)
+    cmd /c "icacls `"$f`""
+}
+
+# 真实读取自检：ACL 改完必须「普通权限也能读」，否则服务仍然起不来（本次回归就是这么炸的）
+Write-Host ''
+Write-Host '  读取自检（用当前用户真实打开文件）：'
+$readFail = 0
+foreach ($f in $targets) {
+    try {
+        $fs = [System.IO.File]::Open($f, 'Open', 'Read', 'ReadWrite')
+        $fs.Close()
+        Write-Host ("    [OK] 可读：" + $f)
+    } catch {
+        Write-Host ("    [FAIL] 读不了：" + $f + " —— " + $_.Exception.Message)
+        $readFail++
     }
 }
 
 Write-Host ''
-Write-Host '  当前权限：'
-foreach ($f in $targets) {
-    Write-Host ("    --- " + $f)
-    if ($DryRun) { Write-Host '        [dry] icacls <file>' }
-    else { cmd /c "icacls `"$f`"" }
+if ($readFail -gt 0) {
+    Write-Host ("  [!] 有 {0} 个文件当前用户读不了：说明 ACL 仍然不正确。" -f $readFail)
+    Write-Host '      请确认是用「管理员」运行；若仍失败，把上面的 icacls 输出发给作者。'
+    Write-Host '[FAIL] read check failed after ACL fix'
+    if (-not $NoPause -and -not $env:WT_NONINTERACTIVE) { Read-Host '按回车键退出' }
+    exit 1
 }
-
-Write-Host ''
 if ($fail -gt 0) {
     Write-Host ("  [!] 有 {0} 条命令失败：请确认是以管理员身份运行；若仍失败，检查文件是否被游戏占用（先完全退出游戏）。" -f $fail)
     Write-Host '[FAIL] some icacls/takeown commands failed'
     if (-not $NoPause -and -not $env:WT_NONINTERACTIVE) { Read-Host '按回车键退出' }
     exit 1
 }
-if ($DryRun) {
-    Write-Host '  -DryRun 结束：以上命令没有真正执行。'
-    Write-Host '[OK] dry-run'
-    exit 0
-}
-Write-Host '  完成：普通权限现在也能读/写两份 aces.vromfs.bin 了。'
+
+Write-Host '  完成：普通权限现在也能读/写两份 aces.vromfs.bin 了（已通过读取自检）。'
 Write-Host '  提示：之前装失败的客户端文件已自动回滚，重新点一次「安装」即可。'
 Write-Host '[OK] aces/base ACLs fixed'
 if (-not $NoPause -and -not $env:WT_NONINTERACTIVE) { Read-Host '按回车键退出' }

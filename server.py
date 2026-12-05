@@ -67,6 +67,15 @@ except Exception as _import_err:                      # 典型：找不到游戏
         pass
     sys.exit(2)
 
+# ---------------------------------------------------------------- 便捷更新（自更新）
+# updater.py 只依赖标准库 + integrity.py，缺失/损坏也不影响工具启动（更新按钮会提示不可用）。
+_UPDATER_IMPORT_ERR = None
+try:
+    import updater as UP
+except Exception as _up_err:
+    UP = None
+    _UPDATER_IMPORT_ERR = str(_up_err)
+
 # ---------------------------------------------------------------- 3D 预览缓存上限
 # 用户要求：「3D 就存 5 个（这玩意应该挺占存储的）」。
 # 说明（实测）：3D 产物**不落盘**，全在 meshsrv 的内存 OrderedDict 里（几何 + 响应字节），
@@ -875,6 +884,35 @@ def _archive_fp(extra=None):
     return fp
 
 
+def _archive_readable(path=None):
+    """归档文件现在能不能被「新进程」读（游戏运行时会独占 → PermissionError）。
+
+    只读 1 个字节就关，绝不留句柄。用来决定「并行/子进程解析」还需不需要尝试：
+    子进程必须自己 open() 归档，被游戏锁住时它们必然全部失败（曾经因此把
+    /api/ammo-library 打成 500，见 _server_errors.log）。
+    """
+    try:
+        with open(path or W.ACES, "rb") as f:
+            f.read(1)
+        return True
+    except Exception:
+        return False
+
+
+def _cache_load_any(name):
+    """读 cache/<name>.json 的 data，**忽略指纹**（降级时拿上一次成功的结果救急用）。"""
+    p = CACHE_DIR / (name + ".json")
+    if not p.is_file():
+        return None
+    try:
+        blob = json.loads(p.read_text(encoding="utf-8"))
+        if isinstance(blob, dict):
+            return blob.get("data")
+    except Exception:
+        pass
+    return None
+
+
 def _is_edited(pkg, rel):
     """这个归档成员在内存里被改过（还没装盘）？改过的不能用归档字节算指纹。"""
     try:
@@ -1079,10 +1117,24 @@ def _mp_parse_guns(rels):
     return out
 
 
-def _parse_guns_serial(rels, on_progress=None):
-    pk = W.Package("aces", W.ACES)
+def _parse_guns_serial(rels, on_progress=None, pkg=None):
+    """解析一批炮 blk（单进程）。
+
+    pkg：**已打开的归档包**（通常传 STORE.aces）。归档被游戏独占时新开 Package 会
+    PermissionError，但主进程的内存映像还能用 —— 传进来就不会再读磁盘。
+    pkg=None 时才自己开一个（打不开就返回空字典，绝不往上抛）。
+    """
+    pk = pkg
+    own = None
+    if pk is None:
+        try:
+            own = W.Package("aces", W.ACES)
+            own.open()
+            pk = own
+        except Exception as e:
+            note("串行解析打不开归档（%r）——多半是游戏正在运行、独占 aces.vromfs.bin" % (e,))
+            return {}
     out = {}
-    pk.open()
     try:
         for i, rel in enumerate(rels):
             try:
@@ -1096,10 +1148,11 @@ def _parse_guns_serial(rels, on_progress=None):
                 except Exception:
                     pass
     finally:
-        try:
-            pk.close()
-        except Exception:
-            pass
+        if own is not None:
+            try:
+                own.close()
+            except Exception:
+                pass
     return out
 
 
@@ -1143,15 +1196,21 @@ def _pool_map(worker, items, on_progress=None, min_items=120):
     return outs
 
 
-def _parse_guns_parallel(rels, on_progress=None):
+def _parse_guns_parallel(rels, on_progress=None, pkg=None):
     """纯 CPU 的 blk 解析 → 进程池并行（线程池无效：construct 是纯 Python，GIL 锁死）。
 
     任何异常（子进程起不来 / 内存不足 / 打包成 exe）都自动退回单进程：宁慢不崩。
     返回 {rel: [记录]}；子进程大面积失败时单进程补全，绝不少数据。
+
+    归档被游戏独占（_archive_readable() 为假）时子进程必然全部 `PermissionError`，
+    这时直接走单进程 + pkg（主进程内存映像），不再白起一堆子进程。
     """
     if not rels:
         return {}
     n = len(rels)
+    if not _archive_readable():
+        note("归档暂时读不了（游戏运行中？）→ 单进程用内存映像解析 %d 份炮文件" % n)
+        return _parse_guns_serial(rels, on_progress, pkg)
     out = {}
     for part in _pool_map(_mp_parse_guns, rels, on_progress):
         if isinstance(part, dict):
@@ -1159,7 +1218,7 @@ def _parse_guns_parallel(rels, on_progress=None):
     if len(out) < n * 0.8:
         miss = [r for r in rels if r not in out]
         note("并行解析只拿到 %d/%d 份，单进程补全 %d 份" % (len(out), n, len(miss)))
-        out.update(_parse_guns_serial(miss, None))
+        out.update(_parse_guns_serial(miss, None, pkg))
     return out
 
 
@@ -1842,6 +1901,11 @@ class Store:
         self._ammo_lib = None     # 重开归档后弹药库缓存作废
         self._rack_lib = None     # 挂架库缓存作废
         self._ammo_cat = None     # 弹药管理视图缓存作废
+        self._bt = None           # 弹种/装药下拉选项缓存作废（P1-9：以前漏了这个）
+        self._ammo_defs_cache = None   # 弹种定义映射（belt2keys/key2def）作废
+        self._ammo_donors = None       # 弹种母车映射作废
+        self._mod_weapons = None       # 自制武器清单作废
+        self._wsize_idx = None         # 孪生武器「同大小」索引作废（归档已换新）
         self._mod_mounts = None   # 自制武器挂载状态缓存作废（重开归档后要按新 wpcost 重算）
         self._ammo_variants = {}  # 子弹药变体关系重置（重开归档后内存里的变体已不在）
         self._ammo_users = {}     # 弹药使用者反向索引重置
@@ -3807,9 +3871,25 @@ class Store:
         def _prog(n):
             SYNC.set(done=min(len(paths), len(edited) + n))
 
+        def _scan_local(rels):
+            """主进程用已打开的内存映像扫（子进程打不开归档时的兜底）。"""
+            for rel in rels:
+                try:
+                    _collect_field_options(self.aces.load(rel), bt, et)
+                except Exception:
+                    pass
+
+        if remote and not _archive_readable():
+            note("归档暂时读不了（游戏运行中？）→ 单进程用内存映像扫弹种/装药")
+            _scan_local(remote)
+            return {"bulletType": sorted(bt), "explosiveType": sorted(et)}
         for bts, ets in _pool_map(_mp_scan_field_options, remote, _prog):
             bt.update(bts)
             et.update(ets)
+        if remote and not bt and not et:
+            # 子进程一个都没成（归档被占用 / 进程池起不来）→ 主进程补，别把空结果落盘
+            note("弹种扫描子进程全部失败 → 主进程补扫 %d 份" % len(remote))
+            _scan_local(remote)
         return {"bulletType": sorted(bt), "explosiveType": sorted(et)}
 
     def ammo_library(self):
@@ -3851,19 +3931,57 @@ class Store:
 
     def _build_ammo_library(self):
         # ① 整份结果磁盘缓存：归档没变 → 直接读 cache/ammo_library.json（实测 ~10ms，秒开）。
-        fp = _archive_fp({"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json")})
+        try:
+            fp = _archive_fp({"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json")})
+        except Exception:
+            fp = {"v": CACHE_VER, "aces": None}
         hit = _cache_load("ammo_library", fp)
         if isinstance(hit, dict) and hit.get("groups") is not None:
             self._ammo_lib = hit
             return hit
-        gun_paths = self._gun_paths()
-        SYNC.begin("ammo_library", "弹药库（%d 份炮文件）" % len(gun_paths),
-                   len(gun_paths) + 20)
+        # ② 构建：整段都包在降级出口里 —— 归档读不了（游戏运行中独占 aces.vromfs.bin）时
+        #    返回 200 + 明确说明，绝不再抛成 500（见 _server_errors.log 的 PermissionError）。
         try:
-            lib = self._build_ammo_library_uncached(fp, gun_paths)
-        finally:
-            SYNC.finish("弹药库已同步")
-        return lib
+            gun_paths = self._gun_paths()
+            SYNC.begin("ammo_library", "弹药库（%d 份炮文件）" % len(gun_paths),
+                       len(gun_paths) + 20)
+            try:
+                return self._build_ammo_library_uncached(fp, gun_paths)
+            finally:
+                SYNC.finish("弹药库已同步")
+        except Exception as e:
+            return self._ammo_library_degraded(fp, e)
+
+    def _ammo_library_degraded(self, fp, err):
+        """弹药库构建失败时的降级出口（典型原因：游戏运行中独占 client/aces.vromfs.bin）。
+
+        · 先拿「上一次成功落盘的整份结果」救急（指纹对不上也用，但标 stale，
+          绝不写回缓存、也不进 self._ammo_lib，下次请求会重新尝试正常构建）；
+        · 连缓存都没有 → 返回 200 + {ok:false, reason, message}，让前端给友好提示；
+        · 任何情况都不抛 500。
+        """
+        running = check_game_running()
+        unreadable = not _archive_readable()
+        why = ("游戏运行中，弹药库暂不可用，请关闭游戏后刷新"
+               if (running or unreadable)
+               else "游戏归档暂时读取失败，弹药库不可用；稍后重试或查看 _server_errors.log")
+        try:
+            note("弹药库构建失败（%r）→ 降级：游戏运行中=%r 归档可读=%r"
+                 % (err, running, not unreadable))
+        except Exception:
+            pass
+        stale = _cache_load_any("ammo_library")
+        if isinstance(stale, dict) and stale.get("groups"):
+            out = dict(stale)
+            out["ok"] = True
+            out["stale"] = True
+            out["reason"] = "game_running" if (running or unreadable) else "archive_unreadable"
+            out["message"] = ("游戏运行中，弹药库暂不可用（当前显示的是上次成功读取的缓存，"
+                              "可能与当前版本略有差异）；关闭游戏后刷新即可重建")
+            return out
+        return {"ok": False, "reason": ("game_running" if (running or unreadable)
+                                        else "archive_unreadable"),
+                "message": why, "groups": [], "bulletTypes": {}, "error": None}
 
     def _build_ammo_library_uncached(self, fp, gun_paths):
         # ② 成员级缓存：按「成员内容 sha1」复用上次的解析结果。
@@ -3912,7 +4030,7 @@ class Store:
             def _prog(n):
                 SYNC.set(done=base + int(n * 0.7))
 
-            parsed = _parse_guns_parallel(todo, _prog)
+            parsed = _parse_guns_parallel(todo, _prog, self.aces)
             note("弹药库：解析 %d 份用了 %.2fs（%d 进程池并行）"
                  % (len(todo), time.perf_counter() - _t_parse,
                     min(8, max(1, (os.cpu_count() or 2) - 1))))
@@ -3931,7 +4049,14 @@ class Store:
             else:
                 recs = members.get(sigs.get(rel)) or []
             for r in recs:
-                key = (r["bulletType"].lower(), r["name"])
+                # 去重键必须带口径：同 (bulletType, name) 在 11 种口径里出现（ap_t 有 349 个来源），
+                # 只按名字去重会把别的口径的弹吞掉（实测 229 个键冲突）。
+                _cal = r.get("caliber")
+                try:
+                    _cal = None if _cal is None else round(float(_cal), 4)
+                except Exception:
+                    _cal = None
+                key = (r["bulletType"].lower(), r["name"], _cal)
                 if key in seen:
                     continue
                 seen.add(key)
@@ -3972,7 +4097,7 @@ class Store:
                 bt = "rocket"
                 grp, sub = "other", "rocket"
             name = stem
-            key = (bt.lower(), name)
+            key = (bt.lower(), name, None)
             if key in seen:
                 continue
             seen.add(key)
@@ -4002,8 +4127,11 @@ class Store:
             "bulletTypes": {bt: {"group": g, "sub": s} for bt, (g, s) in BC.BT_CLASS.items()},
         }
         self._ammo_lib = lib
-        # ⑤ 落盘（下次启动直接读，<1s）；写失败不影响本次返回
-        _cache_save("ammo_library", fp, lib)
+        # ⑤ 落盘（下次启动直接读，<1s）；写失败不影响本次返回。
+        # P1-9：内存里有未装机的改动（self.aces.edited）时**不写**整库盘缓存 ——
+        # 否则会把没装进游戏的数据固化成「缓存命中」，装机/回滚后看到的是假数据。
+        if not getattr(self.aces, "edited", None):
+            _cache_save("ammo_library", fp, lib)
         return lib
 
     def _cached_view(self, name, builder, label, extra=None):
@@ -4023,7 +4151,9 @@ class Store:
             val = builder()
         finally:
             SYNC.finish(label + "已同步")
-        _cache_save(name, fp, val)
+        # P1-9：有未装机的内存改动时不落盘（同上，避免把临时态固化成缓存）
+        if not (getattr(self.aces, "edited", None) or getattr(self.char, "edited", None)):
+            _cache_save(name, fp, val)
         return val
 
     def _warm(self, key, label, fn):
@@ -4129,7 +4259,7 @@ class Store:
 
     def _mod_weapon_set(self):
         """玩家自制武器的工具侧清单（只用于网页分类，不写进任何游戏文件）。"""
-        if not hasattr(self, "_mod_weapons"):
+        if getattr(self, "_mod_weapons", None) is None:
             try:
                 p = Path(__file__).resolve().parent / "_custom_weapons.json"
                 raw = json.loads(p.read_text(encoding="utf-8"))
@@ -4351,6 +4481,14 @@ class Store:
         cat = W.weapon_category(gun, rel)
         cat = _bomb_category(gun, rel, cat)   # 深水炸弹并入铁炸弹（玩家要求的「铁炸弹」=无制导炸弹）
         _stem_l = rel.rsplit("/", 1)[-1][:-4].lower()
+        # ① 干扰物（箔条弹/热焰弹/箔条发射器）不是火箭，单独归「干扰物」并在目录里排除
+        if any(_stem_l.startswith(p) or p in _stem_l
+               for p in ("chaff_launcher", "chaff_bullet", "flare_bullet")):
+            cat = "countermeasure"
+        # ② 名字叫「空对地导弹」但其实是制导/滑翔炸弹的（AGM-62 白星眼、AGM-154 JSOW、AGM-130）
+        elif cat in ("missile_agm", "rocket", "other") and any(
+                k in _stem_l for k in ("agm_62", "walleye", "agm_154", "jsow", "agm_130")):
+            cat = "guided_bomb" if W.guidance_kinds(gun, rel) else "bomb"
         if rel.lower() in self._mod_weapon_set() \
                 or _stem_l.endswith("_user") or "_user_" in _stem_l:
             cat = "mod"            # 玩家自制武器（工具侧清单登记 + _user 副本）
@@ -4396,13 +4534,16 @@ class Store:
                 "caliber": W.num_plain(W.gv(tnode, "caliber")),
                 "bulletType": W.gvt(tnode, "bulletType") or "",
                 "guidanceType": W.gvt(tnode, "guidanceType") or "",
+                "explosiveMass": W.num_plain(W.gv(tnode, "explosiveMass")),
                 "explodeHitPower": W.num_plain(W.gv(tnode, "explodeHitPower")),
                 "explodeArmorPower": W.num_plain(W.gv(tnode, "explodeArmorPower")),
                 "maxSpeedInWater": W.num_plain(W.gv(tnode, "maxSpeedInWater")),
             }
             item["torpedo"] = s
-            # 鱼雷没有 explosiveMass：当量用等效爆炸威力 explodeHitPower 表示
-            item["yield"] = s.get("explodeHitPower")
+            # 当量优先读 explosiveMass（真实字段，102 条鱼雷里 98 条当量为空的根因是
+            # 老代码只读 explodeHitPower/explodeArmorPower，鱼雷 blk 里根本没这两个键）。
+            item["yield"] = (s.get("explosiveMass") if s.get("explosiveMass") is not None
+                             else s.get("explodeHitPower"))
             item["mass"] = s.get("mass")
             item["caliber"] = s.get("caliber")
             item["bulletType"] = s.get("bulletType") or ""
@@ -4614,6 +4755,27 @@ class Store:
                          "subs": pod_subs}
             pos = next((i for i, g in enumerate(groups) if g["id"] == "torpedo"), len(groups))
             groups.insert(pos + 1, pod_group)
+        # ---- 计数口径统一（P1-1）：所有 count 一律按「blk 去重」的唯一条目数；
+        #      国家/制导方式只用于分组，不再把「多国共用 / 复合制导」的同一份弹药重复计
+        #      （修复「头部 2267 vs 实际 1302」）。
+        def _uniq_count(o):
+            seen = set()
+
+            def walk(x):
+                for c in x.get("countries") or []:
+                    for it in c.get("items") or []:
+                        seen.add(str(it.get("blk") or "").lower())
+                for sb in x.get("subs") or []:
+                    walk(sb)
+            walk(o)
+            return len(seen)
+
+        for g in groups:
+            for sb in (g.get("subs") or []):
+                if sb.get("countries"):
+                    sb["count"] = _uniq_count(sb)
+            g["count"] = _uniq_count(g)
+        total = len({str(it.get("blk") or "").lower() for it in items})
         self._ammo_cat = {"total": total, "groups": groups}
         return self._ammo_cat
 
@@ -6724,35 +6886,72 @@ class Store:
             raise KeyError(f"炮文件不存在：{blk}")
         return rel, self.aces.load(rel)
 
-    def _twin_weapon_rels(self, rel):
-        """同一份武器经常存成两个**字节完全相同**的文件：`<name>.blk` 和 `<name>_default.blk`。
-        游戏按挂载/预设各挑一个用（例：AH-64A 的 m261 火箭巢 → us_hydra_70_m247.blk，
-        A-10C 的默认火箭巢 → us_hydra_70_m247_default.blk），而弹药目录里这两个条目
-        **显示名一模一样**。玩家只改了其中一个 → 另一个没变 → 「改了不生效」
-        （实测 166 个 *_default.blk 里 121 个与母体字节相同，含 97 个火箭）。
-        返回与 rel 字节相同的兄弟文件（不含 rel 本身）；改弹体字段时一起写，才是真的全局生效。
+    def _weapon_size_index(self):
+        """{小写成员路径: 归档解压后大小}，只扫 vromfs 元数据（不解压任何文件），惰性一次。"""
+        idx = getattr(self, "_wsize_idx", None)
+        if idx is not None:
+            return idx
+        idx = {}
+        try:
+            for info in self.aces.arch.info_map.values():
+                p = str(getattr(info, "path", "")).replace("\\", "/").lower()
+                if not p.startswith("gamedata/weapons/") or not p.endswith(".blk"):
+                    continue
+                try:
+                    idx[p] = int(info.size)
+                except Exception:
+                    continue
+        except Exception:
+            idx = {}
+        self._wsize_idx = idx
+        return idx
+
+    def _twin_weapon_rels(self, rel, limit=64):
+        """和 rel **内容完全相同**的武器文件（不含自己）——改动要一起写才真的生效。
+
+        两类孪生：
+          ① 命名孪生：`<name>.blk` 与 `<name>_default.blk`（游戏按挂载/预设各挑一个用；
+             实测 166 个 *_default.blk 里 121 个与母体字节相同）；
+          ② **异名孪生**：文件名毫不相干但字节完全相同（实测 236 组 / 789 个文件，
+             如 cannonm39.blk ≡ cannonm39a1.blk、100mm_d10s_user_cannon ≡ 100mm_d10t_user_cannon）。
+             老逻辑只看 ①，所以这些永远漏。
+        ②按「归档解压后大小」先筛候选（只读 vromfs 元数据），再逐字节比对，不做整包扫描。
         """
         low = rel.lower()
         if not low.startswith("gamedata/weapons/") or not low.endswith(".blk"):
             return []
-        stem = rel[:-4]
-        if stem.lower().endswith("_default"):
-            cands = [stem[:-len("_default")] + ".blk"]      # 副本 → 母体
-        else:
-            cands = [stem + "_default.blk"]                 # 母体 → 副本
         try:
             mine = self.aces.member_bytes(rel)
         except Exception:
             return []
-        out = []
-        for c in cands:
+        out, seen = [], {low}
+
+        def _try(path):
             try:
-                r = self.aces.resolve(c)
-                if not r or self.aces.member_bytes(r) != mine:
-                    continue
+                r = self.aces.resolve(path)
+                if not r:
+                    return
+                rl = r.lower()
+                if rl in seen:
+                    return
+                if self.aces.member_bytes(r) == mine:
+                    seen.add(rl)
+                    out.append(r)
             except Exception:
-                continue
-            out.append(r)
+                return
+
+        # ① 命名孪生（快路）
+        stem = rel[:-4]
+        if stem.lower().endswith("_default"):
+            _try(stem[:-len("_default")] + ".blk")
+        else:
+            _try(stem + "_default.blk")
+        # ② 异名孪生（同大小 → 逐字节比对）
+        size = len(mine)
+        for p in sorted(p for p, sz in self._weapon_size_index().items() if sz == size):
+            if len(out) >= limit:
+                break
+            _try(p)
         return out
 
     def _mirror_weapon_edit(self, twins, fn, payload, kind_note):
@@ -6777,6 +6976,17 @@ class Store:
             if b["id"] == belt_id:
                 return b
         raise KeyError(f"弹链不存在：{belt_id}")
+
+    @staticmethod
+    def _belt_bullets_of(tree, belt_id):
+        """孪生树里同一条弹链的 bullet 列表（找不到返回 None）。"""
+        try:
+            for b in W.gun_belts(tree):
+                if b["id"] == belt_id:
+                    return b["bullets"]
+        except Exception:
+            return None
+        return None
 
     def _unit_tree(self, unit):
         kind, rel = self.unit_rel(unit)
@@ -7814,7 +8024,10 @@ class Store:
         return {"blk": rel, "wrote": n}
 
     def _kind_bullet(self, ch):
+        """改一发弹的字段（装药/初速/质量/口径/Cx/破片/hitpower/德马尔系数）。
+        字节等价的孪生武器文件（同名 _default 与异名同内容）一起写，否则「改了不生效」。"""
         rel, gun = self._gun(ch["blk"])
+        twins = self._twin_weapon_rels(rel)
         belt = self._belt(gun, ch["belt"])
         idx = int(ch["index"])
         if idx >= len(belt["bullets"]):
@@ -7823,7 +8036,19 @@ class Store:
                      shatter=ch.get("shatter"), hitpower=ch.get("hitpower"),
                      kinetic=ch.get("kinetic"))
         self.aces.put(rel, gun)
-        return {"blk": rel, "belt": ch["belt"], "index": idx}
+
+        def _mirror(t, _p):
+            bl = self._belt_bullets_of(t, ch["belt"])
+            if bl is None or idx >= len(bl):
+                return None
+            return W.set_bullet(bl[idx], fields=ch.get("fields"), shatter=ch.get("shatter"),
+                                hitpower=ch.get("hitpower"), kinetic=ch.get("kinetic"))
+
+        tw = self._mirror_weapon_edit(twins, _mirror, None, "bullet")
+        out = {"blk": rel, "belt": ch["belt"], "index": idx}
+        if tw:
+            out["twins"] = tw
+        return out
 
     def _dart_active(self, unit, belt_id):
         """这发钢针在本车游戏里是否真的可用：默认弹链，或 wpcost 登记了该弹链对应的改装件。
@@ -8002,17 +8227,70 @@ class Store:
         if v is not None and (not isinstance(cur_v, (int, float)) or abs(v - float(cur_v)) > 1e-6):
             W.set_float(bn, "speed", v)
             wrote.append(f"speed={v:g}")
+        # ---- 孪生镜像：字节等价的武器文件（同名 _default / 异名同内容）一起写，
+        #      否则游戏挑到另一份文件时「改了不生效」（同 rocket/bomb 的处理）。
+        def _mirror(t, _p):
+            if ch.get("belt"):
+                tbl = self._belt_bullets_of(t, belt_id)
+                if tbl is None or idx >= len(tbl):
+                    return None
+                tbn = tbl[idx]
+            else:
+                tnode = t
+                for seg in segs:
+                    tnode = W.first(tnode, seg)
+                    if not isinstance(tnode, dict):
+                        return None
+                tbn = tnode
+            tdmg = W.first(tbn, "damage")
+            tkin = W.first(tdmg, "kinetic") if isinstance(tdmg, dict) else None
+            if not isinstance(tkin, dict) or W.first(tkin, "lanzOdermattWorkingLength") is None:
+                return None
+            hit = 0
+            try:
+                for w in wrote:
+                    if w.startswith("material="):
+                        W.set_str(tkin, "lanzOdermattMaterial", mat)
+                        hit += 1
+                    elif w.startswith("brinell=500"):
+                        W.set_float(tkin, "lanzOdermattBrinellHardnessNumber", 500.0)
+                        hit += 1
+                    elif w.startswith("brinell=removed"):
+                        tkin.pop(Name.of("lanzOdermattBrinellHardnessNumber"), None)
+                        hit += 1
+                    elif w.startswith("density="):
+                        W.set_float(tkin, "lanzOdermattDensity", rho)
+                        hit += 1
+                    elif w.startswith("workingLength="):
+                        W.set_float(tkin, "lanzOdermattWorkingLength", L)
+                        hit += 1
+                    elif w.startswith("damageCaliber="):
+                        W.set_float(tbn, "damageCaliber", Dmm / 1000.0)
+                        W.set_float(tbn, "ballisticCaliber", Dmm / 1000.0)
+                        hit += 1
+                    elif w.startswith("speed="):
+                        W.set_float(tbn, "speed", v)
+                        hit += 1
+            except Exception:
+                return None
+            return hit or None
+
+        _tw = self._mirror_weapon_edit(self._twin_weapon_rels(rel), _mirror, None, "dart_pen")
         if not wrote:
             # 幂等：数值与当前完全一致 → 不算失败，前端提示「没有变化」即可
             return {"blk": rel, "belt": belt_id, "wrote": [], "nochange": True,
                     "active": active, "dart": self._dart_info(bn)}
         self.aces.put(rel, gun)
-        return {"blk": rel, "belt": belt_id, "wrote": wrote, "active": active,
+        _out = {"blk": rel, "belt": belt_id, "wrote": wrote, "active": active,
                 "dart": self._dart_info(bn)}
+        if _tw:
+            _out["twins"] = _tw
+        return _out
 
     def _kind_bullet_mult(self, ch):
-        """整条弹链（或整门炮）按倍数放大：装药 / mass / 破片 countPortion。"""
+        """整条弹链（或整门炮）按倍数放大：装药 / mass / 破片 countPortion。孪生文件一起改。"""
         rel, gun = self._gun(ch["blk"])
+        twins = self._twin_weapon_rels(rel)
         belts = W.gun_belts(gun)
         if ch.get("belt") and ch["belt"] != "*":
             belts = [self._belt(gun, ch["belt"])]
@@ -8048,11 +8326,49 @@ class Store:
                             if xy and len(xy) == 2:
                                 W.set_vec2(hp, str(k), xy[0] * f_hp, xy[1])
         self.aces.put(rel, gun)
-        return {"blk": rel, "belts": len(belts), "touched": n}
+
+        def _mirror(t, _p):
+            tb = W.gun_belts(t)
+            if ch.get("belt") and ch["belt"] != "*":
+                tb = [b for b in tb if b["id"] == ch["belt"]]
+            hit = 0
+            for b in tb:
+                for bn in b["bullets"]:
+                    if f_expl != 1:
+                        cur = W.gv(bn, "explosiveMass")
+                        if cur is not None:
+                            W.set_float(bn, "explosiveMass", float(cur) * f_expl)
+                            hit += 1
+                    if f_mass != 1:
+                        cur = W.gv(bn, "mass")
+                        if cur is not None:
+                            W.set_float(bn, "mass", float(cur) * f_mass)
+                    if f_cp != 1:
+                        dmg, _q = W._damage_root(bn)
+                        sh = W.first(dmg, "shatter") if dmg is not None else None
+                        if isinstance(sh, dict):
+                            cur = W.gv(sh, "countPortion")
+                            if cur is not None:
+                                W.set_float(sh, "countPortion", float(cur) * f_cp)
+                    if f_hp != 1:
+                        hp = W.first(bn, "hitpower")
+                        if isinstance(hp, dict):
+                            for k in hp.keys():
+                                xy = W.vec2_list(W.first(hp, k))
+                                if xy and len(xy) == 2:
+                                    W.set_vec2(hp, str(k), xy[0] * f_hp, xy[1])
+            return hit or True
+
+        tw = self._mirror_weapon_edit(twins, _mirror, None, "bullet_mult")
+        out = {"blk": rel, "belts": len(belts), "touched": n}
+        if tw:
+            out["twins"] = tw
+        return out
 
     def _kind_belt_mag(self, ch):
-        """弹夹长度：每发 bulletCount / section 的 bulletsCartridge / 武器 bullets。"""
+        """弹夹长度：每发 bulletCount / section 的 bulletsCartridge / 武器 bullets。孪生一起改。"""
         rel, gun = self._gun(ch["blk"])
+        twins = self._twin_weapon_rels(rel)
         belt = self._belt(gun, ch["belt"])
         wrote = []
         if ch.get("bulletCount") not in (None, ""):
@@ -8066,7 +8382,26 @@ class Store:
                 W.set_int(gun, "bulletsCartridge", int(float(ch["bulletsCartridge"])))
             wrote.append(f"bulletsCartridge={ch['bulletsCartridge']}")
         self.aces.put(rel, gun)
-        return {"blk": rel, "belt": belt["id"], "wrote": wrote}
+
+        def _mirror(t, _p):
+            tb = next((b for b in W.gun_belts(t) if b["id"] == ch["belt"]), None)
+            if tb is None:
+                return None
+            if ch.get("bulletCount") not in (None, ""):
+                for bn in tb["bullets"]:
+                    W.set_int(bn, "bulletCount", int(float(ch["bulletCount"])))
+            if ch.get("bulletsCartridge") not in (None, ""):
+                if tb["kind"] == "section":
+                    W.set_int(tb["node"], "bulletsCartridge", int(float(ch["bulletsCartridge"])))
+                else:
+                    W.set_int(t, "bulletsCartridge", int(float(ch["bulletsCartridge"])))
+            return True
+
+        tw = self._mirror_weapon_edit(twins, _mirror, None, "belt_mag")
+        out = {"blk": rel, "belt": belt["id"], "wrote": wrote}
+        if tw:
+            out["twins"] = tw
+        return out
 
     def _kind_custom_weapon(self, ch):
         """自制武器：以现有武器为母体，复制出一件新武器并可改装药 / 核弹参数。
@@ -8216,11 +8551,70 @@ class Store:
         if ch.get("isBulletBelt") is not None:
             W.set_bool(gun, "isBulletBelt", bool(ch["isBulletBelt"]))
         self.aces.put(rel, gun)
-        return {"blk": rel, "belt": name, "bullets": len(out),
-                "order": [str(i.get("bullet")) for i in (ch.get("order") or [])]}
+
+        def _mirror(t, _p):
+            if W.first(t, name) is not None:
+                return None
+            tbelts = W.gun_belts(t)
+            if not tbelts:
+                return None
+            tsrc = next((b for b in tbelts if b["id"] == src_belt["id"]), tbelts[0])
+            tsnode = W.first(t, tsrc["id"])
+            if not isinstance(tsnode, dict):
+                return None
+            tby = {}
+            for b in tbelts:
+                for bn in b["bullets"]:
+                    if not isinstance(bn, dict):
+                        continue
+                    for kk in (W.gvt(bn, "bulletName"), W.gvt(bn, "bulletType")):
+                        if kk:
+                            tby.setdefault(str(kk), bn)
+            tput = []
+            for item in (ch.get("order") or []):
+                sb = tby.get(str(item.get("bullet") or ""))
+                if sb is None:
+                    continue
+                nb2 = W.copy.deepcopy(sb)
+                W.set_int(nb2, "bulletCount", max(1, int(item.get("count") or 1)))
+                tput.append(nb2)
+            if not tput:
+                return None
+            tnode = W.copy.deepcopy(tsnode)
+            tnode[Name.of("bullet")] = tput
+            t[Name.of(name)] = [tnode]
+            if ch.get("isBulletBelt") is not None:
+                W.set_bool(t, "isBulletBelt", bool(ch["isBulletBelt"]))
+            return True
+
+        tw = self._mirror_weapon_edit(self._twin_weapon_rels(rel), _mirror, None, "new_belt")
+        # 登记进游戏改装表（否则游戏里看不到这条弹链）
+        reg, warn = None, None
+        want_reg = ch.get("register")
+        if want_reg is None:
+            want_reg = bool(ch.get("unit"))
+        if want_reg and ch.get("unit"):
+            try:
+                reg = self._register_ammo(ch["unit"], src_belt["id"], name,
+                                          ch.get("label") or name)
+            except Exception as e:
+                warn = ("弹链已写进炮文件，但没能登记进游戏改装表（%s）—— 游戏内可能看不到这条弹链；"
+                        "可到「弹药」页用「弹种解锁」手动加入。" % (e,))
+        elif not want_reg:
+            warn = "弹链只写进了炮文件，没有登记 wpcost —— 游戏内弹药列表里不会出现它。"
+        out = {"blk": rel, "belt": name, "bullets": len(out),
+               "order": [str(i.get("bullet")) for i in (ch.get("order") or [])]}
+        if tw:
+            out["twins"] = tw
+        if reg:
+            out["register"] = reg
+        if warn:
+            out["warning"] = warn
+        return out
 
     def _kind_weapon_mag(self, ch):
         rel, gun = self._gun(ch["blk"])
+        twins = self._twin_weapon_rels(rel)
         for f in ("bullets", "bulletsCartridge", "bulletsCluster"):
             if ch.get(f) not in (None, ""):
                 W.set_int(gun, f, int(float(ch[f])))
@@ -8228,6 +8622,16 @@ class Store:
         if ch.get("isBulletBelt") is not None:
             W.set_bool(gun, "isBulletBelt", bool(ch["isBulletBelt"]))
         self.aces.put(rel, gun)
+
+        def _mirror(t, _p):
+            for f in ("bullets", "bulletsCartridge", "bulletsCluster"):
+                if ch.get(f) not in (None, ""):
+                    W.set_int(t, f, int(float(ch[f])))
+            if ch.get("isBulletBelt") is not None:
+                W.set_bool(t, "isBulletBelt", bool(ch["isBulletBelt"]))
+            return True
+
+        tw = self._mirror_weapon_edit(twins, _mirror, None, "weapon_mag")
         # 关键：飞机真正生效的「每门备弹」不在炮文件里，而在载具 blk 的
         # commonWeapons/Weapon/bullets（实测 bf-109z: 65/门 × 4 门 = 游戏显示 260）。
         # 只改炮文件，游戏里数字不会变。
@@ -8251,25 +8655,47 @@ class Store:
                     vin = {"blk": vrel, "bullets": int(float(ch["bullets"])), "mounts": n_hit}
             except Exception:
                 vin = None
-        return {"blk": rel, "vehicle": vin}
+        out = {"blk": rel, "vehicle": vin}
+        if tw:
+            out["twins"] = tw
+        return out
 
     def _kind_ammo_count(self, ch):
         """char:wpcost 的 ammoCount / maxCount —— 决定“带多少发”。"""
         wkey = self.wpcost_key(ch["unit"]) or ch.get("wpcostKey")
         if not wkey:
             raise KeyError("wpcost 里没有这台载具")
+        want = str(ch.get("mod") or "")
         wc = self.char.load(W.WPC)
         u = W.first(wc, wkey)
         m = W.first(u, "modifications")
-        e = W.first(m, ch["mod"]) if isinstance(m, dict) else None
+        e, used = None, None
+        if isinstance(m, dict):
+            # 弹链 id ≠ 改装键名（T-34 家族 28 台 / 67 条受影响）→ 先用 belt2keys 反查真实 modKey，
+            # 再按 effects.additiveBulletMod 回指兜底。
+            cands = [want] + [str(x) for x in
+                              (self._ammo_def_map()["belt2keys"].get(want) or [])]
+            for k in cands:
+                node = W.first(m, k) if k else None
+                if isinstance(node, dict):
+                    e, used = node, k
+                    break
+            if e is None:
+                for k in m.keys():
+                    node = W.first(m, k)
+                    eff = W.first(node, "effects") if isinstance(node, dict) else None
+                    if isinstance(eff, dict) and \
+                            str(W.gvt(eff, "additiveBulletMod") or "") == want:
+                        e, used = node, str(k)
+                        break
         if not isinstance(e, dict):
-            raise KeyError(f"wpcost/{wkey}/modifications 里没有 {ch['mod']}")
+            raise KeyError(f"wpcost/{wkey}/modifications 里没有 {want}")
         if ch.get("ammoCount") not in (None, ""):
             W.set_int(e, "ammoCount", int(float(ch["ammoCount"])))
         if ch.get("maxCount") not in (None, ""):
             W.set_int(e, "maxCount", int(float(ch["maxCount"])))
         self.char.put(W.WPC, wc)
-        return {"wpcost": wkey, "mod": ch["mod"]}
+        return {"wpcost": wkey, "mod": used, "requested": want}
 
     def _kind_sum_weapons(self, ch):
         wkey = self.wpcost_key(ch["unit"])
@@ -8336,6 +8762,7 @@ class Store:
         # 给了 fromIndex = 只复制一发弹；否则 source 是 section = 复制整条弹链
         copy_section = (from_index in (None, "")) and isinstance(src, dict) \
             and Name.of("bullet") in src
+        src_belt_id, src_index = None, 0     # 孪生镜像定位用（分支 B 才有）
 
         if copy_section:
             # ---------- A) 复制整条弹链（section）
@@ -8391,10 +8818,57 @@ class Store:
                 cur = list(tgt["node"].get(Name.of("bullet")) or [])
                 tgt["node"][Name.of("bullet")] = cur + [nb]
             added_to = tgt["id"]
+            src_belt_id, src_index = belt["id"], idx
             lang_src = base or src_id or "bullet"
             lang_pairs_kind = "bullet"
 
         self.aces.put(rel, gun)
+
+        # 孪生镜像：同一份新弹种/新弹链也要写进字节等价的孪生炮文件
+        def _mirror_new(t, _p):
+            if W.first(t, new_id) is not None:
+                return None
+            if copy_section:
+                tsrc = W.first(t, src_id) if src_id and src_id != "<default>" else None
+                if not isinstance(tsrc, dict) or Name.of("bullet") not in tsrc:
+                    return None
+                tnode = W.copy.deepcopy(tsrc)
+                t[Name.of(new_id)] = [tnode]
+                if ch.get("bulletCount") not in (None, ""):
+                    for bn2 in W.all_of(tnode, "bullet"):
+                        W.set_int(bn2, "bulletCount", int(float(ch["bulletCount"])))
+                if added_to and ch.get("addToBelt") not in (None, "", "*"):
+                    tb = next((b for b in W.gun_belts(t) if b["id"] == added_to), None)
+                    if tb is not None:
+                        newb = [W.copy.deepcopy(b2) for b2 in W.all_of(tnode, "bullet")]
+                        if tb["kind"] == "section":
+                            cur = list(tb["node"].get(Name.of("bullet")) or [])
+                            tb["node"][Name.of("bullet")] = cur + newb
+                        else:
+                            cur = list(t.get(Name.of("bullet")) or [])
+                            t[Name.of("bullet")] = cur + newb
+                return True
+            if not src_belt_id:
+                return None
+            tbl = self._belt_bullets_of(t, src_belt_id)
+            if tbl is None or src_index >= len(tbl):
+                return None
+            nb2 = W.copy.deepcopy(tbl[src_index])
+            W.set_str(nb2, "bulletName", new_id)
+            if ch.get("bulletCount") not in (None, ""):
+                W.set_int(nb2, "bulletCount", int(float(ch["bulletCount"])))
+            tb = next((b for b in W.gun_belts(t) if b["id"] == added_to), None)
+            if tb is None:
+                return None
+            if tb["kind"] == "default":
+                cur = list(t.get(Name.of("bullet")) or [])
+                t[Name.of("bullet")] = cur + [nb2]
+            else:
+                cur = list(tb["node"].get(Name.of("bullet")) or [])
+                tb["node"][Name.of("bullet")] = cur + [nb2]
+            return True
+
+        _tw2 = self._mirror_weapon_edit(self._twin_weapon_rels(rel), _mirror_new, None, "new_bullet")
         # lang：复制一条真实条目 → 改 ID 与中文译文（rule：新增键必须复制真实行）
         if lang_pairs_kind == "section":
             langr = W.lang_add_key(self.lang, lang_src, new_id,
@@ -8404,12 +8878,28 @@ class Store:
             langr = W.lang_add_key(self.lang, lang_src, new_id,
                                    label_cn=labels, short_cn=shorts,
                                    prefer="weaponry")
-        # 可选：注册到弹药列表（wpcost + modifications.blk），否则游戏里不会出现新弹
+        # 注册到弹药列表（wpcost + modifications.blk + lang + 记账），否则游戏里不会出现新弹。
+        # 前端不传 register 时：有载具上下文就默认注册（老前端从不带这个字段 → 之前注册是死代码）。
         reg = None
-        if ch.get("register"):
-            reg = self._register_ammo(ch["unit"], src_id, new_id, labels)
-        return {"blk": rel, "newId": new_id, "addToBelt": added_to,
-                "lang": langr, "register": reg, "mode": lang_pairs_kind}
+        warn = None
+        want_reg = ch.get("register")
+        if want_reg is None:
+            want_reg = bool(ch.get("unit"))
+        if want_reg and ch.get("unit"):
+            try:
+                reg = self._register_ammo(ch["unit"], src_id or "", new_id, labels, short=shorts)
+            except Exception as e:
+                warn = ("新弹种已写进炮文件，但没能登记进游戏改装表（%s）—— 游戏内可能看不到这发弹；"
+                        "可到「弹药」页用「弹种解锁」手动加入。" % (e,))
+        elif not want_reg:
+            warn = ("只写了炮文件，没有登记 wpcost —— 游戏内弹药列表里不会出现这个新弹种。")
+        out = {"blk": rel, "newId": new_id, "addToBelt": added_to,
+               "lang": langr, "register": reg, "mode": lang_pairs_kind}
+        if _tw2:
+            out["twins"] = _tw2
+        if warn:
+            out["warning"] = warn
+        return out
 
     def _kind_rocket(self, ch):
         """导弹/火箭专属参数：loadFactorMax(可承受过载) / timeFire(动力段时长) /
@@ -8547,10 +9037,17 @@ class Store:
         rel, gun = self._gun(ch["blk"])
         if not rel.lower().startswith("gamedata/weapons/containers/"):
             raise KeyError(f"{ch['blk']} 不是 containers 挂架（顶层 dragCx 只对挂架有效）")
+        twins = self._twin_weapon_rels(rel)
         before = W.num_plain(W.gv(gun, "dragCx"))
         W.set_float(gun, "dragCx", float(ch["value"]))
         self.aces.put(rel, gun)
-        return {"blk": rel, "before": before, "after": float(ch["value"])}
+        tw = self._mirror_weapon_edit(
+            twins, lambda t, v: (W.set_float(t, "dragCx", float(v)), True)[1],
+            ch["value"], "container_dragcx")
+        out = {"blk": rel, "before": before, "after": float(ch["value"])}
+        if tw:
+            out["twins"] = tw
+        return out
 
     def _kind_ref_weapon_dragcx(self, ch):
         """引用武器的阻力系数：container 的 blk 指向的原版炸弹/导弹/火箭/干扰物。
@@ -8578,9 +9075,16 @@ class Store:
         rel, gun = self._gun(ch["blk"])
         if not W.is_countermeasure_blk(ch["blk"]):
             raise KeyError(f"{ch['blk']} 不是 countermeasure_*.blk 干扰物发射器")
+        twins = self._twin_weapon_rels(rel)
         wrote = W.set_countermeasure(gun, ch.get("fields") or {})
         self.aces.put(rel, gun)
-        return {"blk": rel, "wrote": wrote, "global": True}
+        tw = self._mirror_weapon_edit(
+            twins, lambda t, f: (W.set_countermeasure(t, f) and True) or None,
+            ch.get("fields") or {}, "countermeasure")
+        out = {"blk": rel, "wrote": wrote, "global": True}
+        if tw:
+            out["twins"] = tw
+        return out
 
     def _kind_vehicle_economy(self, ch):
         """改载具经济：value(银狮价) / reqExp(研发点) / trainCost / costGold(金币，
@@ -9395,6 +9899,52 @@ class Store:
                                     used = True
                         if akey and not used:
                             ws2.pop(Name.of(akey), None)
+                    # ---- 删完必须重算幸存预设/条目的统计字段（写入侧 9269+ 是这么算的）：
+                    #      weaponmask（各类别位或）/ totalBombCount（份数合计）/
+                    #      totalBombRocketMass（质量合计）/ sum_weapons（悬空键清理）
+                    _drop = set()
+                    if akey:
+                        _drop.add(str(akey))
+                    try:
+                        for k in list(ws2.keys()):
+                            kk = str(k)
+                            if kk == "index":
+                                continue
+                            row = W.first(ws2, k)
+                            if not isinstance(row, dict) or bool(W.gv(row, "isWeaponForCustomSlot")):
+                                continue
+                            sw = W.first(row, "sum_weapons")
+                            if not isinstance(sw, dict):
+                                continue
+                            for sk in list(sw.keys()):
+                                skk = str(sk)
+                                # 悬空账目（弹药条目已被删掉）与被删的那一项一起清掉
+                                if skk in _drop or W.first(ws2, skk) is None:
+                                    sw.pop(Name.of(skk), None)
+                            cnt, mass, mask = 0, 0.0, 0
+                            for sk in sw.keys():
+                                skk = str(sk)
+                                try:
+                                    c = int(float(W.num_plain(W.gv(sw, sk)) or 0))
+                                except Exception:
+                                    c = 0
+                                cnt += max(0, c)
+                                ent = W.first(ws2, skk)
+                                if isinstance(ent, dict):
+                                    m1 = W.num_plain(W.gv(ent, "totalBombRocketMass"))
+                                    mk = W.num_plain(W.gv(ent, "weaponmask"))
+                                    if isinstance(m1, (int, float)):
+                                        mass += float(m1)
+                                    if isinstance(mk, (int, float)):
+                                        mask |= int(mk)
+                            try:
+                                W.set_int(row, "totalBombCount", cnt)
+                                W.set_float(row, "totalBombRocketMass", mass)
+                                W.set_int(row, "weaponmask", mask)
+                            except Exception:
+                                pass
+                    except Exception as e:
+                        note(f"删挂载后重算 wpcost 统计失败：{e!r}")
                 self.char.put(W.WPC, wc)
         return {"blk": urel, "removed": removed,
                 "removedWeapons": sn}
@@ -9603,12 +10153,31 @@ class Store:
             cur = list(tbelt["node"].get(Name.of("bullet")) or [])
             tbelt["node"][Name.of("bullet")] = cur + [nb]
         self.aces.put(target_rel, tgun)
+
+        def _mirror(t, _p):
+            # 孪生炮文件里同一条弹链也要有这发弹，否则游戏挑到另一份文件时看不到
+            tb = next((b for b in W.gun_belts(t) if b["id"] == tbelt["id"]), None)
+            if tb is None:
+                return None
+            node = W.copy.deepcopy(nb)
+            if tb["kind"] == "default":
+                cur = list(t.get(Name.of("bullet")) or [])
+                t[Name.of("bullet")] = cur + [node]
+            else:
+                cur = list(tb["node"].get(Name.of("bullet")) or [])
+                tb["node"][Name.of("bullet")] = cur + [node]
+            return True
+
+        tw = self._mirror_weapon_edit(self._twin_weapon_rels(target_rel), _mirror, None, "bullet_add")
         labels = ch.get("label") or new_id
         shorts = ch.get("short") or labels
         langr = W.lang_add_key(self.lang, base, new_id, label_cn=labels,
                                short_cn=shorts, prefer="weaponry")
-        return {"blk": target_rel, "belt": tbelt["id"], "newId": new_id,
-                "sourceBlk": src_rel, "lang": langr}
+        out = {"blk": target_rel, "belt": tbelt["id"], "newId": new_id,
+               "sourceBlk": src_rel, "lang": langr}
+        if tw:
+            out["twins"] = tw
+        return out
 
     def _kind_bullet_remove(self, ch):
         """从某门炮某条弹链删除子弹药（bulletName 匹配，通常删的是 bullet_add 加的 _user 弹）。"""
@@ -9617,6 +10186,14 @@ class Store:
         bullet_name = ch.get("bulletName")
         if not bullet_name:
             raise KeyError("缺 bulletName")
+        # 删弹保护（P1-8）：默认只允许删工具自己加过的弹（*_user 命名 / 显式 allowBuiltin），
+        # 原厂弹被误删会直接改变整门炮的弹药列表，属于不可逆破坏。
+        bl = str(bullet_name).lower()
+        tool_made = (bl.endswith("_user") or "_user_" in bl)
+        if not tool_made and not ch.get("allowBuiltin"):
+            raise ValueError(
+                f"「{bullet_name}」看起来是原厂弹，默认不允许删除（避免误删共享炮文件的弹药）。"
+                f"只删本工具加的 *_user 弹；确实要删原厂弹请确认风险后再操作。")
         if tbelt["kind"] == "default":
             cur = list(tgun.get(Name.of("bullet")) or [])
             keep = [b for b in cur
@@ -9632,7 +10209,32 @@ class Store:
                 raise KeyError(f"弹链里没有 {bullet_name}")
             tbelt["node"][Name.of("bullet")] = keep
         self.aces.put(target_rel, tgun)
-        return {"blk": target_rel, "belt": tbelt["id"], "removed": bullet_name}
+
+        def _mirror(t, _p):
+            tb = next((b for b in W.gun_belts(t) if b["id"] == tbelt["id"]), None)
+            if tb is None:
+                return None
+            if tb["kind"] == "default":
+                cur = list(t.get(Name.of("bullet")) or [])
+                keep = [b for b in cur if not (isinstance(b, dict)
+                                               and W.gvt(b, "bulletName") == bullet_name)]
+                if len(keep) == len(cur):
+                    return None
+                t[Name.of("bullet")] = keep
+            else:
+                cur = list(tb["node"].get(Name.of("bullet")) or [])
+                keep = [b for b in cur if not (isinstance(b, dict)
+                                               and W.gvt(b, "bulletName") == bullet_name)]
+                if len(keep) == len(cur):
+                    return None
+                tb["node"][Name.of("bullet")] = keep
+            return True
+
+        tw = self._mirror_weapon_edit(self._twin_weapon_rels(target_rel), _mirror, None, "bullet_remove")
+        out = {"blk": target_rel, "belt": tbelt["id"], "removed": bullet_name}
+        if tw:
+            out["twins"] = tw
+        return out
 
     def _kind_ammo_variant_add(self, ch):
         """全局弹药视图：给父弹药加子弹药变体。deepcopy 父弹药整棵 blk → 改
@@ -9725,15 +10327,30 @@ class Store:
 
     def _kind_weapon_reload(self, ch):
         """炮/机枪射速与换弹：炮的装填间隔 = 1/shotFreq（发/秒），机枪另有 reloadTime（换弹秒）。
-        实测 88mm_Kwk43 shotFreq=0.117（≈8.5 秒/发）；7_92mm_MG34 shotFreq=15 + reloadTime=8。"""
+        实测 88mm_Kwk43 shotFreq=0.117（≈8.5 秒/发）；7_92mm_MG34 shotFreq=15 + reloadTime=8。
+        字节等价的孪生武器文件一起改。"""
         rel, gun = self._gun(ch["blk"])
+        twins = self._twin_weapon_rels(rel)
         wrote = []
         for f in ("shotFreq", "reloadTime"):
             if ch.get(f) not in (None, ""):
                 W.set_float(gun, f, float(ch[f]))
                 wrote.append(f)
         self.aces.put(rel, gun)
-        return {"blk": rel, "wrote": wrote}
+
+        def _mirror(t, _p):
+            n = 0
+            for f in ("shotFreq", "reloadTime"):
+                if ch.get(f) not in (None, ""):
+                    W.set_float(t, f, float(ch[f]))
+                    n += 1
+            return n or None
+
+        tw = self._mirror_weapon_edit(twins, _mirror, None, "weapon_reload")
+        out = {"blk": rel, "wrote": wrote}
+        if tw:
+            out["twins"] = tw
+        return out
 
     def _kind_ammo_unlock(self, ch):
         """把「本车没有」的弹种加进本车（on）或移除（off）。
@@ -9963,31 +10580,105 @@ class Store:
         self.aces.put(kit_rel, kt)
         return {"blk": kit_rel, "kit": kit, "wrote": wrote, "global": True}
 
-    def _register_ammo(self, unit, src_mod, new_mod, label):
-        """把新弹种登记进 char：wpcost/<unit>/modifications/<new> +
-        modifications.blk/<new>（effects.additiveBulletMod → 新弹种 id）。"""
+    def _register_ammo(self, unit, src_mod, new_mod, label, short=None, tier=0):
+        """把新弹种 / 新弹链登记进游戏，否则「游戏里根本看不到」：
+
+          ① char:wpcost/<unit>/modifications/<new>：深拷贝源弹药条目 → 删前置(reqModification)
+             → tier=0（免费档）→ 经济字段归零；
+          ② char:config/modifications.blk/<new>：深拷贝源定义 → effects.additiveBulletMod = 新 id
+             （游戏靠它把改装件和弹种/弹链对上）；
+          ③ lang：复制一条真实译文行（modification/<new>），中文名用 label；
+          ④ _ammo_unlocks.json 记账：以后删弹只允许删这里记过的。
+
+        源条目解析顺序：给定键 → belt2keys 反查（弹链 id 与改装键名经常不相等，如
+        76mm_ussr_AP_1942 ↔ 76mm_AP_1942）→ 同车任意一个弹药改装条目。
+        """
         wkey = self.wpcost_key(unit)
         if not wkey:
             raise KeyError("wpcost 里没有这台载具，不能注册弹药")
         wc = self.char.load(W.WPC)
         u = W.first(wc, wkey)
         m = W.first(u, "modifications")
-        src = W.first(m, src_mod) if isinstance(m, dict) else None
-        if not isinstance(src, dict):
-            raise KeyError(f"wpcost 里没有源弹药条目 {src_mod}")
-        m[Name.of(new_mod)] = [W.copy.deepcopy(src)]      # 原地加键
+        if not isinstance(m, dict):
+            raise KeyError("wpcost 里没有 modifications 节点")
+        dmap = self._ammo_def_map()
+        cands = [str(src_mod)] + [str(x) for x in (dmap["belt2keys"].get(str(src_mod)) or [])]
+        src_key, src = None, None
+        for k in cands:
+            if not k:
+                continue
+            node = W.first(m, k)
+            if isinstance(node, dict):
+                src_key, src = k, node
+                break
+        if src is None:                      # 退路：借同车任意一个弹药改装条目
+            for k in m.keys():
+                kk = str(k)
+                if kk in dmap["key2def"] and isinstance(W.first(m, k), dict):
+                    src_key, src = kk, W.first(m, k)
+                    break
+        if src is None:
+            raise KeyError(f"wpcost 里没有可复制的弹药条目（源 {src_mod}）")
+
+        entry = W.copy.deepcopy(src)
+        try:
+            entry.pop(Name.of("reqModification"), None)      # 无前置（免费）
+        except Exception:
+            pass
+        try:
+            W.set_int(entry, "tier", int(tier))
+        except Exception:
+            pass
+        for f in ("value", "reqExp", "trainCost", "train2Cost", "train3Cost_exp", "costGold"):
+            try:
+                W.set_int(entry, f, 0)
+            except Exception:
+                pass
+        m[Name.of(new_mod)] = [entry]
         self.char.put(W.WPC, wc)
-        mods = self.char.load(W.MODS)
-        mt = W.first(mods, "modifications")
-        srcm = W.first(mt, src_mod) if isinstance(mt, dict) else None
-        if isinstance(srcm, dict):
-            nm = W.copy.deepcopy(srcm)
-            eff = W.first(nm, "effects")
-            if isinstance(eff, dict):
-                W.set_str(eff, "additiveBulletMod", new_mod)
-            mt[Name.of(new_mod)] = [nm]
-            self.char.put(W.MODS, mods)
-        return {"wpcostKey": wkey, "modsBlk": isinstance(srcm, dict)}
+
+        # ② config/modifications.blk 定义
+        mods_ok = False
+        srcm = None
+        try:
+            mods = self.char.load(W.MODS)
+            mt = W.first(mods, "modifications")
+            for k in ([src_key] if src_key else []) + cands:
+                if k and isinstance(W.first(mt, k), dict):
+                    srcm = W.first(mt, k)
+                    break
+            if isinstance(srcm, dict):
+                nm = W.copy.deepcopy(srcm)
+                eff = W.first(nm, "effects")
+                if isinstance(eff, dict):
+                    W.set_str(eff, "additiveBulletMod", new_mod)
+                mt[Name.of(new_mod)] = [nm]
+                self.char.put(W.MODS, mods)
+                mods_ok = True
+        except Exception as e:
+            note(f"新弹种 {new_mod} 写 modifications.blk 失败：{e!r}")
+
+        # ③ lang
+        lang = None
+        try:
+            lang = W.lang_add_key(self.lang, src_key or str(src_mod), new_mod,
+                                  label_cn=label or new_mod,
+                                  short_cn=(short or label or new_mod),
+                                  prefer="modification/")
+        except Exception as e:
+            note(f"新弹种 {new_mod} 补 lang 失败：{e!r}")
+
+        # ④ 记账（删弹只允许删这里记过的）
+        try:
+            d = self._load_ammo_unlocks()
+            arr = d.setdefault(str(unit), [])
+            if str(new_mod) not in arr:
+                arr.append(str(new_mod))
+            self._save_ammo_unlocks(d)
+        except Exception:
+            pass
+        return {"wpcostKey": wkey, "srcMod": src_key, "modsBlk": mods_ok,
+                "tier": int(tier), "lang": lang}
 
     # ---------------- WOP 后端挂载校验数据（weapon-entitlements / respawn-support-catalog）
     def _blk_plain(self, value):
@@ -10273,6 +10964,14 @@ class Store:
                 # 装机成功后磁盘归档已换新，但服务端内存里可能还是装机前的旧归档/缓存
                 # → 紧接着的 /api/ammo、/api/tank 仍会返回旧值，玩家会误判「改了没生效」。
                 # 这里立刻重开归档，让读接口拿到装进游戏的新数据（不必手动 /api/reload）。
+                # P0-4：先修 ACL，再重开归档。旧顺序是先 reopen（新 aces 可能暂时读不了）→
+                # boot 直接失败 → ready=False / 改动被清 → 之后修好 ACL 也不会再打开。
+                try:
+                    rep["acesAcl"] = self._repair_aces_acl_now()
+                    note("装机后 aces 权限检查/修复：%s"
+                         % json.dumps(rep["acesAcl"], ensure_ascii=False)[:240])
+                except Exception as _acl_exc:
+                    rep["acesAclError"] = repr(_acl_exc)
                 try:
                     self._reopen_after_install()
                     rep["reloaded"] = True
@@ -10280,15 +10979,10 @@ class Store:
                 except Exception as _e:
                     rep["reloaded"] = False
                     rep["reloadError"] = repr(_e)
-                    note("⚠ 装机成功但重开归档失败（界面可能仍显示旧值）：%r" % (_e,))
+                    rep["reopenFailed"] = True
+                    note("⚠ 装机成功但重开归档失败（已保留未安装改动；请点「修复权限」或重新打开工具）：%r" % (_e,))
             if rep.get("ok"):
-                # 装机写的是新 aces：顺手把权限修回「普通用户可读」，并确保重建脚本补丁在（幂等）。
-                try:
-                    rep["acesAcl"] = self._repair_aces_acl_now()
-                    note("装机后 aces 权限检查/修复：%s"
-                         % json.dumps(rep["acesAcl"], ensure_ascii=False)[:240])
-                except Exception as _acl_exc:
-                    rep["acesAclError"] = repr(_acl_exc)
+                # 权限已在 reopen 之前修过；这里只补「重建脚本补丁」（幂等）。
                 try:
                     rep["acesAclPatch"] = self._ensure_aces_acl_patch()
                 except Exception as _acl_exc:
@@ -10749,27 +11443,54 @@ print("WTVERIFY:" + json.dumps(out, ensure_ascii=False))
     def _reopen_after_install(self):
         """装机成功后重开归档：让下一次读接口立刻看到「装进游戏」的新数据。
 
-        为什么必须做：`Installer.run()` 只保证容器文件写好；服务端 `Package` 里的
-        `_mem / arch / _trees` 如果没换新，紧接着的 `/api/ammo`、`/api/tank` 会继续返回
-        装机前的旧值 —— 玩家看到「改了没生效」，其实游戏文件已经是新的。
-        动作与 `/api/reload` 完全一致：关归档 → 清内存改动 / 树缓存 / 就绪位 → `boot()`
-        （重读容器 + 重建载具索引、wpcost 与各类缓存）。
-        异常向上抛，由 install() 记进安装报告（reloaded/reloadError），不影响已成功的装机。
+        P0-4 修复：
+        * **不再先清 edited**（旧实现先 close+清空+ready=False 再 boot，boot 失败就把用户改动
+          一起丢掉，界面还 503 —— 审计窗口里真发生过）；
+        * 失败**重试一次**（新写的 client aces 可能刚写完 ACL 还没生效/被杀软短暂占用）；
+        * 仍失败 → 恢复全部内存改动、保持 ready=False、错误写进 report，交给前端提示
+          「修权限 / 重开归档」，绝不静默清空。
         """
+        saved = {}
+        for pk in self.packages:
+            try:
+                saved[pk.key] = dict(pk.edited)
+            except Exception:
+                saved[pk.key] = {}
         for pk in self.packages:
             try:
                 pk.close()
             except Exception:
                 pass
+        self.ready = False
+        last_err = None
+        for attempt in (1, 2):
+            try:
+                self.boot()
+                if self.ready:
+                    break
+                last_err = RuntimeError(self.err or "boot() 后仍未就绪")
+            except Exception as e:
+                last_err = e
+            self._step_error = repr(last_err)
+            if attempt == 1:
+                time.sleep(0.8)
+        if not self.ready:
+            # 恢复用户改动（boot 失败时 Package.edited 可能被 boot 流程动过，这里以快照为准）
+            for pk in self.packages:
+                try:
+                    pk.edited.clear()
+                    pk.edited.update(saved.get(pk.key) or {})
+                except Exception:
+                    pass
+            raise RuntimeError("重开归档失败（已保留 %d 个文件的未安装改动）：%r"
+                              % (len(saved), last_err))
+        # 成功后才清空改动与树缓存
+        for pk in self.packages:
             try:
                 pk.edited.clear()
                 pk._trees.clear()
             except Exception:
                 pass
-        self.ready = False
-        self.boot()
-        if not self.ready:
-            raise RuntimeError(self.err or "boot() 后仍未就绪")
 
     def status(self):
         return {
@@ -11200,11 +11921,15 @@ def _bomb_node(gun):
 
 
 def _bomb_category(gun, rel, cat):
-    """深水炸弹并入铁炸弹（wtlib 的 weapon_category 按文件名把它们归成 other）。"""
-    if cat == "other":
-        b = W.first(gun, "bomb")
-        if isinstance(b, dict) and bool(W.gv(b, "isDepthCharge")):
-            return "bomb"
+    """深水炸弹并入铁炸弹（wtlib 的 weapon_category 按文件名把它们归成 other/rocket）。
+
+    注意：反潜深弹里有 5 条（bomb_de_375mm_erika 等）是 **rocket 节点** 不是 bomb 节点，
+    按文件名会被归进「火箭」；这里按 isDepthCharge 字段统一并回炸弹。
+    """
+    if cat in ("other", "rocket", "missile_agm"):
+        for node in (W.first(gun, "bomb"), W.rocket_of(gun)):
+            if isinstance(node, dict) and bool(W.gv(node, "isDepthCharge")):
+                return "bomb"
     return cat
 
 
@@ -11230,19 +11955,33 @@ def _bomb_class(gun, rel, cat):
         flags.append("rocket")
     if W.first(node, "nuclearExplosionFx") is not None:
         flags.append("nuke")
-    if bool(W.gv(node, "isDepthCharge")):
+    if bool(W.gv(node, "isDepthCharge")) or bool(W.gv(W.rocket_of(gun) or {}, "isDepthCharge")):
         flags.append("depth")
     return cls, flags
 
 
+_GAME_EXE_NAMES = ("aces.exe", "aces64.exe", "warthunder.exe", "warthunderoffline.exe")
+
+
 def check_game_running():
+    """游戏客户端是否在跑：官方版进程是 aces.exe，**离线版是 WarThunderOffline.exe**。
+    结果：True / False / None（查询失败=未知）。"""
     # 注意：必须显式 encoding/errors —— tasklist 在中文/俄文 Windows 上输出本地代码页（GBK/CP1251），
     # 用 text=True 会按 UTF-8 解码 → subprocess 读取线程抛 UnicodeDecodeError、stderr 被丢弃。
     try:
-        out = subprocess.run('tasklist /FI "IMAGENAME eq aces.exe" /NH', shell=True,
+        out = subprocess.run('tasklist /NH /FO CSV', shell=True,
                              capture_output=True, timeout=15,
-                             encoding="utf-8", errors="replace").stdout
-        return "aces.exe" in (out or "").lower()
+                             encoding="utf-8", errors="replace").stdout or ""
+        low = out.lower()
+        if any(n in low for n in _GAME_EXE_NAMES):
+            return True
+    except Exception:
+        return None
+    try:   # 兜底：全量列表可能被截断，单独再查官方进程名
+        out2 = subprocess.run('tasklist /FI "IMAGENAME eq aces.exe" /NH', shell=True,
+                              capture_output=True, timeout=15,
+                              encoding="utf-8", errors="replace").stdout
+        return "aces.exe" in (out2 or "").lower()
     except Exception:
         return None
 
@@ -11260,6 +11999,109 @@ def check_other_python():
 
 
 STORE = Store()
+
+# ---------------------------------------------------------------- 一键启动游戏
+GAME_EXE_CANDIDATES = ("WarThunderOffline.exe", "aces.exe",
+                       "client/win64/aces.exe", "client/aces.exe")
+GAME_PROC_NAMES = ("WarThunderOffline.exe", "aces.exe")
+
+
+def _game_exe_path():
+    """游戏启动器路径（找不到返回 None）。"""
+    for rel in GAME_EXE_CANDIDATES:
+        cand = Path(W.GAME) / rel
+        if cand.is_file():
+            return cand
+    return None
+
+
+def _proc_pid_by_name(image):
+    """按镜像名找进程 pid（tasklist，参数列表调用，不用 shell）。"""
+    try:
+        out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq " + image, "/FO", "CSV", "/NH"],
+                             capture_output=True, timeout=15, encoding="utf-8",
+                             errors="replace",
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout or ""
+    except Exception:
+        return None
+    for line in out.splitlines():
+        low = line.lower()
+        if not low.startswith('"' + image.lower() + '"'):
+            continue
+        parts = [p.strip('" ') for p in line.split('","')]
+        for part in parts[1:]:
+            if part.isdigit():
+                return int(part)
+    return None
+
+
+def _game_running_pid():
+    """游戏是否在跑：返回 (pid, image) 或 (None, None)。aces.exe / WarThunderOffline.exe 都算。"""
+    for img in GAME_PROC_NAMES:
+        pid = _proc_pid_by_name(img)
+        if pid:
+            return pid, img
+    return None, None
+
+
+def _bring_window_to_front(pid):
+    """尽力把该进程的主窗口切到前台（失败返回 False，不影响「已在运行」的结论）。"""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        user32 = ctypes.windll.user32
+        found = []
+
+        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        def _cb(hwnd, _lp):
+            wpid = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(wpid))
+            if wpid.value == pid and user32.IsWindowVisible(hwnd):
+                found.append(hwnd)
+            return True
+
+        user32.EnumWindows(_cb, 0)
+        if not found:
+            return False
+        hwnd = found[0]
+        user32.ShowWindow(hwnd, 9)          # SW_RESTORE
+        user32.SetForegroundWindow(hwnd)
+        return True
+    except Exception:
+        return False
+
+
+def _aces_readable():
+    """aces.vromfs.bin 当前用户是否可读（启动游戏前必须能读，否则游戏读不到资源）。"""
+    try:
+        with open(W.ACES, "rb") as f:
+            f.read(16)
+        return True
+    except Exception:
+        return False
+
+
+def _try_fix_acl():
+    """不可读时尝试修复：复用 fix_aces_acl.ps1（会自己请求管理员 UAC）。
+
+    返回 {"tried": bool, "ok": bool, "detail": str}；不抛异常。
+    """
+    script = Path(TOOL_DIR) / "fix_aces_acl.ps1"
+    if not script.is_file():
+        return {"tried": False, "ok": False, "detail": "找不到 fix_aces_acl.ps1"}
+    env = dict(os.environ)
+    env["WT_NONINTERACTIVE"] = "1"
+    try:
+        proc = subprocess.run(
+            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
+             "-File", str(script), "-NoPause"],
+            capture_output=True, timeout=180, encoding="utf-8", errors="replace",
+            env=env, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        return {"tried": True, "ok": proc.returncode == 0,
+                "detail": ((proc.stdout or "") + (proc.stderr or ""))[-800:]}
+    except Exception as e:
+        return {"tried": True, "ok": False, "detail": repr(e)}
+
 
 # ---------------------------------------------------------------- 内联 favicon（P2-12）
 # 以前 GET /favicon.ico 返回 404，每开一次页面控制台就报一条错。这里发一个极小的 SVG，
@@ -11704,6 +12546,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"ok": True, "file": ERRLOG.name,
                                         "exists": ERRLOG.is_file(),
                                         "lines": read_error_log_tail(lim)})
+            if p == "/api/update/check":
+                # 便捷更新：只读检查 GitHub 最新版本号，和本地 TOOL_VERSION 比（带 60s 内存缓存）
+                if UP is None:
+                    return self._send(200, {"ok": False, "current": W.TOOL_VERSION,
+                                            "latest": None, "hasUpdate": False,
+                                            "latestNewer": False, "source": None,
+                                            "verified": False, "note": None,
+                                            "error": "更新模块不可用：%s" % (_UPDATER_IMPORT_ERR or "未加载")})
+                return self._send(200, UP.check_update_cached(W.TOOL_VERSION))
             return self._send(404, {"error": "not found"})
         except KeyError as e:
             return self._send(404, {"error": str(e)})
@@ -11732,6 +12583,80 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400, {"error": "bad json"})
         p = urlparse(self.path).path
         try:
+            if p == "/api/fix_acl":
+                """修复 aces/char/lang 权限；顺手尝试重开归档（P0-4 的「修权限 / 重开归档」入口）。"""
+                acl = {}
+                try:
+                    acl = self._repair_aces_acl_now() if hasattr(self, "_repair_aces_acl_now") else {}
+                except Exception as e:
+                    acl = {"error": repr(e)}
+                reloaded = None
+                reopen_err = None
+                if not STORE.ready:
+                    try:
+                        STORE._reopen_after_install()
+                        reloaded = True
+                    except Exception as e:
+                        reloaded = False
+                        reopen_err = repr(e)
+                return self._send(200, {"ok": bool(STORE.ready), "acl": acl,
+                                        "reloaded": reloaded, "reopenError": reopen_err,
+                                        "ready": STORE.ready,
+                                        "msg": ("已修复权限并重开归档" if STORE.ready
+                                                else "权限已尝试修复，但归档仍打不开（见 reopenError）")})
+            if p == "/api/launch_game":
+                """一键启动游戏：已运行 → 切前台；未运行 → 检查 aces 可读性 → 启动 exe。
+                四种情况分别返回 state: already_running / launched / acl_need_fix / no_exe。
+                """
+                pid, img = _game_running_pid()
+                if pid:
+                    front = _bring_window_to_front(pid)
+                    return self._send(200, {"ok": True, "state": "already_running",
+                                            "pid": pid, "image": img, "front": front,
+                                            "msg": "游戏已经在运行（%s，pid %s），已尝试切到前台" % (img, pid)})
+                if not _aces_readable():
+                    fix = _try_fix_acl()
+                    if not _aces_readable():
+                        return self._send(200, {"ok": False, "state": "acl_need_fix",
+                                                "error": "aces.vromfs.bin 当前用户读不了，游戏启动会报资源错误",
+                                                "fix": fix,
+                                                "hint": "请用管理员运行工具目录下的「修复aces权限.cmd」，再点启动游戏"})
+                exe = _game_exe_path()
+                if exe is None:
+                    return self._send(200, {"ok": False, "state": "no_exe",
+                                            "error": "游戏目录里找不到 WarThunderOffline.exe / aces.exe",
+                                            "game": str(W.GAME)})
+                try:
+                    proc = subprocess.Popen([str(exe)], cwd=str(Path(W.GAME)),
+                                            creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+                except OSError as e:
+                    # 实测：WarThunderOffline.exe 的清单是 requireAdministrator，非管理员直接拉起会
+                    # WinError 740（"请求的操作需要提升"）→ 改用 UAC 提权启动（玩家点「是」即可）。
+                    if getattr(e, "winerror", None) == 740:
+                        try:
+                            ps = ("Start-Process -FilePath '%s' -WorkingDirectory '%s' -Verb RunAs"
+                                  % (str(exe).replace("'", "''"), str(Path(W.GAME)).replace("'", "''")))
+                            r2 = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                                                 "-Command", ps], capture_output=True, timeout=60,
+                                                encoding="utf-8", errors="replace")
+                            if r2.returncode == 0:
+                                note("启动游戏（UAC 提权）：" + str(exe))
+                                return self._send(200, {"ok": True, "state": "launched",
+                                                        "elevated": True, "pid": None,
+                                                        "exe": str(exe), "game": str(W.GAME),
+                                                        "msg": "已请求管理员权限启动游戏（请在 UAC 弹窗点「是」）"})
+                        except Exception:
+                            pass
+                        return self._send(200, {"ok": False, "state": "launch_failed",
+                                                "error": "游戏需要管理员权限，提权启动也被取消/失败",
+                                                "hint": "右键工具「以管理员身份运行」后，再点「启动游戏」",
+                                                "exe": str(exe)})
+                    return self._send(200, {"ok": False, "state": "launch_failed",
+                                            "error": "启动失败：%s" % e, "exe": str(exe)})
+                note("启动游戏：" + str(exe) + "（pid " + str(proc.pid) + "）")
+                return self._send(200, {"ok": True, "state": "launched",
+                                        "pid": proc.pid, "exe": str(exe), "game": str(W.GAME),
+                                        "msg": "已启动游戏"})
             if p == "/api/shutdown":
                 # 网页里的「停止」按钮：结束本工具进程（延迟退出，先让响应发出去）。
                 # 只允许 POST（GET 在 do_GET 里返回 405）——GET 不该产生副作用。
@@ -11883,6 +12808,24 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(409, {"error": "已有任务在跑：" + STORE.busy})
                 rep = STORE.aces_fix_action(payload.get("action") or "repair")
                 return self._send(200, rep)
+            if p == "/api/update/apply":
+                # 便捷更新：一键自更新（备份 → 替换 → 校验 → 失败回滚）。
+                # dryRun=true 只下载+解压+出替换清单，不动本地文件（预览用）。
+                if UP is None:
+                    return self._send(200, {"ok": False,
+                                            "error": "更新模块不可用：%s" % (_UPDATER_IMPORT_ERR or "未加载")})
+                if STORE.busy:
+                    return self._send(409, {"error": "任务进行中：" + STORE.busy + "，请等它结束"})
+                dry_run = bool(payload.get("dryRun"))
+                try:
+                    rep = UP.apply_update(W.TOOL_VERSION, dry_run=dry_run)
+                    if rep.get("ok") and not rep.get("dryRun"):
+                        note("便捷更新：%s（备份 %s，替换 %d 个文件）"
+                             % (rep.get("message") or "成功", rep.get("backupDir") or "?",
+                                len(rep.get("replaced") or [])))
+                    return self._send(200, rep)
+                except Exception as e:
+                    return self._internal_error(e)
             return self._send(404, {"error": "not found"})
         except KeyError as e:
             return self._send(404, {"error": str(e)})

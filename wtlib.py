@@ -139,7 +139,7 @@ BASE_ACES = _base_aces()
 
 # 工具自身版本号：**必须跟发行号一致**（/api/status 的 toolVersion 直接透出它，
 # 玩家反馈问题时靠它定位构建；历史上停在 1.1.2 导致"发行 v3.1.0、接口报 1.1.2"）
-TOOL_VERSION = "3.5.3"
+TOOL_VERSION = "3.5.4"
 
 
 def work_dir(tag="tool", keep=2):
@@ -1426,6 +1426,24 @@ class Installer:
                     self._step("aces 双写：client/ + data/client-base/"
                                "（清单 resourceBuild.baseAcesSHA256 已同步，离线端 Mod 重封不会因"
                                " pinned base 失配而失败）")
+                    # P0-6：双写必须字节一致。不一致说明「只写了一份」或写坏的 base，
+                    # 会导致游戏 Mod 重封 pinned base 失配；这里补写一次 + 硬校验。
+                    for _attempt in (1, 2):
+                        h_client = _sha256_file(pkg.container)
+                        h_base = _sha256_file(BASE_ACES)
+                        if h_client == h_base:
+                            break
+                        self._step("⚠ 双写不一致（client=%s… / base=%s…），重写 base（第 %d 次）"
+                                   % (h_client[:12], h_base[:12], _attempt))
+                        self._stage_replace(BASE_ACES, out)
+                    else:
+                        h_client = _sha256_file(pkg.container)
+                        h_base = _sha256_file(BASE_ACES)
+                        if h_client != h_base:
+                            raise RuntimeError(
+                                "aces 双写不一致：client=%s… / base=%s…（重写 base 后仍不同，已拒绝装机）"
+                                % (h_client[:12], h_base[:12]))
+                    self.report["dualWrite"] = "ok"
             # 2) 容器全部就位后才原子替换清单
             os.replace(tmp, MANIFEST)
         except BaseException as e:
