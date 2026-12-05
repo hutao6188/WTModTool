@@ -1856,6 +1856,9 @@ class Store:
         # 同时解包+替换 aces/char 与清单 → 容器和 client-build.json 摘要对不上 → 客户端起不来。
         # 用非阻塞锁把「并发装机」变成明确报错（P0-1）。
         self._op_lock = threading.Lock()
+        # boot 失败时这些属性可能还没赋值——/api/status 必须永远可用（前端靠它判断未就绪原因）
+        self.integrity_ok = True
+        self.integrity_msg = ""
         self.progress = []
         self.last_install = None
         self._mats = None         # 装甲材质名缓存（/api/materials）
@@ -6346,7 +6349,18 @@ class Store:
             "fuelFull": W.num_plain(W.gv(m, "FuelConsumptionOnFullThr")),
         }
 
-    def _air_engines(self, fm):
+    def _unit_is_heli(self, unit):
+        """直升机判定（与设备/电子页一致：air 之外再看 blk 里有没有 helicopter 块）。"""
+        try:
+            kind, rel = self.unit_rel(str(unit))
+            if kind == "helicopter":
+                return True
+            t = self.aces.load(rel) if rel else None
+            return bool(t is not None and any(str(k) == "helicopter" for k in t.keys()))
+        except Exception:
+            return False
+
+    def _air_engines(self, fm, is_heli=False):
         """飞机发动机（FM blk 的 EngineN/Main 或 EngineTypeN/Main）+ 质量（Mass 块）。
 
         直连式：bf-109z 用 Engine0/Engine1…/Main（Power/RPMNom/… 直接在里面）。
@@ -6377,14 +6391,28 @@ class Store:
                 m = W.first(node, "Main") if isinstance(node, dict) else None
                 if isinstance(m, dict) and W.num_plain(W.gv(m, "Power")) is not None:
                     types.append((ks, node))
+            # 引擎台数（P1-3）：
+            #  * 直升机：PropellerN 是旋翼（主旋翼+尾桨，AH-56A 有 4 片桨叶）不是引擎台数
+            #    → 优先 Transmission0 里实际挂的 EngineN 键，其次 EngineTypeN 类型数。
+            #  * 固定翼：PropellerN 就是螺旋桨/引擎数；喷气机没有 PropellerN → 用 EngineN 实例数。
+            tr = W.first(fm, "Transmission0")
+            tr_eng = 0
+            if isinstance(tr, dict):
+                tr_eng = sum(1 for k in tr.keys()
+                             if str(k).startswith("Engine") and str(k)[6:].isdigit())
             prop_count = sum(1 for k in fm.keys()
                              if str(k).startswith("Propeller")
                              and str(k)[len("Propeller"):].isdigit())
-            if prop_count == 0:
-                prop_count = len(types) or 1
+            if is_heli:
+                # 直升机：PropellerN 是旋翼（AH-56A 4 片桨叶）→ 用 Transmission0 实际挂的引擎数
+                count = tr_eng or len(types) or 1
+            else:
+                # 固定翼维持原逻辑：PropellerN 就是螺旋桨/引擎数（喷气机没有 PropellerN 时按类型数）。
+                # 实测 EngineN 实例数不可靠（b_66b 14 台 / tu_14t 6 台，真实都是 2 台），不能拿来数。
+                count = prop_count or len(types) or 1
             if types:
                 src_name, src_node = types[0]
-                for i in range(prop_count):
+                for i in range(count):
                     engines.append(self._eng_entry("Engine%d" % i, src_node,
                                                    W.first(src_node, "Main"), src_name))
         ms = W.first(fm, "Mass")
@@ -6509,7 +6537,7 @@ class Store:
             except Exception as e:
                 note(f"读飞机挂载失败 {unit}: {e!r}")
         fuel["maxFlightTimeMinutes"] = max_flight
-        _eng_box = self._air_engines(fm)
+        _eng_box = self._air_engines(fm, self._unit_is_heli(unit))
         return {
             "unit": unit, "name": self.unit_name(unit), "kind": kind, "blk": rel,
             "fmBlk": fm_rel, "materialBlk": ac_rel, "model": W.gvt(t, "model"),
@@ -6700,17 +6728,29 @@ class Store:
         cm_kits = W.air_countermeasure_info(tree)
         cm_catalog = self._air_cm_catalog()
         cm_meta = self._air_cm_meta or {}
-        ecm_stems, ircm_stems = [], []
+        ecm_stems, ircm_stems, ecm_detail, ircm_detail = [], [], [], []
+        seen = set()
         for it in cm_kits:
-            ty = (cm_meta.get(it["stem"].lower()) or {}).get("type") or ""
-            (ecm_stems if ty == "ecm" else ircm_stems).append(it["stem"])
+            stem = it["stem"]
+            ty = (cm_meta.get(stem.lower()) or {}).get("type") or ""
+            item = {"stem": stem, "source": it.get("source", "base"), "mod": it.get("mod")}
+            if ty == "ecm":
+                ecm_detail.append(item)
+                if stem not in seen:
+                    seen.add(stem)
+                    ecm_stems.append(stem)
+            else:
+                ircm_detail.append(item)
+                if stem not in seen:
+                    seen.add(stem)
+                    ircm_stems.append(stem)
         return {
             "unit": unit, "name": self.unit_name(unit), "kind": kind, "blk": rel,
             **r,
             "radarCatalog": AV.radar_catalog(self._avionics_meta, self._avionics_air),
             "rwrCatalog": AV.rwr_catalog(self._avionics_meta, self._avionics_air),
-            "ecm": {"equipped": bool(ecm_stems), "kits": ecm_stems},
-            "ircm": {"equipped": bool(ircm_stems), "kits": ircm_stems},
+            "ecm": {"equipped": bool(ecm_stems), "kits": ecm_stems, "detail": ecm_detail},
+            "ircm": {"equipped": bool(ircm_stems), "kits": ircm_stems, "detail": ircm_detail},
             "cmCatalog": cm_catalog,
             "note": AV.AVIONICS_NOTE,
         }
@@ -6871,12 +6911,17 @@ class Store:
             cm[Name.of("counterMeasure")] = cur + [entry]
             return {"state": "on", "added": [blk]}
         removed = []
-        for it in list(W.air_countermeasure_info(tree)):
-            ty = (meta.get(it["stem"].lower()) or {}).get("type") or ""
+        seen = set()
+        for it in W.air_countermeasure_info(tree):
+            stem = it["stem"]
+            if stem in seen:
+                continue
+            seen.add(stem)
+            ty = (meta.get(stem.lower()) or {}).get("type") or ""
             if ty == key:
-                n = W.air_countermeasure_remove(tree, it["stem"])
+                n = W.air_countermeasure_remove(tree, stem)
                 if n:
-                    removed.append(f"{it['stem']}×{n}")
+                    removed.append(f"{stem}×{n}")
         return {"state": "off", "removed": removed}
 
     # ---------------- 写：通用
@@ -7643,12 +7688,12 @@ class Store:
                     if key == "Power" and _v > 20000:
                         raise KeyError(f"{nm}/Power={e[f]} 过大（正常螺旋桨机 300~3000）")
                     W.set_float(m, key, _v)
-                    wrote.append(f"{nm}/{key}")
+                    wrote.append(f"{src}/{key}")
             if e.get("thrustMax0") not in (None, ""):
                 thr = W.first(m, "ThrustMax")
                 if isinstance(thr, dict):
                     W.set_float(thr, "ThrustMax0", float(e["thrustMax0"]))
-                    wrote.append(f"{nm}/ThrustMax0")
+                    wrote.append(f"{src}/ThrustMax0")
             # 真正决定「最大功率/起飞功率」的是 Compressor 的功率-高度曲线，
             # 只改 Main/Power 游戏里几乎没变化。
             comp = e.get("compressor") or {}
@@ -7715,13 +7760,19 @@ class Store:
             rows.append({"field": field, "before": old, "after": float(val), "note": note})
 
         # —— 每台发动机：功率曲线 + 推力 + 转限
-        for k in fm.keys():
-            ks = str(k)
-            if not ks.startswith("Engine") or not ks[6:].isdigit():
+        # P1-2：类型式（EngineTypeN/Main）时顶层 EngineN 只是空实例（只有 FuelSystemNum），
+        # 以前这里遍历 EngineN → 除直连式以外什么都没改。改为复用 _air_engines 给出的真实 FM 键，
+        # 并按 srcName 去重（同一个 EngineType0 只缩放一次）。
+        _eng_box = self._air_engines(fm, self._unit_is_heli(ch["unit"]))
+        _seen = set()
+        for _e in _eng_box.get("engines") or []:
+            ks = str(_e.get("srcName") or _e.get("name") or "")
+            if not ks or ks in _seen:
                 continue
+            _seen.add(ks)
             eng = W.first(fm, ks)
-            m = W.first(eng, "Main")
-            c = W.first(eng, "Compressor")
+            m = W.first(eng, "Main") if isinstance(eng, dict) else None
+            c = W.first(eng, "Compressor") if isinstance(eng, dict) else None
             if not isinstance(m, dict):
                 continue
             cur = W.num_plain(W.gv(m, "Power")) or 0
@@ -7796,7 +7847,7 @@ class Store:
         mode = str(ch.get("mode") or "both").lower()
         if mode not in ("engine", "mass", "both"):
             mode = "both"
-        box = self._air_engines(fm)
+        box = self._air_engines(fm, self._unit_is_heli(ch["unit"]))
         perf = self._air_perf(box)
         cur_tw = perf.get("tw")
         mass0 = perf.get("massTakeoff")
@@ -11492,31 +11543,40 @@ print("WTVERIFY:" + json.dumps(out, ensure_ascii=False))
             except Exception:
                 pass
 
+    @staticmethod
+    def _safe(fn, default=None):
+        """status 里的可选字段：boot 失败/未完成时降级，绝不让 /api/status 500。"""
+        try:
+            return fn()
+        except Exception:
+            return default
+
     def status(self):
         return {
             "ready": self.ready, "error": self.err, "port": PORT,
-            "units": len(self.units), "meta": self.meta,
-            "warmup": dict(self.warmup),
-            "sync": SYNC.snapshot(),        # 「正在同步数据中… N%」进度（前端轮询 /api/sync）
+            "units": self._safe(lambda: len(self.units), 0), "meta": self.meta,
+            "warmup": self._safe(lambda: dict(self.warmup), {}),
+            "sync": self._safe(SYNC.snapshot, {}),   # 进度（前端轮询 /api/sync）
             "busy": self.busy, "progress": self.progress[-40:],
-            "dirty": {p.key: p.dirty() for p in self.packages if p.edited},
+            "dirty": self._safe(lambda: {p.key: p.dirty() for p in self.packages if p.edited}, {}),
             # Mod/ 目录（跨国/自定义副本）的待生效状态：不经过 aces/char 内存包，
             # 但玩家要能看到「已改、还没生效」，并让「保存并安装」按钮亮起来。
-            "mods": self.mods_pending_state(),
+            "mods": self._safe(self.mods_pending_state, {}),
             "lastInstall": self.last_install,
             "log": MSG[-40:],
             # 跨国复制写 vehicles.json 时的目标格式（由游戏 backend/mod_loader.py 白名单决定）
-            "modLoader": self._cross_mod_probe(),
+            "modLoader": self._safe(self._cross_mod_probe, {}),
             # 便捷开关：解除「挂载超过权重」限制 / aces 权限自动修复（设置页用）
-            "noloadoutbr": self.noloadoutbr_state(),
-            "acesFix": self.aces_fix_state(),
-            "game": W.proc_running("aces.exe"),
-            "python": W.python_running(),
-            "work": str(W.WT_HOME),
-            "version": ".".join(map(str, W.VERSION)),
+            "noloadoutbr": self._safe(self.noloadoutbr_state, {}),
+            "acesFix": self._safe(self.aces_fix_state, {}),
+            "game": self._safe(lambda: W.proc_running("aces.exe"), None),
+            "python": self._safe(lambda: W.python_running(), 0),
+            "work": self._safe(lambda: str(W.WT_HOME), ""),
+            "version": self._safe(lambda: ".".join(map(str, W.VERSION)), ""),
             "toolVersion": W.TOOL_VERSION,
-            "gamePath": str(W.GAME) if W.GAME else None,
-            "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+            "gamePath": self._safe(lambda: str(W.GAME) if W.GAME else None, None),
+            "integrity": {"ok": self._safe(lambda: self.integrity_ok, True),
+                          "msg": self._safe(lambda: self.integrity_msg, "")},
         }
 
     # ================================================================ 待改动明细（预览 / 撤销）
@@ -12229,9 +12289,40 @@ class Handler(BaseHTTPRequestHandler):
     def _internal_error(self, e):
         return self._send(500, api_error_payload(e, where=self.path, debug=self._wants_debug()))
 
+    # 服务未就绪时放行的接口（不影响启动排障；其它 /api/ 读接口统一 503 结构化说明）
+    _NOT_READY_ALLOW = ("/api/status", "/api/sync", "/api/config",
+                        "/api/errors", "/api/backups")
+
+    def _not_ready_payload(self):
+        """把「未就绪」细分成 booting / acl_denied / boot_failed，附人话说明和下一步。"""
+        err = str(STORE.err or "")
+        low = err.lower()
+        if not err.strip():
+            reason = "booting"
+            msg = "服务正在启动/重建索引（首次启动通常 10~60 秒）"
+            action = "等待启动完成；页面会自动恢复，无需反复刷新"
+        elif ("permission" in low or "errno 13" in low or "access is denied" in low
+              or "拒绝访问" in err or "eacces" in low):
+            reason = "acl_denied"
+            msg = "游戏容器文件当前用户读不了（aces/char/lang 权限问题），不是某个机型坏了"
+            action = "点下面的「修复权限」按钮；或右键「修复aces权限.cmd」→ 以管理员身份运行，然后重启工具"
+        else:
+            reason = "boot_failed"
+            msg = "服务启动失败（归档读取/解析异常）"
+            action = "查看工具目录 logs\\server.log 与 _server_errors.log；必要时点「修复权限」"
+        detail = ""
+        if err:
+            lines = [x.strip() for x in err.strip().splitlines() if x.strip()]
+            detail = lines[-1][:300] if lines else err[:300]
+        return {"error": "服务未就绪", "reason": reason,
+                "message": msg, "action": action, "detail": detail}
+
     # ---------------- GET
     def do_GET(self):
         p = unquote(urlparse(self.path).path)
+        # P0：未经就绪的 /api/ 读接口统一返回结构化 503（别让玩家把环境问题误判成"某机型坏了"）
+        if p.startswith("/api/") and not STORE.ready and p not in self._NOT_READY_ALLOW:
+            return self._send(503, self._not_ready_payload())
         try:
             if p in ("/", "/index.html"):
                 return self._send(200, (ROOT / "index.html").read_bytes(),
@@ -12301,7 +12392,7 @@ class Handler(BaseHTTPRequestHandler):
             if p == "/api/pending":
                 # 待改动明细（只读）：本次进内存、尚未安装的逐字段改动（预览面板数据源）
                 if not STORE.ready:
-                    return self._send(503, {"error": "未就绪"})
+                    return self._send(503, {"ok": False, **self._not_ready_payload()})
                 return self._send(200, STORE.pending())
             if p == "/api/noloadoutbr":
                 return self._send(200, {"ok": True, **STORE.noloadoutbr_state()})
@@ -12672,7 +12763,7 @@ class Handler(BaseHTTPRequestHandler):
             if p == "/api/pending":
                 # 待改动明细的「撤销」：只动内存（Package.edited），不写任何游戏文件。
                 if not STORE.ready:
-                    return self._send(503, {"error": "未就绪"})
+                    return self._send(503, {"ok": False, **self._not_ready_payload()})
                 if STORE.busy:
                     return self._send(409, {"error": "任务进行中：" + STORE.busy})
                 action = payload.get("action") or "revert"
@@ -12687,7 +12778,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"error": "unknown action"})
             if p == "/api/save":
                 if not STORE.ready:
-                    return self._send(503, {"error": "未就绪"})
+                    return self._send(503, {"ok": False, **self._not_ready_payload()})
                 if not STORE.integrity_ok:
                     return self._send(403, {"error": "文件已损坏：" + STORE.integrity_msg})
                 # 双保险（P0-1）：装机/回滚进行中不接受新改动——apply 会改内存树，
@@ -12713,7 +12804,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, rep)
             if p == "/api/install":
                 if not STORE.ready:
-                    return self._send(503, {"error": "未就绪"})
+                    return self._send(503, {"ok": False, **self._not_ready_payload()})
                 if not STORE.integrity_ok:
                     return self._send(403, {"error": "文件已损坏：" + STORE.integrity_msg})
                 if STORE.busy:

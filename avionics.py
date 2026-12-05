@@ -99,6 +99,10 @@ _RADAR_STEM_CAT = {
     "us_an_apg_73": "pulse_doppler", "us_an_apg_73_hms": "pulse_doppler",
     "us_an_apg_71": "pulse_doppler", "us_an_awg_9": "pulse_doppler",
     "us_an_awg_9_tiseo": "pulse_doppler",
+    # 毫米波火控雷达（AH-64D 长弓）→ 多普勒 MTI，不是「早期脉冲」
+    "us_an_apg_78": "pulse_doppler", "us_an_apg_78_v6": "pulse_doppler",
+    # 海喷系列机载/舰载搜索雷达 → 多普勒 MTI，不是「早期脉冲」
+    "uk_seaspray_7000e": "pulse_doppler", "uk_seaspray_7400e": "pulse_doppler",
     "us_an_apq_120": "pulse_doppler", "us_an_apq_159": "pulse_doppler",
     "us_an_apq_159_hms": "pulse_doppler", "us_an_apq_159_v": "pulse_doppler",
     "us_an_apq_169": "pulse_doppler",
@@ -162,9 +166,27 @@ def radar_category_by_content(tree, default="other"):
     return default
 
 
+def is_eo_tracker(tree, stem="", name=""):
+    """光电/自动跟踪器：游戏里 type=radar，但实为光电跟踪（不是雷达）。
+
+    判定靠命名（实测 ir_tracker/tv_tracker/optic_tracker/auto_target_tracker 均带
+    「tracker」，SAM 电视红外跟踪带 tv_ir_track）。注意：不能用 transivers==['track'] 判——
+    大量火控/跟踪**雷达**（us_an_spg_51 / su_9s35 / us_an_mpq_53 等）也只有一个 track 收发器。"""
+    s = (stem or "").lower()
+    n = (name or "").lower()
+    if "tracker" in s or "tracker" in n:
+        return True
+    if ("tv" in s and "track" in s) or ("ir" in s and "track" in s):
+        return True
+    return False
+
+
 # ------------------------------------------------------------------ 传感器目录（惰性，server 端缓存）
 def build_meta(aces):
-    """扫 gamedata/sensors/*.blk → {stem_lower: {"stem","type","name","band"}}。"""
+    """扫 gamedata/sensors/*.blk → {stem_lower: {"stem","type","name","band"}}。
+
+    光电/自动跟踪器（ir_tracker/tv_tracker/auto_target_tracker 等，游戏里 type=radar）
+    会在这里把 type 重映射成 "eo_tracker"，从而不进雷达注入下拉、不显示成雷达。"""
     meta = {}
     for p in aces.paths():
         low = p.lower()
@@ -175,9 +197,13 @@ def build_meta(aces):
             t = aces.load(p)
         except Exception:
             continue
+        ty = (W.gvt(t, "type") or "").lower()
+        name = W.gvt(t, "name") or ""
+        if ty == "radar" and is_eo_tracker(t, stem, name):
+            ty = "eo_tracker"
         meta[stem.lower()] = {
-            "stem": stem, "type": W.gvt(t, "type") or "",
-            "name": W.gvt(t, "name") or "", "band": W.num_plain(W.gv(t, "band")),
+            "stem": stem, "type": ty,
+            "name": name, "band": W.num_plain(W.gv(t, "band")),
             "tree": t,
         }
     return meta
@@ -289,6 +315,16 @@ def current_rwr(tree, meta):
     return None
 
 
+def current_eo_tracker(tree, meta):
+    """当前光电/自动跟踪器 sensor 条目（type=eo_tracker，取第一个）。无则 None。"""
+    for s in _entries_of_type(tree, meta, "eo_tracker"):
+        stem = _stem_of(W.gvt(s, "blk")).lower()
+        m = meta.get(stem, {})
+        return {"stem": m.get("stem") or stem, "name": m.get("name") or stem,
+                "blk": W.gvt(s, "blk"), "dmPart": W.gvt(s, "dmPart")}
+    return None
+
+
 def fire_control_flags(tree):
     on = [f for f in BALLISTIC_FLAGS if W.first(tree, f) is not None]
     return {f: (f in on) for f in BALLISTIC_FLAGS}
@@ -298,10 +334,12 @@ def report(tree, meta):
     fc = fire_control_flags(tree)
     radar = current_radar(tree, meta)
     rwr = current_rwr(tree, meta)
+    eot = current_eo_tracker(tree, meta)
     return {
         "fireControl": {"equipped": any(fc.values()), "flags": fc,
                         "count": sum(1 for v in fc.values() if v)},
         "radar": radar,
+        "eoTracker": eot,
         "rwr": {"equipped": rwr is not None or W.gvt(tree, "rwrIndicator") is not None,
                 "current": rwr, "rwrIndicator": W.gvt(tree, "rwrIndicator")},
     }

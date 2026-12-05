@@ -139,7 +139,7 @@ BASE_ACES = _base_aces()
 
 # 工具自身版本号：**必须跟发行号一致**（/api/status 的 toolVersion 直接透出它，
 # 玩家反馈问题时靠它定位构建；历史上停在 1.1.2 导致"发行 v3.1.0、接口报 1.1.2"）
-TOOL_VERSION = "3.5.4"
+TOOL_VERSION = "3.5.5"
 
 
 def work_dir(tag="tool", keep=2):
@@ -3938,27 +3938,57 @@ def set_aps(tree, fields):
 AIR_CM_DIR = "gamedata/counterMeasures/"
 
 
-def air_countermeasure_info(tree):
-    """飞机 blk → 顶层 counterMeasures 里装了哪些 ECM/IRCM kit（[{stem, blk}]，去重）。"""
-    cm = first(tree, "counterMeasures")
-    out, seen = [], set()
-    if isinstance(cm, dict):
-        for e in all_of(cm, "counterMeasure"):
-            if not isinstance(e, dict):
-                continue
-            blk = (gvt(e, "blk") or "").replace("\\", "/")
-            if not blk.lower().endswith(".blk"):
-                continue
-            stem = blk.rsplit("/", 1)[-1][:-4]
-            if stem and stem not in seen:
-                seen.add(stem)
-                out.append({"stem": stem, "blk": blk})
+def _cm_kits_in_block(cm, source, mod=None):
+    """一个 counterMeasures 块 → [{stem, blk, source, mod}]（source: base/mod）。"""
+    out = []
+    if not isinstance(cm, dict):
+        return out
+    for e in all_of(cm, "counterMeasure"):
+        if not isinstance(e, dict):
+            continue
+        blk = (gvt(e, "blk") or "").replace("\\", "/")
+        if not blk.lower().endswith(".blk"):
+            continue
+        stem = blk.rsplit("/", 1)[-1][:-4]
+        if stem:
+            out.append({"stem": stem, "blk": blk, "source": source, "mod": mod})
     return out
 
 
-def air_countermeasure_remove(tree, stem):
-    """从顶层 counterMeasures 里删掉指定 kit（按 blk 后缀精确匹配）。返回删除条数。"""
-    cm = first(tree, "counterMeasures")
+def air_countermeasure_info(tree):
+    """飞机 blk → 装了哪些 ECM/IRCM kit。
+
+    两种写法都扫：
+      * 顶层 `counterMeasures`（固定翼写法，如 B-52/Tu-95 的 ECM）→ source="base"；
+      * `modifications/*/effects/counterMeasures`（直升机写法，如 AH-64 的 heli_counterMeasures）
+        → source="mod" + mod 名。
+    返回 [{stem, blk, source, mod}]；同一 stem 若两处都有，保留两条（前端据此区分基础/改装件）。"""
+    out = []
+    seen = set()
+
+    def add_all(items):
+        for it in items:
+            if it["stem"] in seen:
+                continue
+            seen.add(it["stem"])
+            out.append(it)
+
+    add_all(_cm_kits_in_block(first(tree, "counterMeasures"), "base"))
+    mods = first(tree, "modifications")
+    if isinstance(mods, dict):
+        for mk in mods.keys():
+            m = first(mods, mk)
+            if not isinstance(m, dict):
+                continue
+            eff = first(m, "effects")
+            cm = first(eff, "counterMeasures") if isinstance(eff, dict) else None
+            add_all(_cm_kits_in_block(cm, "mod", str(mk)))
+    return out
+
+
+def _remove_cm_from_block(parent, cm_key, stem):
+    """从某个父块下的 counterMeasures 块里删掉指定 kit；空块连壳一起删。返回删除条数。"""
+    cm = first(parent, cm_key)
     if not isinstance(cm, dict):
         return 0
     cur = list(cm.get(Name.of("counterMeasure")) or [])
@@ -3977,7 +4007,22 @@ def air_countermeasure_remove(tree, stem):
             cm.pop(Name.of("counterMeasure"), None)
             if len(cm) == 0:
                 # 整块已空 → 连 counterMeasures 空壳一起删掉（删干净，别留空块）。
-                tree.pop(Name.of("counterMeasures"), None)
+                parent.pop(Name.of(cm_key), None)
+    return removed
+
+
+def air_countermeasure_remove(tree, stem):
+    """删掉指定 kit（顶层 + 全部 modifications/*/effects，按 blk 后缀精确匹配）。返回删除条数。"""
+    removed = _remove_cm_from_block(tree, "counterMeasures", stem)
+    mods = first(tree, "modifications")
+    if isinstance(mods, dict):
+        for mk in mods.keys():
+            m = first(mods, mk)
+            if not isinstance(m, dict):
+                continue
+            eff = first(m, "effects")
+            if isinstance(eff, dict):
+                removed += _remove_cm_from_block(eff, "counterMeasures", stem)
     return removed
 
 

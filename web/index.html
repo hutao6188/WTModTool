@@ -22,6 +22,14 @@
 <title>WT 改模工具 · 装甲 / 弹药</title>
 <style>
 /* P1-8：字段级区间越界提示（只提醒，不拦写入） */
+/* 「服务未就绪」横幅（横跨顶部，不挡内容操作） */
+#notReadyBanner{position:sticky;top:0;z-index:60;display:flex;align-items:center;gap:10px;
+  padding:8px 14px;background:var(--color-status-warning-bg,#3a2f10);color:#ffe9a8;
+  border-bottom:1px solid #7a6220;font-size:12.5px}
+#notReadyBanner .nr-icon{font-size:16px}
+#notReadyBanner .nr-text{display:flex;flex-direction:column;line-height:1.35;flex:1}
+#notReadyBanner b{color:#fff3c4;font-weight:600}
+#notReadyBanner #nrMsg{opacity:.92}
 input.warn-range, select.warn-range { border-color: var(--color-status-warning-bg, #d8a400) !important; box-shadow: 0 0 0 1px var(--color-status-warning-bg, #d8a400) inset; }
 
 :root{
@@ -1262,7 +1270,7 @@ html.dark .ammo-card:hover{background:var(--color-bg-surface)}
 </head>
 <body>
 <script>
-window.__WTV='v3.5.4';
+window.__WTV='v3.5.5';
 /* 把 JS 报错直接显示在页面上（排查用，不影响正常使用） */
 (function(){
   function show(msg){
@@ -1287,7 +1295,7 @@ window.__WTV='v3.5.4';
   <!-- ===== 第一行：浏览区（品牌 | 浏览 | 工具 | 声明）===== -->
   <div class="hdr-row hdr-main" role="group" aria-label="顶栏浏览区">
     <div class="hdr-grp">
-      <h1>WT 改模工具 <span class="badge">v3.5.4</span></h1>
+      <h1>WT 改模工具 <span class="badge">v3.5.5</span></h1>
       <span id="st" class="badge warn">连接中…</span>
       <span id="cnt" class="badge"></span>
     </div>
@@ -1322,7 +1330,13 @@ window.__WTV='v3.5.4';
     </div>
   </div>
   <!-- ===== 第二行：动作区（状态 | 动作）===== -->
-  <div class="hdr-row hdr-act" role="group" aria-label="顶栏动作区">
+  <div id="notReadyBanner" hidden>
+  <span class="nr-icon">⚠</span>
+  <div class="nr-text"><b id="nrTitle">服务未就绪</b><span id="nrMsg"></span></div>
+  <button type="button" id="nrFix" class="sm primary">修复权限</button>
+  <button type="button" id="nrClose" class="sm ghost" title="先隐藏（问题仍在）">隐藏</button>
+</div>
+<div class="hdr-row hdr-act" role="group" aria-label="顶栏动作区">
     <div class="hdr-grp">
       <span id="dirtyBadge" class="badge" role="button" tabindex="0" aria-haspopup="dialog"
             title="改了几个字段就算几项（已进内存、尚未安装的也计入；点开：预览本次所有改动 / 单条撤销）">已改 0 项</span>
@@ -1531,6 +1545,15 @@ async function _apiRaw(url,opt,_retried){
     const r=await fetch(url,o);
     const j=await r.json().catch(()=>({error:'bad json', id:'', log:'_server_errors.log'}));
     if(!r.ok&&!j.error) j.error='HTTP '+r.status;
+    // 服务未就绪：统一横幅（别让玩家以为某个机型打不开）；booting 20s 内不打扰
+    try{
+      if(r.status===503 && j && j.reason){
+        const booting = j.reason==='booting';
+        if((!booting) || (Date.now()-(window.__bootT0||0) > 20000)) showNotReadyBanner(j);
+      } else if(j && j.ready && !document.getElementById('notReadyBanner').hidden){
+        document.getElementById('notReadyBanner').hidden = true;   // 已就绪 → 收起横幅
+      }
+    }catch(e){}
     // P1-8：字段级区间提醒（后端只 warn 不拒绝）→ toast + 把对应输入框标黄
     try{
       if(j && Array.isArray(j.warnings) && j.warnings.length){
@@ -1567,6 +1590,35 @@ function api(url,opt){
   if(long) return window.apiSync(url,opt,()=>_apiRaw(url,opt));
   return _apiRaw(url,opt);
 }
+/* 「服务未就绪」统一横幅：显示原因 + 下一步，并提供「修复权限」按钮（POST /api/fix_acl） */
+function showNotReadyBanner(j){
+  try{
+    if(!window.__bootT0) window.__bootT0 = Date.now();
+    const b=document.getElementById('notReadyBanner');
+    if(!b) return;
+    const REASON={booting:'启动中',acl_denied:'权限问题',boot_failed:'启动失败'};
+    document.getElementById('nrTitle').textContent =
+      '⚠ 服务未就绪（' + (REASON[j.reason]||j.reason) + '）';
+    document.getElementById('nrMsg').textContent =
+      (j.message||'') + (j.action?('  →  ' + j.action):'') +
+      (j.detail?('  [' + String(j.detail).slice(0,180) + ']'):'');
+    b.hidden = false;
+  }catch(e){}
+}
+(function(){
+  const b=document.getElementById('notReadyBanner'); if(!b) return;
+  const fx=document.getElementById('nrFix'), cl=document.getElementById('nrClose');
+  if(cl) cl.onclick=()=>{ b.hidden=true; };
+  if(fx) fx.onclick=async()=>{
+    fx.disabled=true; const old=fx.textContent; fx.textContent='修复中…';
+    try{
+      const j=await post('/api/fix_acl',{});
+      if(j && (j.ready || j.reloaded)){ toast('权限已修复，正在重新加载…',6000); setTimeout(()=>location.reload(),800); }
+      else { toast('修复未成功：'+String((j&&(j.reopenError||j.msg))||'请用管理员运行「修复aces权限.cmd」'),12000,true); }
+    }catch(e){ toast('修复失败：'+esc(String(e)),8000,true); }
+    fx.disabled=false; fx.textContent=old;
+  };
+})();
 const post=(url,body)=>api(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})});
 /* 页签内容重渲染后自动折叠长说明（异步渲染也覆盖到） */
 (function(){
@@ -8003,8 +8055,21 @@ function avionicsHtml(d){
       ${rows}
       <div style="margin:4px 0"><button class="sm primary" data-cmapply="${key}" data-cmk="${esc(kit.stem)}">写入 ${esc(key==='ecm'?'ECM':'IRCM')} kit 参数</button></div>`;
   };
-  const ecmDetail=(d.ecm&&d.ecm.equipped)?('已装 '+esc((d.ecm.kits||[]).join('、'))):'未装';
-  const ircmDetail=(d.ircm&&d.ircm.equipped)?('已装 '+esc((d.ircm.kits||[]).join('、'))):'未装';
+  const cmSourceSuffix=(obj)=>{
+    const detail=obj&&obj.detail;
+    if(!detail||!detail.length) return '';
+    const srcs=[...new Set(detail.map(it=>it.mod?(`${esc(it.mod)} 提供`):'基础块'))];
+    return '（'+srcs.join('、')+'）';
+  };
+  const ecmDetail=(d.ecm&&d.ecm.equipped)
+    ?('已装 '+esc((d.ecm.kits||[]).join('、'))+cmSourceSuffix(d.ecm)):'未装';
+  const ircmDetail=(d.ircm&&d.ircm.equipped)
+    ?('已装 '+esc((d.ircm.kits||[]).join('、'))+cmSourceSuffix(d.ircm)):'未装';
+  const eot=d.eoTracker;
+  const eotRow=eot?`<label class="ee-item" title="光电/自动跟踪器（ir_tracker/tv_tracker/auto_target_tracker 等，游戏里 type=radar，实为光电跟踪，不是雷达；单列显示，不进雷达下拉）">
+      <span class="ee-label">光电 / 自动跟踪</span>
+      <span class="ee-detail">${esc(eot.name||eot.stem)}</span>
+    </label>`:'';
   const cmItems=d.kind==='human'?'':`
       <label class="ee-item" title="ECM 雷达电子干扰（顶层 counterMeasures + gamedata/counterMeasures/<kit>.blk，kit 顶层 type=ecm）。对雷达照射/锁定施加角度/距离/多普勒噪声干扰。">
         <input type="checkbox" data-av="ecm" ${d.ecm&&d.ecm.equipped?'checked':''}>
@@ -8065,6 +8130,7 @@ function avionicsHtml(d){
         <select data-avsel="radar">${radarSel}</select>
         <span class="ee-detail">${radarDetail}</span>
       </label>
+      ${eotRow}
       ${cmItems}
     </div>
   </div>`;
@@ -9744,9 +9810,15 @@ function airEngineHtml(d){
   const F=[['power','功率 Power',null],['rpmNom','额定转速 RPMNom',null],
            ['rpmMax','最大转速 RPMMax',null],['rpmMaxAllowed','允许超转 RPMMaxAllowed',null],
            ['thrustMax0','静态推力 N（ThrustMax0）',null],['fuelFull','满油门油耗',null]];
-  const engRows=e.map(x=>`<details class="fold" open><summary>${esc(x.name)}</summary><div class="kv">`+
-    F.map(([k,cn,ti])=>`<div><label title="${esc(ti||cn)}">${esc(cn)}</label><input data-aeng="${esc(x.name)}|${k}" value="${num(x[k])}" data-orig="${num(x[k])}"></div>`).join('')+
-    `</div></details>`).join('');
+  // P1-2：srcName 才是 FM 里真正存参数的键（类型式 = EngineType0，Engine0 只是空实例）。
+  // 第三段带 srcName，collectChanges 才能把它传回后端，否则永远写 Engine0/Main（改了不生效）。
+  const engRows=e.map(x=>{
+    const src=x.srcName||x.name;
+    const tag=(src!==x.name)?` <span class="sub">写 ${esc(src)}</span>`:'';
+    return `<details class="fold" open><summary>${esc(x.name)}${tag}</summary><div class="kv">`+
+      F.map(([k,cn,ti])=>`<div><label title="${esc(ti||cn)}">${esc(cn)}</label><input data-aeng="${esc(x.name)}|${k}|${esc(src)}" value="${num(x[k])}" data-orig="${num(x[k])}"></div>`).join('')+
+      `</div></details>`;
+  }).join('');
   const MC={EmptyMass:'空重 kg',Takeoff:'起飞重量 kg',MaxFuelMass0:'满油质量 kg',OilMass:'滑油质量 kg'};
   const massRows=Object.keys(MC).filter(f=>ms[f]!=null).map(f=>
     `<div><label>${MC[f]}</label><input data-amass="${f}" value="${num(ms[f])}" data-orig="${num(ms[f])}"></div>`).join('');
@@ -10306,8 +10378,8 @@ function collectChanges(){
     $$('#tabbox input[data-aeng]').forEach(inp=>{
       if(inp.value===inp.dataset.orig||inp.value.trim()==='') return;
       const parts=String(inp.dataset.aeng).split('|');
-      const nm=parts[0], f=parts[1];
-      byName[nm]=byName[nm]||{name:nm};
+      const nm=parts[0], f=parts[1], src=parts[2]||nm;
+      byName[nm]=byName[nm]||{name:nm, srcName:src};
       byName[nm][f]=inp.value; any=true;
     });
     const mass={};
@@ -10537,8 +10609,8 @@ $('#btnBackups').onclick=async()=>{
    「上一页 / 下一页」按版本翻页，翻页自动收起详情并回到顶部。
    数据按 新 → 旧 排；正文沿用原来的 .changelog h4 / h5 / ul 结构，详情里的表格用 .cld-body table。 */
 const CHANGELOG_PAGES=[
-  {v:'v3.5.4', body:`
-    <h4>v3.5.4 · 2026-12-05 <span class="tag ok">最新</span></h4>
+  {v:'v3.5.5', body:`
+    <h4>v3.5.5 · 2026-12-05 <span class="tag ok">最新</span></h4>
     <div class="announce">
       <p class="announce-t">【更新通告】</p>
       <p>本次更新集中在 <b>界面、操作逻辑与响应速度</b> 三块：整理 4 处重复入口、重做 3D 筛选交互、修掉 8 个操作层面的问题。</p>

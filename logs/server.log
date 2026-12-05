@@ -2211,3 +2211,1991 @@ ConnectionAbortedError: [WinError 10053] 你的主机中的软件中止了一个
 2026-12-06 02:15:33,455 INFO 02:15:33 就绪：3890 台载具 / 3890 条索引，用时 6.1s
 2026-12-06 02:15:45,582 INFO 02:15:45 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
 2026-12-06 02:15:50,757 INFO 02:15:50 就绪：3890 台载具 / 3890 条索引，用时 6.0s
+2026-12-06 02:20:49,662 ERROR 内部错误 id=8c3aa816 /api/avionics/a_10a_early
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12487, in do_GET
+    return self._send(200, STORE.avionics_page(p[len("/api/avionics/"):]))
+           ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 12161, in _send
+    self.wfile.write(body)
+    ~~~~~~~~~~~~~~~~^^^^^^
+  File "F:\WarThunderOffline\runtime\python\Lib\socketserver.py", line 845, in write
+    self._sock.sendall(b)
+    ~~~~~~~~~~~~~~~~~~^^^
+ConnectionAbortedError: [WinError 10053] 你的主机中的软件中止了一个已建立的连接。
+
+2026-12-06 02:27:25,347 INFO 02:27:25 服务启动 http://127.0.0.1:9021  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 02:27:26,239 ERROR 内部错误 id=b1835532 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:27:27,217 ERROR 内部错误 id=1e96f424 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:27:28,299 ERROR 内部错误 id=accc840d /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:27:29,244 ERROR 内部错误 id=4b479625 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:27:30,181 ERROR 内部错误 id=a22dadfa /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:27:31,130 ERROR 内部错误 id=aac43bae /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:27:32,124 ERROR 内部错误 id=b530d3ee /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:27:33,099 ERROR 内部错误 id=16532591 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:27:34,073 ERROR 内部错误 id=5c7f988d /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:27:35,024 ERROR 内部错误 id=e8a827e8 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:27:36,025 ERROR 内部错误 id=ffa4f290 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:27:37,042 ERROR 内部错误 id=53095764 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:27:38,013 ERROR 内部错误 id=2b1e55e6 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:27:38,968 ERROR 内部错误 id=f4bcc121 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:27:39,943 ERROR 内部错误 id=9102d60e /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:27:40,904 ERROR 内部错误 id=2845efb1 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:27:41,918 ERROR 内部错误 id=84d1e82b /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:27:42,924 ERROR 内部错误 id=cbebe978 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:27:43,901 ERROR 内部错误 id=45ede6c2 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:27:44,839 ERROR 内部错误 id=86e99949 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:27:45,794 ERROR 内部错误 id=a3617aec /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:27:46,729 ERROR 内部错误 id=3b356eb0 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:27:47,662 ERROR 内部错误 id=ce436953 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:27:48,612 ERROR 内部错误 id=3ed78fbe /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:27:49,558 ERROR 内部错误 id=b8f30586 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:27:50,601 ERROR 内部错误 id=83103b0b /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:27:51,532 ERROR 内部错误 id=72152502 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:27:52,473 ERROR 内部错误 id=9e31b133 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:27:53,423 ERROR 内部错误 id=f798b411 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:27:54,397 ERROR 内部错误 id=0560cbe7 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:27:55,458 ERROR 内部错误 id=52d8cff2 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:27:56,437 ERROR 内部错误 id=f19bff4c /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:27:57,397 ERROR 内部错误 id=cf13ddc2 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:27:58,331 ERROR 内部错误 id=efe9b60f /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:27:59,283 ERROR 内部错误 id=3d7d5ffe /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:00,242 ERROR 内部错误 id=1149f9f7 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:01,205 ERROR 内部错误 id=63e69969 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:02,158 ERROR 内部错误 id=59f33131 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:03,108 ERROR 内部错误 id=f171f9e8 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:04,139 ERROR 内部错误 id=65573e64 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:05,076 ERROR 内部错误 id=4793fcc5 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:06,022 ERROR 内部错误 id=5177e41c /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:06,946 ERROR 内部错误 id=1c67673b /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:07,879 ERROR 内部错误 id=c1502357 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:08,983 ERROR 内部错误 id=31ff8de0 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:09,928 ERROR 内部错误 id=0bdfcfe7 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:10,834 ERROR 内部错误 id=24ba5802 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:11,776 ERROR 内部错误 id=429706d6 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:12,739 ERROR 内部错误 id=a02754c2 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:13,746 ERROR 内部错误 id=29684a67 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:14,715 ERROR 内部错误 id=a075d86c /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:15,709 ERROR 内部错误 id=2231cbc1 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:16,654 ERROR 内部错误 id=068db7ec /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:17,663 ERROR 内部错误 id=f587d4d5 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:18,612 ERROR 内部错误 id=a2c60d34 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:19,550 ERROR 内部错误 id=95a59925 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:20,579 ERROR 内部错误 id=82cbd469 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:21,529 ERROR 内部错误 id=ac37ca24 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:22,603 ERROR 内部错误 id=479303c9 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:25,713 INFO 02:28:25 服务启动 http://127.0.0.1:9022  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 02:28:26,721 ERROR 内部错误 id=2927a39c /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:27,660 ERROR 内部错误 id=7aa07b53 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:28,620 ERROR 内部错误 id=154e6569 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:29,595 ERROR 内部错误 id=7ec3044a /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:30,567 ERROR 内部错误 id=a14c6395 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:31,677 ERROR 内部错误 id=c04c204e /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:32,631 ERROR 内部错误 id=ace870a9 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:33,582 ERROR 内部错误 id=32cae2ba /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:34,546 ERROR 内部错误 id=e6816ac9 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:35,485 ERROR 内部错误 id=c5ea5646 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:36,458 ERROR 内部错误 id=bc05b7df /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:37,385 ERROR 内部错误 id=ab9e0966 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:38,344 ERROR 内部错误 id=2d97b214 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:39,289 ERROR 内部错误 id=deb492a7 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:40,319 ERROR 内部错误 id=e87687dc /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:41,272 ERROR 内部错误 id=dc737dc9 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:42,224 ERROR 内部错误 id=d19e008d /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:43,167 ERROR 内部错误 id=3c3b6b4f /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:44,096 ERROR 内部错误 id=4e898dc4 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:45,111 ERROR 内部错误 id=7c290faf /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:46,039 ERROR 内部错误 id=04114f95 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:46,991 ERROR 内部错误 id=f3963afe /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:47,923 ERROR 内部错误 id=1b997d3b /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:48,856 ERROR 内部错误 id=78e896f4 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:49,846 ERROR 内部错误 id=ab22ba9e /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:50,769 ERROR 内部错误 id=ce5075df /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:51,718 ERROR 内部错误 id=691196e2 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:52,664 ERROR 内部错误 id=1367724b /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:53,657 ERROR 内部错误 id=7eb67fee /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:54,598 ERROR 内部错误 id=691c9377 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:55,551 ERROR 内部错误 id=a357cfb8 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:56,514 ERROR 内部错误 id=f2e14c5b /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:57,490 ERROR 内部错误 id=38f778b8 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:58,565 ERROR 内部错误 id=cbf98831 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:28:59,532 ERROR 内部错误 id=2feae093 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:00,552 ERROR 内部错误 id=e38326c3 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:01,503 ERROR 内部错误 id=86de6835 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:02,426 ERROR 内部错误 id=f990a0f6 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:03,466 ERROR 内部错误 id=1c751efe /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:04,484 ERROR 内部错误 id=37c9bb6e /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:05,418 ERROR 内部错误 id=60d6b5af /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:06,367 ERROR 内部错误 id=5419a8c0 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:07,306 ERROR 内部错误 id=51035df0 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:08,244 ERROR 内部错误 id=b27f2f3d /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:09,178 ERROR 内部错误 id=800bfc47 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:10,150 ERROR 内部错误 id=e3da8d0e /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:11,093 ERROR 内部错误 id=15198ded /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:12,135 ERROR 内部错误 id=b75e5b60 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:13,103 ERROR 内部错误 id=48c37a53 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:14,047 ERROR 内部错误 id=c742a34c /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:15,026 ERROR 内部错误 id=d18aa51b /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:15,993 ERROR 内部错误 id=9e62bb26 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:16,989 ERROR 内部错误 id=1f61a51a /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:17,937 ERROR 内部错误 id=fc4908c5 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:18,885 ERROR 内部错误 id=83b73b48 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:19,827 ERROR 内部错误 id=bcfd8404 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:20,788 ERROR 内部错误 id=71276e23 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:21,723 ERROR 内部错误 id=1a9ad8c8 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:22,653 ERROR 内部错误 id=a29a0a0e /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:25,774 INFO 02:29:25 服务启动 http://127.0.0.1:9023  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 02:29:26,734 ERROR 内部错误 id=13999045 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:27,691 ERROR 内部错误 id=f30eebf9 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:28,623 ERROR 内部错误 id=6931eda4 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:29,562 ERROR 内部错误 id=0fb32186 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:30,556 ERROR 内部错误 id=7985b789 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:31,501 ERROR 内部错误 id=7a69a46f /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:32,451 ERROR 内部错误 id=ea7f865b /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:33,390 ERROR 内部错误 id=6ea54b14 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:34,362 ERROR 内部错误 id=0951a838 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:35,281 ERROR 内部错误 id=e242ebad /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:36,237 ERROR 内部错误 id=2d24b1d3 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:37,192 ERROR 内部错误 id=d49438fe /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:38,121 ERROR 内部错误 id=f2676b6b /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:39,081 ERROR 内部错误 id=2f5a6d91 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:40,017 ERROR 内部错误 id=d3fd5e68 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:40,959 ERROR 内部错误 id=cf73f222 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:41,921 ERROR 内部错误 id=d519c5cf /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:42,936 ERROR 内部错误 id=78b5d8eb /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:43,990 ERROR 内部错误 id=8c29121f /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:44,933 ERROR 内部错误 id=f15f7152 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:45,861 ERROR 内部错误 id=5ea55415 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:46,839 ERROR 内部错误 id=c53c3143 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:47,824 ERROR 内部错误 id=f8351315 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:48,811 ERROR 内部错误 id=2c2e1571 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:49,751 ERROR 内部错误 id=65bf6d67 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:50,719 ERROR 内部错误 id=f9e10f5f /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:51,646 ERROR 内部错误 id=26cff1d8 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:52,758 ERROR 内部错误 id=9491e973 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:53,770 ERROR 内部错误 id=ba3dccbe /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:54,720 ERROR 内部错误 id=a6cea325 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:55,674 ERROR 内部错误 id=044ad5b5 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:56,609 ERROR 内部错误 id=82266875 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:57,646 ERROR 内部错误 id=836ecb3b /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:58,573 ERROR 内部错误 id=22c6d436 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:29:59,512 ERROR 内部错误 id=9c4d62c6 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:30:00,433 ERROR 内部错误 id=f3619ce4 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:30:01,394 ERROR 内部错误 id=12639743 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:30:02,342 ERROR 内部错误 id=7c7df0a9 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:30:03,270 ERROR 内部错误 id=ab5f1fa3 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:30:04,228 ERROR 内部错误 id=c6069aa3 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:30:05,177 ERROR 内部错误 id=0f83f2c9 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:30:06,142 ERROR 内部错误 id=82ddfc9d /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:30:07,099 ERROR 内部错误 id=2bd0121f /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:30:08,029 ERROR 内部错误 id=5ee39926 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:30:08,998 ERROR 内部错误 id=4bee4188 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:30:09,941 ERROR 内部错误 id=372dc98d /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:30:11,004 ERROR 内部错误 id=6b95f249 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:30:11,951 ERROR 内部错误 id=1fbcd264 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:30:12,897 ERROR 内部错误 id=b6c6bb70 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:30:13,835 ERROR 内部错误 id=f439cb77 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:30:14,816 ERROR 内部错误 id=a61e22f4 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:30:15,821 ERROR 内部错误 id=1b757861 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:30:16,770 ERROR 内部错误 id=af214fd6 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:30:17,740 ERROR 内部错误 id=0e24da29 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:30:18,680 ERROR 内部错误 id=194ff5f9 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:30:19,669 ERROR 内部错误 id=08d06b7b /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:30:20,657 ERROR 内部错误 id=fe4ee2d0 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:30:21,618 ERROR 内部错误 id=01b52c4e /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:30:22,553 ERROR 内部错误 id=c869c75c /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:30:25,742 INFO 02:30:25 服务启动 http://127.0.0.1:9024  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 02:30:26,689 INFO 02:30:26 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:30:32,066 INFO 02:30:32 就绪：3890 台载具 / 3890 条索引，用时 6.3s
+2026-12-06 02:30:44,793 INFO 02:30:44 服务启动 http://127.0.0.1:9029  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 02:30:50,716 ERROR 内部错误 id=61b93ceb /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12286, in do_GET
+    return self._send(200, STORE.status())
+                           ~~~~~~~~~~~~^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 11519, in status
+    "integrity": {"ok": self.integrity_ok, "msg": self.integrity_msg},
+                        ^^^^^^^^^^^^^^^^^
+AttributeError: 'Store' object has no attribute 'integrity_ok'
+
+2026-12-06 02:31:12,137 INFO 02:31:12 服务启动 http://127.0.0.1:9021  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 02:31:15,655 INFO 02:31:15 服务启动 http://127.0.0.1:9022  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 02:31:19,137 INFO 02:31:19 服务启动 http://127.0.0.1:9023  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 02:31:22,731 INFO 02:31:22 服务启动 http://127.0.0.1:9024  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 02:31:23,623 INFO 02:31:23 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:31:29,016 INFO 02:31:29 就绪：3890 台载具 / 3890 条索引，用时 6.3s
+2026-12-06 02:31:29,022 ERROR 内部错误 id=ca0960d8 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12298, in do_GET
+    return self._send(200, STORE.status())
+           ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 12173, in _send
+    self.wfile.write(body)
+    ~~~~~~~~~~~~~~~~^^^^^^
+  File "F:\WarThunderOffline\runtime\python\Lib\socketserver.py", line 845, in write
+    self._sock.sendall(b)
+    ~~~~~~~~~~~~~~~~~~^^^
+ConnectionAbortedError: [WinError 10053] 你的主机中的软件中止了一个已建立的连接。
+
+2026-12-06 02:31:40,621 INFO 02:31:40 服务启动 http://127.0.0.1:9026  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 02:32:22,211 INFO 02:32:22 服务启动 http://127.0.0.1:9021  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 02:32:25,846 INFO 02:32:25 服务启动 http://127.0.0.1:9022  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 02:32:29,486 INFO 02:32:29 服务启动 http://127.0.0.1:9023  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 02:32:33,243 INFO 02:32:33 服务启动 http://127.0.0.1:9024  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 02:32:34,129 INFO 02:32:34 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:32:39,488 INFO 02:32:39 就绪：3890 台载具 / 3890 条索引，用时 6.2s
+2026-12-06 02:32:46,534 INFO 02:32:46 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:32:51,749 INFO 02:32:51 就绪：3890 台载具 / 3890 条索引，用时 6.1s
+2026-12-06 02:34:37,917 INFO 02:34:37 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:34:43,234 INFO 02:34:43 就绪：3890 台载具 / 3890 条索引，用时 6.2s
+2026-12-06 02:35:14,108 INFO 02:35:14 服务启动 http://127.0.0.1:8850  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 02:35:14,999 INFO 02:35:14 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:35:20,393 INFO 02:35:20 就绪：3890 台载具 / 3890 条索引，用时 6.3s
+2026-12-06 02:37:18,333 INFO 02:37:18 载具分类已就绪
+2026-12-06 02:40:47,826 INFO 02:40:47 3D 网格 sa_313b：55681 顶点 / 54497 三角形 / 25 子块 / 命中 9 / 层 outer0/hull0/inner0/other25 / 残骸 2(藏 2)（295 ms）
+2026-12-06 02:40:48,287 INFO 02:40:48 3D 网格 sa_313b +X光：55681 顶点 / 54497 三角形 / 25 子块 / 命中 9 / 层 outer0/hull0/inner0/other25 / 残骸 2(藏 2)（300 ms）
+2026-12-06 02:40:49,021 INFO 02:40:49 3D 网格 mi_24v：98063 顶点 / 89299 三角形 / 131 子块 / 命中 10 / 层 outer0/hull2/inner0/other129 / 残骸 2(藏 2)（455 ms）
+2026-12-06 02:40:49,709 INFO 02:40:49 3D 网格 mi_24v +X光：98063 顶点 / 89299 三角形 / 131 子块 / 命中 10 / 层 outer0/hull2/inner0/other129 / 残骸 2(藏 2)（439 ms）
+2026-12-06 02:40:50,302 INFO 02:40:50 3D 网格 ah_1g：62752 顶点 / 55222 三角形 / 48 子块 / 命中 13 / 层 outer0/hull1/inner0/other47 / 残骸 2(藏 2)（279 ms）
+2026-12-06 02:40:50,754 INFO 02:40:50 3D 网格 ah_1g +X光：62752 顶点 / 55222 三角形 / 48 子块 / 命中 13 / 层 outer0/hull1/inner0/other47 / 残骸 2(藏 2)（292 ms）
+2026-12-06 02:40:51,341 INFO 02:40:51 3D 网格 ah_64a：64495 顶点 / 55437 三角形 / 51 子块 / 命中 8 / 层 outer0/hull1/inner3/other47 / 残骸 2(藏 2)（326 ms）
+2026-12-06 02:40:51,839 INFO 02:40:51 3D 网格 ah_64a +X光：64495 顶点 / 55437 三角形 / 51 子块 / 命中 8 / 层 outer0/hull1/inner3/other47 / 残骸 2(藏 2)（324 ms）
+2026-12-06 02:40:52,491 INFO 02:40:52 3D 网格 ah_64d：69750 顶点 / 60644 三角形 / 42 子块 / 命中 8 / 层 outer0/hull1/inner4/other37 / 残骸 2(藏 2)（368 ms）
+2026-12-06 02:40:53,027 INFO 02:40:53 3D 网格 ah_64d +X光：69750 顶点 / 60644 三角形 / 42 子块 / 命中 8 / 层 outer0/hull1/inner4/other37 / 残骸 2(藏 2)（343 ms）
+2026-12-06 02:40:53,662 INFO 02:40:53 3D 网格 ka_50：76594 顶点 / 74569 三角形 / 77 子块 / 命中 8 / 层 outer0/hull1/inner0/other76 / 残骸 2(藏 2)（377 ms）
+2026-12-06 02:40:54,244 INFO 02:40:54 3D 网格 ka_50 +X光：76594 顶点 / 74569 三角形 / 77 子块 / 命中 8 / 层 outer0/hull1/inner0/other76 / 残骸 2(藏 2)（377 ms）
+2026-12-06 02:40:54,889 INFO 02:40:54 3D 网格 ka_52：77299 顶点 / 68821 三角形 / 90 子块 / 命中 8 / 层 outer0/hull3/inner2/other85 / 残骸 2(藏 2)（356 ms）
+2026-12-06 02:40:55,459 INFO 02:40:55 3D 网格 ka_52 +X光：77299 顶点 / 68821 三角形 / 90 子块 / 命中 8 / 层 outer0/hull3/inner2/other85 / 残骸 2(藏 2)（362 ms）
+2026-12-06 02:40:56,008 INFO 02:40:56 3D 网格 mi_28n：54036 顶点 / 45244 三角形 / 42 子块 / 命中 7 / 层 outer0/hull1/inner3/other38 / 残骸 2(藏 2)（266 ms）
+2026-12-06 02:40:56,413 INFO 02:40:56 3D 网格 mi_28n +X光：54036 顶点 / 45244 三角形 / 42 子块 / 命中 7 / 层 outer0/hull1/inner3/other38 / 残骸 2(藏 2)（274 ms）
+2026-12-06 02:40:57,016 INFO 02:40:57 3D 网格 tiger_uht：76007 顶点 / 71311 三角形 / 45 子块 / 命中 7 / 层 outer0/hull0/inner4/other41 / 残骸 2(藏 2)（389 ms）
+2026-12-06 02:40:57,562 INFO 02:40:57 3D 网格 tiger_uht +X光：76007 顶点 / 71311 三角形 / 45 子块 / 命中 7 / 层 outer0/hull0/inner4/other41 / 残骸 2(藏 2)（372 ms）
+2026-12-06 02:40:58,215 INFO 02:40:58 3D 网格 z_10：73384 顶点 / 61373 三角形 / 36 子块 / 命中 6 / 层 outer0/hull1/inner4/other31 / 残骸 2(藏 2)（356 ms）
+2026-12-06 02:40:58,762 INFO 02:40:58 3D 网格 z_10 +X光：73384 顶点 / 61373 三角形 / 36 子块 / 命中 6 / 层 outer0/hull1/inner4/other31 / 残骸 2(藏 2)（352 ms）
+2026-12-06 02:40:59,422 INFO 02:40:59 3D 网格 ah_64e：80625 顶点 / 71309 三角形 / 44 子块 / 命中 10 / 层 outer0/hull1/inner4/other39 / 残骸 2(藏 2)（384 ms）
+2026-12-06 02:41:00,003 INFO 02:41:00 3D 网格 ah_64e +X光：80625 顶点 / 71309 三角形 / 44 子块 / 命中 10 / 层 outer0/hull1/inner4/other39 / 残骸 2(藏 2)（386 ms）
+2026-12-06 02:41:00,767 INFO 02:41:00 3D 网格 h_34：103119 顶点 / 82094 三角形 / 57 子块 / 命中 13 / 层 outer0/hull2/inner0/other55 / 残骸 2(藏 2)（476 ms）
+2026-12-06 02:41:01,438 INFO 02:41:01 3D 网格 h_34 +X光：103119 顶点 / 82094 三角形 / 57 子块 / 命中 13 / 层 outer0/hull2/inner0/other55 / 残骸 2(藏 2)（426 ms）
+2026-12-06 02:41:04,649 INFO 02:41:04 3D 网格 sa_313b：55681 顶点 / 54497 三角形 / 25 子块 / 命中 9 / 层 outer0/hull0/inner0/other25 / 残骸 2(藏 2)（308 ms）
+2026-12-06 02:41:05,144 INFO 02:41:05 3D 网格 sa_313b +X光：55681 顶点 / 54497 三角形 / 25 子块 / 命中 9 / 层 outer0/hull0/inner0/other25 / 残骸 2(藏 2)（291 ms）
+2026-12-06 02:41:05,854 INFO 02:41:05 3D 网格 mi_24v：98063 顶点 / 89299 三角形 / 131 子块 / 命中 10 / 层 outer0/hull2/inner0/other129 / 残骸 2(藏 2)（467 ms）
+2026-12-06 02:41:06,631 INFO 02:41:06 3D 网格 mi_24v +X光：98063 顶点 / 89299 三角形 / 131 子块 / 命中 10 / 层 outer0/hull2/inner0/other129 / 残骸 2(藏 2)（443 ms）
+2026-12-06 02:41:07,295 INFO 02:41:07 3D 网格 ah_1g：62752 顶点 / 55222 三角形 / 48 子块 / 命中 13 / 层 outer0/hull1/inner0/other47 / 残骸 2(藏 2)（309 ms）
+2026-12-06 02:41:07,829 INFO 02:41:07 3D 网格 ah_1g +X光：62752 顶点 / 55222 三角形 / 48 子块 / 命中 13 / 层 outer0/hull1/inner0/other47 / 残骸 2(藏 2)（303 ms）
+2026-12-06 02:41:08,370 INFO 02:41:08 3D 网格 ah_64a：64495 顶点 / 55437 三角形 / 51 子块 / 命中 8 / 层 outer0/hull1/inner3/other47 / 残骸 2(藏 2)（314 ms）
+2026-12-06 02:41:08,905 INFO 02:41:08 3D 网格 ah_64a +X光：64495 顶点 / 55437 三角形 / 51 子块 / 命中 8 / 层 outer0/hull1/inner3/other47 / 残骸 2(藏 2)（320 ms）
+2026-12-06 02:41:09,481 INFO 02:41:09 3D 网格 ah_64d：69750 顶点 / 60644 三角形 / 42 子块 / 命中 8 / 层 outer0/hull1/inner4/other37 / 残骸 2(藏 2)（342 ms）
+2026-12-06 02:41:10,063 INFO 02:41:10 3D 网格 ah_64d +X光：69750 顶点 / 60644 三角形 / 42 子块 / 命中 8 / 层 outer0/hull1/inner4/other37 / 残骸 2(藏 2)（336 ms）
+2026-12-06 02:41:10,682 INFO 02:41:10 3D 网格 ka_50：76594 顶点 / 74569 三角形 / 77 子块 / 命中 8 / 层 outer0/hull1/inner0/other76 / 残骸 2(藏 2)（372 ms）
+2026-12-06 02:41:11,351 INFO 02:41:11 3D 网格 ka_50 +X光：76594 顶点 / 74569 三角形 / 77 子块 / 命中 8 / 层 outer0/hull1/inner0/other76 / 残骸 2(藏 2)（391 ms）
+2026-12-06 02:41:12,007 INFO 02:41:12 3D 网格 ka_52：77299 顶点 / 68821 三角形 / 90 子块 / 命中 8 / 层 outer0/hull3/inner2/other85 / 残骸 2(藏 2)（383 ms）
+2026-12-06 02:41:12,650 INFO 02:41:12 3D 网格 ka_52 +X光：77299 顶点 / 68821 三角形 / 90 子块 / 命中 8 / 层 outer0/hull3/inner2/other85 / 残骸 2(藏 2)（368 ms）
+2026-12-06 02:41:13,205 INFO 02:41:13 3D 网格 mi_28n：54036 顶点 / 45244 三角形 / 42 子块 / 命中 7 / 层 outer0/hull1/inner3/other38 / 残骸 2(藏 2)（278 ms）
+2026-12-06 02:41:13,670 INFO 02:41:13 3D 网格 mi_28n +X光：54036 顶点 / 45244 三角形 / 42 子块 / 命中 7 / 层 outer0/hull1/inner3/other38 / 残骸 2(藏 2)（275 ms）
+2026-12-06 02:41:14,236 INFO 02:41:14 3D 网格 tiger_uht：76007 顶点 / 71311 三角形 / 45 子块 / 命中 7 / 层 outer0/hull0/inner4/other41 / 残骸 2(藏 2)（375 ms）
+2026-12-06 02:41:14,895 INFO 02:41:14 3D 网格 tiger_uht +X光：76007 顶点 / 71311 三角形 / 45 子块 / 命中 7 / 层 outer0/hull0/inner4/other41 / 残骸 2(藏 2)（382 ms）
+2026-12-06 02:41:15,507 INFO 02:41:15 3D 网格 z_10：73384 顶点 / 61373 三角形 / 36 子块 / 命中 6 / 层 outer0/hull1/inner4/other31 / 残骸 2(藏 2)（356 ms）
+2026-12-06 02:41:16,126 INFO 02:41:16 3D 网格 z_10 +X光：73384 顶点 / 61373 三角形 / 36 子块 / 命中 6 / 层 outer0/hull1/inner4/other31 / 残骸 2(藏 2)（376 ms）
+2026-12-06 02:41:16,784 INFO 02:41:16 3D 网格 ah_64e：80625 顶点 / 71309 三角形 / 44 子块 / 命中 10 / 层 outer0/hull1/inner4/other39 / 残骸 2(藏 2)（400 ms）
+2026-12-06 02:41:17,433 INFO 02:41:17 3D 网格 ah_64e +X光：80625 顶点 / 71309 三角形 / 44 子块 / 命中 10 / 层 outer0/hull1/inner4/other39 / 残骸 2(藏 2)（382 ms）
+2026-12-06 02:41:18,148 INFO 02:41:18 3D 网格 h_34：103119 顶点 / 82094 三角形 / 57 子块 / 命中 13 / 层 outer0/hull2/inner0/other55 / 残骸 2(藏 2)（434 ms）
+2026-12-06 02:41:18,908 INFO 02:41:18 3D 网格 h_34 +X光：103119 顶点 / 82094 三角形 / 57 子块 / 命中 13 / 层 outer0/hull2/inner0/other55 / 残骸 2(藏 2)（424 ms）
+2026-12-06 02:41:23,752 INFO 02:41:23 3D 网格 ah_64d：69750 顶点 / 60644 三角形 / 42 子块 / 命中 8 / 层 outer0/hull1/inner4/other37 / 残骸 2(藏 2)（331 ms）
+2026-12-06 02:41:24,344 INFO 02:41:24 3D 网格 ah_64d +X光：69750 顶点 / 60644 三角形 / 42 子块 / 命中 8 / 层 outer0/hull1/inner4/other37 / 残骸 2(藏 2)（334 ms）
+2026-12-06 02:41:25,059 INFO 02:41:25 3D 网格 mi_24v：98063 顶点 / 89299 三角形 / 131 子块 / 命中 10 / 层 outer0/hull2/inner0/other129 / 残骸 2(藏 2)（447 ms）
+2026-12-06 02:41:25,862 INFO 02:41:25 3D 网格 mi_24v +X光：98063 顶点 / 89299 三角形 / 131 子块 / 命中 10 / 层 outer0/hull2/inner0/other129 / 残骸 2(藏 2)（459 ms）
+2026-12-06 02:41:29,031 INFO 02:41:29 3D 网格 ka_52 +X光：77299 顶点 / 68821 三角形 / 90 子块 / 命中 8 / 层 outer0/hull3/inner2/other85 / 残骸 2(藏 2)（361 ms）
+2026-12-06 02:41:29,585 INFO 02:41:29 3D 网格 sa_313b +X光：55681 顶点 / 54497 三角形 / 25 子块 / 命中 9 / 层 outer0/hull0/inner0/other25 / 残骸 2(藏 2)（299 ms）
+2026-12-06 02:41:30,240 INFO 02:41:30 3D 网格 h_34 +X光：103119 顶点 / 82094 三角形 / 57 子块 / 命中 13 / 层 outer0/hull2/inner0/other55 / 残骸 2(藏 2)（431 ms）
+2026-12-06 02:41:34,283 INFO 02:41:34 3D 网格 bf-109f-4 +X光：6840 顶点 / 6838 三角形 / 38 子块 / 命中 18 / 层 outer0/hull2/inner3/other33 / 残骸 1(藏 1)（50 ms）
+2026-12-06 02:41:34,827 INFO 02:41:34 3D 网格 a_10a_early +X光：112816 顶点 / 109963 三角形 / 108 子块 / 命中 21 / 层 outer0/hull0/inner0/other108 / 残骸 0(藏 0)（444 ms）
+2026-12-06 02:41:35,636 INFO 02:41:35 3D 网格 f_4e_event +X光：96817 顶点 / 82577 三角形 / 194 子块 / 命中 16 / 层 outer0/hull0/inner4/other190 / 残骸 0(藏 0)（359 ms）
+2026-12-06 02:41:36,593 INFO 02:41:36 3D 网格 mig_29smt_9_19 +X光：147668 顶点 / 136110 三角形 / 275 子块 / 命中 17 / 层 outer0/hull0/inner0/other275 / 残骸 0(藏 0)（558 ms）
+2026-12-06 02:46:46,724 INFO 02:46:46 3D 网格 z_9w：1608 顶点 / 1473 三角形 / 1 子块 / 命中 0 / 层 outer0/hull0/inner0/other1 / 残骸 0(藏 0)（91 ms）
+2026-12-06 02:46:51,702 INFO 02:46:51 3D 网格 z_9wa：198496 顶点 / 197042 三角形 / 57 子块 / 命中 5 / 层 outer0/hull0/inner2/other55 / 残骸 2(藏 2)（912 ms）
+2026-12-06 02:46:52,718 INFO 02:46:52 3D 网格 z_11wa：38965 顶点 / 35537 三角形 / 23 子块 / 命中 4 / 层 outer0/hull0/inner2/other21 / 残骸 2(藏 2)（220 ms）
+2026-12-06 02:46:53,266 INFO 02:46:53 3D 网格 z_10：73384 顶点 / 61373 三角形 / 36 子块 / 命中 6 / 层 outer0/hull1/inner4/other31 / 残骸 2(藏 2)（372 ms）
+2026-12-06 02:46:53,915 INFO 02:46:53 3D 网格 ah_1g_iaf：63415 顶点 / 56032 三角形 / 49 子块 / 命中 13 / 层 outer0/hull1/inner0/other48 / 残骸 2(藏 2)（324 ms）
+2026-12-06 02:51:18,370 INFO 02:51:18 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:51:23,648 INFO 02:51:23 就绪：3890 台载具 / 3890 条索引，用时 6.2s
+2026-12-06 02:51:24,802 INFO 02:51:24 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-06 02:51:46,044 INFO 02:51:46 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:51:51,298 INFO 02:51:51 就绪：3890 台载具 / 3890 条索引，用时 6.2s
+2026-12-06 02:51:52,455 INFO 02:51:52 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-06 02:52:21,872 INFO 02:52:21 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:52:27,153 INFO 02:52:27 就绪：3890 台载具 / 3890 条索引，用时 6.2s
+2026-12-06 02:52:46,518 INFO 02:52:46 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:52:51,758 INFO 02:52:51 就绪：3890 台载具 / 3890 条索引，用时 6.1s
+2026-12-06 02:53:21,285 INFO 02:53:21 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:53:26,629 INFO 02:53:26 就绪：3890 台载具 / 3890 条索引，用时 6.3s
+2026-12-06 02:53:53,955 INFO 02:53:53 服务启动 http://127.0.0.1:8993  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 02:53:54,885 INFO 02:53:54 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:54:00,316 INFO 02:54:00 就绪：3890 台载具 / 3890 条索引，用时 6.4s
+2026-12-06 02:54:01,404 ERROR 内部错误 id=609b8ef7 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12346, in do_GET
+    return self._send(200, STORE.status())
+           ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 12221, in _send
+    self.wfile.write(body)
+    ~~~~~~~~~~~~~~~~^^^^^^
+  File "F:\WarThunderOffline\runtime\python\Lib\socketserver.py", line 845, in write
+    self._sock.sendall(b)
+    ~~~~~~~~~~~~~~~~~~^^^
+ConnectionAbortedError: [WinError 10053] 你的主机中的软件中止了一个已建立的连接。
+
+2026-12-06 02:54:31,874 INFO 02:54:31 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:54:37,338 INFO 02:54:37 就绪：3890 台载具 / 3890 条索引，用时 6.4s
+2026-12-06 02:55:15,937 INFO 02:55:15 载具分类已就绪
+2026-12-06 02:56:22,108 INFO 02:56:22 载具分类已就绪
+2026-12-06 02:56:28,968 INFO 02:56:28 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:56:34,310 INFO 02:56:34 就绪：3890 台载具 / 3890 条索引，用时 6.3s
+2026-12-06 02:56:35,472 INFO 02:56:35 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-06 02:56:40,425 INFO 02:56:40 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:56:45,747 INFO 02:56:45 就绪：3890 台载具 / 3890 条索引，用时 6.2s
+2026-12-06 02:56:46,934 INFO 02:56:46 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-06 02:57:40,085 INFO 02:57:40 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:57:45,579 INFO 02:57:45 就绪：3890 台载具 / 3890 条索引，用时 6.4s
+2026-12-06 02:57:46,782 INFO 02:57:46 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-06 02:59:11,816 INFO 02:59:11 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:59:19,123 INFO 02:59:19 就绪：3890 台载具 / 3890 条索引，用时 8.2s
+2026-12-06 02:59:20,883 INFO 02:59:20 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-06 02:59:34,738 INFO 02:59:34 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 02:59:42,504 INFO 02:59:42 就绪：3890 台载具 / 3890 条索引，用时 8.7s
+2026-12-06 03:00:22,753 INFO 03:00:22 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 03:00:29,722 INFO 03:00:29 就绪：3890 台载具 / 3890 条索引，用时 7.9s
+2026-12-06 03:01:02,664 INFO 03:01:02 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 03:01:09,738 INFO 03:01:09 就绪：3890 台载具 / 3890 条索引，用时 8.0s
+2026-12-06 03:03:48,647 INFO 03:03:48 载具分类已就绪
+2026-12-06 03:04:00,455 INFO 03:04:00 服务启动 http://127.0.0.1:8993  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 03:04:01,829 INFO 03:04:01 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 03:04:05,959 ERROR 内部错误 id=f2cbbdfd /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12346, in do_GET
+    return self._send(200, STORE.status())
+           ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 12221, in _send
+    self.wfile.write(body)
+    ~~~~~~~~~~~~~~~~^^^^^^
+  File "F:\WarThunderOffline\runtime\python\Lib\socketserver.py", line 845, in write
+    self._sock.sendall(b)
+    ~~~~~~~~~~~~~~~~~~^^^
+ConnectionAbortedError: [WinError 10053] 你的主机中的软件中止了一个已建立的连接。
+
+2026-12-06 03:04:10,051 INFO 03:04:10 就绪：3890 台载具 / 3890 条索引，用时 9.6s
+2026-12-06 03:04:10,728 ERROR 内部错误 id=8d4a4812 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 12346, in do_GET
+    return self._send(200, STORE.status())
+           ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 12221, in _send
+    self.wfile.write(body)
+    ~~~~~~~~~~~~~~~~^^^^^^
+  File "F:\WarThunderOffline\runtime\python\Lib\socketserver.py", line 845, in write
+    self._sock.sendall(b)
+    ~~~~~~~~~~~~~~~~~~^^^
+ConnectionAbortedError: [WinError 10053] 你的主机中的软件中止了一个已建立的连接。
+
+2026-12-06 03:04:11,799 INFO 03:04:11 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-06 03:04:31,382 INFO 03:04:31 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 03:04:39,759 INFO 03:04:39 就绪：3890 台载具 / 3890 条索引，用时 9.5s
+2026-12-06 03:04:41,614 INFO 03:04:41 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-06 03:05:48,242 INFO 03:05:48 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 03:05:56,866 INFO 03:05:56 就绪：3890 台载具 / 3890 条索引，用时 9.9s
+2026-12-06 03:05:58,639 INFO 03:05:58 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-06 03:06:12,087 INFO 03:06:12 安装失败：stub-install
+2026-12-06 03:06:13,113 INFO 03:06:13 P1-6 落盘日志自检 62656
+2026-12-06 03:06:13,323 INFO 03:06:13 ▀ 加福德 / UnicodeEncodeError 兜底自检
