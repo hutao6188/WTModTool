@@ -137,8 +137,9 @@ def _base_aces():
 
 BASE_ACES = _base_aces()
 
-# 工具自身版本号（正式版 v1.1.2）
-TOOL_VERSION = "1.1.2"
+# 工具自身版本号：**必须跟发行号一致**（/api/status 的 toolVersion 直接透出它，
+# 玩家反馈问题时靠它定位构建；历史上停在 1.1.2 导致"发行 v3.1.0、接口报 1.1.2"）
+TOOL_VERSION = "3.1.0"
 
 
 def work_dir(tag="tool", keep=2):
@@ -655,14 +656,36 @@ class Package:
         self.open()
         return self._paths
 
-    def resolve(self, rel):
-        """大小写不敏感地解析成员路径（aces 里 `groundModels_weapons` 与
-        磁盘上的 `groundmodels_weapons` 就是大小写不同的）。"""
+    def find(self, rel):
+        """**精确**解析成员路径：只做大小写不敏感匹配，不做任何路径猜测。
+
+        调用方要判断"这个成员到底在不在包里"时用它；需要容错回退时才用 resolve()。
+        """
         self.open()
         rel = str(rel).replace("\\", "/").lstrip("/")
         if rel in self._paths:
             return rel
         return self._lower.get(rel.lower())
+
+    def resolve(self, rel):
+        """大小写不敏感地解析成员路径（aces 里 `groundModels_weapons` 与
+        磁盘上的 `groundmodels_weapons` 就是大小写不同的）。
+
+        额外容忍 2.61 构建里飞行模型的两种放法：老逻辑拼死的
+        `gamedata/flightmodels/fm/<unit>.blk` 不存在时，回退到
+        `gamedata/flightmodels/<unit>.blk`（本构建有 517 架只有根目录那份）。
+        **真正定位飞机气动模型请用 server.Store.air_fm_rel()**——权威来源是
+        unit blk 的 fmFile 字段（unit id 与 fm 文件名不一定一致）。
+        """
+        hit = self.find(rel)
+        if hit:
+            return hit
+        rel = str(rel).replace("\\", "/").lstrip("/")
+        low = rel.lower()
+        prefix = "gamedata/flightmodels/fm/"
+        if low.startswith(prefix) and low.endswith(".blk"):
+            return self.find("gamedata/flightmodels/" + rel[len(prefix):])
+        return None
 
     # ---- 读
     def raw(self, rel):
@@ -774,10 +797,16 @@ def _set_manifest(manifest, dotted, value):
 
 
 def proc_running(image):
-    """tasklist 判断进程是否在跑（aces.exe 运行时会锁住 aces.vromfs.bin）。"""
+    """tasklist 判断进程是否在跑（aces.exe 运行时会锁住 aces.vromfs.bin）。
+
+    注意：**必须显式指定 encoding/errors**。tasklist 在中文/俄文 Windows 上输出的是
+    本地代码页（GBK/CP1251）字节，`text=True` 会按 UTF-8 解码 → 读取线程抛
+    UnicodeDecodeError，stderr 直接丢失（排障盲区）。
+    """
     try:
         out = subprocess.run(f'tasklist /FI "IMAGENAME eq {image}" /FO CSV /NH',
-                             shell=True, capture_output=True, text=True, timeout=20).stdout or ""
+                             shell=True, capture_output=True, timeout=20,
+                             encoding="utf-8", errors="replace").stdout or ""
     except Exception:
         return None
     low = out.lower()
@@ -790,7 +819,8 @@ def python_running():
     """还有几个别的 python 进程（别的脚本会删共享 work 目录 → build 中途 FileNotFoundError）。"""
     try:
         out = subprocess.run('tasklist /FI "IMAGENAME eq python.exe" /FO CSV /NH',
-                             shell=True, capture_output=True, text=True, timeout=20).stdout or ""
+                             shell=True, capture_output=True, timeout=20,
+                             encoding="utf-8", errors="replace").stdout or ""
     except Exception:
         return 0
     n = sum(1 for ln in out.splitlines() if ln.lower().startswith('"python.exe"'))
@@ -810,6 +840,91 @@ INTEGRITY_ITEMS = (
     ("charSHA256", "client\\char.vromfs.bin"),
 )
 BASE_ACES_LABEL = "基础 aces (client-base)"
+# 内置 SHA-256 校验比 PS1 多查一项 langSHA256：本工具会改 lang 包，必须校验它，
+# 否则 lang 写坏了也会报"全绿"。它只出现在内置校验的输出里（PS1 不查），
+# parse_integrity_log 把"超出预期之外的 [OK]"算作加分项而不是异常。
+NATIVE_EXTRA_ITEMS = (
+    ("langSHA256", "client\\lang.vromfs.bin"),
+)
+
+
+def _sha256_file(path, chunk=1 << 20):
+    """分块算文件 SHA-256（升到 GB 级也不会一次吃满内存）。"""
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while True:
+            b = f.read(chunk)
+            if not b:
+                break
+            h.update(b)
+    return h.hexdigest()
+
+
+def native_integrity_text(manifest=None):
+    """**内置** SHA-256 完整性校验（不依赖 PowerShell、不依赖游戏自带的脚本）。
+
+    WOP 0.9.5+ 的发布包里**没有** Check-ClientIntegrity.ps1（游戏启动器用自己的校验），
+    脚本不存在时旧代码直接调 powershell -File → 报错 → [OK] 计数 0 → 把本来装好的
+    客户端误判成"完整性校验未全绿"，还提示"可用备份回滚"，害玩家回滚掉正确安装。
+
+    输出格式与 Check-ClientIntegrity.ps1 完全一致（[OK]/[不符]/[缺失]），
+    所以 parse_integrity_log() 原样解析；返回值是文本，调用方决定落不落日志。
+    """
+    m = manifest if isinstance(manifest, dict) else _manifest()
+    if not m:
+        return ("[缺失] data/client-build.json\n"
+                "完整性校验：通过 0 项，异常 1 项（内置 Python 校验）\n")
+    lines = []
+    ok = bad = 0
+    for key, label in INTEGRITY_ITEMS + NATIVE_EXTRA_ITEMS:
+        expect = str(m.get(key) or "").strip()
+        if not expect:
+            lines.append("[跳过] %s（清单无此哈希）" % label)
+            continue
+        path = GAME / label.replace("\\", "/")
+        if not path.is_file():
+            lines.append("[缺失] %s" % label)
+            bad += 1
+            continue
+        try:
+            actual = _sha256_file(path)
+        except Exception as e:
+            lines.append("[不符] %s 读取失败：%r" % (label, e))
+            bad += 1
+            continue
+        if actual.lower() == expect.lower():
+            lines.append("[OK] %s sha256=%s" % (label, actual))
+            ok += 1
+        else:
+            lines.append("[不符] %s 期望=%s 实际=%s"
+                         % (label, expect.lower(), actual))
+            bad += 1
+    # 基础 aces（client-base）：与 PS1 一致，清单有哈希且文件存在才校验
+    rb = m.get("resourceBuild") or {}
+    base_hash = str((rb or {}).get("baseAcesSHA256") or "").strip() if isinstance(rb, dict) else ""
+    base_rel = str((rb or {}).get("baseAcesArchive") or "").strip() if isinstance(rb, dict) else ""
+    if base_hash:
+        if not base_rel:
+            base_rel = "data/client-base/%s/aces.vromfs.bin" % (
+                str(m.get("clientVersion") or "").strip() or "2.61.0.11")
+        bp = GAME / base_rel
+        if bp.is_file():
+            try:
+                actual = _sha256_file(bp)
+            except Exception as e:
+                lines.append("[不符] %s 读取失败：%r" % (BASE_ACES_LABEL, e))
+                bad += 1
+            else:
+                if actual.lower() == base_hash.lower():
+                    lines.append("[OK] %s sha256=%s" % (BASE_ACES_LABEL, actual))
+                    ok += 1
+                else:
+                    lines.append("[不符] %s 期望=%s 实际=%s"
+                                 % (BASE_ACES_LABEL, base_hash.lower(), actual))
+                    bad += 1
+    lines.append("完整性校验：通过 %d 项，异常 %d 项（内置 Python SHA-256 校验，"
+                 "无需 Check-ClientIntegrity.ps1）" % (ok, bad))
+    return "\n".join(lines) + "\n"
 
 
 def _integ_label(raw):
@@ -817,7 +932,10 @@ def _integ_label(raw):
     raw = str(raw or "").strip()
     if "基础 aces" in raw:              # [不符] 基础 aces: F:\...\aces.vromfs.bin
         return BASE_ACES_LABEL
-    return raw.replace("/", "\\")
+    # 附录 A 的脚本 / 内置校验会在同一行追加 " sha256=…"、" 期望=…"、" 实际=…"，
+    # 标签只取前面的路径部分（否则会被当成"没校验过的新项"）。
+    raw = re.split(r"\s+(?:sha256=|期望=|实际=)", raw, 1)[0]
+    return raw.strip().replace("/", "\\")
 
 
 def expected_integrity_items(manifest=None):
@@ -879,13 +997,42 @@ def parse_integrity_log(text, manifest=None):
     missing = sorted(k for k, v in items.items() if v == "缺失")
     unchecked = [l for l in _unchecked_items(m) if l not in items]
     absent = [l for l in want if l not in items]
+    # 超出"应校验"范围的 [OK]（内置校验多查的 langSHA256 等）算加分项，不算异常：
+    # 校验了更多文件且全对，当然比少校验更绿。
+    extra = [k for k in ok_items if k not in want]
     res = {"ok_lines": len(ok_items), "bad_lines": len(mismatch) + len(missing),
-           "expected": len(want), "ok_items": ok_items, "mismatch": mismatch,
-           "missing": missing, "unchecked": unchecked, "absent": absent}
+           "expected": len(want) + len(extra), "required": len(want),
+           "ok_items": ok_items, "mismatch": mismatch,
+           "missing": missing, "unchecked": unchecked, "absent": absent,
+           "extra": extra}
     res["skipped"] = unchecked + absent          # 兼容旧字段名
     res["ok"] = (not mismatch and not missing and not unchecked and not absent
-                 and len(want) > 0 and len(ok_items) == len(want))
+                 and len(want) > 0 and all(w in ok_items for w in want))
     return res
+
+
+# 校验输出里"能直接定位"的行：不满足于"见 integrity.log"，把关键行贴到错误里
+_INTEG_ERROR_HINTS = ("无法将", "不存在", "不是内部或外部命令", "PermissionDenied",
+                      "ExecutionPolicy", "UnauthorizedAccess", "Exception",
+                      "Traceback", "拒绝访问", "找不到")
+
+
+def integrity_key_lines(res, limit=6, width=200):
+    """从校验输出里挑几行关键内容（[不符]/[缺失] 优先，其次是脚本/PowerShell 报错行）。"""
+    text = str((res or {}).get("text") or "")
+    hits, fallback = [], []
+    for line in text.splitlines():
+        s = line.strip()
+        if not s:
+            continue
+        if "[不符]" in s or "[缺失]" in s:
+            hits.append(s)
+        elif any(h in s for h in _INTEG_ERROR_HINTS):
+            hits.append(s)
+        elif not s.startswith("[OK]") and not s.startswith("[跳过]"):
+            fallback.append(s)
+    out = (hits or fallback[-3:])[:limit]
+    return [s if len(s) <= width else s[:width] + "…" for s in out]
 
 
 def integrity_error(res):
@@ -904,7 +1051,11 @@ def integrity_error(res):
         if res.get("absent"):
             msg += "；输出里没有：" + "、".join(res["absent"])
         parts.append(msg)
-    return "完整性校验未通过：" + "；".join(parts)
+    msg = "完整性校验未通过：" + "；".join(parts)
+    lines = integrity_key_lines(res)
+    if lines:
+        msg += "（integrity.log 关键行：" + " ｜ ".join(lines) + "）"
+    return msg
 
 
 class Installer:
@@ -1106,6 +1257,10 @@ class Installer:
             sha[pkg.key] = hashlib.sha256(out.read_bytes()).hexdigest()
         m = _manifest()
         if "aces" in sha:
+            # 关键：aces 会双写 client/ 与 data/client-base/，所以**必须同时**把新哈希写进
+            # resourceBuild.baseAcesSHA256 —— 离线端的 Mod 重封工具（tools/rebuild_mod_resources.py）
+            # 把 client-base 当 pinned base，校验 `digest(base) == baseAcesSHA256`；
+            # 只写 base 不同步清单 → 玩家之后加任何 Mod 都会 "Pinned base ACES hash differs"。
             _set_manifest(m, "acesSHA256", sha["aces"])
             _set_manifest(m, "resourceBuild.baseAcesSHA256", sha["aces"])
         if "char" in sha:
@@ -1130,7 +1285,9 @@ class Installer:
                         raise RuntimeError(
                             f"base aces 写不进去（权限）：{BASE_ACES}（{e}）") from e
                     undo.append((BASE_ACES, saved_base))
-                    self._step("aces 双写：client/ + data/client-base/")
+                    self._step("aces 双写：client/ + data/client-base/"
+                               "（清单 resourceBuild.baseAcesSHA256 已同步，离线端 Mod 重封不会因"
+                               " pinned base 失配而失败）")
             # 2) 容器全部就位后才原子替换清单
             os.replace(tmp, MANIFEST)
         except BaseException as e:
@@ -1155,9 +1312,9 @@ class Installer:
         self.report["sha"] = sha
         self._step("清单已更新：" + ", ".join(f"{k}={v[:12]}…" for k, v in sha.items()))
 
-    # ---- 4) 七项完整性（逐项解析；不再用数 "[OK]" 个数的猜测）
-    def _integrity(self, wd):
-        log = wd / "integrity.log"
+    # ---- 4) 完整性：先逐项解析 PS1 输出；脚本缺席/没产出时用内置 SHA-256
+    def _run_integrity_script(self, log):
+        """跑游戏目录里的 Check-ClientIntegrity.ps1，返回它的输出文本（读不到就空串）。"""
         cmd = ('powershell -NoProfile -ExecutionPolicy Bypass -File "%s" -Root "%s" '
                '> "%s" 2>&1' % (INTEGRITY, GAME, log))
         try:
@@ -1176,7 +1333,34 @@ class Installer:
                     continue
             else:
                 text = raw.decode("utf-8", "replace")
-        res = parse_integrity_log(text, _manifest())
+        return text
+
+    def _integrity(self, wd):
+        log = wd / "integrity.log"
+        text = ""
+        source = "ps1"
+        if INTEGRITY.is_file():
+            text = self._run_integrity_script(log)
+            res = parse_integrity_log(text, _manifest())
+            if not res["ok_items"] and not res["bad_lines"]:
+                # 脚本在、但一条 [OK]/[不符]/[缺失] 都没有：PowerShell 被策略拦、
+                # 输出编码乱码、或脚本本身崩了 → 不能凭"0 项"判失败，改用内置校验。
+                self._step(f"完整性脚本没有产出任何结果（见 {log.name}），改用内置 SHA-256 校验")
+                source = "native"
+        else:
+            # WOP 0.9.5+ 的发布包不带这个脚本（游戏启动器用独立校验）。
+            # 以前这里照旧调 powershell -File → 报错 → 计数 0 → 把装好的客户端误判成
+            # "完整性校验未全绿"并提示"可用备份回滚"，害玩家回滚掉正确安装。
+            self._step(f"没有 {INTEGRITY.name}（0.9.5+ 发布包不带它），改用内置 SHA-256 校验")
+            source = "native"
+        if source == "native":
+            text = native_integrity_text(_manifest())
+            try:
+                log.write_text(text, encoding="utf-8-sig")
+            except Exception as e:
+                self._step(f"写 {log.name} 失败：{e!r}")
+            res = parse_integrity_log(text, _manifest())
+        res["source"] = source
         res["log"] = str(log)
         res["text"] = text
         self.report["integrity"] = res
@@ -1185,7 +1369,8 @@ class Installer:
             ("缺失 " + "、".join(res["missing"])) if res["missing"] else "",
             ("未校验 " + "、".join(res["skipped"])) if res["skipped"] else "",
         ) if x)
-        self._step(f"完整性校验：[OK] {res['ok_lines']} 项 / 异常 {res['bad_lines']} 项"
+        self._step(f"完整性校验（{'内置 SHA-256' if source == 'native' else 'PS1 脚本'}）："
+                   f"[OK] {res['ok_lines']} 项 / 异常 {res['bad_lines']} 项"
                    f"（应校验 {res['expected']} 项）" + (f"：{detail}" if detail else ""))
         return self.report["integrity"]
 
@@ -1221,8 +1406,11 @@ class Installer:
                         self._step(f"重新打开 {pkg.key} 失败：{e!r}")
             self.report["ok"] = bool(integ and integ["ok"])
             if not self.report["ok"]:
+                # 别再一句"可用备份回滚"：玩家真会拿它回滚掉本来正确的安装。
+                # 先把关键行贴出来，回滚只作为"确认写坏之后"的选项。
                 self.report["error"] = (integrity_error(self.report.get("integrity"))
-                                        + "（可用备份回滚）")
+                                        + "（备份目录见步骤日志「已备份 →」那一行；"
+                                          "先核对上面的关键行，确认是装机写坏再回滚）")
             for pkg in pkgs:
                 pkg.edited.clear()
             self._step(f"完成，用时 {time.time()-t0:.0f}s")
@@ -1289,6 +1477,238 @@ SKIP_PREFIXES = ("track_", "wheel_", "ex_armor_", "gun_barrel", "decor_")
 
 ZONE_LABEL = {"front": "正面组", "side": "侧面组", "top": "顶部组", "bottom": "底部组",
               "other": "其他"}
+
+# ------------------------------------------------------------------ 部件中文名 / 位置
+# **单一事实来源**：坦克/舰船装甲页、飞机部件页、3D 面板的子块中文名都从这张表取，
+# 前端不再各自维护一份（以前前端 cnPart 与 meshsrv._CN_RULES 两套规则会走偏）。
+# 顺序即优先级：先具体（optical_block / electronic_block），再泛化（optic / electronic）。
+PART_CN_RULES = [
+    # ---- 观瞄 / 光电 / 驾驶操纵（用户反馈「optical_block1_dm 不知道对应车上哪」的那类）
+    (r"^optical_block", "观瞄设备模块"),
+    (r"^optical_", "观瞄设备"),
+    (r"^optic_turret", "炮塔观瞄设备"),
+    (r"^optic_body", "车体观瞄设备"),
+    (r"^optic_gun", "火炮/炮镜座"),
+    (r"^optic", "观瞄设备"),
+    (r"^cockpit_countrol|^cockpit_control", "驾驶舱操纵机构"),
+    (r"^cockpit", "驾驶舱设备"),
+    (r"^pilot", "飞行员"),
+    # ---- 飞机 / 直升机部件（AH-64E 的 optic_block1_dm / cockpit_countrol1_dm /
+    #      electronic_block1_dm 就是这一类；以前这些名字一个中文都匹配不到）
+    (r"^cannon", "机炮"),
+    (r"^mgun", "机枪"),
+    (r"^aileron", "副翼"),
+    (r"^rudder", "方向舵"),
+    (r"^elevator", "升降舵"),
+    (r"^flap", "襟翼"),
+    (r"^stab", "水平安定面"),
+    (r"^spar", "翼梁"),
+    (r"^wingcontrol", "机翼操纵"),
+    (r"^wing", "机翼"),
+    (r"^tailcontrol", "尾翼操纵"),
+    (r"^tail", "尾段"),
+    (r"^fin", "垂尾"),
+    (r"^fuse", "机身"),
+    (r"^cover", "蒙皮盖板"),
+    (r"^radar", "雷达"),
+    (r"^ircm", "红外干扰机"),
+    (r"^propeller|^prop", "螺旋桨/旋翼"),
+    (r"^gear", "起落架"),
+    (r"^oil", "滑油系统"),
+    (r"^apu", "辅助动力装置"),
+    (r"^tank", "油箱"),
+    (r"^electronic_block", "电子设备模块"),
+    (r"^electronic_equipment", "电子设备"),
+    (r"^electronic_", "电子设备"),
+    (r"^radio_station", "电台"),
+    (r"^fire_control_system", "火控系统"),
+    (r"^power_block", "供电模块"),
+    (r"^power_system", "供电系统"),
+    (r"^auxiliary_power_unit", "辅助动力装置（APU）"),
+    (r"^aps_sensor", "主动防护雷达传感器"),
+    (r"^sensor", "传感器"),
+    (r"^autoloader", "自动装弹机"),
+    (r"^drive_turret", "炮塔驱动"),
+    (r"^turret_hydraulics", "炮塔液压"),
+    (r"^radiator", "散热器"),
+    (r"^equipment_body_turret", "车体/炮塔内部设备"),
+    (r"^equipment", "车内设备"),
+    # ---- 车身 / 炮塔主装甲
+    (r"^body_front", "车体首下"),
+    (r"^superstructure_front", "车体首上"),
+    (r"^superstructure_side", "车体上段侧面"),
+    (r"^superstructure_back", "车体上段后面"),
+    (r"^body_side", "车体侧面"),
+    (r"^body_back", "车体后面"),
+    (r"^body_top", "车体顶部"),
+    (r"^body_bottom", "车体底部"),
+    (r"^body_shield", "车体侧裙板"),
+    (r"^turret_0*1_front", "炮塔正面 I"),
+    (r"^turret_0*2_front", "炮塔正面 II"),
+    (r"^turret_0*1_back", "炮塔后面 I"),
+    (r"^turret_0*2_back", "炮塔后面 II"),
+    (r"^turret_0*2_side", "炮塔侧面 II"),
+    (r"^turret_side", "炮塔侧面"),
+    (r"^turret_back", "炮塔后面"),
+    (r"^turret_top|^turret_03_top", "炮塔顶部"),
+    (r"^turret_bottom", "炮塔底部"),
+    (r"^turret_commander", "车长指挥塔"),
+    (r"^gun_mask_0*2|^gun_mask", "炮盾（脸）"),
+    (r"^gun_barrel_armor", "炮管护套"),
+    (r"^gun_trunnion", "炮耳轴"),
+    (r"^gun_barrel", "炮管"),
+    (r"breech", "炮闩"),
+    (r"^gun_", "火炮部件"),
+    (r"^ex_armor_turret", "炮塔附加装甲"),
+    (r"^ex_armor_body", "车体附加装甲"),
+    (r"^ex_armor", "附加装甲"),
+    (r"^ex_decor", "外部装饰件"),
+    (r"^ex_lantern", "车灯"),
+    (r"^ex_", "外部挂件"),
+    (r"^track_l", "左履带"),
+    (r"^track_r", "右履带"),
+    (r"^track", "履带"),
+    (r"^wheel_l_drive", "左主动轮"),
+    (r"^wheel_r_drive", "右主动轮"),
+    (r"^wheel_l_back", "左诱导轮"),
+    (r"^wheel_r_back", "右诱导轮"),
+    (r"^wheel_l", "左负重轮"),
+    (r"^wheel_r", "右负重轮"),
+    (r"^wheel", "负重轮"),
+    (r"^suspension|^spring", "悬挂"),
+    (r"^fuel_tank", "油箱"),
+    (r"^ammo", "弹药架"),
+    (r"^engine", "发动机"),
+    (r"^transmission", "传动装置"),
+    (r"^crew", "乘员舱"),
+    (r"^armor", "装甲"),
+    (r"^hatch", "舱盖"),
+    (r"^commander", "车长设备"),
+    (r"^hull", "车体主结构"),
+    (r"^decor", "装饰件"),
+    (r"^antenna", "天线"),
+    (r"machinegun|^mg_", "机枪"),
+    (r"^composite_armor", "复合装甲层"),
+    (r"^inner_armor", "内部装甲"),
+    (r"^submodule", "内部结构件"),
+    (r"^driver", "驾驶员"),
+    (r"^gunner", "炮手"),
+    (r"^loader", "装填手"),
+]
+
+# 伤害模型分组（DamageParts 组名）中文名
+GROUP_CN = {
+    "equipment_body_turret": "车体/炮塔内部设备",
+    "equipment": "车内设备",
+    "engine": "发动机",
+    "transmission": "传动装置",
+    "ammo": "弹药架",
+    "crew": "乘员舱",
+    "fuel_tanks": "车内油箱",
+    "fuel_tanks_exterior": "外挂油箱",
+    "power_block": "供电模块",
+    "sensor": "传感器",
+    "body_shields": "车体侧裙板（附加装甲）",
+    "inner_armor": "内部装甲",
+    "composite_armor": "复合装甲层",
+    "hull": "车体主装甲",
+    "turret": "炮塔主装甲",
+    "mask": "炮盾",
+    "gun_mask": "炮盾",
+    "era": "爆炸反应装甲",
+}
+
+# 部件「在车上哪个位置」的提示（给用户看「具体对应车上哪」）
+PART_WHERE_RULES = [
+    # ---- 飞机 / 直升机
+    (r"^cockpit|^pilot", "座舱"),
+    (r"^wingcontrol|^aileron|^flap|^spar|^wing", "机翼"),
+    (r"^tailcontrol|^elevator|^rudder|^stab|^fin|^tail", "尾翼 / 尾部"),
+    (r"^fuse", "机身"),
+    (r"^gear", "起落架"),
+    (r"^propeller|^prop", "发动机短舱 / 旋翼轴"),
+    (r"^radar", "机头（雷达舱）"),
+    (r"^cannon|^mgun", "机炮 / 机枪"),
+    # ---- 车辆
+    (r"^optic_turret|^optical_turret", "炮塔"),
+    (r"^optic_body|^optical_body", "车体"),
+    (r"^optic_gun|^optical_gun", "火炮/炮镜座"),
+    (r"^optic|^optical", "观瞄设备安装位（炮塔 / 机头）"),
+    (r"^turret|_turret", "炮塔"),
+    (r"^gun_mask|^compartment", "炮盾/炮塔正面"),
+    (r"^gun_barrel|^gun_trunnion|breech|^gun_", "火炮"),
+    (r"^track_l|^wheel_l|^suspension_l", "车体左侧"),
+    (r"^track_r|^wheel_r|^suspension_r", "车体右侧"),
+    (r"^track|^wheel|^suspension", "行走装置（车体两侧）"),
+    (r"^body|^superstructure|^hull", "车体"),
+    (r"^ex_armor_l|^ex_decor_l|^ex_lantern_l", "车体左侧外部"),
+    (r"^ex_armor_r|^ex_decor_r|^ex_lantern_r", "车体右侧外部"),
+    (r"^ex_armor|^ex_decor|^ex_", "车体外部"),
+    (r"^engine|^transmission|^radiator|^apu|^oil", "动力舱（车体后部 / 机身内）"),
+    (r"^ammo", "车体/机身内（弹药架）"),
+    (r"^fuel_tank|^tank", "车体/机身内部（油箱）"),
+    (r"^crew|^driver|^loader|^commander", "车体/炮塔内（乘员舱）"),
+    (r"^optical|^optic|^electronic|^equipment|^power|^radio|^fire_control|^sensor|^aps_|^autoloader|^ircm",
+     "车体/机身内部（设备舱）"),
+    (r"^armor|^inner_armor|^composite_armor|^submodule", "车体/机身内部装甲"),
+]
+
+
+def _cn_rules():
+    """编译一次，缓存在函数属性上（避免每次调用重新编译 60+ 条正则）。"""
+    c = getattr(_cn_rules, "_c", None)
+    if c is None:
+        c = [(re.compile(a), b) for a, b in PART_CN_RULES]
+        setattr(_cn_rules, "_c", c)
+    return c
+
+
+def _where_rules():
+    c = getattr(_where_rules, "_c", None)
+    if c is None:
+        c = [(re.compile(a), b) for a, b in PART_WHERE_RULES]
+        setattr(_where_rules, "_c", c)
+    return c
+
+
+def part_no(name):
+    """部件名末尾的序号（`optic_turret_03_dm` → '#3'）；没有返回空串。"""
+    m = re.search(r"[_ ]?0*(\d{1,2})_(?:dmg|dstr|dm|xray)?$", str(name or "").lower())
+    if not m:
+        return ""
+    n = int(m.group(1))
+    return (" #%d" % n) if n > 0 else ""
+
+
+def part_cn(name):
+    """部件名/节点名 → 可读中文名（取不到返回空串，由调用方退回原名）。"""
+    s = str(name or "").lower()
+    if not s:
+        return ""
+    for rx, cn in _cn_rules():
+        if rx.search(s):
+            return cn + part_no(s)
+    return ""
+
+
+def group_cn(group):
+    """DamageParts 组名 → 中文（取不到时尝试当部件名解析）。"""
+    g = str(group or "").lower()
+    if g in GROUP_CN:
+        return GROUP_CN[g]
+    for key, cn in GROUP_CN.items():
+        if g.startswith(key):
+            return cn
+    return part_cn(g)
+
+
+def part_where(name, group="", zone=""):
+    """部件「在车上哪个位置」的提示；取不到时退回位置组中文名。"""
+    s = str(name or "").lower()
+    for rx, where in _where_rules():
+        if rx.search(s):
+            return where
+    return ZONE_LABEL.get(str(zone or ""), "")
 
 
 def is_non_armor(name, skip_ex_armor=True):
@@ -1925,8 +2345,14 @@ def wpcost_presets(node):
 #     opticalSeeker/radarSeeker/laserSeeker/inertialGuidance）+ rocket/bulletType
 #     ("aam"/"atgm_tank"/"atgm_tandem_tank"/"rocket_tank")。
 #   * 区分：导弹有 guidance 块/guidanceType + loadFactorMax；火箭无（bulletType=rocket_tank）。
+#   * 二级动力段 = rocket/timeFire1 + rocket/force1（225 份两级发动机的弹，如 米兰/短号）。
+#   * 舵面横向过载 = rocket/finsLatAccel（232 份，含霹雳-15 全系）——玩家反馈界面上没有输入框，
+#     只能直接改 blk，所以补进白名单（前端 web/index.html 的 ROCKET_FLDS 与这里必须同步）。
+#   * 新格式（62 份，如霹雳-15）把动力段挪进 propulsion0/1/impulse0{time,force,massLost}，
+#     顶层没有 timeFire/force → 前端只做只读展示（写入需新的 change kind）。
 ROCKET_EDIT_FIELDS = (
-    "dragCx", "CxK", "timeFire", "loadFactorMax", "force",
+    "dragCx", "CxK", "timeFire", "loadFactorMax", "force", "finsLatAccel",
+    "timeFire1", "force1",
     "mass", "massEnd", "endSpeed", "startSpeed", "machMax",
     "maxDistance", "rangeMax", "timeLife", "explosiveMass",
     "warheadMass", "maxDeltaAngle", "caliber", "length",
@@ -2255,6 +2681,24 @@ def rocket_summary(rnode):
             "warmUpTime": num_plain(gv(g, "warmUpTime")),
             "workTime": num_plain(gv(g, "workTime")),
         }
+    # 新格式导弹（62 份，如霹雳-15）的动力段在 propulsion0/1 的 impulse0{time,force,massLost}，
+    # 顶层没有 timeFire/force。这里只导出**只读**摘要：前端据此展示"该弹动力段在 propulsion 块里"，
+    # 而不是让玩家改了顶层 timeFire 发现游戏里没反应。写入需要新的 change kind（未支持）。
+    props = []
+    for k in rnode.keys():
+        ks = str(k)
+        if not ks.startswith("propulsion"):
+            continue
+        blk = first(rnode, ks)
+        imp = first(blk, "impulse0") if isinstance(blk, dict) else None
+        if not isinstance(imp, dict):
+            continue
+        props.append({"stage": ks,
+                      "time": num_plain(gv(imp, "time")),
+                      "force": num_plain(gv(imp, "force")),
+                      "massLost": num_plain(gv(imp, "massLost"))})
+    if props:
+        out["propulsion"] = props
     return out
 
 
@@ -2606,7 +3050,23 @@ def set_countermeasure(gun, fields):
 AIR_ARMORCLASS = "gamedata/flightmodels/dm/armorclasses.blk"
 
 
+def air_fm_candidates(unit):
+    """该机气动模型的候选成员路径（按优先级从高到低）。
+
+    注意：unit id 与 fm 文件名**不一定一致**（a_10a_early 的 fmFile 是
+    `fm/a-10a_early.blk`，连字符），权威来源是 unit blk 顶层的 fmFile 字段。
+    server.Store.air_fm_rel() 会先查 fmFile，再依次试这里的候选。
+    """
+    u = str(unit or "").strip()
+    if not u:
+        return []
+    return [f"gamedata/flightmodels/fm/{u}.blk",
+            f"gamedata/flightmodels/{u}.blk"]
+
+
 def air_fm_rel(unit):
+    """（保留兼容）老逻辑拼出来的气动模型路径。新代码请用 air_fm_candidates()
+    或 server.Store.air_fm_rel()，否则 A-10 全家等 500+ 架飞机找不到 fm。"""
     return f"gamedata/flightmodels/fm/{unit}.blk"
 
 
@@ -2696,6 +3156,47 @@ AIR_SURFACE_FIELDS = ("OswaldsEfficiencyNumber", "lineClCoeff", "Cl0",
                       "alphaCritHigh", "alphaCritLow", "ClCritHigh", "ClCritLow",
                       "CdMin", "AfterCritParabAngle", "AfterCritDeclineCoeff")
 
+# ============================ 两套气动方言 ============================
+# 旧方言（518 架，如 Me-262）：气动面在**顶层** Areas{...} / Focus{...}，
+#   系数在 Aerodynamics{ OswaldsEfficiencyNumber … } 与 Aerodynamics/Stab|Fin|Fuselage。
+#   → air_aero_info 的 areas/focus/aerodynamics/stab/fin/fuselage 六个桶。
+# 新方言（1144 架，A-10 全系 / I-16 / Bf-110 / 大部分喷气与直升机）：气动面拆成
+#   Aerodynamics/WingPlane{ 几何, Areas{...}, Arm{...} }、
+#   Aerodynamics/FuselagePlane|HorStabPlane|VerStabPlane{ Span Angle Arm FlowInertia … }，
+#   操纵面在 Aerodynamics/Ailerons|Elevator|Rudder。
+#   两套不通用：只认旧方言时 A-10 的「气动」页一个输入框都渲染不出来。
+# 实测分布（1665 架）：WingPlane 方言 1136 / 旧方言 518 / 两者都有 8（AH-64 等）/ 无气动块 3。
+AERO_WING_GEOM = ("Span", "SweptAngle", "TaperRatio", "Angle", "VAngle",
+                  "SpinCdloss", "SpinClloss", "DownwashType", "DownwashCoeff")
+AERO_WING_AREAS = ("LeftIn", "LeftMid", "LeftOut", "RightIn", "RightMid",
+                   "RightOut", "Aileron")
+AERO_WING_ARM = ("Arm", "ClToCmCoeff", "SineAosMultiplier", "VFocusMultiplier", "AoaShift")
+AERO_FUSELAGE_PLANE = ("Span", "Angle", "Arm")
+AERO_FUSELAGE_AREAS = ("Main",)
+AERO_HORSTAB = ("Span", "Angle", "Arm", "FlowInertia", "ClockWiseAOA")
+AERO_HORSTAB_AREAS = ("Main", "Elevator")
+AERO_VERSTAB = ("Span", "Angle", "Arm", "FlowInertia", "SlipStreamDistance")
+AERO_VERSTAB_AREAS = ("Main", "Rudder")
+# 操纵面（Ailerons / Elevator / Rudder 三个块的公共字段；Angle* 是 p2 对）
+AERO_CTRL_SURF = ("AnglesRoll", "AnglesPitch", "AnglesYaw", "Sensitivity",
+                  "ArcadeSensitivityMultiplier", "SensitivityWingAoa")
+
+# bucket 名 → 子块路径（新方言）。bucket 名刻意和旧方言区分（fusplane ≠ fuselage）。
+AERO_WINGPLANE_BUCKETS = (
+    ("wing", "Aerodynamics/WingPlane"),
+    ("wingAreas", "Aerodynamics/WingPlane/Areas"),
+    ("wingArm", "Aerodynamics/WingPlane/Arm"),
+    ("fusplane", "Aerodynamics/FuselagePlane"),
+    ("fusplaneAreas", "Aerodynamics/FuselagePlane/Areas"),
+    ("horstab", "Aerodynamics/HorStabPlane"),
+    ("horstabAreas", "Aerodynamics/HorStabPlane/Areas"),
+    ("verstab", "Aerodynamics/VerStabPlane"),
+    ("verstabAreas", "Aerodynamics/VerStabPlane/Areas"),
+    ("ailerons", "Aerodynamics/Ailerons"),
+    ("elevator", "Aerodynamics/Elevator"),
+    ("rudder", "Aerodynamics/Rudder"),
+)
+
 
 def _scalar_dict(node, fields):
     out = {}
@@ -2706,9 +3207,20 @@ def _scalar_dict(node, fields):
 
 
 def air_aero_info(fm):
-    """fm blk → 安定面/舵面系数字段（顶层标量/p2 + Areas/Focus/Aerodynamics 子块）。"""
+    """fm blk → 气动字段，**两套方言都读**（自动识别，互不覆盖）。
+
+    旧方言：顶层 Areas/Focus + Aerodynamics/Stab|Fin|Fuselage → areas/focus/aerodynamics/stab/fin/fuselage
+    新方言：Aerodynamics/WingPlane（含 Areas/Arm）、FuselagePlane、HorStabPlane、VerStabPlane、
+            Ailerons/Elevator/Rudder → wing/wingAreas/wingArm/…/ailerons/elevator/rudder
+    另外给出 hasWingPlane / hasClassic / dialect，前端据此标注"当前是哪套格式"。
+    """
     aero = first(fm, "Aerodynamics")
-    return {
+    wp = first(aero, "WingPlane")
+    fp = first(aero, "FuselagePlane")
+    hs = first(aero, "HorStabPlane")
+    vs = first(aero, "VerStabPlane")
+    out = {
+        # ---- 旧方言
         "top": _scalar_dict(fm, AIR_TOP_FIELDS),
         "areas": _scalar_dict(first(fm, "Areas"), AIR_AREAS_FIELDS),
         "focus": _scalar_dict(first(fm, "Focus"), AIR_FOCUS_FIELDS),
@@ -2716,17 +3228,60 @@ def air_aero_info(fm):
         "stab": _scalar_dict(first(aero, "Stab"), AIR_SURFACE_FIELDS),
         "fin": _scalar_dict(first(aero, "Fin"), AIR_SURFACE_FIELDS),
         "fuselage": _scalar_dict(first(aero, "Fuselage"), AIR_SURFACE_FIELDS),
+        # ---- 新方言（WingPlane 系）
+        "wing": _scalar_dict(wp, AERO_WING_GEOM),
+        "wingAreas": _scalar_dict(first(wp, "Areas"), AERO_WING_AREAS),
+        "wingArm": _scalar_dict(first(wp, "Arm"), AERO_WING_ARM),
+        "fusplane": _scalar_dict(fp, AERO_FUSELAGE_PLANE),
+        "fusplaneAreas": _scalar_dict(first(fp, "Areas"), AERO_FUSELAGE_AREAS),
+        "horstab": _scalar_dict(hs, AERO_HORSTAB),
+        "horstabAreas": _scalar_dict(first(hs, "Areas"), AERO_HORSTAB_AREAS),
+        "verstab": _scalar_dict(vs, AERO_VERSTAB),
+        "verstabAreas": _scalar_dict(first(vs, "Areas"), AERO_VERSTAB_AREAS),
     }
+    for bname, _path in AERO_WINGPLANE_BUCKETS[-3:]:      # ailerons/elevator/rudder
+        node = first(aero, {"ailerons": "Ailerons", "elevator": "Elevator",
+                            "rudder": "Rudder"}[bname])
+        out[bname] = _scalar_dict(node, AERO_CTRL_SURF)
+    # 方言识别：hasWingPlane 看几何子块（操纵面单独存在时不算新方言主体）
+    planes = (out["wing"] or out["fusplane"] or out["horstab"] or out["verstab"]
+              or out["wingAreas"] or out["horstabAreas"] or out["verstabAreas"]
+              or out["fusplaneAreas"])
+    classic = (out["areas"] or out["focus"] or out["stab"] or out["fin"] or out["fuselage"])
+    out["hasWingPlane"] = bool(planes)
+    out["hasClassic"] = bool(classic)
+    out["dialect"] = ("mixed" if planes and classic
+                      else "wingplane" if planes
+                      else "classic" if classic
+                      else None)
+    return out
+
+
+def set_vec3(node, key, x, y, z):
+    """写 p3 字段（Float3 / Int3）。必须沿用原类型，否则编码错。"""
+    cur = first(node, key)
+    cls = type(cur) if isinstance(cur, tuple) and hasattr(cur, "of") else Float3
+    try:
+        node[Name.of(key)] = [cls.of((float(x), float(y), float(z)))]
+    except Exception:
+        node[Name.of(key)] = [Float3.of((float(x), float(y), float(z)))]
 
 
 def set_scalar_or_vec(node, key, value):
-    """按现有值类型回写标量/p2：元组 → vec2，bool → bool，int → int，否则 float。
-    只原地改叶子，安全。"""
+    """按现有值类型回写标量/p2/p3：3 元组 → vec3（Arm 焦点坐标等），
+    2 元组 → vec2，bool → bool，int → int，否则 float。只原地改叶子，安全。"""
     cur = first(node, key)
     curv = getattr(cur, "value", cur)
     if isinstance(curv, (tuple, list)):
-        if isinstance(value, (tuple, list)) and len(value) == 2:
-            set_vec2(node, key, value[0], value[1])
+        n = len(curv)
+        vals = list(value) if isinstance(value, (tuple, list)) else None
+        if n == 3:
+            if vals and len(vals) == 3:
+                set_vec3(node, key, vals[0], vals[1], vals[2])
+            else:
+                set_vec3(node, key, float(value), float(value), float(value))
+        elif vals and len(vals) == 2:
+            set_vec2(node, key, vals[0], vals[1])
         else:
             set_vec2(node, key, float(value), float(value))
     elif isinstance(curv, bool):
@@ -2739,7 +3294,13 @@ def set_scalar_or_vec(node, key, value):
 
 _AERO_BUCKETS = (("top", None), ("areas", "Areas"), ("focus", "Focus"),
                  ("aerodynamics", "Aerodynamics"), ("stab", "Aerodynamics/Stab"),
-                 ("fin", "Aerodynamics/Fin"), ("fuselage", "Aerodynamics/Fuselage"))
+                 ("fin", "Aerodynamics/Fin"), ("fuselage", "Aerodynamics/Fuselage")) \
+    + AERO_WINGPLANE_BUCKETS
+
+
+def air_aero_bucket_names():
+    """所有可写的气动 bucket 名（前端 data-aa 的 bucket 必须在这份清单里）。"""
+    return tuple(b for b, _p in _AERO_BUCKETS)
 
 
 def set_air_aero(fm, buckets):

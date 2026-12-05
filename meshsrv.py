@@ -130,11 +130,9 @@ _CN_COMPILED = [(re.compile(a), b) for a, b in _CN_RULES]
 
 
 def cn_name(node_name):
-    s = str(node_name or "").lower()
-    for rx, cn in _CN_COMPILED:
-        if rx.search(s):
-            return cn
-    return ""
+    """节点/部件中文名。规则已上移到 wtlib.part_cn（装甲页/飞机部件页/3D 面板共用一张表），
+    这里只做兼容转发，保证同一个部件在三处显示同一个中文名。"""
+    return W.part_cn(node_name)
 
 
 # ------------------------------------------------------------------ 分层
@@ -347,6 +345,159 @@ def _has_turret_group(tank_page):
         if str(p.get("group") or "").lower().startswith("turret"):
             return True
     return False
+
+
+# ------------------------------------------------------------------ 部件 ↔ 3D
+# 「这个部件在 3D 里到底有没有模型」——只读节点名（dynmodel.parse 不碰顶点数据），
+# 单台 10~60ms，按单位 LRU 缓存；装甲页用它给每个部件标「3D 可见 / 无独立模型」。
+_PARTS3D_CACHE = collections.OrderedDict()
+_PARTS3D_MAX = 64
+_PARTS3D_LOCK = threading.RLock()
+
+
+def parts3d_map(unit, model, kind="tank"):
+    """{基名: ["dmg"|"collision"|"xray", ...]} —— 该载具 3D 模型里真实存在的部件节点。
+
+    3D 视图画出来的东西只有三类：伤害模型（`_dmg`，飞机退回外观模型）、碰撞壳
+    （`<model>_collision`）、X 光内部模块（`<model>_xray`）。不在这些节点名里的
+    DamageParts 部件 = 伤害模型里有条目、但**没有独立几何** → 3D 里看不到。
+    读不到模型时返回 None（=未知，界面显示「未能检测」，不瞎标）。
+    """
+    key = "%s|%s" % (str(unit or "").lower(), str(model or "").lower())
+    with _PARTS3D_LOCK:
+        hit = _PARTS3D_CACHE.get(key)
+        if hit is not None:
+            _PARTS3D_CACHE.move_to_end(key)
+            return hit
+    if not model:
+        return None
+    out = {}
+    try:
+        g = grp.open_unit(unit, model)
+    except Exception:
+        return None
+
+    def _add(name, src):
+        base = strip_suffix(str(name or "").lower())
+        if not base or base.startswith("@"):
+            return
+        out.setdefault(base, set()).add(src)
+
+    # 伤害模型（飞机没有 _dmg 时 dynamic_model 会退回外观模型，节点名同样是部件名）
+    try:
+        dm_name = g.dynamic_model(model=model, prefer="_dmg")
+        dm = dynmodel.parse(g.resource(dm_name))
+        lod = min(1, len(dm["lods"]) - 1)
+        for r in dm["lods"][lod]["rigids"]:
+            _add(r["node"], "dmg")
+    except Exception:
+        pass
+    # 碰撞壳（主装甲板的精确逐板几何）
+    try:
+        cname = str(model) + "_collision"
+        if g.entry(cname):
+            _, nodes, _, _ = collision_decode.parse_data(g.resource(cname))
+            for n in nodes:
+                _add(getattr(n, "name", ""), "collision")
+    except Exception:
+        pass
+    # X 光内部模块（发动机/弹药架/乘员…）
+    try:
+        xname = str(model) + "_xray"
+        if g.entry(xname):
+            xm = dynmodel.parse(g.resource(xname))
+            lod = min(1, len(xm["lods"]) - 1)
+            for r in xm["lods"][lod]["rigids"]:
+                _add(r["node"], "xray")
+    except Exception:
+        pass
+    val = {k: sorted(v) for k, v in out.items()}
+    with _PARTS3D_LOCK:
+        _PARTS3D_CACHE[key] = val
+        _PARTS3D_CACHE.move_to_end(key)
+        while len(_PARTS3D_CACHE) > _PARTS3D_MAX:
+            _PARTS3D_CACHE.popitem(last=False)
+    return val
+
+
+def part_in3d(part_name, idx):
+    """部件名 → (是否在 3D 里, 来源列表, 匹配方式)。
+
+    匹配方式：
+      "exact"  —— 名字直接对上模型节点（part_key 归一，最可靠）
+      "family" —— 名称族 + 序号对上（飞机常见：DamageParts 叫 `cannon1_dm`，模型节点叫 `gun1`；
+                  `optic_block1_dm` ↔ `optic1_turret`；`propeller_shaft1_dm` ↔ `prop01_1`）
+      ""       —— 没对上（这类部件伤害模型里有条目，但 3D 模型里没有它的网格）
+    """
+    if not idx:
+        return None, [], ""
+    for k in part_key(part_name):
+        hit = idx.get(k)
+        if hit:
+            return True, hit, "exact"
+    base = strip_suffix(str(part_name or "").lower())
+    m = re.match(r"^([a-z_]+?)(\d+)$", base)
+    stem, num = (m.group(1), m.group(2)) if m else (base, "")
+    fams = None
+    for key, fam in _PART3D_FAMILY.items():
+        if stem == key or stem.startswith(key):
+            fams = fam
+            break
+    if not fams:
+        return False, [], ""
+    hits = []
+    for k in idx.keys():
+        kf = None
+        for f in fams:
+            if k == f or k.startswith(f + "_") or re.match("^" + re.escape(f) + r"\d", k):
+                kf = f
+                break
+        if not kf:
+            continue
+        if num:
+            # 序号必须一致：optic_block1 ↔ optic1_* / optic01_*，不会把 optic2 当成 optic1
+            if not re.match("^" + re.escape(kf) + r"0*" + re.escape(num) + r"(?:$|[_a-z0-9])", k):
+                continue
+        hits.append(k)
+    if not hits:
+        return False, [], ""
+    srcs = sorted({s for k in hits for s in idx[k]})
+    return True, ["family:" + ",".join(sorted(hits)[:4])] + srcs, "family"
+
+
+# 部件名主干 → 3D 模型节点名族（飞机/直升机的伤害模型名与模型节点名经常不同词）
+_PART3D_FAMILY = {
+    "cannon": ("gun", "cannon", "mgun"),
+    "mgun": ("mg", "mgun", "gun", "machinegun"),
+    "machinegun": ("mg", "machinegun", "gun"),
+    "optic_block": ("optic",),
+    "optical_block": ("optic", "optical"),
+    "optic": ("optic", "optical"),
+    "cockpit_countrol": ("cockpit", "pilot"),
+    "cockpit_control": ("cockpit", "pilot"),
+    "cockpit": ("cockpit", "pilot"),
+    "electronic_block": ("electronic",),
+    "electronic_equipment": ("electronic",),
+    "electronic": ("electronic",),
+    "engine": ("engine", "eng"),
+    "transmission": ("transmission",),
+    "apu": ("apu",),
+    "propeller_shaft": ("prop", "rotor"),
+    "propeller": ("prop", "rotor"),
+    "rotor": ("rotor", "prop"),
+    "radar": ("radar",),
+    "ircm": ("ircm",),
+    "oil": ("oil",),
+    "tank": ("tank",),
+    "tail": ("tail",),
+    "wing": ("wing",),
+    "fin": ("fin",),
+    "fuse": ("fuse",),
+    "gear": ("gear", "wheel"),
+    "armor": ("armor", "blister"),
+    "turret": ("turret",),
+    "gun": ("gun",),
+}
 
 
 # ------------------------------------------------------------------ 网格

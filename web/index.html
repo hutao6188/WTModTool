@@ -21,15 +21,20 @@
 <style>
 :root{
 /* ===== B 设计系统 Token（WinUI 3 / Fluent）===== */
---color-bg-canvas:#f3f3f3; --color-bg-surface:#ffffff; --color-bg-subtle:#f9f9f9; --color-bg-muted:#ededed;
---color-text-primary:#1b1b1b; --color-text-secondary:#5d5d5d; --color-text-tertiary:#8a8a8a; --color-text-disabled:#b4b4b4;
---color-border-subtle:rgba(0,0,0,.06); --color-border-default:#e0e0e0; --color-border-hover:#8a8a8a; --color-border-focus:#005fb8;
---color-brand-primary:#005fb8; --color-brand-hover:#0078d4; --color-brand-active:#005a9e; --color-brand-subtle:#e6f0f8;
---color-status-success:#0f7b0f; --color-status-success-bg:#e6f4e6;
---color-status-warning:#9d5d00; --color-status-warning-bg:#fff4e0;
---color-status-danger:#c42b1c;  --color-status-danger-bg:#fbe7e4;
---color-status-info:#0078d4;    --color-status-info-bg:#e6f0f8;
---radius-sm:4px; --radius-md:8px; --radius-lg:12px;
+--color-bg-canvas:#eef2f8; --color-bg-surface:#ffffff; --color-bg-subtle:#f6f8fc; --color-bg-muted:#e8eef7;
+--color-text-primary:#0f1b2d; --color-text-secondary:#46566c; --color-text-tertiary:#75859a; --color-text-disabled:#a3b0c0;
+--color-border-subtle:rgba(18,38,74,.08); --color-border-default:#d5deea; --color-border-hover:#7e8ea5; --color-border-focus:#0a5ad4;
+--color-brand-primary:#0b5ed7; --color-brand-hover:#0a52bf; --color-brand-active:#0847a3; --color-brand-subtle:#e7f0ff;
+--color-status-success:#0c7a43; --color-status-success-bg:#e2f6ec;
+--color-status-warning:#a85b00; --color-status-warning-bg:#fff1d9;
+--color-status-danger:#c62828;  --color-status-danger-bg:#fdeaea;
+--color-status-info:#0a66c2;    --color-status-info-bg:#e7f2fd;
+--radius-sm:6px; --radius-md:10px; --radius-lg:14px;
+/* 阴影 / 品牌光晕：卡片层级与主按钮共用，不在组件里散写 rgba */
+--shadow-1:0 1px 2px rgba(16,36,68,.06),0 2px 6px rgba(16,36,68,.05);
+--shadow-2:0 4px 10px rgba(16,36,68,.08),0 12px 28px rgba(16,36,68,.08);
+--shadow-primary:0 2px 6px rgba(11,94,215,.30),0 6px 16px rgba(11,94,215,.18);
+--tint-brand:color-mix(in srgb,var(--color-brand-primary) 10%,transparent);
 /* ===== 间距 / 字号 / 控件尺寸 Token（全站一套，组件不要再写死 px）===== */
 --sp-1:2px; --sp-2:4px; --sp-3:6px; --sp-4:8px; --sp-5:10px; --sp-6:12px; --sp-7:14px; --sp-8:16px;
 --font-2xs:10.5px; --font-xs:11px; --font-sm:12px; --font-md:12.5px; --font-base:13px;
@@ -45,14 +50,18 @@
 }
 /* 深色主题（适配系统深色 / 手动切换，改全页面） */
 html.dark{
---color-bg-canvas:#202020; --color-bg-surface:#2b2b2b; --color-bg-subtle:#1f1f1f; --color-bg-muted:#383838;
---color-text-primary:#ffffff; --color-text-secondary:#c9c9c9; --color-text-tertiary:#8a8a8a; --color-text-disabled:#5f5f5f;
---color-border-subtle:rgba(255,255,255,.08); --color-border-default:#3c3c3c; --color-border-hover:#6b6b6b; --color-border-focus:#60cdff;
---color-brand-primary:#60cdff; --color-brand-hover:#4cc2ff; --color-brand-active:#3aa8e0; --color-brand-subtle:#1e2a33;
---color-status-success:#6ccb5f; --color-status-success-bg:#0f2b12;
---color-status-warning:#fce100; --color-status-warning-bg:#3a2f00;
---color-status-danger:#ff99a4; --color-status-danger-bg:#3b141a;
---color-status-info:#60cdff; --color-status-info-bg:#12222d;
+--color-bg-canvas:#12161d; --color-bg-surface:#1b222c; --color-bg-subtle:#161c24; --color-bg-muted:#293242;
+--color-text-primary:#f3f6fb; --color-text-secondary:#c2cedd; --color-text-tertiary:#8e9bad; --color-text-disabled:#5b6879;
+--color-border-subtle:rgba(255,255,255,.07); --color-border-default:#323c4c; --color-border-hover:#70839b; --color-border-focus:#7cc4ff;
+--color-brand-primary:#6cbaff; --color-brand-hover:#8dcdff; --color-brand-active:#4aa9f2; --color-brand-subtle:#15293c;
+--color-status-success:#5fd98e; --color-status-success-bg:#0f2b1d;
+--color-status-warning:#ffc357; --color-status-warning-bg:#3a2a0e;
+--color-status-danger:#ff8f8f; --color-status-danger-bg:#3a181c;
+--color-status-info:#6cbaff; --color-status-info-bg:#122535;
+--shadow-1:0 1px 2px rgba(0,0,0,.45),0 2px 8px rgba(0,0,0,.30);
+--shadow-2:0 6px 18px rgba(0,0,0,.42),0 16px 36px rgba(0,0,0,.35);
+--shadow-primary:0 2px 8px rgba(0,0,0,.50),0 8px 20px rgba(0,0,0,.40);
+--tint-brand:color-mix(in srgb,var(--color-brand-primary) 14%,transparent);
 --q:#a78bfa;
 }
 /* 按钮状态（ref-02）：Focus-visible 必须有可见描边 */
@@ -91,6 +100,11 @@ h1{font-size:var(--font-lg);margin:0;font-weight:600;white-space:nowrap}
 .hdr-icon{padding:var(--btn-pad-y) var(--sp-5)}
 .hdr-danger{color:var(--bad)}
 .hdr-danger:hover:not(:disabled){background:var(--color-status-danger-bg);border-color:var(--bad)}
+/* 安装按钮「为什么不能点」：无待写入改动 / 服务端忙 / 页面自检失败 三种状态区分开
+   （以前三种都只表现为一个灰按钮，玩家只能猜） */
+#installWhy{color:var(--warn);font-size:var(--font-xs);white-space:nowrap;
+  max-width:380px;overflow:hidden;text-overflow:ellipsis}
+#installWhy.hard{color:var(--bad)}
 @media (max-width:1240px){
   .hdr-row{column-gap:var(--sp-7);row-gap:var(--sp-3)}
   .hdr-grp{padding:0}
@@ -168,6 +182,10 @@ font-size:12px;cursor:pointer;color:var(--dim)}
 /* ---- 科技树视图 ---- */
 .ttree{display:flex;gap:10px;align-items:stretch;height:100%;min-height:0}
 .tt-scroll{flex:1;overflow:auto;min-width:0;min-height:0}
+/* 问题 1：自定义/跨国载具栏要占满一整行、树在下面继续滚动（.ttree 是 flex 行，不能直接塞进去） */
+.tt-custom-wrap{display:flex;flex-direction:column;height:100%;min-height:0}
+.tt-custom-strip{margin:0 0 8px;padding:8px 10px;border:1px solid var(--color-status-warning-bg,#5b4a20);border-radius:10px;background:rgba(245,158,11,.08)}
+.tt-custom-strip .ttv{min-width:230px;max-width:360px;flex:0 0 auto}
 /* 列表视图：容器占满内容区并内部滚动；行样式沿用老版本（.u / .rk-group / .rk-head 全局样式），
    只在列表里补 hover / 选中背景，不改排列方式 */
 .tt-list{height:100%;overflow:auto;min-height:0;padding:2px 4px 12px}
@@ -409,29 +427,29 @@ th,td{border-bottom:1px solid var(--color-border-subtle)}
 #tree{background:var(--color-bg-surface)}
 #tree .ti{color:var(--color-text-primary)}
 #tree .ti:hover{background:var(--color-bg-subtle)}
-#tree .ti.on{background:#dbeafe;color:#172554}
+#tree .ti.on{background:var(--color-brand-subtle);color:var(--color-text-primary)}
 .belt .bh{background:var(--color-bg-subtle);color:var(--color-text-primary)}
 .belt .bh .id{color:var(--color-text-primary)}
 .seg{background:var(--color-bg-subtle)}
 #dlg{background:var(--color-bg-surface);box-shadow:0 12px 40px rgba(15,23,42,.18)}
-.alert.info{background:var(--color-status-info-bg);border-color:#bae6fd;color:#075985}
-.alert{background:#fef3c7;border-color:#fcd34d;color:#92400e}
-.badge{background:#e2e8f0;color:#334155}
-.badge.ok{background:#dcfce7;color:#166534}
-.badge.warn{background:#fef3c7;color:#92400e}
-.badge.bad{background:#fee2e2;color:#991b1b}
-.tag{background:#e2e8f0;color:#334155}
-.tag.q{background:#ede9fe;color:#3b0d8f}
-.tag.bad{background:#fee2e2;color:#991b1b}
-.tag.ok{background:#dcfce7;color:#166534}
-.tag.mis{background:#fef3c7;color:#92400e}
-.hp-map{border:1px solid var(--line);border-radius:12px;background:#f8fafc;overflow:hidden}
+.alert.info{background:var(--color-status-info-bg);border-color:var(--color-status-info);color:var(--color-status-info)}
+.alert{background:var(--color-status-warning-bg);border-color:var(--color-status-warning);color:var(--color-status-warning)}
+.badge{background:var(--color-bg-muted);color:var(--color-text-secondary)}
+.badge.ok{background:var(--color-status-success-bg);color:var(--color-status-success)}
+.badge.warn{background:var(--color-status-warning-bg);color:var(--color-status-warning)}
+.badge.bad{background:var(--color-status-danger-bg);color:var(--color-status-danger)}
+.tag{background:var(--color-bg-muted);color:var(--color-text-secondary)}
+.tag.q{background:var(--color-brand-subtle);color:var(--color-brand-primary)}
+.tag.bad{background:var(--color-status-danger-bg);color:var(--color-status-danger)}
+.tag.ok{background:var(--color-status-success-bg);color:var(--color-status-success)}
+.tag.mis{background:var(--color-status-warning-bg);color:var(--color-status-warning)}
+.hp-map{border:1px solid var(--line);border-radius:12px;background:var(--color-bg-subtle);overflow:hidden}
 .hp-map svg{display:block;width:100%;height:auto}
 .hp-row{display:flex;gap:10px;align-items:flex-start;border-top:1px dashed var(--line);padding:8px 0;flex-wrap:wrap}
 .hp-row:first-child{border-top:0}
 .hp-row .hp-idx{font-family:Consolas,monospace;font-weight:600;min-width:56px}
 .hp-chips{display:flex;gap:5px;flex-wrap:wrap}
-.hp-chip{display:inline-flex;align-items:center;gap:2px;padding:2px 7px;border-radius:99px;font-size:11px;background:#e2e8f0;color:#334155;border:1px solid transparent;cursor:default;max-width:100%}
+.hp-chip{display:inline-flex;align-items:center;gap:2px;padding:2px 7px;border-radius:99px;font-size:11px;background:var(--color-bg-muted);color:var(--color-text-secondary);border:1px solid transparent;cursor:default;max-width:100%}
 .hp-ico{width:24px;height:18px;object-fit:contain;flex:none;margin-right:4px;vertical-align:-4px}
 /* 预设编组：紧凑图标行（游戏挂载界面风格） */
 .hp-icons{display:inline-flex;align-items:center;gap:3px;flex-wrap:wrap;max-width:100%}
@@ -466,14 +484,45 @@ button.sm.danger:hover{background:#fee2e2}
 .changelog h4{margin:12px 0 4px;font-size:13px;color:var(--color-brand-primary);border-left:3px solid var(--color-brand-primary);padding-left:8px}
 .changelog h5{margin:10px 0 4px;font-size:12.5px;font-weight:600;color:var(--color-text-primary)}
 .changelog .announce{margin:8px 0 6px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--color-bg-subtle)}
-.changelog .announce-t{margin:0 0 4px;font-size:14px;font-weight:800;color:#e5484d}
-.changelog h5.notice-red{color:#e5484d;font-weight:800;border-left:3px solid #e5484d;padding-left:8px}
-.changelog ul.notice-red li{color:#e5484d;font-weight:600}
+.changelog .announce-t{margin:0 0 4px;font-size:14px;font-weight:800;color:var(--color-status-danger)}
+.changelog h5.notice-red{color:var(--color-status-danger);font-weight:800;border-left:3px solid var(--color-status-danger);padding-left:8px}
+.changelog ul.notice-red li{color:var(--color-status-danger);font-weight:600}
 .changelog .announce p{margin:0;font-size:12.5px;line-height:1.6;color:var(--color-text-primary)}
-.changelog .announce .warn{color:var(--color-status-error,#d33);font-weight:600}
+.changelog .announce .warn{color:var(--color-status-danger);font-weight:600}
 .changelog .sign{margin-top:10px;font-size:12px;color:var(--dim);text-align:right}
 .changelog ul{margin:0 0 0 18px;padding:0}
 .changelog li{margin:4px 0;font-size:12.5px;line-height:1.55;color:var(--color-text-primary)}
+/* ===== 更新日志：分页导航 + 「详情」二级弹窗（盖在 #dlg 之上，内部滚动） ===== */
+.cl-detailbar{display:flex;justify-content:center;margin:14px 0 2px}
+.cl-pager{display:flex;align-items:center;gap:8px;margin-top:12px;padding-top:12px;
+  border-top:1px solid var(--color-border-default)}
+.cl-pager .sp{flex:1}
+.cl-pager .cl-pos{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}
+.cld-mask{position:fixed;inset:0;background:rgba(15,23,42,.45);display:none;z-index:70}
+.cld-mask.open{display:block}
+.cld{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);display:none;z-index:71;
+  width:min(780px,92vw);max-height:80vh;flex-direction:column;overflow:hidden;
+  background:var(--color-bg-surface);border:1px solid var(--color-border-default);
+  border-radius:12px;box-shadow:var(--shadow-2)}
+.cld.open{display:flex}
+.cld-head{display:flex;align-items:center;gap:8px;padding:10px 14px;
+  border-bottom:1px solid var(--color-border-subtle);background:var(--color-bg-subtle)}
+.cld-head h4{margin:0;flex:1;font-size:14px;font-weight:700;color:var(--color-text-primary)}
+.cld-close{width:26px;height:26px;padding:0;line-height:1;border-radius:6px;background:transparent;
+  border:1px solid var(--color-border-default);color:var(--color-text-secondary);cursor:pointer}
+.cld-close:hover{background:var(--color-status-danger-bg);border-color:var(--color-status-danger);
+  color:var(--color-status-danger)}
+.cld-body{min-height:0;max-height:calc(80vh - 48px);overflow:auto;padding:12px 18px 16px;
+  scrollbar-width:thin}
+.cld-body .changelog h5{margin:10px 0 4px}
+.cld-body .changelog h5.cld-sub{margin:12px 0 4px;font-size:12.5px;font-weight:700;color:var(--color-text-primary)}
+.cld-body table{width:100%;border-collapse:collapse;margin:6px 0 10px;font-size:12px}
+.cld-body th,.cld-body td{border:1px solid var(--color-border-subtle);padding:4px 8px;
+  text-align:left;vertical-align:top}
+.cld-body th{background:var(--color-bg-subtle);color:var(--color-text-secondary);font-weight:600;
+  position:static;z-index:auto}
+.cld-body p{margin:4px 0 6px;font-size:12.5px;line-height:1.6;color:var(--color-text-primary)}
+.cld-body code{font-size:11.5px}
 .hp-layer{margin:4px 0;padding:5px 8px;border-left:3px solid var(--color-status-info);border-radius:4px;background:var(--color-bg-subtle)}
 .hp-layer-tag{font-size:10px;padding:1px 6px;border-radius:99px;background:var(--card);color:var(--dim);margin-right:6px;border:1px solid var(--line);white-space:nowrap}
 .hp-layer-tag.rack{background:var(--color-brand-primary);color:#fff;border-color:transparent}
@@ -506,9 +555,14 @@ padding:6px 9px;border-radius:8px;background:var(--color-bg-surface);margin:5px 
 #v3d{position:relative;height:min(64vh,620px);border:1px solid var(--color-border-default);
   border-radius:12px;overflow:hidden;background:var(--color-bg-subtle)}
 #v3d .view3d-canvas{display:block;width:100%;height:100%;outline:none}
-#v3d .v3d-ov{position:absolute;left:var(--sp-5);top:var(--sp-5);display:flex;flex-wrap:wrap;
-  gap:var(--sp-3);row-gap:var(--sp-3);max-width:calc(100% - 2*var(--sp-5));z-index:2}
-#v3d .v3d-ov button{background:var(--color-bg-surface);color:var(--color-text-primary);border:1px solid var(--color-border-default);box-shadow:0 1px 3px rgba(0,0,0,.25);margin:0}
+/* 3D 视图控制条：普通文档流里的一条工具条（画布上方）。
+   以前是绝对定位盖在画布左上角（.v3d-ov, left/top=10px），在窄容器/圆角 overflow 下会被裁掉一截，
+   也容易压住模型；现在放回正常布局，永远不会被裁，也不挡模型。 */
+.v3d-viewbar{display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap;
+  margin:0 0 var(--sp-4);padding:var(--sp-3) var(--sp-4);border:1px solid var(--color-border-default);
+  border-radius:8px;background:var(--color-bg-subtle)}
+.v3d-viewbar .lb{color:var(--color-text-secondary);font-size:12px;min-width:30px}
+.v3d-viewbar button{margin:0}
 #v3d .v3d-msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
   color:var(--color-text-secondary);font-size:13px;text-align:center;padding:24px;pointer-events:none}
 /* 筛选栏 */
@@ -528,6 +582,43 @@ padding:6px 9px;border-radius:8px;background:var(--color-bg-surface);margin:5px 
 .v3d-cb{display:inline-flex;align-items:center;gap:4px;color:var(--color-text-primary);font-size:12px;cursor:pointer}
 .v3d-cb:hover{color:var(--color-brand-primary)}
 .v3d-cb input{margin:0}
+/* 筛选头：一句人话说明 + 重置入口 */
+.v3d-fhead{display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap;margin:0 0 var(--sp-3)}
+.v3d-fhead .sp{flex:1}
+.v3d-frow .chip .cnt{display:inline-block;min-width:12px;margin-left:3px;font-size:10.5px;
+  opacity:.7;font-variant-numeric:tabular-nums}
+/* 高级（渲染层 / 车体位置）：默认收起，避免和「部位」并列成两排勾选 */
+.v3d-adv{margin-top:var(--sp-4);padding-top:var(--sp-3);border-top:1px dashed var(--color-border-subtle)}
+.v3d-adv>summary{cursor:pointer;font-size:12px;color:var(--color-text-secondary)}
+.v3d-adv>summary:hover{color:var(--color-brand-primary)}
+.v3d-adv[open]>summary{margin-bottom:var(--sp-3)}
+/* 当前高亮条：和筛选分开，永远带「清除高亮」出口 */
+.v3d-hl{display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap;
+  margin:0 0 var(--sp-4);padding:var(--sp-4) var(--sp-5);border:1px solid var(--color-border-default);
+  border-radius:10px;background:var(--color-bg-surface);font-size:12.5px}
+.v3d-hl .sp{flex:1}
+.v3d-hl .hl-on{color:var(--color-text-primary)}
+.v3d-hl .v3d-hl-t{color:var(--color-text-primary);font-size:12.5px}
+.v3d-hl .v3d-hl-sub{color:var(--color-text-tertiary);font-size:11.5px;margin-left:4px}
+/* 按部位聚合的层列表：部位标题一行，层行缩进 + 左侧连接线 */
+.v3d-lay-grp{border:1px solid var(--color-border-subtle);border-radius:8px;margin:0 0 var(--sp-3);
+  background:var(--color-bg-surface)}
+.v3d-lay-grp>summary{display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap;cursor:pointer;
+  padding:var(--sp-3) var(--sp-4);font-size:12.5px;list-style:none}
+.v3d-lay-grp>summary::-webkit-details-marker{display:none}
+.v3d-lay-grp>summary .cnt{color:var(--color-text-tertiary);font-size:11px;font-variant-numeric:tabular-nums}
+.v3d-lay-grp>summary .v3d-note{color:var(--color-text-tertiary);font-size:11px}
+.v3d-lay-grp>summary .sp{flex:1}
+.v3d-lay-grp[open]>summary{border-bottom:1px solid var(--color-border-subtle)}
+#v3d-list .v3d-lay-list{margin:0 0 var(--sp-2);padding:var(--sp-1) 0 var(--sp-2) var(--sp-5);
+  border-left:2px solid var(--color-border-subtle);margin-left:var(--sp-5)}
+#v3d-list .v3d-lay-list .it{display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap;
+  padding:4px 6px;font-size:12px;border-bottom:1px dashed var(--color-border-subtle)}
+#v3d-list .v3d-lay-list .it:last-child{border-bottom:0}
+#v3d-list .v3d-lay-list .it.on{border-left:2px solid var(--color-brand-primary);margin-left:-2px}
+#v3d-list .v3d-lay-list .lay-name{font-family:monospace;font-size:11.5px}
+#v3d-list .v3d-lay-list .lay-meta{color:var(--color-text-tertiary);font-size:11px;
+  font-variant-numeric:tabular-nums}
 /* 图例：四层 + 车体底图 */
 .v3d-legend{position:absolute;right:10px;bottom:10px;padding:6px 9px;border:1px solid var(--color-border-default);
   border-radius:8px;background:var(--color-bg-surface);color:var(--color-text-secondary);
@@ -543,7 +634,7 @@ padding:6px 9px;border-radius:8px;background:var(--color-bg-surface);margin:5px 
 #v3d-list{max-height:34vh;overflow:auto;border:1px solid var(--color-border-subtle);border-radius:8px}
 #v3d-list .it{padding:4px 8px;border-bottom:1px solid var(--color-border-subtle);cursor:pointer;font-size:12px}
 #v3d-list .it:hover{background:var(--color-bg-subtle)}
-#v3d-list .it.on{background:#dbeafe;color:#172554;font-weight:600}
+#v3d-list .it.on{background:var(--color-brand-subtle);color:var(--color-brand-primary);font-weight:600}
 #v3d-list .it .cn{color:var(--color-text-secondary);font-size:11px;margin-left:4px}
 .v3d-swatch{display:inline-block;width:10px;height:10px;border-radius:2px;vertical-align:-1px;margin-right:5px}
 .lg-tag{font-size:10.5px;padding:0 5px;border-radius:99px;margin-left:4px;white-space:nowrap}
@@ -673,6 +764,39 @@ td input:not([data-f="class"]):not([data-f="name"]){text-align:right}
 .ammo-cat-body .ammo-sub2>summary::-webkit-details-marker{display:none}
 .ammo-cat-body .ammo-sub2>summary::before{content:'▸';transition:transform .12s;font-size:10px;color:var(--dim)}
 .ammo-cat-body .ammo-sub2[open]>summary::before{transform:rotate(90deg)}
+/* ---- 炸弹细分筛选胶囊（铁炸弹 / 制导炸弹 / 集束弹 / 火箭助推 / 核弹 / 深水炸弹）---- */
+.bomb-filters{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:7px 2px;margin:2px 0 8px;border-bottom:1px dashed var(--line)}
+.bomb-filters .cap{font-size:11.5px;color:var(--dim);margin-right:2px}
+.bomb-chip{padding:2px 10px;border-radius:99px;border:1px solid var(--line);background:var(--card2);cursor:pointer;font-size:12px;color:var(--color-text-primary)}
+.bomb-chip:hover{border-color:var(--acc)}
+.bomb-chip.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.bomb-chip .cnt{font-size:10px;opacity:.75;margin-left:3px}
+
+/* ---- 待写入改动预览（顶栏「已改 N 项」点开）---- */
+#dirtyBadge{cursor:pointer}
+#dirtyBadge:hover{filter:brightness(1.08)}
+#dlg .pending-summary{font-size:12px;color:var(--dim);margin:0 0 4px;line-height:1.6}
+#dlg .pending-list{max-height:54vh;overflow:auto;border-top:1px solid var(--line);margin-top:6px;padding-right:2px}
+.pending-file{margin:8px 0 2px}
+.pending-file>summary{cursor:pointer;list-style:none;display:flex;gap:8px;align-items:center;flex-wrap:wrap;
+  font-size:12.5px;font-weight:600;color:var(--txt);padding:5px 2px;border-bottom:1px dashed var(--line)}
+.pending-file>summary::-webkit-details-marker{display:none}
+.pending-file>summary::before{content:'▸';font-size:10px;color:var(--dim);transition:transform .12s}
+.pending-file[open]>summary::before{transform:rotate(90deg)}
+.pending-file .mono{font-size:10.5px;color:var(--dim);font-family:Consolas,monospace;overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.pending-file .cnt{font-weight:400;font-size:11px;color:var(--dim)}
+.pending-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;
+  padding:4px 2px;border-bottom:1px solid var(--line)}
+.pending-row:hover{background:var(--card2)}
+.pending-field{font-family:Consolas,monospace;font-size:11.5px;color:var(--txt);min-width:0;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pending-vals{font-size:12px;display:flex;gap:5px;align-items:center;flex-wrap:wrap;justify-content:flex-end;max-width:340px}
+.pending-old{color:var(--color-status-danger);text-decoration:line-through;text-decoration-thickness:1px;word-break:break-all}
+.pending-arrow{color:var(--dim)}
+.pending-new{color:var(--color-status-success);font-weight:600;word-break:break-all}
+.pending-empty{padding:20px;text-align:center;color:var(--dim)}
+.pending-note{font-size:11.5px;color:var(--dim);margin:6px 0 0;line-height:1.6}
 
 /* ---- 电子模块页（勾选子模块）---- */
 .ee-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:8px;padding:10px 14px}
@@ -717,9 +841,8 @@ td input:not([data-f="class"]):not([data-f="name"]){text-align:right}
   header{padding:var(--sp-4) var(--sp-5);gap:var(--sp-3)}
   #q{width:auto!important;flex:1 1 150px;min-width:120px;max-width:260px}
   .free-notice{font-size:var(--font-xs);white-space:normal;line-height:1.4;flex:0 1 auto;min-width:0;max-width:100%}
-  /* 3D 控制条：按钮按两列换行，靠 gap 保持行/列间距，不贴边 */
-  #v3d .v3d-ov{left:var(--sp-4);top:var(--sp-4);right:var(--sp-4);max-width:none;gap:var(--sp-3)}
-  #v3d .v3d-ov button{flex:1 1 calc(50% - var(--sp-3));min-width:96px;justify-content:center;text-align:center}
+  /* 3D 控制条：按钮自动换行，靠 gap 保持行/列间距，不贴边 */
+  .v3d-viewbar{padding:var(--sp-3) var(--sp-3);gap:var(--sp-3)}
 }
 /* ===== 滚动条：细条 + 主题色，避免默认白条突兀（长列表统一）===== */
 #side,#unitlist,#tabbox,.tt-scroll,.tt-list,.tt-prem,.tt-grp-pop,.ammo-shells,.ammo-cat-body,
@@ -883,6 +1006,226 @@ td input:not([data-f="class"]):not([data-f="name"]){text-align:right}
 .cmp-vit-m{font-size:var(--font-xs);color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cmp-legend{display:flex;gap:var(--sp-7);flex-wrap:wrap;font-size:var(--font-sm);margin:0 0 var(--sp-3);color:var(--dim)}
 .cmp-legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+
+/* ============================================================================
+   UI 视觉精修 v3.1（只做样式：颜色 token / 层级 / 重点操作 / 空态 / 密度）
+   · 颜色只引用 :root 语义 token 与阴影 token，不在组件里新增零散色值
+   · 浅色 + 深色共用同一套规则，靠 html.dark 的 token 自动换肤
+   ========================================================================= */
+
+/* ---------- 1. 基础：底色 / 卡片 / 文字层级 ---------- */
+body{background:var(--color-bg-canvas);color:var(--color-text-primary);font-size:var(--font-base);line-height:1.6}
+#layout{background:var(--color-bg-canvas)}
+#side{background:var(--color-bg-surface)}
+header{box-shadow:var(--shadow-1);border-bottom-color:var(--color-border-subtle);z-index:30}
+#bar{background:var(--color-bg-surface);border-top-color:var(--color-border-subtle)}
+h1{font-size:17px;font-weight:700;letter-spacing:.2px;color:var(--color-text-primary)}
+h1 .badge{background:var(--color-brand-subtle);color:var(--color-brand-primary);font-weight:700;letter-spacing:.3px}
+.hint{color:var(--color-text-tertiary)}
+.card{background:var(--color-bg-surface);border:1px solid var(--color-border-subtle);
+  border-radius:var(--radius-lg);box-shadow:var(--shadow-1);padding:14px 16px;margin-bottom:14px}
+.card h3{font-size:15px;font-weight:700;letter-spacing:.2px;color:var(--color-text-primary);
+  margin:0 0 10px;padding-bottom:9px;border-bottom:1px solid var(--color-border-subtle)}
+.card h3 .sub{font-size:var(--font-sm);font-weight:500;color:var(--color-text-tertiary)}
+.toolbar{margin-bottom:12px}
+th{background:var(--color-bg-subtle);color:var(--color-text-secondary);font-size:12px;font-weight:600;
+  letter-spacing:.2px;padding:6px 8px;border-bottom:1px solid var(--color-border-default)}
+td{font-size:12.5px;padding:5px 8px;border-bottom:1px solid var(--color-border-subtle)}
+#tabbox tbody tr:nth-child(even)>td,
+#dlg tbody tr:nth-child(even)>td{background:color-mix(in srgb,var(--color-bg-subtle) 72%,transparent)}
+#tabbox tbody tr:hover>td,
+#dlg tbody tr:hover>td{background:var(--color-brand-subtle)}
+#tabbox tbody tr.hl>td,
+#dlg tbody tr.hl>td{background:var(--color-bg-subtle)}
+
+/* ---------- 2. 顶栏：品牌 / 分组 / 重点操作 ---------- */
+.hdr-grp + .hdr-grp{border-left-color:var(--color-border-subtle)}
+.hdr-grp.hdr-hint{color:var(--color-text-tertiary);font-size:var(--font-xs)}
+#q{background:var(--color-bg-subtle);border-color:var(--color-border-subtle);min-height:32px}
+#q:focus{background:var(--color-bg-surface);border-color:var(--color-brand-primary);
+  box-shadow:0 0 0 3px var(--color-brand-subtle)}
+.decl-pill{background:var(--color-bg-subtle);border-color:var(--color-border-subtle)}
+.free-notice{color:var(--color-status-danger);font-weight:600}
+.support-bubble{border-left-color:var(--color-border-subtle)}
+.badge{background:var(--color-bg-muted);color:var(--color-text-secondary);font-size:11.5px;font-weight:500;
+  letter-spacing:.2px;padding:2px 9px}
+.badge.ok{background:var(--color-status-success-bg);color:var(--color-status-success);font-weight:600}
+.badge.warn{background:var(--color-status-warning-bg);color:var(--color-status-warning);font-weight:600}
+.badge.bad{background:var(--color-status-danger-bg);color:var(--color-status-danger);font-weight:600}
+.mode-switch{background:var(--color-bg-muted);border-color:var(--color-border-subtle)}
+.mode-switch button.on{background:var(--color-bg-surface);color:var(--color-brand-primary);
+  border-color:var(--color-border-subtle);box-shadow:var(--shadow-1)}
+button.primary{background:var(--color-brand-primary);border-color:var(--color-brand-primary);color:#fff;
+  font-weight:700;letter-spacing:.2px}
+button.primary:hover:not(:disabled){background:var(--color-brand-hover);border-color:var(--color-brand-hover);
+  box-shadow:var(--shadow-primary);transform:translateY(-1px)}
+button.primary:active:not(:disabled){background:var(--color-brand-active);transform:translateY(0)}
+/* 主操作：实心实色 + 品牌光晕；次操作：透明描边（停止用危险色描边，不用实心抢主按钮） */
+#btnInstall{min-height:34px;padding:7px 20px;font-size:14px}
+#btnInstall:not(:disabled){box-shadow:var(--shadow-primary)}
+#btnInstall:disabled{opacity:.42;box-shadow:none}
+#btnStop{min-height:34px;padding:7px 16px;background:transparent;color:var(--color-status-danger);
+  border:1px solid var(--color-border-default);font-weight:600}
+#btnStop:hover:not(:disabled){background:var(--color-status-danger-bg);
+  border-color:var(--color-status-danger);color:var(--color-status-danger)}
+#dirtyBadge{font-weight:600}
+.more-menu{box-shadow:var(--shadow-2)}
+.more-menu button:hover{background:var(--color-brand-subtle);border-color:var(--color-brand-subtle)}
+.more-menu .menu-danger{color:var(--color-status-danger)}
+.more-menu .menu-danger:hover{background:var(--color-status-danger-bg);border-color:var(--color-status-danger)}
+
+/* ---------- 3. 一级图标栏 / 左侧筛选 ---------- */
+#rail{background:var(--color-bg-subtle);border-right:1px solid var(--color-border-subtle);
+  gap:4px;padding:8px 4px}
+.rail-btn{border-radius:10px;color:var(--color-text-secondary);padding:8px 2px}
+.rail-btn .ri{font-size:18px}
+.rail-btn:hover{background:var(--color-bg-muted);color:var(--color-text-primary)}
+.rail-btn.on{background:var(--color-brand-subtle);color:var(--color-brand-primary);
+  border-color:var(--color-brand-subtle);box-shadow:none;font-weight:700}
+/* 设置：钉在图标栏最底部（和上面几个"栏目/动作"拉开距离，固定位置好找）
+   注意留出底部状态栏 #bar(26px) 的高度，否则按钮会被状态栏压掉半截 */
+.rail-btn.rail-end{margin-top:auto;border-top:1px solid var(--color-border-subtle);
+  padding-top:10px;margin-bottom:30px;border-radius:10px}
+#side .filters{padding:10px 12px;gap:8px;background:var(--color-bg-subtle);
+  border-bottom:1px solid var(--color-border-subtle)}
+.segbar{background:var(--color-bg-surface);border-color:var(--color-border-subtle)}
+.segbar button.on{background:var(--color-brand-subtle);border-color:var(--color-brand-primary);
+  color:var(--color-brand-primary);box-shadow:none}
+.chip{background:var(--color-bg-surface);border-color:var(--color-border-subtle);color:var(--color-text-secondary)}
+.chip.on{background:var(--color-brand-primary);border-color:var(--color-brand-primary);color:#fff}
+/* 列表视图：行分隔 + 选中态 */
+.u{padding:8px 12px;border-bottom:1px solid var(--color-border-subtle)}
+.u:hover{background:var(--color-bg-subtle)}
+.u.on{background:var(--color-brand-subtle);border-left:3px solid var(--color-brand-primary);padding-left:9px}
+.u .n{font-size:13px;font-weight:600;color:var(--color-text-primary)}
+.u .i{color:var(--color-text-tertiary)}
+
+/* ---------- 4. 页签 / 面包屑 ---------- */
+#tabs{padding:0 18px;border-bottom-color:var(--color-border-subtle);background:var(--color-bg-surface)}
+#tabs button{color:var(--color-text-tertiary);font-weight:500}
+#tabs button:hover{background:var(--color-bg-subtle);color:var(--color-text-primary)}
+#tabs button.on{color:var(--color-brand-primary);border-bottom-color:var(--color-brand-primary);font-weight:700}
+#tabGroups button.on{background:var(--color-brand-subtle);border-color:var(--color-brand-subtle);color:var(--color-brand-primary)}
+.crumbs{color:var(--color-text-tertiary)}
+.crumbs b{color:var(--color-text-primary)}
+.crumbs .cprev:hover{background:var(--color-brand-subtle);color:var(--color-brand-primary)}
+
+/* ---------- 5. 科技树空态：国家选择页 / 无科技树数据 ---------- */
+.tt-pick{flex:1;min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:16px;padding:48px 24px;text-align:center;background:var(--color-bg-canvas)}
+.tt-pick{background:
+  radial-gradient(760px 460px at 50% 44%,var(--tint-brand),transparent 70%),
+  repeating-linear-gradient(0deg,transparent 0 47px,color-mix(in srgb,var(--color-border-default) 32%,transparent) 47px 48px),
+  repeating-linear-gradient(90deg,transparent 0 47px,color-mix(in srgb,var(--color-border-default) 32%,transparent) 47px 48px),
+  linear-gradient(180deg,var(--color-bg-surface),var(--color-bg-canvas))}
+.tt-pick::before{content:'';display:block;width:64px;height:3px;border-radius:99px;flex:none;
+  background:linear-gradient(90deg,transparent,var(--color-brand-primary),transparent);opacity:.55}
+.tt-pick-h{font-size:20px;font-weight:700;letter-spacing:.2px;color:var(--color-text-primary);margin:0}
+.tt-pick:has(.tt-pick-grid) .tt-pick-h::after{content:'选择国家进入对应科技树 · 车种可在上方切换';display:block;
+  margin-top:9px;font-size:13px;font-weight:400;letter-spacing:0;color:var(--color-text-tertiary)}
+.tt-pick-grid{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;max-width:1080px;margin-top:2px}
+.tt-pick-btn{display:inline-flex;align-items:center;gap:9px;font-size:14px;font-weight:600;
+  padding:12px 22px;border-radius:12px;border:1px solid var(--color-border-default);
+  background:var(--color-bg-surface);color:var(--color-text-primary);box-shadow:var(--shadow-1);
+  transition:transform .12s,border-color .12s,box-shadow .12s,background .12s}
+.tt-pick-btn::before{content:'';width:8px;height:8px;border-radius:50%;flex:none;
+  background:var(--color-brand-primary);opacity:.8}
+.tt-pick-btn:hover{border-color:var(--color-brand-primary);background:var(--color-brand-subtle);
+  box-shadow:var(--shadow-2);transform:translateY(-2px)}
+html.dark .tfb>i{opacity:.24}
+
+/* ---------- 6. 弹药库：卡片密度 / 分组层级 ---------- */
+.ammo-nav{background:var(--color-bg-canvas);border-bottom-color:var(--color-border-subtle);gap:6px;padding:8px 2px}
+.ammo-nav-btn{background:var(--color-bg-surface);border-color:var(--color-border-subtle);
+  font-size:12.5px;padding:5px 12px;box-shadow:var(--shadow-1)}
+.ammo-nav-btn:hover{border-color:var(--color-brand-primary);background:var(--color-bg-surface)}
+.ammo-nav-btn .cnt{color:var(--color-text-tertiary)}
+#tabbox .ammo-cat{background:var(--color-bg-subtle);border:1px solid var(--color-border-subtle);
+  border-radius:var(--radius-lg);box-shadow:var(--shadow-1);margin:0 0 14px}
+#tabbox .ammo-cat>summary{top:35px;padding:11px 16px;font-size:15px;font-weight:700;letter-spacing:.2px;
+  color:var(--color-text-primary);border-bottom:1px solid var(--color-border-subtle);
+  border-radius:var(--radius-lg) var(--radius-lg) 0 0;background:var(--color-bg-surface)}
+#tabbox .ammo-cat>summary .cnt{font-size:12px;font-weight:500;color:var(--color-text-tertiary)}
+#tabbox .ammo-cat-body{padding:10px 16px 16px}
+.bomb-filters{border-bottom-color:var(--color-border-subtle)}
+.bomb-chip{background:var(--color-bg-surface);border-color:var(--color-border-subtle);padding:4px 12px}
+.bomb-chip:hover{background:var(--color-brand-subtle)}
+.bomb-chip.on{background:var(--color-brand-primary);border-color:var(--color-brand-primary);
+  color:#fff;font-weight:600}
+.ammo-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.ammo-card{background:var(--color-bg-surface);border:1px solid var(--color-border-subtle);
+  border-radius:var(--radius-md);padding:10px 9px;gap:5px;min-height:0;box-shadow:var(--shadow-1);
+  transition:transform .12s,border-color .12s,box-shadow .12s}
+.ammo-card:hover{background:var(--color-bg-surface);border-color:var(--color-brand-primary);
+  box-shadow:var(--shadow-2);transform:translateY(-1px)}
+.ammo-card .id{font-size:12.5px;font-weight:700;line-height:1.35;color:var(--color-text-primary)}
+.ammo-card .tags{gap:3px;max-height:46px}
+.ammo-card .tags .tag{font-size:10.5px;padding:1px 6px}
+.ammo-card .wicon,.ammo-card .wicon-slot{width:34px;height:34px}
+.ammo-card button.sm{margin-top:6px}
+#tabbox .ammo-cat-body .ammo-sub{margin:12px 0 6px}
+#tabbox .ammo-cat-body .ammo-sub>summary{font-size:13.5px;font-weight:700;padding:7px 2px 4px;top:79px;
+  color:var(--color-text-primary);border-top:1px solid var(--color-border-subtle);
+  background:var(--color-bg-subtle)}
+#tabbox .ammo-cat-body .ammo-sub:first-child>summary{border-top:0}
+#tabbox .ammo-cat-body .ammo-sub2{margin:8px 0 4px}
+#tabbox .ammo-cat-body .ammo-sub2>summary{font-size:12.5px;font-weight:600;color:var(--color-text-secondary);
+  padding:5px 2px 3px 9px;border-left:2px solid var(--color-brand-subtle)}
+body.view-ammo #tabbox > .card:first-child h3{font-size:18px;border-bottom:0;padding-bottom:0;margin-bottom:4px}
+body.view-ammo #tabbox > .card:first-child h3 .sub{font-size:12.5px}
+html.dark .ammo-card{background:var(--color-bg-surface)}
+html.dark .ammo-card:hover{background:var(--color-bg-surface)}
+
+/* ---------- 7. 弹窗 / 提示 / 其它容器 ---------- */
+#dlg{background:var(--color-bg-surface);border-color:var(--color-border-default);box-shadow:var(--shadow-2)}
+#toast{box-shadow:var(--shadow-2)}
+#wl-tip{box-shadow:var(--shadow-2)}
+#mask{background:color-mix(in srgb,var(--color-text-primary) 55%,transparent)}
+#tree{background:var(--color-bg-subtle);border-color:var(--color-border-subtle)}
+.kv label{color:var(--color-text-tertiary)}
+.eff-preview{background:var(--color-bg-subtle);border-color:var(--color-border-subtle)}
+.armor-sec{background:var(--color-bg-subtle);border-color:var(--color-border-subtle)}
+
+/* ---------- 8. 窄屏保持层级（沿用既有 <=900px 规则） ---------- */
+@media (max-width:1366px){
+  .ammo-grid{grid-template-columns:repeat(auto-fill,minmax(132px,1fr))}
+  .card{padding:12px 14px}
+  .tt-pick{padding:32px 18px}
+  .tt-pick-h{font-size:18px}
+  .tt-pick-btn{padding:10px 18px;font-size:13px}
+}
+</style>
+<!-- ===== 同步进度（「正在同步数据中… N%」）+ 分批渲染辅助样式 =====
+     单独一段，不并进上面 ui-dev 的样式块，避免两边改动互相覆盖。
+     只在真的要解析归档（>400ms）时出现，命中缓存秒开时完全不显示。 -->
+<style id="sync-style">
+#syncbar{position:fixed;left:0;right:0;top:0;height:2px;z-index:120;pointer-events:none;
+  background:transparent;opacity:0;transition:opacity .18s}
+#syncbar.on{opacity:1}
+#syncbar>i{display:block;height:100%;width:0%;background:linear-gradient(90deg,#4a90d9,#7fc4ff);
+  transition:width .25s ease-out}
+/* 遮罩用固定的深色半透明（两种主题都好看）；卡片用主题 token（浅色主题下白卡深字） */
+#syncov{position:fixed;inset:0;z-index:119;display:none;align-items:center;justify-content:center;
+  background:rgba(8,14,24,.45);backdrop-filter:blur(2px)}
+#syncov.on{display:flex}
+#syncov .sync-box{min-width:280px;max-width:380px;padding:18px 20px;border-radius:12px;
+  background:var(--card,#fff);color:var(--color-text-primary,#0f1b2d);
+  border:1px solid var(--line,rgba(18,38,74,.12));
+  box-shadow:0 12px 40px rgba(0,0,0,.35);text-align:center}
+#syncov .sync-t{font-size:14px;font-weight:600;letter-spacing:.02em}
+#syncov .sync-s{font-size:12px;color:var(--color-text-tertiary,#75859a);margin-top:6px;line-height:1.5}
+#syncov .sync-track{margin-top:12px;height:6px;border-radius:3px;overflow:hidden;
+  background:color-mix(in srgb,var(--color-text-primary,#0f1b2d) 12%,transparent)}
+#syncov .sync-track>i{display:block;height:100%;width:0%;border-radius:3px;
+  background:linear-gradient(90deg,#4a90d9,#7fc4ff);transition:width .25s ease-out}
+#syncov .sync-pct{margin-top:8px;font-size:12px;font-variant-numeric:tabular-nums;
+  color:var(--color-text-secondary,#46566c)}
+/* 分批渲染：每类先画 1 屏，剩下的点「显示更多」再按帧追加 */
+.ammo-more{display:block;width:100%;grid-column:1/-1;margin:8px 0 2px;padding:7px 10px;border-radius:8px;
+  border:1px dashed var(--line,rgba(18,38,74,.18));background:transparent;
+  color:var(--color-text-secondary,#46566c);font-size:12px;cursor:pointer}
+.ammo-more:hover{color:var(--color-text-primary,#0f1b2d);border-color:#4a90d9}
+.ammo-more[disabled]{opacity:.6;cursor:default}
 </style>
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
@@ -890,7 +1233,7 @@ td input:not([data-f="class"]):not([data-f="name"]){text-align:right}
 </head>
 <body>
 <script>
-window.__WTV='v2.9.8';
+window.__WTV='v3.1.0';
 /* 把 JS 报错直接显示在页面上（排查用，不影响正常使用） */
 (function(){
   function show(msg){
@@ -928,12 +1271,13 @@ window.__WTV='v2.9.8';
     </div>
     <div class="hdr-grp">
       <div class="more-wrap" id="moreWrap">
-        <button id="btnMore" class="ghost more-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="moreMenu" title="更多操作：更新日志 / 设置 / 复制载具">⚙ 更多</button>
+        <button id="btnMore" class="ghost more-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="moreMenu" title="更多操作：更新日志 / 复制载具（设置已移到左侧图标栏底部）">⚙ 更多</button>
         <div id="moreMenu" class="more-menu" role="menu" aria-label="更多操作" hidden>
           <button id="btnChangelog" class="ghost" role="menuitem" title="查看更新日志">更新日志</button>
-          <button id="btnSettings" class="ghost" role="menuitem" title="设置：科技树背景旗 / 游戏目录">设置</button>
           <button id="btnDup" class="ghost" role="menuitem" title="把当前载具在本国复制 N 份到高级载具栏">复制载具</button>
         </div>
+        <!-- 设置入口已移到左侧图标栏底部（唯一入口）；这里保留 id 供旧脚本/快捷方式调用，不显示不占位 -->
+        <button id="btnSettings" class="ghost" hidden>设置</button>
       </div>
       <button id="btnTheme" class="ghost hdr-icon" title="切换深色/浅色主题" aria-label="切换深色/浅色主题">🌙</button>
     </div>
@@ -948,16 +1292,17 @@ window.__WTV='v2.9.8';
       </span>
     </div>
   </div>
-  <!-- ===== 第二行：动作区（状态 | 动作 | 提示）===== -->
+  <!-- ===== 第二行：动作区（状态 | 动作）===== -->
   <div class="hdr-row hdr-act" role="group" aria-label="顶栏动作区">
     <div class="hdr-grp">
-      <span id="dirtyBadge" class="badge" title="已进内存、尚未安装的改动条数">已改 0 项</span>
+      <span id="dirtyBadge" class="badge" role="button" tabindex="0" aria-haspopup="dialog"
+            title="改了几个字段就算几项（已进内存、尚未安装的也计入；点开：预览本次所有改动 / 单条撤销）">已改 0 项</span>
     </div>
     <div class="hdr-grp">
       <button id="btnInstall" class="primary" disabled>保存并安装到游戏</button>
       <button id="btnStop" class="ghost hdr-danger" title="结束本工具进程（server.py，8850 端口）">停止</button>
+      <span id="installWhy" hidden></span>
     </div>
-    <div class="hdr-grp hdr-hint">跨国复制 / 备份 在左侧图标栏</div>
   </div>
   <!-- 跨国复制 / 备份：入口已在左侧图标栏（#rail 的 data-rail=cross / backup 点这两个按钮），
        这里保留 id 与 onclick 绑定（隐藏，不占位），避免 JS 取到 null -->
@@ -967,12 +1312,12 @@ window.__WTV='v2.9.8';
 
 <div id="layout">
   <nav id="rail" aria-label="主栏目">
-    <button class="rail-btn on" data-rail="vehicle" title="单位修改（载具）" aria-label="单位修改（载具）" aria-current="page"><span class="ri">🚗</span>载具</button>
     <button class="rail-btn" data-rail="ammo" title="弹药管理" aria-label="弹药管理"><span class="ri">🔫</span>弹药</button>
     <button class="rail-btn" data-rail="mod" title="玩家自制武器" aria-label="玩家自制武器"><span class="ri">🧪</span>自制</button>
     <button class="rail-btn" data-rail="cross" title="跨国复制（载具复制到他国）" aria-label="跨国复制（载具复制到他国）"><span class="ri">⇄</span>跨国</button>
     <button class="rail-btn" data-rail="backup" title="备份 / 回滚" aria-label="备份 / 回滚"><span class="ri">💾</span>备份</button>
-    <button class="rail-btn" data-rail="setting" title="设置（科技树背景旗 / 游戏目录）" aria-label="设置"><span class="ri">⚙</span>设置</button>
+    <!-- 设置：全站唯一入口，钉在图标栏最底部（固定位置最容易找到，又不和顶栏重复） -->
+    <button class="rail-btn rail-end" data-rail="setting" title="设置：科技树背景旗 / 游戏目录" aria-label="设置"><span class="ri">⚙</span>设置</button>
   </nav>
   <aside id="side">
     <div class="filters">
@@ -1007,6 +1352,15 @@ window.__WTV='v2.9.8';
 </div>
 <div id="mask"></div>
 <div id="dlg"></div>
+<!-- 更新日志「详情」二级弹窗：盖在 #dlg 之上（z-index 71 > 51），关闭后回到原来的版本页 -->
+<div id="clDlgMask" class="cld-mask"></div>
+<div id="clDlg" class="cld" role="dialog" aria-modal="true" aria-labelledby="clDlgTitle">
+  <div class="cld-head">
+    <h4 id="clDlgTitle">详情</h4>
+    <button type="button" class="cld-close" id="clDlgClose" title="关闭（Esc）" aria-label="关闭">✕</button>
+  </div>
+  <div class="cld-body"><div class="changelog" id="clDlgBody"></div></div>
+</div>
 <div id="toast"></div>
 <div id="wm-mark" aria-hidden="true">WT 改模工具 · 爱发电-无名氏</div>
 
@@ -1128,8 +1482,18 @@ function foldHints(root){
     el.replaceWith(q);
   });
 }
-async function api(url,opt){const r=await fetch(url,opt);const j=await r.json().catch(()=>({error:'bad json'}));
+async function _apiRaw(url,opt){const r=await fetch(url,opt);const j=await r.json().catch(()=>({error:'bad json'}));
   if(!r.ok&&!j.error) j.error='HTTP '+r.status; return j}
+/* 只读大接口（弹药库/弹药目录/挂架库/载具索引…）首次要解析游戏归档，可能要几秒：
+   超过 400ms 自动显示「正在同步数据中… N%」，命中缓存秒开时完全不显示。
+   POST（保存/装机）不走这里，绝不因为进度条影响写操作。 */
+function api(url,opt){
+  const m=(opt&&opt.method||'GET').toUpperCase();
+  const long=m==='GET'&&window.SYNC_LONG_APIS&&window.apiSync&&
+    window.SYNC_LONG_APIS.some(p=>String(url).indexOf(p)===0);
+  if(long) return window.apiSync(url,opt,()=>_apiRaw(url,opt));
+  return _apiRaw(url,opt);
+}
 const post=(url,body)=>api(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})});
 /* 页签内容重渲染后自动折叠长说明（异步渲染也覆盖到） */
 (function(){
@@ -1379,7 +1743,7 @@ let appliedChanges=0;          // 已进内存（未安装）的改动条数（�
 let dirtySeeded=false;         // 是否已用服务端 dirty 初始化过 appliedChanges
 let FILTER={kind:'tank',country:'全部',water:'全部',q:''};
 let CMP_TREE_PICK=false;   // true = 这次进科技树是给「弹药对比器」选车，点车要把 unit 带回第 3 步
-let OPT={skipNonArmor:true,hideInternal:true,groupDefaults:false,field:'装甲质量'};
+let OPT={skipNonArmor:true,hideInternal:true,groupDefaults:false,field:'装甲质量',miss3d:false};
 let BATCH_ERA=new Set();   // 勾选要批量调整 KE/CE 的 ERA 组名
 
 /* ---- 马力换算（Bug1 修复）：游戏里显示的功率 = horsePowers × 0.885。
@@ -1392,8 +1756,8 @@ const hpStore=v=>(v===null||v===undefined||String(v).trim()==='')?null:(parseFlo
 /* ---- 页签随 kind 变化（context-aware）：只显示该类型相关的页签，命名清晰不重复 ---- */
 const KIND_TABS={
   tank:[['overview','总览'],['armor','装甲'],['ammo','弹药'],['power','性能'],['smoke','烟雾'],['electronics','电子模块'],['br','权重'],['mesh','3D']],
-  air:[['overview','总览'],['air_armor','装甲'],['air_payload','武器挂载'],['air_ammo','弹药'],['air_aero','气动'],['electronics','电子模块'],['br','权重'],['mesh','3D']],
-  helicopter:[['overview','总览'],['air_armor','装甲'],['air_payload','武器挂载'],['air_ammo','弹药'],['air_aero','气动'],['electronics','电子模块'],['br','权重'],['mesh','3D']],
+  air:[['overview','总览'],['air_power','动力'],['air_armor','装甲'],['air_payload','武器挂载'],['air_ammo','弹药'],['air_aero','气动'],['electronics','电子模块'],['br','权重'],['mesh','3D']],
+  helicopter:[['overview','总览'],['air_power','动力'],['air_armor','装甲'],['air_payload','武器挂载'],['air_ammo','弹药'],['air_aero','气动'],['electronics','电子模块'],['br','权重'],['mesh','3D']],
   ship:[['overview','总览'],['ship_armor','装甲'],['ship_weapon','武器'],['electronics','电子模块'],['br','权重'],['mesh','3D']],
   human:[['overview','总览'],['ammo','弹药'],['electronics','电子模块']],
 };
@@ -1401,7 +1765,7 @@ const KIND_TABS={
  * 只做显示层过滤：KIND_TABS 与 renderTab 完全不动，这里只决定「哪些页签显示出来」。
  * 不同 kind 的 KIND_TABS 不同 → 只对当前 kind 真实存在的页签归组，没有的组置灰。 */
 const TAB_GROUPS=[
-  {k:'drive',name:'动力',tabs:['power']},
+  {k:'drive',name:'动力',tabs:['power','air_power']},
   {k:'armor',name:'装甲',tabs:['armor','mesh','air_armor','ship_armor']},
   {k:'fire', name:'火力',tabs:['ammo','air_ammo','air_payload','ship_weapon','electronics']},
   {k:'other',name:'其它',tabs:['overview','br','smoke','air_aero']},
@@ -1441,19 +1805,88 @@ function currentKind(){
   if(meta&&meta.kind) return meta.kind;
   return curKind||'tank';
 }
+/* ---- 一条 change 里到底改了「几个字段」
+ * 徽章和按钮按【字段】计数：玩家改了 两个字段 就该看到 +2。
+ * collectChanges() 是按「对象」合并的（同一份武器 / 同一台载具的多个字段合成一条 change，
+ * 后端 /api/save 也是这么收的），所以**不能**用 changes.length 当"项数"——
+ * 那正是"改 2 项只 +1"的来源。 */
+const CHANGE_ID_KEYS=new Set(['kind','unit','blk','belt','index','preset','mod','group',
+  'name','path','material','id','action','container','dialect']);
+function changeFieldCount(changes){
+  const countLeaf=v=>{
+    if(v===undefined||v===null||v==='') return 0;
+    if(Array.isArray(v)){
+      // 标量数组（Arm 的 [x,y,z]、AnglesRoll 的 [上,下]）= 界面上的**一个**输入框 → 算 1 项
+      if(v.every(x=>x===null||x===undefined||typeof x!=='object')){
+        return v.some(x=>x!==null&&x!==undefined&&x!=='') ? 1 : 0;
+      }
+      // 对象数组（armor items / shatter segments）逐项递归；hitpower 是 [[key,value],…] 只数 value
+      return v.reduce((a,x)=>a+(Array.isArray(x)?countLeaf(x[1]!==undefined?x[1]:x):countLeaf(x)),0);
+    }
+    if(typeof v==='object'){
+      return Object.entries(v).filter(([k])=>!CHANGE_ID_KEYS.has(k))
+        .reduce((a,ent)=>a+countLeaf(ent[1]),0);
+    }
+    return 1;
+  };
+  let total=0;
+  for(const c of (changes||[])) total+=countLeaf(c);
+  return total;
+}
+/* 页面自检（免费声明水印哈希）失败 → 硬禁用安装；轮询不能把它再打开 */
+let INTEGRITY_BROKEN='';
 function dirtyCount(){
   let unsaved=0;
-  try{ unsaved=collectChanges().length; }catch(e){ unsaved=0; }
+  try{
+    const chs=collectChanges();
+    unsaved=changeFieldCount(chs)||chs.length;
+  }catch(e){ unsaved=0; }
   return appliedChanges + unsaved;
+}
+function installDisabledReason(N){
+  if(INTEGRITY_BROKEN) return ['hard','页面自检失败（'+INTEGRITY_BROKEN+'）——安装已锁死'];
+  const msg=window._status&&window._status.busy;
+  if(msg) return ['busy','服务端忙'+(typeof msg==='string'?'（'+msg+'）':'')+'——等这次安装/打包结束会自动恢复'];
+  if(N===0) return ['idle','无待写入改动——改一个数值后按钮才会亮（留空 = 不改）'];
+  return ['',''];
 }
 function updateDirtyBadge(){
   const N=dirtyCount();
   const b=$('#dirtyBadge');
   if(b){ b.textContent=N?`已改 ${N} 项`:'已改 0 项'; b.className=N?'badge warn':'badge'; }
   const busy=!!(window._status&&window._status.busy);
-  $('#btnInstall').disabled=(N===0)||busy;
-  $('#barDirty').innerHTML=N?`<span class="d">尚未安装的改动 ${N} 项</span>`:'无待写入改动';
+  const hardBroken=!!INTEGRITY_BROKEN;
+  const btn=$('#btnInstall');
+  btn.disabled=(N===0)||busy||hardBroken;
+  // 禁用原因：按钮 title + 按钮旁小字 + 底部状态栏，三种情况（N=0 / busy / 自检失败）都写清楚
+  const [kind,why]=installDisabledReason(N);
+  if(kind){ btn.title='已禁用：'+why; } else { btn.title='可用：把当前页 '+N+' 项改动写入内存并安装到游戏'; }
+  const w=$('#installWhy');
+  if(w){
+    // 按钮旁只留"需要解释"的两种（忙 / 自检失败）；"无待写入改动"看徽章和底部状态栏即可，别常驻占顶栏
+    const show=!!kind&&kind!=='idle';
+    w.hidden=!show;
+    w.className=kind==='hard'?'hard':'';
+    w.textContent=show?why:'';
+    w.title=why;
+  }
+  if(hardBroken) btn.textContent='文件已损坏，已禁用安装';
+  else if(btn.textContent==='文件已损坏，已禁用安装') btn.textContent='保存并安装到游戏';
+  const bd=$('#barDirty');
+  if(bd){
+    if(kind==='hard'||kind==='busy') bd.innerHTML=`<span class="d">安装已禁用：${esc(why)}</span>`;
+    else if(kind==='idle') bd.innerHTML='<span class="d">无待写入改动（改一个数值后按钮才会亮）</span>';
+    else bd.innerHTML=`<span class="d">尚未安装的改动 ${N} 项</span>`;
+  }
 }
+/* 「已改 N 项」徽章 = 待改动预览入口（玩家需求：预览本次所有改动 + 单条删除） */
+(function(){
+  const b=$('#dirtyBadge'); if(!b) return;
+  b.onclick=()=>openPendingPanel();
+  b.addEventListener('keydown',e=>{
+    if(e.key==='Enter'||e.key===' '){ e.preventDefault(); openPendingPanel(); }
+  });
+})();
 /* 把服务端已编辑的状态拉回本地 A/M/AIR（不重渲染）。任何 re-render 都用“已进内存的新值”填充，
  * 这样改完数值再点筛选 chip / 切页签时，重渲染不会再从旧 A 数据重填 input 把改动冲掉。 */
 async function refetchData(){
@@ -1476,7 +1909,7 @@ async function flushPendingEdits(){
   if(!changes.length) return 0;
   const j=await post('/api/save',{changes});
   if(j.ok){
-    appliedChanges+=changes.length;
+    appliedChanges+=changeFieldCount(changes);   // 按字段计数，和服务端 /api/pending 的逐字段口径一致
     $$('#tabbox input.changed,#tabbox select.changed').forEach(i=>{i.dataset.orig=i.value;i.classList.remove('changed')});
     await refetchData();   // 关键：让 A/M/AIR 反映刚进内存的新值，重渲染才不会丢改动
   }else{
@@ -1487,11 +1920,139 @@ async function flushPendingEdits(){
   return changes.length;
 }
 
+/* ==================================================================== 待写入改动预览 / 撤销
+ * 数据源 GET /api/pending：服务端把「游戏归档原树」和「内存里的新树」逐字段比出来的明细
+ * （字段路径 + 原值 → 新值 + 所属载具/武器），单条撤销 POST /api/pending {action:'revert', id}
+ * 只动内存、不写任何游戏文件；「全部撤销」复用已有的 POST /api/reload（丢弃全部内存改动并重开归档）。 */
+let PENDING=null;
+const PENDING_OP_CN={changed:'改值',added:'新增',removed:'删除',addsec:'新增段落',delsec:'删除段落',
+  newfile:'新增文件',file:'整个文件',opaque:'整个文件'};
+function pendingGroups(rows){
+  const map=new Map();
+  for(const r of (rows||[])){
+    const k=(r.container||'')+'|'+(r.path||'');
+    if(!map.has(k)) map.set(k,{container:r.container,path:r.path,label:r.label||r.path,rows:[]});
+    map.get(k).rows.push(r);
+  }
+  return [...map.values()];
+}
+function pendingRowHtml(r){
+  const op=r.op||'changed';
+  const tagCls=(op==='added'||op==='addsec'||op==='newfile')?'tag ok'
+              :((op==='removed'||op==='delsec')?'tag bad':'tag');
+  const oldv=(r.old===null||r.old===undefined||r.old==='')?'':esc(String(r.old));
+  const newv=(r.new===null||r.new===undefined||r.new==='')?'':esc(String(r.new));
+  const vals=(oldv||newv)?`<div class="pending-vals">${oldv?`<span class="pending-old">${oldv}</span>`:''}${oldv&&newv?'<span class="pending-arrow">→</span>':''}${newv?`<span class="pending-new">${newv}</span>`:''}</div>`:'';
+  const ctx=(r.ctx&&r.ctx!==r.label)?`<span class="tag" title="所属载具/武器：${esc(r.ctx)}">${esc(r.ctx)}</span>`:'';
+  return `<div class="pending-row" data-pr-id="${esc(r.id)}">
+    <div class="pending-field" title="${esc(r.field||r.label||'')}">${esc(r.field||r.label||'(整个文件)')}</div>
+    ${vals}${ctx}
+    <button type="button" class="sm danger" data-pending-revert="${esc(r.id)}" title="撤销这一条：该字段回到原值，不再写入游戏">撤销</button>
+  </div>`;
+}
+function renderPendingPanel(j){
+  PENDING=j;
+  const dlg=$('#dlg');
+  const rows=(j&&j.rows)||[];
+  const groups=pendingGroups(rows);
+  const dirtyFiles=Object.values((j&&j.dirty)||{}).reduce((a,b)=>a+((b&&b.length)||0),0);
+  // 徽章按「条数」计数，明细按「字段处数」计数：打开预览时用服务端的字段数校准，
+  // 免得玩家看到「已改 2 项」点开却是 3 处。
+  if(j&&typeof j.count==='number'){ appliedChanges=Math.max(j.count,dirtyFiles); updateDirtyBadge(); }
+  const body=rows.length
+    ? `<div class="pending-list">${groups.map(g=>`
+        <details class="pending-file" open>
+          <summary><span>${esc(g.label||g.path)}</span>
+            <span class="cnt">${g.rows.length} 处</span>
+            <span class="mono" title="${esc(g.container+'/'+g.path)}">${esc(g.container)}/${esc(g.path)}</span></summary>
+          ${g.rows.map(pendingRowHtml).join('')}
+        </details>`).join('')}</div>`
+    : (dirtyFiles
+        ? `<div class="pending-empty">已登记 ${dirtyFiles} 个待写文件，但没有比出字段级差异（可能是「同值重写/类型改写」）。可以点「全部撤销」清掉。</div>`
+        : '<div class="pending-empty">没有待写入的改动（内存里是干净的原数据）</div>');
+  const note=(j&&j.truncated)
+    ? '<div class="pending-note">改动太多，每个文件只显示前 2000 条（其余仍在内存里，可用「全部撤销」丢弃）。</div>' : '';
+  dlg.innerHTML=`<h3>待写入改动预览 <span class="badge ${rows.length?'warn':''}">${rows.length} 处</span>
+      <span class="sub">${groups.length} 个文件 · 安装前会写进游戏的全部改动</span></h3>
+    <div class="pending-summary">逐字段对比「游戏归档原值 → 内存新值」。每条都能单独撤销（只改内存，不碰游戏文件）；撤销后该字段回原值，对应文件也会从待安装列表里消失。</div>
+    ${body}${note}
+    <div class="foot">
+      <button type="button" class="ghost hdr-danger" id="btnPendingRevertAll" title="丢弃全部内存改动，重新读取游戏归档（约 6 秒）">全部撤销</button>
+      <button type="button" class="ghost" data-close>关闭</button>
+    </div>`;
+  dlg.classList.add('open'); dlg.classList.add('wide');
+  $('#mask').classList.add('open');
+  $$('#dlg button[data-close]').forEach(b=>b.onclick=closeDlg);
+  $$('#dlg button[data-pending-revert]').forEach(b=>b.onclick=()=>revertPendingOne(b.dataset.pendingRevert,b));
+  const ra=$('#btnPendingRevertAll'); if(ra) ra.onclick=revertPendingAll;
+}
+async function openPendingPanel(){
+  const dlg=$('#dlg');
+  dlg.innerHTML='<h3>待写入改动预览</h3><div class="pending-summary">正在读取本次内存改动…'
+    +'（大型全局表如 <code>config/wpcost.blk</code> 首次逐字段比对照需要几秒）</div>';
+  dlg.classList.add('open'); dlg.classList.remove('wide');
+  $('#mask').classList.add('open');
+  try{ await flushPendingEdits(); }catch(e){}
+  const j=await api('/api/pending');
+  if(j&&j.error){
+    dlg.innerHTML='<h3>待写入改动预览</h3><div class="alert">'+esc(j.error)+'</div>'
+      +'<div class="foot"><button type="button" class="ghost" data-close>关闭</button></div>';
+    $$('#dlg button[data-close]').forEach(b=>b.onclick=closeDlg);
+    return;
+  }
+  renderPendingPanel(j);
+}
+async function revertPendingOne(id,btn){
+  if(btn){ btn.disabled=true; btn.textContent='撤销中…'; }
+  const j=await post('/api/pending',{action:'revert',id});
+  if(j&&j.error){
+    toast('撤销失败：'+esc(j.error),6000,true);
+    if(btn){ btn.disabled=false; btn.textContent='撤销'; }
+    return;
+  }
+  appliedChanges=Math.max(0,Number(j.count)||0);   // 用服务端剩余条数校准徽章
+  updateDirtyBadge();
+  await refreshAfterPendingChange();
+  const pj=await api('/api/pending');
+  renderPendingPanel((pj&&!pj.error)?pj:{rows:[],files:0,truncated:false});
+  toast('已撤销这一条改动',2600);
+}
+async function revertPendingAll(){
+  if(!confirm('全部撤销本次所有内存改动？\n（不会改动游戏文件；会重新读取游戏归档，约 6 秒）')) return;
+  const b=$('#btnPendingRevertAll'); if(b){ b.disabled=true; b.textContent='撤销中…'; }
+  const j=await post('/api/reload',{});
+  if(j&&j.error){
+    toast('全部撤销失败：'+esc(j.error),7000,true);
+    if(b){ b.disabled=false; b.textContent='全部撤销'; }
+    return;
+  }
+  appliedChanges=0; dirtySeeded=true;
+  updateDirtyBadge();
+  await refreshAfterPendingChange();
+  const pj=await api('/api/pending');
+  if(pj&&!pj.error) renderPendingPanel(pj); else closeDlg();
+  toast('已丢弃全部内存改动',4000);
+}
+/* 撤销后把页面上的旧值换回内存里的新值（保持当前载具 / 页签 / 弹药视图不变） */
+async function refreshAfterPendingChange(){
+  try{ UNIT_CACHE.clear(); }catch(e){}
+  AMMO_CAT=null; RACK_LIB=null;
+  if(mode==='ammo'){
+    try{ await renderAmmoCatalog(); }catch(e){}
+  }else if(curUnit){
+    try{ await refetchData(); renderTab(); updateCrumbs(); }catch(e){}
+  }
+  updateDirtyBadge();
+}
+
+
 /* ==================================================================== 全局弹药管理视图（新增：搜索栏右侧「载具 / 弹药」滑块开关） */
 let mode='vehicle';        // 'vehicle' | 'ammo' | 'mod'
 let AMMO_CAT=null;         // /api/ammo-catalog 缓存
 let RACK_LIB=null;         // /api/rack-library 缓存（蛋巢/挂架容器）
 let MOD_ONLY=false;        // 只看「玩家自制武器」
+let BOMB_FILTER='all';     // 炸弹目录细分筛选：all / iron / guided / cluster / rocket / nuke / depth
+const BOMB_FLAG_CN={cluster:'集束弹',rocket:'火箭助推',nuke:'核弹',depth:'深水炸弹'};
 
 function setMode(m){
   if(m===mode) return;
@@ -1508,8 +2069,10 @@ function setMode(m){
     $('#modeAmmo')?.setAttribute('aria-selected',String(m==='ammo'));
     $('#q').placeholder=v?'搜索载具名或 ID…':'搜索弹药名 / 国别 / 类型…';
     $('#q').value=''; FILTER.q='';
+    /* 视图切换（科技树/列表）是载具视图的唯一入口：在弹药/自制模式下也常驻，
+       点它即回到载具模式；左侧图标栏只保留「弹药 / 自制」等模式与动作入口 */
     const vs=$('#viewSwitch');
-    if(vs) vs.style.display=v?'':'none';
+    if(vs) vs.style.display='';
     if(v){
       if(curUnit) openUnit(curUnit);
       else showTree();
@@ -1560,15 +2123,194 @@ function showDetail(){
   if(VIEW==='tree') setView('detail');
 }
 
+/* ---------------- 弹药卡片分批渲染 ----------------
+ * 2265 条弹药一次性 innerHTML + 逐卡绑 onclick 会让主线程卡住几百毫秒（用户实测「卡」）。
+ * 现在每个大类/小类先画 AMMO_PAGE 张，其余挂「显示更多」，点了按 requestAnimationFrame
+ * 分帧追加（每帧 120 张），首屏立刻可交互；追加出来的卡片由 #tabbox 上的事件委托接管。
+ */
+const AMMO_PAGE=36;
+let _ammoMore=new Map();
+function ammoGridHtml(items){
+  const key='g'+(ammoGridHtml._n=(ammoGridHtml._n||0)+1);
+  const first=items.slice(0,AMMO_PAGE);
+  const rest=items.length-first.length;
+  let more='';
+  if(rest>0){
+    _ammoMore.set(key,{items,shown:first.length});
+    more=`<button type="button" class="ammo-more" data-ammo-more="${key}">显示更多（还有 ${rest} 种 · 共 ${items.length} 种）</button>`;
+  }
+  return `<div class="ammo-grid">${first.map(ammoItemHtml).join('')}${more}</div>`;
+}
+function _ammoMoreClick(btn){
+  const rec=_ammoMore.get(btn.dataset.ammoMore);
+  const grid=btn.closest('.ammo-grid');
+  if(!rec||!grid){ btn.remove(); return; }
+  const batch=rec.items.slice(rec.shown);
+  rec.shown=rec.items.length;
+  btn.disabled=true;
+  const CHUNK=120;
+  let i=0;
+  const step=()=>{
+    btn.insertAdjacentHTML('beforebegin',batch.slice(i,i+CHUNK).map(ammoItemHtml).join(''));
+    i+=CHUNK;
+    if(i<batch.length) requestAnimationFrame(step); else btn.remove();
+  };
+  requestAnimationFrame(step);
+}
+
+/* ── 弹药/武器 → 卡片抽屉分类（挂载相关对话框共用）──────────────────────────
+   以前是"不是火箭/导弹/副油箱的一律算炸弹"，结果吊舱、鱼雷、干扰弹全被塞进「炸弹」抽屉
+   （玩家一眼就看出来放错大类）。现在按 weapon_category 精确映射，并把干扰弹单列。 */
+const AMMO_PICK_CATS=[
+  {id:'rocket', cn:'火箭弹', icon:'🚀'},
+  {id:'missile',cn:'导弹',   icon:'✈'},
+  {id:'bomb',   cn:'炸弹',   icon:'💣'},
+  {id:'pod',    cn:'吊舱 / 挂架', icon:'🎯'},
+  {id:'cm',     cn:'干扰弹 / 反制', icon:'🧨'},
+  {id:'torpedo',cn:'鱼雷',   icon:'🐟'},
+  {id:'tank',   cn:'副油箱', icon:'⛽'},
+  {id:'mod',    cn:'玩家自制武器', icon:'🧪'},
+];
+function ammoPickCat(cat,it){
+  const c=String(cat||'').toLowerCase();
+  const stem=String((it&&it.stem)||'').toLowerCase();
+  // 干扰弹 / 热焰弹 / 干扰箔：目录里 category 是 rocket，但不是火箭弹（_add_pod 结尾的是吊舱，不在这儿）
+  if(/^(chaff|flare)[_\-]|^delta_ng_/.test(stem) && !/_add_pod$/.test(stem)) return 'cm';
+  if(c==='mod') return 'mod';
+  if(c==='countermeasure') return 'cm';
+  if(c.includes('pod') || c==='container') return 'pod';
+  if(c.includes('torpedo')) return 'torpedo';
+  if(c==='bomb' || c==='guided_bomb') return 'bomb';
+  if(c==='drop_tank') return 'tank';
+  if(c.includes('missile') || c==='aam' || c==='atgm' || c==='agm') return 'missile';
+  if(c.includes('rocket')) return 'rocket';
+  if(c.includes('bomb') || c==='other') return 'bomb';   // 反潜深弹这类仍归炸弹
+  return 'bomb';
+}
+
+/* ── 全局弹药管理：分类归属纠正（只在浏览器端整理，不改服务端数据 / 不改写回逻辑）
+   服务端按 weapon_category 分类，有几个实测盲区：
+   · 干扰弹/热焰弹/干扰箔（chaff_* / flare_* / delta_ng_*，category=rocket）被并进「火箭」；
+   · AGM-65A/B/D/H 小牛是空对地导弹，却被归到「反坦克导弹 ATGM」（同族 E/F/G/K 在「空地导弹」）；
+   · RBU/RKU/375mm 反潜火箭深弹落在「其他」，而同类 3 项在「炸弹」里。
+   这里只搬这几类**明显放错**的条目并同步重算计数；
+   「铁炸弹 / 制导炸弹」的两分结构（bombClass=iron/guided）完全不动。 */
+function normalizeAmmoCatalog(lib){
+  if(!lib || lib._lookuiFixed) return lib;
+  lib._lookuiFixed=1;
+  const grpById={};
+  const walkGrp=g=>{ if(g&&g.id) grpById[g.id]=g; (g.subs||[]).forEach(walkGrp); };
+  (lib.groups||[]).forEach(walkGrp);
+  const take=(grp, pred)=>{
+    const got=[], seen=new Set();
+    for(const c of (grp.countries||[])){
+      const keep=[];
+      for(const it of (c.items||[])){
+        if(pred(it)){ if(!seen.has(it)){ seen.add(it); got.push(it); } }
+        else keep.push(it);
+      }
+      c.items=keep;
+    }
+    (grp.subs||[]).forEach(s=>got.push(...take(s,pred)));
+    return got;
+  };
+  const put=(grp, subId, items)=>{
+    if(!items.length) return;
+    let target=grp;
+    if(subId){
+      target=(grp.subs||[]).find(s=>s.id===subId);
+      if(!target){ target={id:subId, cn:subId, count:0, countries:[]}; (grp.subs||(grp.subs=[])).push(target); }
+    }
+    for(const it of items){
+      const nm=it.country||'各国';
+      let c=(target.countries||(target.countries=[])).find(x=>x.country===nm);
+      if(!c){ c={country:nm, count:0, items:[]}; target.countries.push(c); }
+      c.items.push(it);
+    }
+  };
+  // 1) 干扰弹 / 热焰弹 / 干扰箔：从「火箭」里分出来，单独一个大类
+  const rocketGrp=grpById['rocket'];
+  if(rocketGrp){
+    const cm=take(rocketGrp, it=>/^(chaff|flare)[_\-]|^delta_ng_/i.test(String(it.stem||'')));
+    if(cm.length){
+      const g={id:'cm',cn:'干扰弹 / 反制',count:0,
+        countries:[{country:'各国',count:cm.length,items:cm}]};
+      const at=(lib.groups||[]).findIndex(x=>x.id==='rocket');
+      (lib.groups||[]).splice(at+1,0,g);
+    }
+  }
+  // 2) AGM-65 小牛（空对地导弹）从「反坦克导弹」搬回「空地导弹/电视」
+  const atgm=grpById['missile_atgm'], agm=grpById['missile_agm'];
+  if(atgm&&agm){
+    const maverick=take(atgm, it=>/^us_agm_65[a-z0-9]*$/i.test(String(it.stem||'')));
+    put(agm,'电视',maverick);
+  }
+  // 3) 反潜火箭深弹：从「其他」并入「炸弹 → 深水炸弹」（并打上 depth 标记，炸弹细分里能筛出来）
+  const otherGrp=grpById['other'], bombGrp=grpById['bomb_grp'];
+  if(otherGrp&&bombGrp){
+    const asw=take(otherGrp, it=>/^bomb_(ussr_(rku36u|rgb12|rgb25|rgb60)|de_375mm_erika)$/i.test(String(it.stem||'')));
+    asw.forEach(it=>{ it.bombFlags=['depth']; it.bombClass=''; });
+    put(bombGrp,'depth_grp',asw);
+    const dsub=(bombGrp.subs||[]).find(s=>s.id==='depth_grp');
+    if(dsub) dsub.cn='深水炸弹（反潜）';
+  }
+  // 4) 重算计数：和 server.py ammo_catalog() 同一套口径——
+  //    非炸弹组按「国家条目数」累加（多国共用会重复计）；炸弹组按 blk 去重（与筛选胶囊并排显示要一致）。
+  const uniqBlk=g=>{
+    const s=new Set();
+    (function walk(o){
+      for(const c of (o.countries||[])) for(const it of (c.items||[])) s.add(String(it.blk||it.stem||'').toLowerCase());
+      for(const x of (o.subs||[])) walk(x);
+    })(g);
+    return s.size;
+  };
+  const rawCount=g=>{
+    let n=0;
+    for(const c of (g.countries||[])){ c.count=(c.items||[]).length; n+=c.count; }
+    for(const s of (g.subs||[])) n+=rawCount(s);
+    g.count=n; return n;
+  };
+  const bg=grpById['bomb_grp'];
+  if(bg){
+    (bg.subs||[]).forEach(s=>{
+      (s.subs||[]).forEach(s2=>{ s2.count=uniqBlk(s2); });
+      s.count=uniqBlk(s);
+    });
+    bg.count=(bg.subs||[]).reduce((a,s)=>a+(s.count||0),0);
+    for(const g of (lib.groups||[])) if(g!==bg) rawCount(g);
+  }else{
+    (lib.groups||[]).forEach(rawCount);
+  }
+  lib.groups=(lib.groups||[]).filter(g=>g.count>0);
+  if(bg&&bg.bombFilters){
+    const all=[], seen=new Set();
+    (function collect(g){
+      for(const c of (g.countries||[])) for(const it of (c.items||[])){
+        const k=String(it.blk||it.stem||'').toLowerCase();
+        if(!seen.has(k)){ seen.add(k); all.push(it); }
+      }
+      (g.subs||[]).forEach(collect);
+    })(bg);
+    bg.bombFilters.forEach(f=>{
+      f.count = f.id==='all'? all.length
+        : (f.id==='iron'||f.id==='guided')? all.filter(it=>it.bombClass===f.id).length
+        : all.filter(it=>(it.bombFlags||[]).includes(f.id)).length;
+    });
+  }
+  return lib;
+}
+
 async function renderAmmoCatalog(){
   const box=$('#tabbox');
   if(!AMMO_CAT){
-    box.innerHTML='<div class="hint">读取全局弹药库…（首次约几十秒，之后有缓存）</div>';
+    box.innerHTML='<div class="hint">正在同步数据中…（首次需解析游戏数据，之后秒开）</div>';
     const j=await api('/api/ammo-catalog');
     if(j.error){ box.innerHTML='<div class="alert">'+esc(j.error)+'</div>'; return; }
     AMMO_CAT=j;
   }
-  const lib=AMMO_CAT;
+  const lib=normalizeAmmoCatalog(AMMO_CAT);   // 分类归属纠正（幂等，只整理一次）
+  _ammoMore=new Map();                 // 每次整页重渲染都重建「显示更多」登记表
+  ammoGridHtml._n=0;
   const q=FILTER.q.toLowerCase();
   let html='';
   if(MOD_ONLY){
@@ -1577,7 +2319,7 @@ async function renderAmmoCatalog(){
       <div class="hint">这里只显示标记了 <code>modWeapon</code> 的自制武器。新建：选母体 → 常规/原子弹 → 改装药与弹道参数；原子弹会把核爆参数整套换上。</div></div>`;
   }
   // 合并所有国家的 items（按 blk 去重），不分国别，整齐卡片排列
-  const renderItems=(countries,catCn)=>{
+  const renderItems=(countries,catCn,pred)=>{
     const map=new Map();
     for(const c of (countries||[])){
       for(const it of (c.items||[])){
@@ -1586,20 +2328,67 @@ async function renderAmmoCatalog(){
     }
     const items=[...map.values()].filter(it=>{
       if(MOD_ONLY && it.category!=='mod') return false;
+      if(pred && !pred(it)) return false;
       const vhay=(it.variants||[]).map(v=>v.name+' '+v.stem).join(' ');
       return !q||(it.name+' '+it.stem+' '+catCn+' '+vhay).toLowerCase().includes(q);
     });
     if(!items.length) return '';
-    return `<div class="ammo-grid">${items.map(ammoItemHtml).join('')}</div>`;
+    return ammoGridHtml(items);
+  };
+  // 炸弹细分：递归收集一个分组下所有条目（炸弹组有 3 层：铁/制导 → 激光/电视/GPS…）
+  const collectItems=(g)=>{
+    const map=new Map();
+    const walk=o=>{
+      for(const c of (o.countries||[])) for(const it of (c.items||[])) if(!map.has(it.blk)) map.set(it.blk,it);
+      for(const s of (o.subs||[])) walk(s);
+    };
+    walk(g);
+    return [...map.values()];
+  };
+  const bombMatch=(it,f)=>{
+    if(f==='all') return true;
+    if(f==='iron'||f==='guided') return it.bombClass===f;
+    return (it.bombFlags||[]).includes(f);
+  };
+  const bombFilterBar=(g)=>{
+    const fs=g.bombFilters||[];
+    if(!fs.length) return '';
+    return `<div class="bomb-filters" role="group" aria-label="炸弹细分筛选">
+      <span class="cap">炸弹细分</span>
+      ${fs.map(f=>`<button type="button" class="bomb-chip ${BOMB_FILTER===f.id?'on':''}"
+        data-bomb-filter="${esc(f.id)}" aria-pressed="${BOMB_FILTER===f.id}">${esc(f.cn)}<span class="cnt">${f.count}</span></button>`).join('')}
+    </div>`;
   };
   // 顶部导航：点击跳转到对应大类
   const navItems=(lib.groups||[]).map(g=>
     `<button type="button" class="ammo-nav-btn" data-nav="${esc(g.id)}">${esc(g.cn)}<span class="cnt">${g.count}</span></button>`).join('');
   const nav=`<div class="ammo-nav">${navItems}</div>`;
-  // 递归渲染分组（支持 3 层：炸弹→制导炸弹→激光/电视/GPS 等）
+  // 递归渲染分组（支持 3 层：铁炸弹/制导炸弹 → 激光/电视/GPS 等）
   const renderGroup=(g,depth)=>{
     const cls=depth===0?'ammo-cat':(depth===1?'ammo-sub':'ammo-sub2');
     const idAttr=depth===0?`id="ammo-cat-${esc(g.id)}"`:'';
+    // 炸弹组：顶部放「铁炸弹 / 制导炸弹 / 集束弹 / 火箭助推 / 核弹 / 深水炸弹」胶囊；
+    // 选中某一类 → 只显示这一类（不再被 700 多张铁炸弹卡片挡路）。
+    if(g.id==='bomb_grp' && depth===0){
+      const bar=bombFilterBar(g);
+      if(BOMB_FILTER!=='all'){
+        const items=collectItems(g).filter(it=>bombMatch(it,BOMB_FILTER))
+          .filter(it=>!q||(it.name+' '+it.stem).toLowerCase().includes(q))
+          .sort((a,b)=>(Number(b.yield)||0)-(Number(a.yield)||0));
+        const fname=(g.bombFilters||[]).find(f=>f.id===BOMB_FILTER);
+        const grid=items.length?ammoGridHtml(items)
+          :'<div class="hint" style="padding:10px">这一类里没有匹配的炸弹</div>';
+        return `<details class="${cls} ${esc(g.id)}" ${idAttr} open>
+          <summary>${esc(g.cn)}<span class="cnt">${items.length} 种 · 已筛选「${esc(fname?fname.cn:BOMB_FILTER)}」</span></summary>
+          <div class="ammo-cat-body">${bar}${grid}</div></details>`;
+      }
+      let subBlocks='';
+      for(const s of g.subs||[]) subBlocks+=renderGroup(s,depth+1);
+      if(!subBlocks) return '';
+      return `<details class="${cls} ${esc(g.id)}" ${idAttr} open>
+        <summary>${esc(g.cn)}<span class="cnt">${g.count} 种</span></summary>
+        <div class="ammo-cat-body">${bar}${subBlocks}</div></details>`;
+    }
     if(g.subs && g.subs.length){
       let subBlocks='';
       for(const s of g.subs) subBlocks+=renderGroup(s,depth+1);
@@ -1618,7 +2407,7 @@ async function renderAmmoCatalog(){
   box.innerHTML=(MOD_ONLY?'':`<div class="card" style="margin-top:14px"><h3>全局弹药管理 <span class="sub">按武器类型 · 当量排序 · 点卡片展开编辑</span>
       <span class="sp"></span><span class="tag">共 ${lib.total} 种</span>
       <button type="button" class="sm" id="btnCmpAmmo" title="只读：选 2~4 发弹药并排对比弹道 / 穿深 / 装药，可拖入射角；正好 2 发时出 K 线图。不会修改任何游戏数据">弹道对比器</button></h3>
-    <div class="alert info">大类按 <code>weapon_category</code> 分类（炸弹 → 炸弹/制导炸弹 → 空空导弹 → 空地导弹 → 反坦克导弹 → 火箭 → 鱼雷 → 吊舱）；<b>不分国别</b>，每类一张卡片。火箭/炸弹按<b>当量</b>排序。
+    <div class="alert info">大类按 <code>weapon_category</code> 分类（炸弹 → 铁炸弹/制导炸弹 → 空空导弹 → 空地导弹 → 反坦克导弹 → 火箭 → 鱼雷 → 吊舱）；炸弹目录顶部可再按<b>铁炸弹 / 制导炸弹 / 集束弹 / 火箭助推 / 核弹 / 深水炸弹</b>筛选；<b>不分国别</b>，每类一张卡片。火箭/炸弹按<b>当量</b>排序。
       点卡片展开编辑（复用导弹/炸弹编辑器），每条可点<b>「＋子弹药」</b>复制生成变体。改完点右上角「保存并安装到游戏」。</div></div>`)+(MOD_ONLY?'':nav)+(html||(MOD_ONLY?'<div class="hint" style="padding:10px">还没有自制武器。点上面的「＋ 自制武器」创建一个。</div>':'<div class="hint" style="padding:10px">没有匹配的弹药</div>'));
   bindAmmoCatalog();
   // 导航跳转（平滑滚动到对应大类）
@@ -1628,6 +2417,9 @@ async function renderAmmoCatalog(){
   });
 }
 
+function bombFlagTags(it){
+  return (it.bombFlags||[]).map(f=>`<span class="tag" title="炸弹细分标记（按 blk 实测字段判定）">${esc(BOMB_FLAG_CN[f]||f)}</span>`).join('');
+}
 function ammoItemHtml(it){
   const yieldTag=it.yield!=null?`<span class="tag mis" title="当量（explosiveMass 装药量；鱼雷为 explodeHitPower）">当量 ${num(it.yield)}</span>`:'';
   const massTag=it.mass!=null?`<span class="tag">${num(it.mass)} kg</span>`:'';
@@ -1635,10 +2427,10 @@ function ammoItemHtml(it){
   const btTag=it.bulletType?`<span class="tag">${esc(it.bulletType)}</span>`:'';
   const gtTag=it.guidanceType?`<span class="tag ok">引导 ${esc(it.guidanceType)}</span>`:'';
   const ext=it.explosiveType?`<span class="tag">装药 ${esc(it.explosiveType)}</span>`:'';
-  const icon=`<span class="wicon-slot">${it.iconType?`<img class="wicon" src="/api/icon/${encodeURIComponent(it.iconType)}" alt="" loading="lazy" title="${esc(it.iconType)}">`:''}</span>`;
+  const icon=`<span class="wicon-slot">${it.iconType?`<img class="wicon" src="/api/icon/${encodeURIComponent(it.iconType)}" alt="" loading="lazy" decoding="async" title="${esc(it.iconType)}">`:''}</span>`;
   return `<div class="ammo-card" data-ammo-blk="${esc(it.blk)}" title="点击打开编辑 · ${esc(it.stem)}">
     ${icon}<div class="id">${esc(it.name)}</div>
-    <div class="tags">${yieldTag}${massTag}${calTag}${btTag}${gtTag}${ext}</div>
+    <div class="tags">${yieldTag}${massTag}${calTag}${btTag}${gtTag}${ext}${bombFlagTags(it)}</div>
     <button type="button" class="sm" data-variant-add="${esc(it.blk)}" title="复制此弹药生成变体（子弹药），改不同过载/动力段/阻力等系数同时测">＋子弹药</button>
   </div>`;
 }
@@ -1676,7 +2468,7 @@ function ammoVariantHtml(v){
   return `<details class="ammo-item variant">
     <summary><span class="id" title="${esc(v.blk)}">${esc(v.name)}</span>
       <span class="mono">${esc(v.stem)}</span>
-      ${yieldTag}${massTag}${calTag}${btTag}${gtTag}
+      ${yieldTag}${massTag}${calTag}${btTag}${gtTag}${bombFlagTags(v)}
       <span class="sp"></span>
       <button type="button" class="sm" data-variant-mount="${esc(v.blk)}" title="复制此变体挂到某飞机挂点（复用 hardpoint_add_ammo）">挂载</button>
       <button type="button" class="sm danger" data-variant-del="${esc(v.blk)}" title="删除这个变体（撤销 ammo_variant_add）">删除</button>
@@ -1729,6 +2521,15 @@ function bindAmmoCatalog(){
   // 「弹道对比器」入口（只读查询，不改任何数据；不在自制武器视图显示）
   const cmpBtn=$('#btnCmpAmmo');
   if(cmpBtn) cmpBtn.onclick=e=>{ e.preventDefault(); openAmmoCompare(); };
+  // 炸弹细分胶囊：点一下只看这一类（铁炸弹 / 制导炸弹 / 集束弹 / 火箭助推 / 核弹 / 深水炸弹）
+  $$('#tabbox .bomb-chip').forEach(chip=>chip.onclick=e=>{
+    e.preventDefault(); e.stopPropagation();
+    const f=chip.dataset.bombFilter||'all';
+    if(f===BOMB_FILTER) return;
+    BOMB_FILTER=f;
+    const sc=($('#tabbox')||{}).scrollTop||0;
+    renderAmmoCatalog().then(()=>{ try{ $('#tabbox').scrollTop=Math.min(sc, 240); }catch(err){} });
+  });
   // 粘性大类/小类标题：点击折叠（sticky 时浏览器默认 toggle 可能失效，手动兜底）
   $$('#tabbox .ammo-cat>summary, #tabbox .ammo-sub>summary, #tabbox .ammo-sub2>summary').forEach(s=>{
     s.style.cursor='pointer';
@@ -1738,18 +2539,28 @@ function bindAmmoCatalog(){
       if(d && d.tagName==='DETAILS') d.open=!d.open;
     });
   });
-  $$('#tabbox .ammo-card').forEach(card=>card.onclick=e=>{
-    if(e.target.closest('button')) return;   // 不拦截「＋子弹药」按钮
-    openAmmoEditor(card.dataset.ammoBlk);
-  });
   $$('#tabbox input,#tabbox select').forEach(inp=>inp.addEventListener('input',()=>{
     inp.classList.toggle('changed',inp.value!==inp.dataset.orig);
   }));
-  $$('#tabbox button[data-variant-add]').forEach(btn=>btn.onclick=e=>{
-    e.preventDefault(); e.stopPropagation();
-    const it=findAmmoItem(btn.dataset.variantAdd);
-    if(it) addVariantDialog(it);
-  });
+  /* 卡片点击 / 子弹药按钮 / 「显示更多」：统一事件委托到 #tabbox（只绑一次）。
+     这样「分批渲染」后追加进来的卡片不需要再逐个绑 onclick，也不会重复触发。 */
+  const box=$('#tabbox');
+  if(box && box.dataset.ammoDeleg!=='1'){
+    box.dataset.ammoDeleg='1';
+    box.addEventListener('click',e=>{
+      const more=e.target.closest('button[data-ammo-more]');
+      if(more){ e.preventDefault(); e.stopPropagation(); _ammoMoreClick(more); return; }
+      const va=e.target.closest('button[data-variant-add]');
+      if(va){
+        e.preventDefault(); e.stopPropagation();
+        const it=findAmmoItem(va.dataset.variantAdd);
+        if(it) addVariantDialog(it);
+        return;
+      }
+      const card=e.target.closest('.ammo-card');
+      if(card && !e.target.closest('button')) openAmmoEditor(card.dataset.ammoBlk);
+    });
+  }
   $$('#tabbox button[data-variant-mount]').forEach(btn=>btn.onclick=e=>{
     e.preventDefault(); e.stopPropagation();
     const v=findAmmoItem(btn.dataset.variantMount);
@@ -1855,7 +2666,7 @@ async function flushAmmoEdits(){
   if(!changes.length) return 0;
   const j=await post('/api/save',{changes});
   if(j.ok){
-    appliedChanges+=changes.length;
+    appliedChanges+=changeFieldCount(changes);   // 按字段计数（改 2 个参数 = +2）
     $$('#tabbox input.changed,#tabbox select.changed').forEach(i=>{i.dataset.orig=i.value;i.classList.remove('changed')});
     AMMO_CAT=null;          // 服务端已在 apply() 里失效缓存；这里丢弃本地缓存，下次进入弹药视图重拉最新当量
   }else{
@@ -3176,7 +3987,7 @@ async function enterCmpAmmoStep(){
   box.innerHTML='<div class="card"><h3>弹药 / 弹道对比器 <span class="sub">第 3 步：选弹药'+
     (un?' · '+esc(un.name):'')+'</span></h3>'+
     '<div class="cmp-ro">本页只读：只调用查询接口（GET），<b>不会修改任何游戏数据</b>（不写 aces、不调 /api/save）。</div>'+
-    '<div style="color:var(--dim);font-size:12.5px">读取全局弹药库中…（首次约几十秒，之后有缓存）</div></div>';
+    '<div style="color:var(--dim);font-size:12.5px">正在同步数据中…（首次需解析游戏数据，之后秒开）</div></div>';
   await ensureCmpPool();
   await cmpLoadUnitAmmoFilter();
   renderCmpAmmoPicker();
@@ -3308,6 +4119,7 @@ async function loadUnits(){
   const j=await api('/api/units');
   if(Array.isArray(j)){UNITS=j}
   await loadLayouts();      // 科技树布局（服务端按 shoptree.py 算好）
+  await loadCrossUnits();   // 问题 1：自定义 / 跨国载具（不在 shop.blk 里，单独一栏）
   renderUnits();
 }
 function buildFilters(){
@@ -3380,6 +4192,155 @@ function layoutFor(country, kind, water){
   return cands[0][1];
 }
 
+/* ===== 自定义 / 跨国载具（问题 1）=====
+ * 这些是工具写进 Mod/wt_cross_nation/vehicles.json 的副本（跨国复制 / 自定义换国家 /
+ * 隐藏载具批量进高级栏），**不在游戏原版 shop.blk 里**，所以没法塞进科技树的格子
+ * （树位是游戏 shop.blk 决定的行列，硬塞会重叠/串线）。改为在科技树视图顶部给一条
+ * 「自定义 / 跨国载具」栏：明确标识 + 点卡片看母体 + × 一键干净移除。 */
+let CROSS_UNITS=[];
+async function loadCrossUnits(){
+  try{
+    const j=await api('/api/cross-mod');
+    CROSS_UNITS=(j&&Array.isArray(j.items))?j.items:[];
+  }catch(e){ CROSS_UNITS=[]; }
+  return CROSS_UNITS;
+}
+function crossCountryName(it){
+  return it.countryCn||COUNTRY_CN[it.country]||String(it.country||'').replace(/^country_/,'')||'—';
+}
+function crossKindName(k){
+  return ({tank:'陆军',air:'飞机',helicopter:'直升机',ship:'舰船'})[k]||'';
+}
+/* 旧服务端（还没重启）的 /api/cross-mod 条目没有 kind 字段 → 从母体单位索引里推，
+   这样筛选和卡片上的类型在「新前端 + 旧服务端」下也是对的。 */
+function crossKindOf(it){
+  return it.kind || ((it.unit && unitById(it.unit)) || {}).kind || '';
+}
+function crossMetaLine(it){
+  const parts=[crossCountryName(it), crossKindName(crossKindOf(it)),
+               it.rank?rankLabel(it.rank):'',
+               it.battleRating!=null?('BR '+num(it.battleRating)):''];
+  return parts.filter(Boolean).join(' · ');
+}
+function crossUnitMatches(it){
+  if(FILTER.country!=='全部'&&crossCountryName(it)!==FILTER.country) return false;
+  const k=crossKindOf(it);
+  if(k&&FILTER.kind&&k!==FILTER.kind) return false;
+  if(FILTER.kind==='ship'&&FILTER.water&&FILTER.water!=='全部'&&it.page){
+    const want=(FILTER.water==='近海'||FILTER.water==='near')?'boats':'ships';
+    if(it.page!==want) return false;
+  }
+  const q=(FILTER.q||'').toLowerCase();
+  if(q&&!((it.displayName||'')+' '+(it.id||'')+' '+(it.nameCn||'')+' '+(it.unit||'')).toLowerCase().includes(q)) return false;
+  return true;
+}
+function crossUnitImg(it){
+  const fb=`/api/icon/${encodeURIComponent(it.icon||it.unit||it.id||'')}`;
+  const kind=crossKindOf(it);
+  // 新服务端直接给 img（母体侧视图，没有侧视图的用图标）；旧服务端没有 img → 自己拼 mother unitimg
+  const primary = it.img || ((kind&&it.unit)?`/api/unitimg/${encodeURIComponent(kind)}/${encodeURIComponent(it.unit)}`:'');
+  const src=primary||fb;
+  return `<img class="tt-ico" src="${esc(src)}" loading="lazy" alt=""
+    onerror="if(this.dataset.fb){this.style.visibility='hidden'}else{this.dataset.fb='1';this.src='${fb}'}">`;
+}
+function crossUnitsStripHtml(){
+  if(!CROSS_UNITS.length) return '';
+  const shown=CROSS_UNITS.filter(crossUnitMatches);
+  const cards=shown.map(it=>{
+    const nm=it.displayName||it.id;
+    const cn=(it.nameCn&&it.nameCn!==nm)?it.nameCn:'';
+    const canOpen=!!unitById(it.unit);
+    const meta=crossMetaLine(it);
+    return `<div class="ttv" data-cross-card="${esc(it.id)}" data-cross-open="${canOpen?esc(it.unit):''}"
+      title="${esc(it.id)}｜母体：${esc(it.unit||'—')}${cn?'（'+esc(cn)+'）':''}｜${esc(meta)}">
+      ${crossUnitImg(it)}
+      <div class="tt-info">
+        <div class="ttn">${esc(nm)} <span class="tag q" title="工具写的跨国/自定义副本，不在游戏原版科技树里">跨国/自定义</span></div>
+        <div class="tti">${esc(meta||'—')}</div>
+      </div>
+      <button type="button" class="sm danger" data-cross-rm="${esc(it.id)}" data-cross-nm="${esc(nm)}"
+        title="从工具里移除这个自定义载具（清 vehicles.json 条目 + 生成的 blk + 遗留 wpcost/shop 行）">×</button></div>`;
+  }).join('');
+  const hidden=CROSS_UNITS.length-shown.length;
+  return `<div class="tt-custom-strip">
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <b>自定义 / 跨国载具</b><span class="tag q">${CROSS_UNITS.length} 个</span>
+      <span class="hint">这些副本不在游戏原版科技树（shop.blk）里，所以在下面的树格里没有位置；属性、图、移除都在这里。</span>
+      <span class="sp" style="flex:1"></span>
+      ${hidden?`<span class="hint">当前筛选外还有 ${hidden} 个</span>`:''}
+      <button type="button" class="sm ghost" data-cross-manage="1" title="列出自定义/跨国载具，逐个或一键移除">管理 / 全部移除</button>
+    </div>
+    ${shown.length?`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${cards}</div>`
+      :`<div class="hint" style="margin-top:6px">当前筛选下没有自定义/跨国载具${hidden?'（换国家/类型筛选可看到）':''}</div>`}
+  </div>`;
+}
+function bindCrossStrip(){
+  $$('#unitlist [data-cross-card]').forEach(el=>{
+    el.onclick=async ev=>{
+      if(ev.target.closest('[data-cross-rm]')) return;
+      const uid=el.dataset.crossOpen;
+      if(!uid){ toast('这个副本的母体不在载具索引里，无法打开修改页',6000); return; }
+      toast('已打开母体 '+uid+'（跨国副本是母体单位文件的副本；要删副本请在「自定义 / 跨国载具」栏点 ×）',7000);
+      await flushPendingEdits(); await openUnit(uid);
+    };
+  });
+  $$('#unitlist [data-cross-rm]').forEach(b=>{
+    b.onclick=ev=>{ ev.stopPropagation(); crossRemoveUnit(b.dataset.crossRm, b.dataset.crossNm||b.dataset.crossRm); };
+  });
+  $$('#unitlist [data-cross-manage]').forEach(b=>b.onclick=ev=>{ev.stopPropagation(); openCrossManage();});
+}
+async function crossRemoveUnit(id, name){
+  if(!confirm('确定移除「'+name+'」？\n\n会清理：\n· Mod/wt_cross_nation/vehicles.json 里的这一条\n· 该副本生成的 native/*.blk\n· 遗留的 wpcost / shop / catalog 同名行（如果有）\n\n不碰其它载具；游戏重启后生效。')) return;
+  let j;
+  try{ j=await post('/api/cross-mod',{action:'remove',id}); }
+  catch(e){ toast('移除失败：'+esc(e.message||e),9000); return; }
+  if(!j||!j.ok){ toast('移除失败：'+esc((j&&j.error)||''),9000); return; }
+  const files=(j.files||[]).length;
+  toast('已移除「'+name+'」：vehicles.json 已更新'+(files?('，删了 '+files+' 个 blk'):'')+
+        (j.needsInstall?'；发现遗留 wpcost/shop 行，请再点「保存并安装」清理':'')+'（重启游戏后生效）',9000);
+  await loadCrossUnits();
+  if(curUnit===id) curUnit=null;
+  renderUnits();
+}
+function openCrossManage(){
+  const list=CROSS_UNITS.slice();
+  const rows=list.map(it=>`<tr><td class="mono">${esc(it.id)}</td><td>${esc(it.displayName||'')}</td>
+    <td>${esc(crossCountryName(it))}</td><td>${esc(crossKindName(crossKindOf(it)))}</td>
+    <td>${esc(it.unit||'—')}</td><td>${esc(it.nativeFile||'—')}</td>
+    <td><button type="button" class="sm danger" data-cross-mrm="${esc(it.id)}">移除</button></td></tr>`).join('');
+  $('#dlg').innerHTML=`<h3>自定义 / 跨国载具管理 <span class="sub">Mod/wt_cross_nation</span></h3>
+    <div class="alert info">这些载具由工具写进 <code>Mod/wt_cross_nation/vehicles.json</code>，游戏启动时由
+      <code>backend/mod_loader.py</code> 建出来，所以不在原版 <code>shop.blk</code> 科技树里。
+      「移除」会删该条目 + 它生成的 <code>native/*.blk</code>（只删没人引用的），并顺手清遗留的
+      wpcost / shop / catalog 同名行；不碰其它载具。</div>
+    <div style="max-height:46vh;overflow:auto"><table style="width:100%">
+      <thead><tr><th>id</th><th>显示名</th><th>国家</th><th>类型</th><th>母体</th><th>nativeFile</th><th></th></tr></thead>
+      <tbody>${rows||'<tr><td colspan="7" class="hint">没有自定义/跨国载具</td></tr>'}</tbody></table></div>
+    <div class="foot"><button class="ghost" data-close>关闭</button>
+      <button class="danger" id="cross_rm_all" ${list.length?'':'disabled'}>全部移除（${list.length}）</button></div>`;
+  $('#dlg').classList.add('open'); $('#dlg').classList.add('wide'); $('#mask').classList.add('open');
+  $$('#dlg button[data-close]').forEach(b=>b.onclick=()=>{closeDlg();renderUnits();});
+  $$('#dlg [data-cross-mrm]').forEach(b=>b.onclick=async()=>{
+    await crossRemoveUnit(b.dataset.crossMrm, (CROSS_UNITS.find(x=>x.id===b.dataset.crossMrm)||{}).displayName||b.dataset.crossMrm);
+    if($('#dlg').classList.contains('open')) openCrossManage();
+  });
+  const all=$('#cross_rm_all');
+  if(all) all.onclick=async()=>{
+    if(!list.length) return;
+    if(!confirm('确定把全部 '+list.length+' 个自定义/跨国载具都移除？\n（逐个清 vehicles.json + 生成的 blk，不可撤销；游戏重启后生效）')) return;
+    let ok=0, bad=0, needs=false;
+    for(const it of list){
+      try{
+        const j=await post('/api/cross-mod',{action:'remove',id:it.id});
+        if(j&&j.ok){ ok++; needs=needs||!!j.needsInstall; } else bad++;
+      }catch(e){ bad++; }
+    }
+    await loadCrossUnits(); renderUnits();
+    closeDlg();
+    toast('已移除 '+ok+' 个'+(bad?('；失败 '+bad+' 个'):'')+(needs?'；有遗留 wpcost/shop 行，请再点「保存并安装」':'')+'（重启游戏后生效）',10000);
+  };
+}
+
 function renderUnits(){
   buildFilters();
   const q=FILTER.q.toLowerCase();
@@ -3390,24 +4351,24 @@ function renderUnits(){
   $('#cnt').textContent=list.length+' 台';
   if(VIEW==='list'){ renderUnitList(list); applyTreeFlagBg(); return; }
   const lay=(FILTER.country==='全部')?null:layoutFor(FILTER.country, FILTER.kind, FILTER.water);
+  const custom=crossUnitsStripHtml();          // 问题 1：自定义/跨国载具栏（科技树视图内）
   if(lay){
-    $('#unitlist').innerHTML=`<div class="ttree">${techTreeHtml(lay)}</div>`;
-    bindTreeClicks();
+    $('#unitlist').innerHTML=`<div class="tt-custom-wrap">${custom}<div class="ttree" style="flex:1">${techTreeHtml(lay)}</div></div>`;
+    bindTreeClicks(); bindCrossStrip();
   }else if(FILTER.country==='全部'){
-    // 科技树是按国家分页的，不猜；让用户选国家
-    $('#unitlist').innerHTML=`<div class="ttree">${techTreeCountryPicker()}</div>`;
-    $$('#unitlist .tt-pick-btn').forEach(b=>b.onclick=()=>{
-      FILTER.country=b.dataset.c; buildFilters(); renderUnits(); _saveState();
-    });
+    // 科技树是按国家分页的，不猜；国家选择统一走左侧筛选行，这里只给引导
+    $('#unitlist').innerHTML=`<div class="tt-custom-wrap">${custom}<div class="ttree" style="flex:1">${techTreeCountryPicker()}</div></div>`;
+    bindCrossStrip();
   }else{
-    $('#unitlist').innerHTML=`<div class="ttree"><div class="tt-pick"><div class="tt-pick-h">该国家/类型没有科技树数据（shop.blk 无对应 page）</div></div></div>`;
+    $('#unitlist').innerHTML=`<div class="tt-custom-wrap">${custom}<div class="ttree" style="flex:1"><div class="tt-pick"><div class="tt-pick-h">该国家/类型没有科技树数据（shop.blk 无对应 page）</div></div></div></div>`;
+    bindCrossStrip();
   }
   applyTreeFlagBg();          // 国旗背景跟着「当前树的国家」走（全部 → 不显示）
 }
 function techTreeCountryPicker(){
-  const cs=[...new Set(UNITS.filter(u=>u.kind===FILTER.kind).map(u=>u.country))].filter(Boolean).sort();
-  return `<div class="tt-pick"><div class="tt-pick-h">科技树按国家分页（和游戏一致）——请选择国家</div>
-    <div class="tt-pick-grid">${cs.map(c=>`<button class="tt-pick-btn" data-c="${esc(c)}">${esc(c)}</button>`).join('')}</div></div>`;
+  /* 国家选择只保留筛选行一处入口，空态只给引导（不再重复渲染一排国家按钮） */
+  return `<div class="tt-pick"><div class="tt-pick-h">科技树按国家分页（和游戏一致）</div>
+    <div class="hint">请在上方「国家」筛选行选择国家</div></div>`;
 }
 function bindTreeClicks(){
   $$('#unitlist [data-u]').forEach(e=>e.onclick=async ev=>{
@@ -3643,7 +4604,7 @@ function applyViewUI(){
   const t=$('#viewTree'), l=$('#viewList');
   if(t){ t.classList.toggle('on',VIEW==='tree'); t.setAttribute('aria-selected',VIEW==='tree'?'true':'false'); }
   if(l){ l.classList.toggle('on',VIEW==='list'); l.setAttribute('aria-selected',VIEW==='list'?'true':'false'); }
-  const vs=$('#viewSwitch'); if(vs) vs.style.display=(mode==='vehicle')?'':'none';
+  const vs=$('#viewSwitch'); if(vs) vs.style.display='';
 }
 /* 注意：不要用 setView 这个名字 —— 原来已有一个 setView 负责切换 body 的
    view-tree / view-detail / view-ammo 布局类，重名会覆盖它，导致点载具进不了详情页。
@@ -3651,6 +4612,13 @@ function applyViewUI(){
 function setUnitView(v){
   VIEW=(v==='list')?'list':'tree';
   try{ localStorage.setItem('wt_view',VIEW); }catch(e){}
+  /* 顶栏「科技树 / 列表」是载具视图唯一入口：在弹药/自制模式下点它 = 切回载具模式 */
+  if(typeof mode!=='undefined' && mode!=='vehicle'){
+    curUnit=null;
+    setMode('vehicle');
+    applyViewUI();
+    return;
+  }
   curUnit=null;
   setView(VIEW==='tree'?'tree':null);      // 列表模式不加任何布局类 = 左右分栏
   applyViewUI(); renderUnits();
@@ -3681,8 +4649,10 @@ function unitListHtml(list){
   return `<div class="tt-list">${html||'<div class="hint" style="padding:10px">没有匹配</div>'}</div>`;
 }
 function renderUnitList(list){
-  $('#unitlist').innerHTML=unitListHtml(list);
+  // 问题 1：列表视图也带上自定义/跨国载具栏（同样可一键移除）
+  $('#unitlist').innerHTML=`<div class="tt-custom-wrap">${crossUnitsStripHtml()}<div style="flex:1;min-height:0;display:flex;flex-direction:column">${unitListHtml(list)}</div></div>`;
   $$('#unitlist .u').forEach(e=>e.onclick=async()=>{await flushPendingEdits();await openUnit(e.dataset.u)});
+  bindCrossStrip();
 }
 $('#viewTree').onclick=()=>setUnitView('tree');
 $('#viewList').onclick=()=>setUnitView('list');
@@ -3797,6 +4767,7 @@ function renderTab(){ if(!A)return;
   else if(tab==='air_armor')renderAirArmor(); else if(tab==='air_payload')renderAirPayload();
   else if(tab==='air_ammo')renderAmmo();
   else if(tab==='air_aero')renderAirAero();
+  else if(tab==='air_power')renderAirPower();
   else if(tab==='electronics')renderElectronics();
   else if(tab==='ship_armor')renderShipArmor(); else if(tab==='ship_weapon')renderShipWeapons();
   else if(tab==='br')renderBR();
@@ -3839,13 +4810,34 @@ function cnPart(n){
   return '';
 }
 
+/* 问题 8：部件在 3D 里看不看得见 —— 服务端比对过模型节点名后给的 in3d 标记。
+ * true=有独立网格；false=伤害模型里有条目但 3D 没有几何（游戏数据本身，3D 预览里不显示）；
+ * null/undefined=没检测出来（不瞎标）。坦克装甲页 / 飞机部件页共用这一个标签。 */
+function part3dTag(p){
+  if(p.in3d===true){
+    const src=(p.in3dWhere||[]).join('/');
+    return p.in3dMatch==='family'
+      ? `<span class="tag ok" title="3D 模型里有这个部件，但两边名字不同，按「名称族 + 序号」匹配到了：${esc(src)}">3D 可见*</span>`
+      : `<span class="tag ok" title="3D 模型里有这个部件的独立网格${src?'（'+esc(src)+'）':''}">3D 可见</span>`;
+  }
+  if(p.in3d===false)
+    return `<span class="tag bad" title="伤害模型（DamageParts）里有这条记录，但 3D 模型里没有它的独立网格 → 3D 预览里看不到它。这是游戏数据本身如此，不是工具漏画。">无独立模型</span>`;
+  return `<span class="tag" title="未能解出该机 3D 模型节点名，无法判断（不影响改数值）">未检测</span>`;
+}
+
 function armorPartRow(p){
   const inh=p.inherited;
-  const cn=cnPart(p.name);
+  // 中文名优先用服务端给的（wtlib.part_cn，和 3D 面板同一张表），老数据退回本地 cnPart
+  const cn=p.cn||cnPart(p.name);
   const eff=armorEff(p);
+  const where=p.where||'';
+  // 问题 8：这个部件在 3D 里到底看不看得见（服务端解模型节点名得出，不是瞎猜）
+  const d3=part3dTag(p);
+  // 旧服务端（还没重启）没有 in3d/where 字段 → 整列不显示，避免一列「未检测」误导
+  const meta=HAS_PART3D?`<td class="hint" title="该部件在车上哪个位置（按部件名/分组推断）">${esc(where||'—')}</td><td>${d3}</td>`:'';
   return `<tr data-row="${esc(p.group)}|${esc(p.name)}" data-part="${esc(p.name)}">
     <td class="pname"><span class="g">${esc(p.group)}/</span>${esc(p.name)}
-      ${cn?`<span class="cn">（${cn}）</span>`:''}
+      ${cn?`<span class="cn">（${esc(cn)}）</span>`:''}
       ${inh.quality?'<span class="tag">继承组值</span>':''}
       ${p.nonArmor?'<span class="tag bad">非装甲</span>':''}
       ${p.internal?'<span class="tag bad">内部件</span>':''}</td>
@@ -3858,6 +4850,7 @@ function armorPartRow(p){
         value="${num(p.hp)}" data-orig="${num(p.hp)}" title="${esc(ARMOR_TIPS.hp)}"></td>
     <td class="hint" title="${esc(ARMOR_TIPS.armorEffectiveThicknessMax)}">${esc(num(p.max))}</td>
     <td class="hint">${esc(p.zoneLabel)}</td>
+    ${meta}
     <td class="hint eff" data-eff="${esc(p.group)}|${esc(p.name)}" title="有效抗穿 ≈ 标称厚度 × 装甲质量（未含角度修正）">${eff}</td></tr>`;
 }
 
@@ -3883,6 +4876,9 @@ function isNoisePart(name){
 /* 固定战斗室的车（斐迪南这类）没有 turret 组：名字里的 turret_* 其实是战斗室 → 归车体。
  * 和 meshsrv.classify_bucket 的规则一致，保证装甲页和 3D 视图分到同一处。 */
 let HAS_TURRET_GROUP=true;
+/* 后端是否提供「部件位置 / 3D 可见性」字段（问题 8）。旧服务端没有这两个字段，
+ * 此时整列（位置 + 3D）不渲染，避免一列「未检测」误导用户；重启服务后自动出现。 */
+let HAS_PART3D=false;
 /* 装甲页：把一个 DamageParts 部件归到 6 个部位之一（规则与 meshsrv.classify_layer 对齐） */
 function kindOfArmorPart(p){
   const g=String(p.group||'').toLowerCase(), n=String(p.name||'').toLowerCase();
@@ -3971,7 +4967,10 @@ function armorGroupRow(g, kind, parts){
     <div class="agrp-body"><table>
       <thead><tr><th>部件名</th><th title="${esc(ARMOR_TIPS.armorThickness)}">标称厚度</th><th title="${esc(ARMOR_TIPS.armorQuality)}">装甲质量 ★</th><th title="${esc(ARMOR_TIPS.armorClass)}">装甲材质</th>
         <th title="${esc(ARMOR_TIPS.hp)}">生命值 hp</th>
-        <th title="${esc(ARMOR_TIPS.armorEffectiveThicknessMax)}">有效上限</th><th>所属部位</th><th title="有效抗穿 ≈ 标称厚度 × 装甲质量（未含角度修正）">有效抗穿</th></tr></thead>
+        <th title="${esc(ARMOR_TIPS.armorEffectiveThicknessMax)}">有效上限</th><th>所属部位</th>
+        ${HAS_PART3D?`<th title="该部件在车上哪个位置（按部件名/分组推断）">位置</th>
+        <th title="3D 预览里能不能看到这个部件：3D 可见 = 有独立网格；无独立模型 = 伤害模型里有记录但 3D 没有几何（游戏数据如此）">3D</th>`:''}
+        <th title="有效抗穿 ≈ 标称厚度 × 装甲质量（未含角度修正）">有效抗穿</th></tr></thead>
       <tbody>${sortParts(parts).map(armorPartRow).join('')}</tbody></table></div>
   </div>`;
 }
@@ -3994,6 +4993,8 @@ function treeHtml(sec, gorder, kindCount){
 function renderArmor(){
   const d=A, K=V3OPT.kinds;
   HAS_TURRET_GROUP=(d.groups||[]).some(g=>String(g.group||'').toLowerCase().startsWith('turret'));
+  // 问题 8：只有服务端给了 in3d 字段才显示「位置 / 3D」两列（旧服务端 = 整列不显示）
+  HAS_PART3D=(d.parts||[]).some(p=>p && ('in3d' in p));
   const gsum={};
   (d.groups||[]).forEach(g=>{gsum[g.group]=g});
   // 逐部件分类 → 部位 → 组 → 部件
@@ -4001,11 +5002,15 @@ function renderArmor(){
   (d.parts||[]).forEach(p=>{
     if(OPT.hideInternal&&p.internal) return;
     if(OPT.skipNonArmor&&isNoisePart(p.name)) return;
+    if(HAS_PART3D&&OPT.miss3d&&p.in3d!==false) return;   // 「只看 3D 看不到的部件」
     shown.push(p);
     const k=kindOfArmorPart(p);
     const s=sec[k]||(sec[k]={});
     (s[p.group]||(s[p.group]=[])).push(p);
   });
+  const st3=d.stats||{};
+  const n3d=(d.parts||[]).filter(p=>p.in3d===true).length;
+  const nno3d=(d.parts||[]).filter(p=>p.in3d===false).length;
   const gorder=(d.groups||[]).map(g=>g.group);
   const kindCount={};
   KIND_ORDER.forEach(k=>{kindCount[k]=Object.values(sec[k]||{}).reduce((a,b)=>a+b.length,0)});
@@ -4028,9 +5033,15 @@ function renderArmor(){
   <div class="card">
     <h3>${esc(d.name)} <span class="sub">${esc(d.unit)} · ${esc(d.kind)} · ${esc(d.blk)}</span>
       <span class="tag">部件 ${d.stats.total}</span><span class="tag ok">核心装甲 ${d.stats.coreArmor}</span>
+      ${HAS_PART3D?`<span class="tag" title="3D 预览里能看到独立网格的部件数">3D 可见 ${n3d}</span>
+      ${nno3d?`<span class="tag bad" title="伤害模型里有记录、但 3D 模型里没有独立几何的部件数（3D 预览里看不到，属游戏数据本身）">无独立模型 ${nno3d}</span>`:''}`:''}
       <span class="tag">正面 ${d.stats.zones.front} / 侧面 ${d.stats.zones.side} / 顶部 ${d.stats.zones.top} / 底部 ${d.stats.zones.bottom}</span>
       ${d.wpcostKey?`<span class="tag">wpcost ${esc(d.wpcostKey)}</span>`:''}</h3>
     ${ALERT_ARMOR}
+    ${HAS_PART3D?`<div class="alert info"><b>「位置 / 3D」两列</b>：位置按部件名与分组推断（如 <code>optic_turret_03_dm</code> → 炮塔 · 观瞄设备）。
+      「3D」列由工具解出这台车的模型节点名后逐个比对：命中 → <b>3D 可见</b>；没命中 → <b>无独立模型</b>
+      （伤害模型 DamageParts 里有这条记录，但 3D 模型里没有它的几何，本来就不参与 3D 渲染 —— 不是工具漏画）。
+      勾「只看 3D 看不到的」可单独筛出这类部件。</div>`:''}
     <div class="toolbar">
       <button class="primary" id="btnBatch">按部位批量设置 ${OPT.field}</button>
       <select id="selField">
@@ -4039,6 +5050,7 @@ function renderArmor(){
       </select>
       <label><input type="checkbox" id="cbSkip" ${OPT.skipNonArmor?'checked':''}> 排除非装甲件</label>
       <label><input type="checkbox" id="cbInt" ${OPT.hideInternal?'checked':''}> 隐藏内部件</label>
+      ${HAS_PART3D?`<label title="只显示「伤害模型里有、但 3D 模型里没有独立网格」的部件（问题 8：3D 里看不到的那些）"><input type="checkbox" id="cbMiss3d" ${OPT.miss3d?'checked':''}> 只看 3D 看不到的</label>`:''}
       <label><input type="checkbox" id="cbGd" ${OPT.groupDefaults?'checked':''}> 同时应用到该部位全部部件</label>
       <span class="sp"></span>
       <span class="hint">当前显示 ${shown.length} / 全部 ${d.stats.total} 件</span>
@@ -4071,6 +5083,7 @@ function renderArmor(){
   $('#selField').onchange=async e=>{OPT.field=e.target.value;await flushPendingEdits();renderArmor()};
   $('#cbSkip').onchange=async e=>{OPT.skipNonArmor=e.target.checked;await flushPendingEdits();renderArmor()};
   $('#cbInt').onchange=async e=>{OPT.hideInternal=e.target.checked;await flushPendingEdits();renderArmor()};
+  const _cbMiss=$('#cbMiss3d'); if(_cbMiss) _cbMiss.onchange=async e=>{OPT.miss3d=e.target.checked;await flushPendingEdits();renderArmor()};
   $('#cbGd').onchange=e=>{OPT.groupDefaults=e.target.checked};
   $('#btnBatch').onclick=batchDialog;
   // 批量 ERA 勾选 + 应用
@@ -4165,7 +5178,9 @@ function batchDialog(){
   };
 }
 const cssq=s=>String(s).replace(/["\\]/g,'\\$&');
-function closeDlg(){$('#dlg').classList.remove('open');$('#dlg').classList.remove('wide');$('#mask').classList.remove('open')}
+function closeDlg(){$('#dlg').classList.remove('open');$('#dlg').classList.remove('wide');$('#mask').classList.remove('open');
+  // 更新日志的「详情」是叠在上面的二级弹窗：关主弹窗时顺手把它也收掉，别留一层遮罩盖住页面
+  if(typeof clDetailClose==='function') clDetailClose();}
 $('#mask').onclick=closeDlg;
 document.addEventListener('click',e=>{
   if(e.target&&e.target.dataset&&e.target.dataset.close!==undefined) closeDlg();
@@ -4230,30 +5245,63 @@ function v3Legend(){
 function v3Shell(){
   const d=A, s=(V3&&V3.stats)||{};
   const o=V3OPT;
-  const chip=(kind,k,cn)=>`<button class="chip ${o[kind][k]?'on':'off'}" data-${kind}="${k}"
-      aria-pressed="${o[kind][k]?'true':'false'}" title="点一下切换显隐">${esc(cn)}</button>`;
+  const chip=(kind,k,cn,tip)=>`<button class="chip ${o[kind][k]?'on':'off'}" data-${kind}="${k}"
+      aria-pressed="${o[kind][k]?'true':'false'}" title="${esc(tip||'点一下切换显隐')}">${esc(cn)}</button>`;
+  /* 3D 里唯一对玩家暴露的筛选维度：6 个「部位/类别」。
+     每一项都能用一句大白话指认"这块零件在车上属于什么"，玩家不需要先理解"层"这个概念。 */
+  const K6=[
+    ['hull','车体','车体主装甲：正面/侧面/顶部/底部的钢板、固定战斗室'],
+    ['turret','炮塔','炮塔本体（炮塔座圈以上的装甲）'],
+    ['mask','炮盾','炮盾 / 火炮防盾 / 炮耳轴'],
+    ['shield','附加装甲','外部附加装甲：裙板、附加模块、装饰板（半透明渲染，可穿透看内部）'],
+    ['inner','内部件','发动机、弹药架、乘员、油箱、复合装甲夹层等内部模块（压暗渲染）'],
+    ['other','其它','履带、负重轮、悬挂、炮管、未归类件'],
+  ];
+  const kchip=([k,cn,tip])=>`<button class="chip ${o.kinds[k]?'on':'off'}" data-kinds="${k}"
+      aria-pressed="${o.kinds[k]?'true':'false'}" title="${esc(tip)}">${esc(cn)}<span class="cnt" data-kc="${k}">0</span></button>`;
   return `<div class="card">
     <h3>3D 装甲视图 <span class="sub">按需解码 · 只在内存 · 最多缓存 4 份 · 不导出任何模型</span>
       <span class="tag" id="v3stats">${V3?`${s.triangles??0} 三角形 · ${s.submeshes??0} 子块 · 命中 ${s.matched??0}`:'读取中…'}</span></h3>
-    <div class="alert info">左键拖动旋转 · 滚轮缩放 · 右键平移 · <b>单击</b>选中部件 · <b>双击</b>缩放到该部件。
+    <div class="alert info">左键拖动旋转 · 滚轮缩放 · 右键平移 · <b>单击</b>=高亮一块 · <b>再点同一块 / 点空白</b>=取消高亮 · <b>双击</b>=高亮并缩放到它。
       半透明的块是<b>外部装甲</b>（可穿透看内部），实心的是车体/炮塔主装甲，深色的是内部模块。
       改完点右上角 <b>保存并安装到游戏</b> 一次性落盘。</div>
     <div class="v3d-filters">
-      <div class="v3d-frow"><span class="lb">层</span>
-        ${['outer','hull','inner','other'].map(k=>chip('layers',k,LAYER_CN[k])).join('')}
-        <span class="hint" id="v3-layer-count"></span></div>
+      <div class="v3d-fhead">
+        <b>筛选</b>
+        <span class="hint">点亮=显示，点熄=隐藏</span>
+        <span class="sp"></span>
+        <button type="button" class="sm ghost" id="v3d-reset-filter"
+          title="把所有部位 / 层 / 搜索 / 勾选项恢复默认（不会改变当前高亮）">重置筛选</button>
+      </div>
       <div class="v3d-frow"><span class="lb">部位</span>
-        ${['hull','turret','mask','other'].map(k=>chip('buckets',k,BUCKET_CN[k])).join('')}</div>
+        ${K6.map(kchip).join('')}
+        <span class="hint" id="v3-layer-count"></span></div>
       <div class="v3d-frow"><span class="lb">搜索</span>
         <input id="v3-q" placeholder="部件名 / 中文注释 / DamageParts 名" value="${esc(o.q)}" style="width:230px">
-        <label class="v3d-cb"><input type="checkbox" id="v3-onlyarmor" ${o.onlyArmor?'checked':''}>只显示有装甲的</label>
-        <label class="v3d-cb"><input type="checkbox" id="v3-dstr" ${o.destroyed?'checked':''}>显示损毁部件</label>
+        <label class="v3d-cb" title="只留下能对上 DamageParts、有装甲值的部件"><input type="checkbox" id="v3-onlyarmor" ${o.onlyArmor?'checked':''}>只显示有装甲的</label>
+        <label class="v3d-cb" title="残骸默认不画；勾上后才显示被打坏的网格"><input type="checkbox" id="v3-dstr" ${o.destroyed?'checked':''}>显示损毁部件</label>
         <label class="v3d-cb" title="再解一份 _xray 模型（内部模块 / 发动机），体积更大"><input type="checkbox" id="v3-xray" ${o.xray?'checked':''}>X 光内部模块</label>
       </div>
       <div class="v3d-frow"><span class="lb">透明度</span>
         <input type="range" id="v3-op" min="0.2" max="1" step="0.05" value="${o.opacity}">
         <span class="opv" id="v3-opv">${Math.round(o.opacity*100)}%</span>
         <span class="hint">只影响外部装甲；hover/选中时自动提到 90%</span></div>
+      <details class="v3d-adv">
+        <summary>高级：按渲染层 / 车体位置交叉隐藏（一般不用动）</summary>
+        <div class="v3d-frow"><span class="lb">渲染层</span>
+          ${['outer','hull','inner','other'].map(k=>chip('layers',k,LAYER_CN[k],'渲染层 '+LAYER_CN[k]+'：决定半透明/实心/压暗，不是位置')).join('')}
+          <span class="hint">层 = 这块几何怎么画：外部附加装甲半透明、主装甲实心、内部件压暗</span></div>
+        <div class="v3d-frow"><span class="lb">车体位置</span>
+          ${['hull','turret','mask','other'].map(k=>chip('buckets',k,BUCKET_CN[k],'车体位置 '+BUCKET_CN[k]+'：和上面的部位是交叉条件')).join('')}
+          <span class="hint">改这里会按「层 × 位置」重算上面的部位筛选</span></div>
+      </details>
+    </div>
+    <div class="v3d-viewbar" role="toolbar" aria-label="3D 视图控制">
+      <span class="lb">视图</span>
+      <button type="button" class="sm ghost" id="v3-reset" title="把镜头恢复到默认的左前上方 3/4 视角">重置视角</button>
+      <button type="button" class="sm ghost" id="v3-body" title="车体底图只是外观粗块（26% 灰蓝、不可编辑），可以单独藏掉">隐藏车体底图</button>
+      <button type="button" class="sm ghost" id="v3-fit" title="把镜头缩放到当前高亮的那一块（先在 3D 或列表里点一块）">缩放到选中</button>
+      <span class="hint">鼠标：左键转 · 滚轮远近 · 右键平移</span>
     </div>
     <div class="card" style="margin-bottom:12px"><h3>批量 ERA（爆反）KE/CE <span class="sub">勾选「装甲」页签里的 ERA 组，这里一键批量写</span></h3>
       <div class="toolbar">
@@ -4268,16 +5316,13 @@ function v3Shell(){
     </div>
     <div id="v3d-wrap">
       <div>
+        <div class="v3d-hl" id="v3d-hl"></div>
         <div class="card" id="v3d-panel"></div>
-        <div class="card"><h3>部件（筛后） <span class="sub" id="v3d-count"></span></h3>
+        <div class="card"><h3>部件（按部位分组） <span class="sub" id="v3d-count"></span>
+            <span class="sp"></span><span class="hint">单击=高亮 · 双击=高亮+缩放</span></h3>
           <div id="v3d-list"><div class="empty" style="padding:8px">读取中…</div></div></div>
       </div>
       <div id="v3d">
-        <div class="v3d-ov">
-          <button class="sm ghost" id="v3-reset">重置视角</button>
-          <button class="sm ghost" id="v3-body">隐藏车体底图</button>
-          <button class="sm ghost" id="v3-fit">缩放到选中</button>
-        </div>
         <div class="v3d-msg" id="v3d-msg">正在按需解码 ${esc(d.model||d.unit)} …</div>
         ${v3Legend()}
       </div>
@@ -4290,10 +5335,28 @@ function v3Panel(){
   const p=$('#v3d-panel'); if(!p) return;
   const s=V3SEL, d=A, st=(V3&&V3.stats)||{};
   const eng=st.engine||{};
+  /* 「当前高亮」条：和筛选彻底分开——筛选只管显示哪些块，这里只管"我现在点着哪一块"，
+     并且永远有「清除高亮」这个可逆出口（玩家反馈：点了不知道选中了啥、也退不回去）。 */
+  const hl=$('#v3d-hl');
+  if(hl){
+    if(!s){
+      hl.innerHTML='<span class="v3d-hl-t">当前高亮：<b>无</b> —— 单击 3D 里的一块，或点下面列表的一层；再点同一块 / 点空白处取消。</span>';
+    }else{
+      hl.innerHTML=`<span class="v3d-hl-t">当前高亮：<b>${esc(s.cn||s.name)}</b>
+        <span class="v3d-hl-sub">${esc(s.name)} · ${esc(s.bucketLabel||'')}${s.engine?' · 发动机':''}</span></span>
+        <span class="sp"></span>
+        <button type="button" class="sm ghost" id="v3d-hl-fit" title="缩放到这一块">缩放到它</button>
+        <button type="button" class="sm ghost" id="v3d-hl-clear" title="取消高亮（在 3D 里点空白处也一样）">清除高亮</button>`;
+      const bf=$('#v3d-hl-fit');
+      if(bf) bf.onclick=()=>{const t=window.WT3D; if(t&&t.selectedIndex>=0) t.zoomToSub(t.selectedIndex);};
+      const bc=$('#v3d-hl-clear');
+      if(bc) bc.onclick=()=>{const t=window.WT3D; if(t) t.selectSub(null);};
+    }
+  }
   if(!s){
     const lay=st.layers||{};
     p.innerHTML=`<h3>部件装甲 <span class="sub">未选中</span></h3>
-      <div class="empty">在 3D 里点一个部件，或点右下角列表里的一项（双击 = 缩放到该部件）。<br>
+      <div class="empty">在 3D 里点一块，或点下面「部件（按部位分组）」里的层（双击 = 高亮并缩放到该块）。<br>
       半透明 = <b>外部装甲</b>；实心 = <b>车体/炮塔主装甲</b>；深色 = <b>内部模块</b>；
       浅灰蓝 = <b>外观模型粗块</b>（只有车形，没有装甲值）。</div>
       <div class="row"><label>当前分层</label><div class="mono">${['outer','hull','inner','other']
@@ -4383,10 +5446,24 @@ function bindV3PanelInputs(){
   return '';
 }
 
-/* 列表：只列筛后的行（筛选状态与 3D 完全联动） */
+/* 列表：按「部位」聚合，每个部位下面才是具体的层/板（复杂复合装甲一个部位可能有 5~10 层，
+   默认折叠 >8 层的部位，避免一上来把几十层平铺给玩家）。行的单击/双击由 bindV3Shell 的事件委托接管。 */
 function v3List(){
   const box=$('#v3d-list'); if(!box||!V3) return;
   const T=window.WT3D;
+  /* 6 部位归类：外部层→附加装甲；内部层→内部件；主装甲层再按 bucket 分车体/炮塔/炮盾；
+     其它层→其它。和装甲页 kindOfArmorPart / viewer3d.partKind 同一套规则。
+     （内联而不是调用 kindOfSub：selftest 只把这几个函数抠出来单跑，不能依赖外部函数。） */
+  const kindOf=s=>{
+    const L=s.layer||'other';
+    if(L==='outer') return 'shield';
+    if(L==='inner') return 'inner';
+    if(L==='hull'){
+      const b=s.bucket||'other';
+      return (b==='hull'||b==='turret'||b==='mask')?b:'other';
+    }
+    return 'other';
+  };
   const rows=[];
   V3.submeshes.forEach((s,i)=>{
     if(!(s.role==='part'||s.part)) return;          // 只列可点选的（含完好替身）
@@ -4401,25 +5478,52 @@ function v3List(){
     const vis=V3.submeshes.filter((s,i)=>T?T.isVisible(i):true);
     const by={outer:0,hull:0,inner:0,other:0};
     vis.forEach(s=>{by[s.layer||'other']=(by[s.layer||'other']||0)+1});
-    lc.textContent=`显示 ${vis.length} / ${V3.submeshes.length} 个子块（外部 ${by.outer} · 车体 ${by.hull} · 内部 ${by.inner} · 其它 ${by.other}）`;
+    const hidden=V3.submeshes.length-vis.length;
+    lc.textContent=`显示 ${vis.length} / ${V3.submeshes.length} 个子块`
+      +`${hidden?` · 已筛掉 ${hidden}`:''}`
+      +`　外部 ${by.outer} · 车体 ${by.hull} · 内部 ${by.inner} · 其它 ${by.other}`;
   }
-  box.innerHTML=rows.map(([s,i])=>{
-    const sw=`<span class="v3d-swatch" style="background:${qColor(s.armor&&s.armor.quality)}"></span>`;
-    const badges=[
-      layerTag(s.layer),
-      s.state==='destroyed'?`<span class="tag bad">${s.onlyDestroyed?'仅损毁':'残骸'}</span>`:'',
-      s.standInFor?'<span class="tag">替身</span>':'',
-      s.engine?'<span class="tag q">发动机</span>':'',
-      s.part?'':'<span class="tag bad">未对应</span>',
-    ].join('');
-    return `<div class="it ${V3SEL&&V3SEL===s?'on':''}" data-i="${i}"
-      title="${esc(s.name)}${s.layerWhy?'\n'+esc(s.layerWhy):''}">${sw}${esc(s.name)}
-      ${s.cn?`<span class="cn">${esc(s.cn)}</span>`:''}${badges}</div>`;
-  }).join('')||'<div class="empty" style="padding:8px">当前筛选下一个可点选部件都没有 —— 放宽筛选（层/部位/搜索/只显示有装甲的）再看看</div>';
-  $$('#v3d-list .it').forEach(el=>el.onclick=()=>{
-    const i=+el.dataset.i; const T2=window.WT3D;
-    if(T2) T2.selectSub(i);
+  // 部位 chip 上的「该部位共几层」角标（不管当前筛没筛，都显示总层数，玩家心里有数）
+  const kindTotal={};
+  V3.submeshes.forEach(s=>{const k=kindOf(s); kindTotal[k]=(kindTotal[k]||0)+1;});
+  $$('#tabbox .chip[data-kinds]').forEach(ch=>{
+    const n=kindTotal[ch.dataset.kinds]||0;
+    const b=ch.querySelector('.cnt');
+    if(b) b.textContent=String(n);
+    ch.disabled=!n;                       // 这台车没有这一类（如没解 X 光时的「内部件」）→ 置灰，
+    if(!n) ch.title='这台车的模型里没有这一类零件';   // 别让人点了没反应还以为坏了
   });
+  const K6=[['hull','车体'],['turret','炮塔'],['mask','炮盾'],['shield','附加装甲'],['inner','内部件'],['other','其它']];
+  const byKind={};
+  rows.forEach(([s,i])=>{const k=kindOf(s); (byKind[k]||(byKind[k]=[])).push([s,i]);});
+  box.innerHTML=K6.map(([k,cn])=>{
+    const arr=byKind[k]; if(!arr||!arr.length) return '';
+    const open=arr.length<=8;                 // 复杂装甲：>8 层默认折叠，点开才看层
+    const rowHtml=arr.map(([s,i])=>{
+      const a=s.armor||null;
+      const meta=a?(a.thickness!=null?num(a.thickness)+' mm':'厚度 —')
+          +(a.quality!=null?' · ×'+num(a.quality):'')
+          +(a.class?' · '+esc(a.class):''):'无装甲值';
+      const sw=`<span class="v3d-swatch" style="background:${qColor(a&&a.quality)}"></span>`;
+      const badges=[
+        layerTag(s.layer),
+        s.state==='destroyed'?`<span class="tag bad">${s.onlyDestroyed?'仅损毁':'残骸'}</span>`:'',
+        s.standInFor?'<span class="tag">替身</span>':'',
+        s.engine?'<span class="tag q">发动机</span>':'',
+        s.part?'':'<span class="tag bad">未对应</span>',
+      ].join('');
+      return `<div class="it ${V3SEL&&V3SEL===s?'on':''}" data-i="${i}"
+        title="${esc(s.name)}${s.layerWhy?'\n'+esc(s.layerWhy):''}">${sw}<span class="lay-name">${esc(s.name)}</span>
+        ${s.cn?`<span class="cn">${esc(s.cn)}</span>`:''}<span class="lay-meta">${meta}</span>${badges}</div>`;
+    }).join('');
+    return `<details class="v3d-lay-grp" data-kind="${k}" ${open?'open':''}>
+      <summary><b>${cn}</b><span class="cnt">${arr.length===(kindTotal[k]||arr.length)?arr.length:arr.length+'/'+kindTotal[k]} 层</span>
+        ${open?'':`<span class="v3d-note">该部位 ${arr.length} 层，点这里展开</span>`}
+        <span class="sp"></span>
+        <button type="button" class="sm ghost v3d-only" data-only="${k}"
+          title="只在 3D 里显示「${cn}」，看这一块的整体装甲；用「重置筛选」恢复">只看</button></summary>
+      <div class="v3d-lay-list">${rowHtml}</div></details>`;
+  }).join('')||'<div class="empty" style="padding:8px">当前筛选下一个可点选部件都没有 —— 点「重置筛选」，或放宽部位 / 搜索 / 两个勾选项再看看</div>';
 }
 
 async function v3Select(idx){
@@ -4442,9 +5546,23 @@ function v3PushFilters(T){
   T.setOpacity(V3OPT.opacity);
 }
 
+/* 同步 6 部位 / 渲染层 / 车体位置 三排 chip 的选中外观（只改外观，不动数据） */
+function syncV3Chips(){
+  const set=(sel,obj)=>$$(sel).forEach(b=>{
+    const k=b.dataset.kinds||b.dataset.layers||b.dataset.buckets;
+    const on=!!obj[k];
+    b.classList.toggle('on',on); b.classList.toggle('off',!on);
+    b.setAttribute('aria-pressed',on?'true':'false');
+  });
+  set('#tabbox .chip[data-kinds]', V3OPT.kinds);
+  set('#tabbox .chip[data-layers]', V3OPT.layers);
+  set('#tabbox .chip[data-buckets]', V3OPT.buckets);
+}
+
 function bindV3Shell(){
   // 绑定时 viewer3d.js 可能还没加载完，所以不能把 window.WT3D 存成常量：每个回调现取一次。
   const T=()=>window.WT3D;
+  /* ===== 视图控制（高亮/镜头）===== */
   $('#v3-reset').onclick=()=>{const t=T(); if(t) t.resetView();};
   $('#v3-body').onclick=()=>{
     V3OPT.showBody=!V3OPT.showBody;
@@ -4455,10 +5573,48 @@ function bindV3Shell(){
     const t=T();
     if(!t) return;
     const i=t.selectedIndex;
-    if(i===undefined||i<0){ toast('先在 3D 里点一个部件，或在列表里选一行'); return; }
-    if(!t.isVisible(i)){ toast('该部件当前被筛掉了，先放宽筛选'); return; }
+    if(i===undefined||i<0){ toast('先在 3D 里点一块，或在右边列表里点一行'); return; }
+    if(!t.isVisible(i)){ toast('这块当前被筛掉了，先点「重置筛选」或放宽部位'); return; }
     t.zoomToSub(i);
   };
+  /* ===== 筛选（只负责"显示哪些"）===== */
+  $('#v3d-reset-filter').onclick=()=>{
+    // 恢复默认：所有部位/层/位置都显示、搜索清空、两个勾选关掉（不动高亮、透明度、X 光数据源）
+    ['outer','hull','inner','other'].forEach(k=>{V3OPT.layers[k]=true});
+    ['hull','turret','mask','other'].forEach(k=>{V3OPT.buckets[k]=true});
+    ['hull','turret','mask','shield','inner','other'].forEach(k=>{V3OPT.kinds[k]=true});
+    V3OPT.q=''; V3OPT.onlyArmor=false; V3OPT.destroyed=false;
+    const q=$('#v3-q'); if(q) q.value='';
+    const oa=$('#v3-onlyarmor'); if(oa) oa.checked=false;
+    const ds=$('#v3-dstr'); if(ds) ds.checked=false;
+    syncV3Chips();
+    const t=T();
+    if(t){
+      t.setFilter({layers:V3OPT.layers,buckets:V3OPT.buckets,kinds:V3OPT.kinds,q:'',onlyArmor:false});
+      t.setDestroyedVisible(false);
+    } else v3List();
+    toast('筛选已重置：所有部位都显示',5000);
+  };
+  /* 6 部位 chips：3D 里唯一对玩家暴露的筛选维度 */
+  $$('#tabbox .chip[data-kinds]').forEach(btn=>{
+    btn.onclick=()=>{
+      const k=btn.dataset.kinds;
+      V3OPT.kinds[k]=!V3OPT.kinds[k];
+      syncV3Chips();
+      const t=T(); if(t) t.setFilter({kinds:V3OPT.kinds}); else v3List();
+    };
+  });
+  /* 高级：渲染层 / 车体位置（交叉条件；改完按「层 × 位置」重算上面的 6 部位） */
+  $$('#tabbox .chip[data-layers],#tabbox .chip[data-buckets]').forEach(btn=>{
+    btn.onclick=()=>{
+      const kind=btn.dataset.layers?'layers':'buckets';
+      const k=btn.dataset[kind];
+      V3OPT[kind][k]=!V3OPT[kind][k];
+      kindsFromLayersBuckets();
+      syncV3Chips();
+      const t=T(); if(t) t.setFilter({[kind]:V3OPT[kind],kinds:V3OPT.kinds}); else v3List();
+    };
+  });
   $('#v3-dstr').onchange=e=>{V3OPT.destroyed=e.target.checked;
     const t=T(); if(t) t.setDestroyedVisible(V3OPT.destroyed); else v3List();};
   $('#v3-onlyarmor').onchange=e=>{V3OPT.onlyArmor=e.target.checked;
@@ -4466,7 +5622,7 @@ function bindV3Shell(){
   $('#v3-op').oninput=e=>{
     V3OPT.opacity=+e.target.value;
     $('#v3-opv').textContent=Math.round(V3OPT.opacity*100)+'%';
-    if(T) T.setOpacity(V3OPT.opacity);
+    const t=T(); if(t) t.setOpacity(V3OPT.opacity);   // T 是"取 WT3D"的函数，不能写成 T.setOpacity
   };
   let qt=null;
   $('#v3-q').oninput=e=>{
@@ -4483,22 +5639,37 @@ function bindV3Shell(){
     V3=null; V3SEL=null; V3SHOWN=null;     // 换数据源：重新取
     renderMesh();
   };
-  $$('.v3d-frow .chip').forEach(btn=>{
-    btn.onclick=()=>{
-      const kind=btn.dataset.layers?'layers':(btn.dataset.buckets?'buckets':null);
-      if(!kind) return;
-      const k=btn.dataset[kind];
-      V3OPT[kind][k]=!V3OPT[kind][k];
-      btn.classList.toggle('on',V3OPT[kind][k]);
-      btn.classList.toggle('off',!V3OPT[kind][k]);
-      btn.setAttribute('aria-pressed',V3OPT[kind][k]?'true':'false');
-      // 层/部位是「粗筛」，6 部位（kinds）是同一个维度的细筛：
-      // 粗筛一变就把细筛反推一遍，装甲页的 chips 才会跟着变。
-      kindsFromLayersBuckets();
-      const t=T(); if(t) t.setFilter({[kind]:V3OPT[kind],kinds:V3OPT.kinds}); else v3List();
-    };
+  /* 部件列表（按部位分组）：单击=高亮，双击=高亮+缩放，「只看」=部位级隔离（只看这一块装甲）。
+     用事件委托：v3List() 每次都重画 innerHTML，委托不用重新绑。 */
+  const listBox=$('#v3d-list');
+  if(listBox){
+    listBox.addEventListener('click',ev=>{
+      const only=ev.target.closest('.v3d-only');
+      if(only){
+        ev.preventDefault(); ev.stopPropagation();
+        const k=only.dataset.only;
+        ['hull','turret','mask','shield','inner','other'].forEach(x=>{V3OPT.kinds[x]=(x===k)});
+        syncV3Chips();
+        const t=T(); if(t) t.setFilter({kinds:V3OPT.kinds}); else v3List();
+        toast('只看「'+(KIND_SHORT[k]||k)+'」：其它部位已隐藏，点「重置筛选」恢复',5000);
+        return;
+      }
+      const row=ev.target.closest('.it');
+      if(row){
+        const i=+row.dataset.i; const t=T();
+        if(!t) return;
+        // 和 3D 画布同一套语义：点没高亮的块 → 高亮它；再点同一块 → 取消
+        if(t.selectedIndex===i) t.selectSub(null); else t.selectSub(i);
+      }
+    });
+    listBox.addEventListener('dblclick',ev=>{
+      const row=ev.target.closest('.it');
+      if(!row) return;
+      const i=+row.dataset.i; const t=T();
+      if(t){ t.selectSub(i); t.zoomToSub(i); }
+    });
+  }
   // 批量 ERA（3D 视图区上方，与「装甲」页签共用 BATCH_ERA）
-  });
   const eraGroups=()=>((A&&A.groups)||[]).map(g=>g.group).filter(g=>/^era_/i.test(g));
   const updEraCnt=()=>{const c=$('#v3_era_sel_cnt');if(c)c.textContent='已选 '+BATCH_ERA.size+' 个 ERA 组'};
   const bb=$('#btnV3EraBatch');
@@ -4553,6 +5724,26 @@ async function renderMesh(){
   T.onFilter=()=>{ v3List(); };
   try{
     T.mount($('#v3d'));
+    /* 画布单击语义：点中新的一块 → 高亮切过去；点空白 / 再点同一块 → 取消高亮。
+       viewer3d 自己只做"点中→选中"，没有取消出口；这里在它的 pointerup 之后补上，
+       并沿用同样的 4px 拖动阈值，避免拖动视角时误取消。 */
+    const cvs=$('#v3d .view3d-canvas');
+    if(cvs && !cvs.__wtClickBound){
+      cvs.__wtClickBound=1;
+      let downAt=null, selBefore=-1;
+      cvs.addEventListener('pointerdown',e=>{
+        if(e.button!==0){ downAt=null; return; }
+        downAt={x:e.clientX,y:e.clientY}; selBefore=T.selectedIndex;
+      },true);
+      cvs.addEventListener('pointerup',e=>{
+        if(!downAt||e.button!==0) return;
+        const moved=Math.abs(e.clientX-downAt.x)>4||Math.abs(e.clientY-downAt.y)>4;
+        downAt=null;
+        if(moved) return;
+        // 点完 selection 没变 = 点空白 or 再点同一块 → 取消高亮（本来就没高亮就什么都不做）
+        if(T.selectedIndex===selBefore && selBefore>=0) T.selectSub(null);
+      },true);
+    }
     if(V3SHOWN!==key){
       T.show(V3);
       V3SHOWN=key;
@@ -4998,12 +6189,19 @@ function renderAmmo(){
 }
 
 /* 一门炮的整张卡片（坦克「弹药」与飞机「武器挂载」里的机炮共用） */
+/* 导弹/火箭可编辑字段（= 后端 wtlib.ROCKET_EDIT_FIELDS 白名单，两边必须一致，
+ * 否则要么输入框写不进去、要么白名单里的字段界面上根本没有输入框）。
+ * 老格式：顶层 timeFire/force(+二级 timeFire1/force1)；新格式（62 份，如 PL-15）把动力段
+ * 挪进 propulsion0/1/impulse0{time,force,massLost}，那种只读展示（见 propulsionHtml）。 */
 const ROCKET_FLDS=[
   ['loadFactorMax','可承受过载 loadFactorMax','G',0],
   ['timeFire','动力段时长 timeFire','s',0],
   ['dragCx','阻力系数 dragCx','',0],
   ['CxK','阻力修正 CxK','',0],
+  ['finsLatAccel','舵面横向过载 finsLatAccel','G',0],
   ['force','推力 force','N',1],
+  ['timeFire1','二级动力段时长 timeFire1','s',1],
+  ['force1','二级推力 force1','N',1],
   ['mass','质量 mass','kg',1],
   ['massEnd','燃尽质量 massEnd','kg',1],
   ['endSpeed','末端速度 endSpeed','m/s',1],
@@ -5014,6 +6212,9 @@ const ROCKET_FLDS=[
   ['timeLife','自毁时间 timeLife','s',1],
   ['explosiveMass','装药 explosiveMass','kg',1],
   ['warheadMass','战斗部 warheadMass','kg',1],
+  ['maxDeltaAngle','最大偏转角 maxDeltaAngle','rad',1],
+  ['caliber','口径 caliber','m',1],
+  ['length','长度 length','m',1],
 ];
 // 导引头（guidance 块）可编辑参数
 const SEEKER_FLDS=[
@@ -5043,6 +6244,26 @@ function seekerFieldsHtml(seeker,path){
   if(!html) return '';
   return `<details class="fold" open><summary>导引头参数（可调）</summary><div class="kv">${html}</div></details>`;
 }
+/* 新格式导弹（62 份，如 PL-15/霹雳-15 全系）：动力段在 propulsion0/1 的 impulse0{time,force,massLost}，
+ * 顶层没有 timeFire/force。这里只读展示 —— 写入需要新的 change kind（暂不支持），
+ * 明确写出来，避免玩家改了顶层 timeFire 发现游戏里没反应还以为工具坏了。 */
+function propulsionHtml(r){
+  const ps=r&&r.propulsion;
+  if(!ps||!ps.length) return '';
+  const rows=ps.map(p=>{
+    const t=(p.time!=null)?num(p.time):'—', f=(p.force!=null)?num(p.force):'—',
+          m=(p.massLost!=null)?num(p.massLost):'—';
+    return `<div><label>${esc(p.stage||'propulsion')}</label>
+      <input value="${esc(t)} s ／ ${esc(f)} N ／ ${esc(m)} kg" disabled
+        title="动力段时长 time ／ 推力 force ／ 抛掉的推进剂质量 massLost"></div>`;
+  }).join('');
+  return `<details class="fold" open><summary>动力段（propulsion 格式，只读）</summary>
+    <div class="hint" style="margin:2px 0 6px">这份导弹把动力段放在 <code>${esc(ps.map(p=>p.stage).join(' / '))}</code> 的
+      <code>impulse0</code> 块里（<code>time</code> / <code>force</code> / <code>massLost</code>），顶层没有
+      <code>timeFire</code>/<code>force</code>：<b>该格式目前不支持在界面写入动力段</b>（顶层改了对它无效）。
+      需要改这种弹的动力段请把弹药 id 反馈给作者。</div>
+    <div class="kv">${rows}</div></details>`;
+}
 function missileEditorHtml(w){
   const r=w.rocket||{};
   const fld=(k,label,unit)=> r[k]!==undefined && r[k]!==null
@@ -5051,6 +6272,13 @@ function missileEditorHtml(w){
   const gd=(r.guidance&&r.guidance.seekers&&r.guidance.seekers.length)?r.guidance.seekers.join(', '):'';
   const main=ROCKET_FLDS.filter(f=>!f[3]).map(f=>fld(f[0],f[1],f[2])).join('');
   const adv=ROCKET_FLDS.filter(f=>f[3]).map(f=>fld(f[0],f[1],f[2])).join('');
+  // 档案里没有的字段不渲染输入框（写了也没意义），但要说明，别让玩家以为漏了
+  const absent=ROCKET_FLDS.map(f=>f[0]).filter(k=>r[k]===undefined||r[k]===null);
+  const absentHint=absent.length
+    ? `<div class="hint" style="margin:2px 0 6px">该弹档案里没有这些字段，所以不显示输入框：
+         ${absent.map(k=>'<code>'+esc(k)+'</code>').join(' ')}
+         ${r.propulsion?'（动力段在下面的 propulsion 块里，格式见说明）':''}</div>`
+    : '';
   const seekerSel=`<div style="margin:8px 0 2px;font-weight:600;color:var(--acc)">导引头</div>
     <div class="seg-fields">
       <div><label title="导引头类型 guidanceType：optical=红外/光学寻的（AIM-9）、radar=雷达寻的（AIM-120/R-77）、saclos=半自动指令线导（反坦克导弹）、laser=激光寻的、sns=卫星/惯导。改这个能把红外弹改成雷达弹">导引头类型</label>
@@ -5071,9 +6299,11 @@ function missileEditorHtml(w){
         <b title="动力段射程 ≈ 初速(startSpeed) × 动力段时长(timeFire)；动力段后靠惯性滑行，受阻力(dragCx)衰减；上限看 maxDistance/rangeMax">射程 ≈ startSpeed × timeFire + 惯性滑行</b>
       </div>
     ${seekerSel}
+    ${absentHint}
     <div class="kv">${main}</div>
     ${adv?`<details class="fold"><summary>高级参数（推力 · 质量 · 射程 · 战斗部）</summary><div class="kv">${adv}</div></details>`:''}
     ${seekerFieldsHtml(r.seeker,w.path)}
+    ${propulsionHtml(r)}
     </div></div>`;
 }
 function bombEditorHtml(w){
@@ -5596,7 +6826,7 @@ function addAmmoDialog(){
       <div><label>挂到哪门炮的哪条弹链</label><select id="aa_target" style="width:100%">${targets.map((t,i)=>`<option value="${i}">${esc(t.label)}</option>`).join('')}</select></div>
       <div><label>搜索弹名 / 弹种</label><input id="aa_q" style="width:100%" placeholder="如 100mm_br_412d / apfsds"></div>
     </div>
-    <div id="aa_groups"><div class="hint">读取弹药库中…（首次约 1~2 分钟，之后有缓存）</div></div>
+    <div id="aa_groups"><div class="hint">正在同步数据中…（首次需解析游戏数据，之后秒开）</div></div>
     <div id="aa_editor"></div>
     <div class="foot"><button class="ghost" data-close>取消</button>
       <button class="primary" id="aa_go" disabled>复制并挂载</button></div>`;
@@ -5642,11 +6872,21 @@ function addAmmoDialog(){
   api('/api/ammo-library').then(lib=>{
     state.lib=lib;
     if(lib.error){ $('#aa_groups').innerHTML='<div class="alert">'+esc(lib.error)+'</div>'; return; }
+    /* 分批渲染：全局弹药库有 2700+ 发弹，一次性画全部 chip 会卡住主线程几百毫秒。
+       每个子类先画前 40 个，其余点「显示更多」再按帧追加（追加的 chip 由 #aa_groups 上的
+       事件委托处理，不用逐个绑 onclick）。 */
+    const PAGE=40;
+    const chip=(s)=>`<button class="chip amchip" data-shell="${esc(JSON.stringify(s))}">${
+      s.bulletType?`<img class="hp-ico" src="/api/ammoicon/${encodeURIComponent(s.bulletType)}" loading="lazy" alt="" title="${esc(s.bulletType)}">`:''}${
+      esc(wname(s.name,s.name))}</button>`;
     const groups=(lib.groups||[]).map(g=>{
       const subs=(g.subs||[]).map(sub=>{
-        const chips=(sub.shells||[]).map(s=>`<button class="chip amchip" data-shell="${esc(JSON.stringify(s))}">${esc(wname(s.name,s.name))}</button>`).join('');
+        const all=sub.shells||[];
+        const first=all.slice(0,PAGE);
+        const rest=all.length-first.length;
+        const more=rest?`<button class="sm ghost ammore" data-ammore="${esc(sub.id)}">显示更多（还有 ${rest} 种）</button>`:'';
         return `<details class="ammo-sub"><summary><span>${esc(sub.cn)}</span><span class="cnt">${sub.count} 种</span></summary>
-          <div class="ammo-shells">${chips||'<span class="hint">（无）</span>'}</div>
+          <div class="ammo-shells">${first.map(chip).join('')||'<span class="hint">（无）</span>'}${more}</div>
           <button class="sm ghost amcustom" data-sub="${esc(sub.id)}">＋ 自定义（以第一发为模板）</button>
         </details>`;
       }).join('');
@@ -5654,24 +6894,56 @@ function addAmmoDialog(){
         <summary>${esc(g.cn)} <span class="cnt">${(g.subs||[]).reduce((a,s)=>a+s.count,0)} 种</span></summary>
         <div class="ammo-subs">${subs}</div></details>`;
     }).join('');
-    $('#aa_groups').innerHTML=groups||'<div class="hint">弹药库为空</div>';
-    $$('#aa_groups .amchip').forEach(b=>b.onclick=()=>{
-      state.sel=JSON.parse(b.dataset.shell);
-      $$('#aa_groups .amchip').forEach(x=>x.classList.toggle('on',x===b));
-      renderEditor();
-    });
-    $$('#aa_groups .amcustom').forEach(b=>b.onclick=()=>{
-      const sub=b.dataset.sub;
-      const g=(lib.groups||[]).find(x=>(x.subs||[]).some(s=>s.id===sub));
-      const subo=g&&g.subs.find(s=>s.id===sub);
-      const tpl=subo&&subo.shells&&subo.shells[0];
-      if(!tpl){toast('该子类没有可复制的模板');return}
-      state.sel=JSON.parse(JSON.stringify(tpl)); state.sel.name='';
-      $$('#aa_groups .amchip').forEach(x=>x.classList.remove('on'));
-      renderEditor();
+    const boxG=$('#aa_groups');
+    boxG.innerHTML=groups||'<div class="hint">弹药库为空</div>';
+    const subById=(id)=>{
+      for(const g of (lib.groups||[])) for(const s of (g.subs||[])) if(s.id===id) return s;
+      return null;
+    };
+    // 事件委托：点 chip 选中 / 点「显示更多」追加 / 点「自定义」
+    boxG.onclick=async (e)=>{
+      const more=e.target.closest('.ammore');
+      if(more){
+        e.preventDefault(); e.stopPropagation();
+        const sub=subById(more.dataset.ammore);
+        if(!sub){ more.remove(); return; }
+        more.disabled=true;
+        const wrap=more.parentElement;
+        const all=sub.shells||[];
+        const shown=wrap.querySelectorAll('.amchip').length;
+        const rest=all.slice(shown);
+        const CHUNK=160;
+        let i=0;
+        const step=()=>{
+          const html=rest.slice(i,i+CHUNK).map(chip).join('');
+          more.insertAdjacentHTML('beforebegin',html);
+          i+=CHUNK;
+          if(i<rest.length) requestAnimationFrame(step);
+          else more.remove();
+        };
+        requestAnimationFrame(step);
+        return;
+      }
+      const custom=e.target.closest('.amcustom');
+      if(custom){
+        e.preventDefault(); e.stopPropagation();
+        const sub=subById(custom.dataset.sub);
+        const tpl=sub&&sub.shells&&sub.shells[0];
+        if(!tpl){toast('该子类没有可复制的模板');return}
+        state.sel=JSON.parse(JSON.stringify(tpl)); state.sel.name='';
+        $$('#aa_groups .amchip').forEach(x=>x.classList.remove('on'));
+        renderEditor();
+        return;
+      }
+      const b=e.target.closest('.amchip');
+      if(b){
+        state.sel=JSON.parse(b.dataset.shell);
+        $$('#aa_groups .amchip').forEach(x=>x.classList.toggle('on',x===b));
+        renderEditor();
+      }
+    };
   }).catch(e=>{$('#aa_groups').innerHTML='<div class="alert">弹药库读取失败：'+esc(e.message||e)+'</div>'});
 
-  });
   $('#aa_q').oninput=()=>{
     const q=$('#aa_q').value.trim().toLowerCase();
     $$('#aa_groups .amchip').forEach(b=>{b.style.display=(!q||b.dataset.shell.toLowerCase().includes(q))?'':'none'});
@@ -6433,6 +7705,16 @@ const AIR_LABEL={
   DownwashType:'下洗类型',DownwashCoeff:'下洗系数',ClToCmCoeff:'升力→力矩系数',
   Cl0:'零迎角升力',alphaCritHigh:'临界迎角(上)',alphaCritLow:'临界迎角(下)',ClCritHigh:'临界升力(上)',ClCritLow:'临界升力(下)',
   CdMin:'最小阻力系数',AfterCritParabAngle:'失速抛物线角',AfterCritDeclineCoeff:'失速衰减系数',
+  /* ---- 新格式气动（Aerodynamics/WingPlane 方言） */
+  Span:'展长(m)',SweptAngle:'后掠角(°)',TaperRatio:'梢根比',Angle:'安装角(°)',VAngle:'上反角(°)',
+  SpinCdloss:'尾旋阻力增量',SpinClloss:'尾旋升力损失',DownwashType:'下洗类型(整数)',
+  Arm:'焦点坐标[x,y,z](m)',SineAosMultiplier:'侧滑修正',VFocusMultiplier:'垂向焦点修正',AoaShift:'迎角偏移(°)',
+  FlowInertia:'流动惯性',ClockWiseAOA:'迎角方向取反(布尔)',SlipStreamDistance:'滑流距离(m)',
+  LeftIn:'左翼内段(m²)',LeftMid:'左翼中段(m²)',LeftOut:'左翼外段(m²)',
+  RightIn:'右翼内段(m²)',RightMid:'右翼中段(m²)',RightOut:'右翼外段(m²)',
+  Main:'主面面积(m²)',
+  Sensitivity:'操纵灵敏度',ArcadeSensitivityMultiplier:'街机灵敏度倍率',SensitivityWingAoa:'机翼迎角灵敏度',
+  AnglesRoll:'横滚偏转[上,下]',AnglesPitch:'俯仰偏转[上,下]',AnglesYaw:'偏航偏转[左,右]',
 };
 function airAeroRow(bucket,key){
   const a=AIR.aero[bucket]||{};
@@ -6440,26 +7722,59 @@ function airAeroRow(bucket,key){
   const arr=Array.isArray(a[key]);
   const val=arr?a[key].join(', '):num(a[key]);
   const tip=AIR.docs?.[key]||'';
+  const vec=arr?(a[key].length===3?' data-vec3="1"':' data-vec2="1"'):'';
   return `<div><label title="${esc(tip)}">${esc(AIR_LABEL[key]||key)}<span class="hint"> 原 ${esc(val)}</span></label>
-    <input data-aa="${bucket}|${esc(key)}" ${arr?'data-vec2="1"':''} value="${esc(val)}" data-orig="${esc(val)}"></div>`;
+    <input data-aa="${bucket}|${esc(key)}"${vec} value="${esc(val)}" data-orig="${esc(val)}"></div>`;
 }
+/* 气动的两套方言（后端 air_aero_info 自动识别）：
+ *   旧：顶层 Areas/Focus + Aerodynamics/Stab|Fin|Fuselage（Me-262 那类，518 架）
+ *   新：Aerodynamics/WingPlane 系（A-10 全系 / I-16 / Bf-110 / 多数喷气与直升机，1144 架）
+ * 两套不通用，这里按实际读到的字段渲染，读不到的组自动不出现。 */
 function airAeroHtml(){
   const groups=[
-    ['舵面效率 · 操纵灵敏度','top',['AileronEffectiveSpeed','RudderEffectiveSpeed','ElevatorsEffectiveSpeed','AileronPowerLoss','RudderPowerLoss','ElevatorPowerLoss','AileronSens','RudderSens','ElevatorSens']],
-    ['舵面偏转限位','top',['AileronAngles','ElevatorAngles','RudderAngles']],
-    ['安定面 / 垂尾几何','top',['Wingspan','Length','StabWidth','FinHeight','SweptWingAngle','WingTaperRatio','WingAngle','StabAngle','KeelAngle']],
-    ['面积 Areas','areas',['Aileron','Stabilizer','Elevator','Keel','Rudder','Fuselage']],
-    ['焦点 Focus','focus',['Stabilizer','Keel','Rudder','FocusOffset','WingV']],
-    ['气动 Aerodynamics','aerodynamics',['OswaldsEfficiencyNumber','lineClCoeff','StabFlowInertia','VertStabFlowInertia','DownwashType','DownwashCoeff','ClToCmCoeff']],
-    ['水平安定面 Stab 系数','stab',['OswaldsEfficiencyNumber','lineClCoeff','Cl0','alphaCritHigh','alphaCritLow','ClCritHigh','ClCritLow','CdMin','AfterCritParabAngle','AfterCritDeclineCoeff']],
-    ['垂尾 Fin 系数','fin',['OswaldsEfficiencyNumber','lineClCoeff','Cl0','alphaCritHigh','alphaCritLow','ClCritHigh','ClCritLow','CdMin','AfterCritParabAngle','AfterCritDeclineCoeff']],
-    ['机身 Fuselage 系数','fuselage',['OswaldsEfficiencyNumber','lineClCoeff','Cl0','alphaCritHigh','alphaCritLow','ClCritHigh','ClCritLow','CdMin','AfterCritParabAngle','AfterCritDeclineCoeff']],
+    // ---- 旧方言
+    ['舵面效率 · 操纵灵敏度（顶层）','top',['AileronEffectiveSpeed','RudderEffectiveSpeed','ElevatorsEffectiveSpeed','AileronPowerLoss','RudderPowerLoss','ElevatorPowerLoss','AileronSens','RudderSens','ElevatorSens']],
+    ['舵面偏转限位（顶层）','top',['AileronAngles','ElevatorAngles','RudderAngles']],
+    ['安定面 / 垂尾几何（顶层）','top',['Wingspan','Length','StabWidth','FinHeight','SweptWingAngle','WingTaperRatio','WingAngle','StabAngle','KeelAngle']],
+    ['面积 Areas（旧）','areas',['Aileron','Stabilizer','Elevator','Keel','Rudder','Fuselage']],
+    ['焦点 Focus（旧）','focus',['Stabilizer','Keel','Rudder','FocusOffset','WingV']],
+    ['气动 Aerodynamics（旧标量）','aerodynamics',['OswaldsEfficiencyNumber','lineClCoeff','StabFlowInertia','VertStabFlowInertia','DownwashType','DownwashCoeff','ClToCmCoeff']],
+    ['水平安定面 Stab 系数（旧）','stab',['OswaldsEfficiencyNumber','lineClCoeff','Cl0','alphaCritHigh','alphaCritLow','ClCritHigh','ClCritLow','CdMin','AfterCritParabAngle','AfterCritDeclineCoeff']],
+    ['垂尾 Fin 系数（旧）','fin',['OswaldsEfficiencyNumber','lineClCoeff','Cl0','alphaCritHigh','alphaCritLow','ClCritHigh','ClCritLow','CdMin','AfterCritParabAngle','AfterCritDeclineCoeff']],
+    ['机身 Fuselage 系数（旧）','fuselage',['OswaldsEfficiencyNumber','lineClCoeff','Cl0','alphaCritHigh','alphaCritLow','ClCritHigh','ClCritLow','CdMin','AfterCritParabAngle','AfterCritDeclineCoeff']],
+    // ---- 新方言（Aerodynamics/WingPlane 系）
+    ['机翼 WingPlane','wing',['Span','SweptAngle','TaperRatio','Angle','VAngle','SpinCdloss','SpinClloss','DownwashType','DownwashCoeff']],
+    ['机翼面积 WingPlane/Areas','wingAreas',['LeftIn','LeftMid','LeftOut','RightIn','RightMid','RightOut','Aileron']],
+    ['机翼焦点 WingPlane/Arm','wingArm',['Arm','ClToCmCoeff','SineAosMultiplier','VFocusMultiplier','AoaShift']],
+    ['机身 FuselagePlane','fusplane',['Span','Angle','Arm']],
+    ['机身面积 FuselagePlane/Areas','fusplaneAreas',['Main']],
+    ['水平安定面 HorStabPlane','horstab',['Span','Angle','Arm','FlowInertia','ClockWiseAOA']],
+    ['平尾面积 HorStabPlane/Areas','horstabAreas',['Main','Elevator']],
+    ['垂直安定面 VerStabPlane','verstab',['Span','Angle','Arm','FlowInertia','SlipStreamDistance']],
+    ['垂尾面积 VerStabPlane/Areas','verstabAreas',['Main','Rudder']],
+    ['副翼 Ailerons','ailerons',['AnglesRoll','AnglesPitch','AnglesYaw','Sensitivity','ArcadeSensitivityMultiplier','SensitivityWingAoa']],
+    ['升降舵 Elevator','elevator',['AnglesRoll','AnglesPitch','AnglesYaw','Sensitivity','ArcadeSensitivityMultiplier','SensitivityWingAoa']],
+    ['方向舵 Rudder','rudder',['AnglesRoll','AnglesPitch','AnglesYaw','Sensitivity','ArcadeSensitivityMultiplier','SensitivityWingAoa']],
   ];
   return groups.map(([title,bucket,keys])=>{
     const cells=keys.map(k=>airAeroRow(bucket,k)).filter(Boolean).join('');
     return cells?`<div class="agrp"><div class="agrp-head"><b>${esc(title)}</b></div>
       <div class="kv">${cells}</div></div>`:'';
   }).join('');
+}
+/* 当前气动格式标签（让玩家知道自己在改哪套方言） */
+function airAeroDialectHtml(a){
+  a=a||{};
+  if(a.hasWingPlane&&a.hasClassic){
+    return `<span class="tag ok" title="该机同时有旧格式（顶层 Areas/Focus）和新格式（Aerodynamics/WingPlane）两套数据，页面里两组都会显示；新格式通常是实际生效的那套">气动格式：新旧混合</span>`;
+  }
+  if(a.hasWingPlane){
+    return `<span class="tag ok" title="气动面在 Aerodynamics/WingPlane（WingPlane/FuselagePlane/HorStabPlane/VerStabPlane/Ailerons/Elevator/Rudder）里，不是顶层 Areas——这是本构建的主流格式（1144 架）">新格式气动（Aerodynamics/WingPlane）</span>`;
+  }
+  if(a.hasClassic){
+    return `<span class="tag" title="气动面在顶层 Areas/Focus + Aerodynamics/Stab|Fin|Fuselage 里（Me-262 那类旧格式，518 架）">旧格式气动（顶层 Areas/Focus）</span>`;
+  }
+  return `<span class="tag bad" title="该机的气动文件里没有可识别的气动块（实测仅 3 架：dji_mavic_2 / h_81a_2 / i_180_event03）">该机无可识别的气动块</span>`;
 }
 function airFuelHtml(d){
   const f=d.fuel||{};
@@ -6496,13 +7811,14 @@ function airGroupsHtml(groups){
       mh=`<span class="tag bad">${esc(g.group)}</span><span class="hint">材质库中无此键</span>`;
     }
     const rows=g.parts.map(p=>`
-      <tr><td class="pname">${esc(p.name)}</td><td>${airCn(p.name)}</td>
+      <tr><td class="pname">${esc(p.name)}</td><td>${esc(p.cn||airCn(p.name))}</td>
+        ${HAS_PART3D?`<td class="hint">${esc(p.where||'—')}</td><td>${part3dTag(p)}</td>`:''}
         <td><input data-ap="${esc(g.group)}|${esc(p.name)}" data-af="hp" value="${num(p.hp)}" data-orig="${num(p.hp)}"></td>
         <td><input data-ap="${esc(g.group)}|${esc(p.name)}" data-af="genericDamageMult" value="${num(p.genericDamageMult)}" data-orig="${num(p.genericDamageMult)}"></td>
         <td><input data-ap="${esc(g.group)}|${esc(p.name)}" data-af="fireProtectionHp" value="${num(p.fireProtectionHp)}" data-orig="${num(p.fireProtectionHp)}"></td>
       </tr>`).join('');
     return `<div class="agrp"><div class="agrp-head">${mh}<span class="sp"></span><span class="hint">${g.parts.length} 部件</span></div>
-      <table><thead><tr><th>部件</th><th>部位</th><th>hp</th><th>伤害倍率</th><th>防火HP</th></tr></thead>
+      <table><thead><tr><th>部件</th><th>部位</th>${HAS_PART3D?`<th title="该部件在飞机上的位置（按部件名推断）">位置</th><th title="3D 里有没有这个部件的独立网格">3D</th>`:''}<th>hp</th><th>伤害倍率</th><th>防火HP</th></tr></thead>
       <tbody>${rows}</tbody></table></div>`;
   }).join('');
 }
@@ -6588,13 +7904,14 @@ function skinMatHtml(d){
 function airSkinPartsHtml(groups){
   return groups.map(g=>{
     const rows=g.parts.map(p=>`
-      <tr><td class="pname">${esc(p.name)}</td><td>${airCn(p.name)}</td>
+      <tr><td class="pname">${esc(p.name)}</td><td>${esc(p.cn||airCn(p.name))}</td>
+        ${HAS_PART3D?`<td class="hint">${esc(p.where||'—')}</td><td>${part3dTag(p)}</td>`:''}
         <td><input data-ap="${esc(g.group)}|${esc(p.name)}" data-af="hp" value="${num(p.hp)}" data-orig="${num(p.hp)}"></td>
         <td><input data-ap="${esc(g.group)}|${esc(p.name)}" data-af="genericDamageMult" value="${num(p.genericDamageMult)}" data-orig="${num(p.genericDamageMult)}"></td>
         <td><input data-ap="${esc(g.group)}|${esc(p.name)}" data-af="fireProtectionHp" value="${num(p.fireProtectionHp)}" data-orig="${num(p.fireProtectionHp)}"></td>
       </tr>`).join('');
     return `<div class="agrp"><div class="agrp-head"><span class="tag">${esc(g.group)}</span><span class="sp"></span><span class="hint">${g.parts.length} 部件</span></div>
-      <table><thead><tr><th>部件</th><th>部位</th><th>hp</th><th>伤害倍率</th><th>防火HP</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+      <table><thead><tr><th>部件</th><th>部位</th>${HAS_PART3D?`<th title="该部件在飞机上的位置（按部件名推断）">位置</th><th title="3D 里有没有这个部件的独立网格">3D</th>`:''}<th>hp</th><th>伤害倍率</th><th>防火HP</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   }).join('');
 }
 function airHeadHtml(d){
@@ -6626,6 +7943,8 @@ function renderAirArmor(){
   const d=AIR;
   const armG=d.armor.groups.filter(g=>g.section==='armor');
   const skinG=d.armor.groups.filter(g=>g.section!=='armor');
+  // 问题 8：服务端给了部件的 in3d/where 才显示「位置 / 3D」两列
+  HAS_PART3D=(d.armor.groups||[]).some(g=>(g.parts||[]).some(p=>p && ('in3d' in p)));
   $('#tabbox').innerHTML=airHeadHtml(d)+`
   <div class="card"><h3>装甲区 · DamageParts（防护材质）</h3>
     ${armG.length?airGroupsHtml(armG):'<div class="hint">该机 DamageParts 没有 armor/steel/glass 防护材质组（纯蒙皮机）。</div>'}
@@ -6685,7 +8004,7 @@ function hardpointRow(h){
     const ref = it.ref;
     const sub = (ref && ref.blk)
       ? `<div class="hp-sub">
-          <span class="hp-chip missile_aam"><img class="hp-ico" src="/api/icon/${encodeURIComponent(ref.blk.split('/').pop().replace(/\.blk$/,''))}" loading="lazy" alt="" onerror="this.style.visibility='hidden'">${esc(wname(ref.blk))}</span>
+          <span class="hp-chip missile_aam"><img class="hp-ico" src="/api/icon/${encodeURIComponent(ref.icon||ref.iconType||ref.blk.split('/').pop().replace(/\.blk$/,''))}" loading="lazy" alt="" onerror="this.style.visibility='hidden'">${esc(wname(ref.blk))}</span>
           <span class="hp-ops">
             <button class="sm" data-rack-set="${esc(it.path||it.blk||'')}">替换</button>
             <button class="sm" data-mod="${esc(ref.blk)}">修改</button>
@@ -6839,21 +8158,8 @@ function newHardpointAmmoDialog(slotIndex){
     <div class="foot"><button class="ghost" data-close>取消</button><button class="primary" id="ha_go" disabled>复制并挂载</button></div>`;
   $('#dlg').classList.add('open');$('#dlg').classList.add('wide');$('#mask').classList.add('open');
   let sel=null, allItems=[];
-  const CATS=[
-    {id:'rocket',  cn:'火箭弹', icon:'🚀'},
-    {id:'missile', cn:'导弹',   icon:'✈'},
-    {id:'bomb',    cn:'炸弹',   icon:'💣'},
-    {id:'tank',    cn:'副油箱', icon:'⛽'},
-    {id:'mod',     cn:'玩家自制武器', icon:'🧪'},
-  ];
-  const catOf=cat=>{
-    const c=String(cat||'').toLowerCase();
-    if(c==='mod') return 'mod';                     // 玩家自制武器：目录里 category='mod'
-    if(c.includes('missile')||c==='aam'||c==='atgm'||c==='agm') return 'missile';
-    if(c.includes('rocket')) return 'rocket';
-    if(c.includes('tank')) return 'tank';
-    return 'bomb';
-  };
+  const CATS=AMMO_PICK_CATS;          // 吊舱/鱼雷/干扰弹各有自己的抽屉，不再全塞进「炸弹」
+  const catOf=(cat,it)=>ammoPickCat(cat,it);
   const renderList=()=>{
     const q=($('#ha_q').value||'').trim().toLowerCase();
     const shown=allItems.filter(it=>!q || (it.name||'').toLowerCase().includes(q) || (it.stem||'').toLowerCase().includes(q));
@@ -6902,7 +8208,7 @@ function newHardpointAmmoDialog(slotIndex){
         seen.add(key);
         allItems.push({name:o.name||o.stem||'', stem:o.stem||'', blk:o.blk,
                        categoryCn:o.categoryCn||cn||'',
-                       cat:o.mod?'mod':catOf(o.category||o.bulletType),
+                       cat:o.mod?'mod':catOf(o.category||o.bulletType,o),
                        length:(o.rocket||{}).length||(o.bomb||{}).length||null,
                        mass:(o.rocket||{}).mass||(o.bomb||{}).mass||null});
       }
@@ -6946,7 +8252,7 @@ function bindHardpoints(){
     const changes=(hp.items||[]).map(it=>({kind:'hardpoint_remove_ammo',unit:curUnit,blk:it.blk,slotIndex,presetName}));
     if(!changes.length) changes.push({kind:'hardpoint_remove_ammo',unit:curUnit,blk:'',slotIndex,presetName});
     const j=await post('/api/save',{changes});
-    if(j.ok){appliedChanges+=changes.length;updateDirtyBadge();toast('已删除预设编组',5000);reloadAirPayload();}
+    if(j.ok){appliedChanges+=changeFieldCount(changes);updateDirtyBadge();toast('已删除预设编组',5000);reloadAirPayload();}
     else toast('失败：'+esc(j.results?.[0]?.error||j.error));
   });
   $$('#tabbox button[data-hp-del]').forEach(btn=>btn.onclick=async e=>{
@@ -6978,8 +8284,8 @@ function replaceAmmoDialog(oldBlk, slot, kind){
     <div class="foot"><button class="ghost" data-close>取消</button><button class="primary" id="rp_go" disabled>替换</button></div>`;
   $('#dlg').classList.add('open');$('#dlg').classList.add('wide');$('#mask').classList.add('open');
   let sel=null, allItems=[];
-  const CATS=[{id:'rocket',cn:'火箭弹',icon:'🚀'},{id:'missile',cn:'导弹',icon:'✈'},{id:'bomb',cn:'炸弹',icon:'💣'},{id:'tank',cn:'副油箱',icon:'⛽'}];
-  const catOf=cat=>{if(!cat)return 'bomb';if(cat==='mod')return 'mod';if(cat==='rocket')return 'rocket';if(cat==='drop_tank')return 'tank';if(cat.startsWith('missile'))return 'missile';return 'bomb';};
+  const CATS=AMMO_PICK_CATS;
+  const catOf=(cat,it)=>ammoPickCat(cat,it);
   const renderList=()=>{
     const q=($('#rp_q').value||'').trim().toLowerCase();
     const shown=allItems.filter(it=>!q||(it.name||'').toLowerCase().includes(q)||(it.stem||'').toLowerCase().includes(q));
@@ -7004,7 +8310,7 @@ function replaceAmmoDialog(oldBlk, slot, kind){
     const _push=it=>{
       const key=(it.blk||it.stem||'').toLowerCase(); if(!key||seen.has(key))return; seen.add(key);
       allItems.push({name:it.name,stem:it.stem,blk:it.blk,categoryCn:it.categoryCn||'',
-                     cat:(it.category==='mod')?'mod':catOf(it.category||it.bulletType),
+                     cat:(it.category==='mod')?'mod':catOf(it.category||it.bulletType,it),
                      length:(it.rocket||{}).length||(it.bomb||{}).length||null});
     };
     const _walk=o=>{
@@ -7038,8 +8344,8 @@ function rackSetAmmoDialog(rackBlk){
     <div class="foot"><button class="ghost" data-close>取消</button><button class="primary" id="rs_go" disabled>修改引用</button></div>`;
   $('#dlg').classList.add('open');$('#dlg').classList.add('wide');$('#mask').classList.add('open');
   let sel=null, allItems=[];
-  const CATS=[{id:'rocket',cn:'火箭弹',icon:'🚀'},{id:'missile',cn:'导弹',icon:'✈'},{id:'bomb',cn:'炸弹',icon:'💣'},{id:'tank',cn:'副油箱',icon:'⛽'}];
-  const catOf=cat=>{if(!cat)return 'bomb';if(cat==='mod')return 'mod';if(cat==='rocket')return 'rocket';if(cat==='drop_tank')return 'tank';if(cat.startsWith('missile'))return 'missile';return 'bomb';};
+  const CATS=AMMO_PICK_CATS;
+  const catOf=(cat,it)=>ammoPickCat(cat,it);
   const renderList=()=>{
     const q=($('#rs_q').value||'').trim().toLowerCase();
     const shown=allItems.filter(it=>!q||(it.name||'').toLowerCase().includes(q)||(it.stem||'').toLowerCase().includes(q));
@@ -7064,7 +8370,7 @@ function rackSetAmmoDialog(rackBlk){
     const _push=it=>{
       const key=(it.blk||it.stem||'').toLowerCase(); if(!key||seen.has(key))return; seen.add(key);
       allItems.push({name:it.name,stem:it.stem,blk:it.blk,categoryCn:it.categoryCn||'',
-                     cat:(it.category==='mod')?'mod':catOf(it.category||it.bulletType),
+                     cat:(it.category==='mod')?'mod':catOf(it.category||it.bulletType,it),
                      length:(it.rocket||{}).length||(it.bomb||{}).length||null});
     };
     const _walk=o=>{
@@ -7131,7 +8437,7 @@ async function modAmmoDialog(blk){
     if(!ch.length){ toast('没有改动'); return; }
     const j=await post('/api/save',{changes:ch});
     closeDlg();
-    if(j.ok){appliedChanges+=ch.length;updateDirtyBadge();toast('已应用 '+ch.length+' 项修改',5000);reloadAirPayload();}
+    if(j.ok){appliedChanges+=changeFieldCount(ch);updateDirtyBadge();toast('已应用 '+changeFieldCount(ch)+' 项修改',5000);reloadAirPayload();}
     else toast('失败：'+esc(j.results?.[0]?.error||j.error));
   };
 }
@@ -7144,7 +8450,7 @@ function newRackDialog(slotIndex){
       全部只进内存，装机才落盘。</div>
     <div class="toolbar"><input id="rk_q" placeholder="搜索挂架名 / 引用武器" style="width:280px">
       <span class="hint" id="rk_total"></span></div>
-    <div id="rk_groups"><div class="hint">读取挂架库中…（首次约几十秒，之后有缓存）</div></div>
+    <div id="rk_groups"><div class="hint">正在同步数据中…（首次需解析游戏数据，之后秒开）</div></div>
     <div class="foot"><button class="ghost" data-close>取消</button>
       <button class="primary" id="rk_go" disabled>创建并挂载</button></div>`;
   $('#dlg').classList.add('open');$('#dlg').classList.add('wide');$('#mask').classList.add('open');
@@ -7154,7 +8460,7 @@ function newRackDialog(slotIndex){
     $('#rk_go').disabled=!r;
   };
   const loadRacks=async(retry)=>{
-    $('#rk_groups').innerHTML='<div class="hint">读取挂架库中…（首次约几十秒，之后有缓存）</div>';
+    $('#rk_groups').innerHTML='<div class="hint">正在同步数据中…（首次需解析游戏数据，之后秒开）</div>';
     let lib;
     try{ lib=await api('/api/rack-library'); }
     catch(e){
@@ -7175,9 +8481,12 @@ function newRackDialog(slotIndex){
       const refCn = r.ref && r.ref.blk ? (wname(r.ref.blk, '') || r.ref.name || '') : '';
       const cnLabel = refCn ? `${refCn}${r.bullets?(' ×'+num(r.bullets)):''}` : '';
       const showName = cnLabel || wname(r.name, r.name);
+      // 挂架/吊舱图标：服务端按「引用弹药 iconType → 挂架类型通用图标」补好了，取不到就是占位图
+      const rico = r.icon || (r.ref&&r.ref.icon) || 'weap_pod';
       return `<button class="chip amchip rkchip" data-rack="${esc(JSON.stringify(r))}"
       title="${esc(r.mesh||'')} · ×${num(r.bullets)} · 挂架dragCx ${r.dragCx!=null?num(r.dragCx):'—'} · 引用 ${esc(r.ref&&r.ref.blk||'')}（dragCx ${(r.ref&&r.ref.dragCx!=null)?num(r.ref.dragCx):'—'}）">
-      ${esc(showName)}</button>`;
+      <img class="hp-ico" src="/api/icon/${encodeURIComponent(rico)}" loading="lazy" alt=""
+        onerror="this.style.visibility='hidden'">${esc(showName)}</button>`;
     };
     const groups=(lib.groups||[]).map(g=>{
       const subs=(g.subs||[]).map(s=>{
@@ -7325,12 +8634,92 @@ function airEngineHtml(d){
   const MC={EmptyMass:'空重 kg',Takeoff:'起飞重量 kg',MaxFuelMass0:'满油质量 kg',OilMass:'滑油质量 kg'};
   const massRows=Object.keys(MC).filter(f=>ms[f]!=null).map(f=>
     `<div><label>${MC[f]}</label><input data-amass="${f}" value="${num(ms[f])}" data-orig="${num(ms[f])}"></div>`).join('');
-  return `<div class="card"><h3>飞机发动机与质量 <span class="sub">来源 ${esc(d.fmBlk||('flightmodels/fm/'+(d.unit||'')+'.blk'))}</span>
-    <button class="sm" onclick="airAutoTune()" title="输入目标功率（和可选推力），自动按比例缩放功率曲线/推力，并把转限、过热时间、散热、起落架限速等保护量拉到上限，逐项标注">按功率自动匹配联动</button></h3>
+  return `<div class="card"><h3>发动机与质量 <span class="sub">来源 ${esc(d.fmBlk||('flightmodels/fm/'+(d.unit||'')+'.blk'))}</span>
+    <button class="sm" onclick="airAutoTw()" title="输入目标推重比 T/W，根据选定的模式自动缩放发动机推力/功率或质量（联动结果逐项列出）">按推重比自动匹配联动</button>
+    <button class="sm ghost" onclick="airAutoTune()" title="输入目标功率（和可选推力），自动按比例缩放功率曲线/推力，并把转限、过热时间、散热、起落架限速等保护量拉到上限，逐项标注">按功率自动匹配联动</button></h3>
     <div id="at_out"></div>
-    <div class="hint">飞机没有坦克的 <code>VehiclePhys/engine</code>；发动机参数在 FM 的 <code>Engine0 / Engine1</code>（Power 功率、RPM、静态推力），质量在 <code>Mass</code>。改「空重 / 满油 / 起飞重量」会直接影响能否起飞与机动。</div>
+    <div class="hint">飞机没有被坦克那种 <code>VehiclePhys/engine</code>：发动机参数在 FM 的
+      <code>Engine0 / Engine1</code>（功率 Power、转速 RPM、静态推力 ThrustMax0），质量在 <code>Mass</code>。
+      改「空重 / 满油 / 起飞重量」会直接影响能否起飞与机动；推重比 / 功重比见上方联动参考。</div>
     ${engRows}
     ${massRows?`<details class="fold" open><summary>质量 Mass</summary><div class="kv">${massRows}</div></details>`:''}</div>`;
+}
+
+/* 建议 1：按推重比自动匹配联动（与 air_tw change 对应）
+ * 三种模式：engine=只调发动机（推力/功率同比例）/ mass=只调质量 / both=各走一半。 */
+function airAutoTw(){
+  const d=AIR||{}, g=d.engines||{}, perf=d.perf||{};
+  if(!(g.engines||[]).length){ toast('这台载具没有可调的飞机发动机'); return; }
+  const curTw=perf.tw, curMass=perf.massTakeoff, curThr=perf.thrustTotal;
+  if(curTw==null){ toast('这台飞机没有静态推力字段（ThrustMax0），无法按推重比联动；请用「按功率自动匹配联动」',9000); return; }
+  if(perf.twTrustworthy===false){ toast('该机静态推力只是个象征值（算出来 T/W='+num(curTw)+'），不能当推重比用；请用「按功率自动匹配联动」',10000); return; }
+  $('#dlg').innerHTML=`<h3>按推重比自动匹配联动</h3>
+    <div class="hint">目标推重比 T/W = 静态推力合计（kgf）÷ 起飞质量（kg）。
+      三种模式的差别：<b>只调发动机</b> = 推力/功率按比例放大、质量不动；
+      <b>只调质量</b> = 发动机不动、把空重/满油/起飞重量按比例缩放；
+      <b>两边各走一半</b> = 推力 ×√k、质量 ÷√k（推重比同样达标，机动/起降手感折中）。</div>
+    <div class="kv">
+      <div><label>当前推重比</label><div class="mono">${num(curTw)}</div></div>
+      <div><label>当前起飞质量</label><div class="mono">${curMass==null?'—':num(curMass)+' kg'}</div></div>
+      <div><label>当前静态推力</label><div class="mono">${curThr==null?'—':num(curThr)+' kgf'}</div></div>
+      <div><label>目标推重比</label><input id="atw_ratio" value="${num(curTw)}"></div>
+      <div><label>模式</label><select id="atw_mode">
+        <option value="both" selected>两边各走一半（推荐）</option>
+        <option value="engine">只调发动机（推力/功率）</option>
+        <option value="mass">只调质量</option>
+      </select></div>
+    </div>
+    <div style="margin-top:10px"><h4 style="margin:0 0 6px">联动预览</h4><div id="atw_prev" class="hint">填目标推重比后点「预览」看逐项改动</div></div>
+    <div class="foot"><button class="ghost" data-close>取消</button>
+      <button class="ghost" id="atw_prevbtn">预览</button>
+      <button class="primary" id="atw_go">执行并标注</button></div>`;
+  $('#dlg').classList.add('open'); $('#dlg').classList.remove('wide');
+  $('#mask').classList.add('open');
+  $$('#dlg button[data-close]').forEach(b=>b.onclick=closeDlg);
+  // 预览 = 与服务端同一套公式（不写盘），让用户先看清会改成什么
+  const preview=(target)=>{
+    const k0=target/curTw;
+    const mode=$('#atw_mode').value;
+    let kt=1, km=1;
+    if(mode==='engine') kt=k0;
+    else if(mode==='mass') km=1/k0;
+    else { const r=Math.sqrt(k0); kt=r; km=1/r; }
+    const tw=curTw*kt/km, m=(curMass==null?null:curMass*km), t=(curThr==null?null:curThr*kt);
+    return {kt,km,tw,m,t};
+  };
+  const showPrev=()=>{
+    const target=parseFloat($('#atw_ratio').value);
+    if(!(target>0)){ toast('目标推重比必须大于 0'); return; }
+    const r=preview(target);
+    const okR=(r.kt>=0.05&&r.kt<=20&&r.km>=0.05&&r.km<=20);
+    $('#atw_prev').innerHTML=`<table style="width:100%"><tbody>
+      <tr><td>推力系数 / 质量系数</td><td><b>×${r.kt.toFixed(4)}</b> / <b>×${r.km.toFixed(4)}</b></td></tr>
+      <tr><td>推重比</td><td>${num(curTw)} → <b>${num(r.tw)}</b></td></tr>
+      <tr><td>起飞质量</td><td>${curMass==null?'—':num(curMass)} → <b>${r.m==null?'—':num(r.m)} kg</b></td></tr>
+      <tr><td>静态推力合计</td><td>${curThr==null?'—':num(curThr)} → <b>${r.t==null?'—':num(r.t)+' kgf'}</b></td></tr>
+      ${okR?'':'<tr><td colspan="2" class="tag bad">比例超出安全范围（0.05~20），服务端会拒绝</td></tr>'}
+      </tbody></table>`;
+  };
+  $('#atw_prevbtn').onclick=showPrev;
+  $('#atw_go').onclick=async()=>{
+    const target=parseFloat($('#atw_ratio').value);
+    if(!(target>0)){ toast('目标推重比必须大于 0'); return; }
+    await flushPendingEdits();        // 先把本页输入框里的改动写进内存，避免被联动覆盖
+    const mode=$('#atw_mode').value;
+    const j=await post('/api/save',{changes:[{kind:'air_tw',unit:curUnit,ratio:target,mode}]});
+    const r=(j.results||[])[0]||{};
+    if(!j.ok||!r.ok){ toast('失败：'+esc(r.error||j.error||''),9000); return; }
+    appliedChanges++;
+    const rows=r.rows||[];
+    $('#atw_prev').innerHTML=(r.summary?`<div class="alert ok">推重比 ${r.summary.twBefore} → <b>${r.summary.twAfter}</b>
+      · 起飞质量 ${r.summary.massBefore} → <b>${r.summary.massAfter}</b> kg
+      · 静态推力 ${r.summary.thrustBefore} → <b>${r.summary.thrustAfter}</b> kgf</div>`:'')+
+      '<table style="width:100%"><thead><tr><th>字段</th><th>原值</th><th>新值</th><th>说明</th></tr></thead><tbody>'+
+      rows.map(x=>`<tr><td class="mono">${esc(x.field)}</td><td>${x.before==null?'—':num(x.before)}</td><td><b>${x.after==null?'—':num(x.after)}</b></td><td class="hint">${esc(x.note||'')}</td></tr>`).join('')+
+      '</tbody></table>';
+    toast(`已按推重比联动 ${rows.length} 项，记得「保存并安装」`,8000);
+    AIR=null; renderAirPower();       // 重新拉一次（服务端内存里已是新值）
+  };
 }
 
 /* 按目标功率自动匹配联动数据（功率曲线/推力按比例缩放；保护类上限拉满），结果逐项标注 */
@@ -7367,15 +8756,81 @@ function airAutoTune(){
 function renderAirAero(){
   if(!loadAirThen(renderAirAero)) return;
   const d=AIR;
+  const aero=d.aero||{};
+  const body=airAeroHtml();
   $('#tabbox').innerHTML=airHeadHtml(d)+`
-  <div class="card"><h3>气动区 · 安定面/舵面系数</h3>
-    <div class="hint">来源 <code>${esc(d.fmBlk)}</code>；每项带原值，改了会标黄。</div>
-    <details class="fold"><summary>展开气动系数（舵面 · 安定面 · 面积 · 焦点 · 机身）</summary>
-    ${airAeroHtml()}
-    </details>
-  </div>`+airFuelHtml(d)+airEngineHtml(d);
+  <div class="card"><h3>气动区 · 安定面/舵面系数 ${airAeroDialectHtml(aero)}</h3>
+    <div class="alert info">本页<b>只放气动数据</b>。发动机（功率/推力/转速/油耗）与质量（空重/满油/起飞重量）
+      已统一归到 <b>「动力」页签</b>（问题 9：以前直升机在「气动」里调引擎，归组不合理）。</div>
+    <div class="hint">来源 <code>${esc(d.fmBlk)}</code>；每项带原值，改了会标黄。气动面坐标（Arm）是三个数的向量，按
+      <code>x, y, z</code> 用逗号分隔填。</div>
+    ${body?`<details class="fold" open><summary>展开气动系数（舵面 · 安定面 · 面积 · 焦点 · 机身）</summary>
+    ${body}
+    </details>`
+    :`<div class="alert">该机的气动文件里没有可识别的气动字段（既没有顶层 Areas/Focus，也没有
+        Aerodynamics/WingPlane）。<br>气动文件：<code>${esc(d.fmBlk||'—')}</code>
+        ${aero.dialect?` · 识别结果：<code>${esc(String(aero.dialect))}</code>`:''}</div>`}
+  </div>`;
   bindAirInputs();
 }
+
+/* ===== 动力页（问题 9 + 建议 1）：发动机 / 质量 / 推重比联动 =====
+ * 飞机与直升机的引擎参数都在 FM blk 的 EngineN/Main（功率、转速、静态推力 ThrustMax0）
+ * 和 Mass（空重/满油/起飞重量）。以前放在「气动」页，和「动力」这个大块对不上；
+ * 现在统一放这里，气动页只留气动系数。 */
+function airPerfHtml(d){
+  const p=d.perf||{};
+  const f=v=>(v==null||v==='')?'—':num(v);
+  return `<div class="card"><h3>发动机与质量 · 联动参考 <span class="sub">数据源 ${esc(d.fmBlk||'')}</span></h3>
+    <div class="alert info">推重比 T/W = 各发动机<b>静态推力合计</b>（<code>Main/ThrustMax/ThrustMax0</code>，单位 <b>kgf</b>）
+      ÷（起飞质量 kg）；功重比 = 功率合计（马力）÷ 起飞质量（吨）。
+      <b>改下面任何一项，这里的数会实时重算</b>；点「按推重比自动匹配联动」可按目标推重比一次性调好。</div>
+    <div class="kv">
+      <div><label>发动机台数</label><div class="mono" id="pf_cnt">${esc(p.engineCount||0)}</div></div>
+      <div><label>功率合计</label><div class="mono" id="pf_pw">${f(p.powerTotal)} 马力</div></div>
+      <div><label>静态推力合计</label><div class="mono" id="pf_thr">${f(p.thrustTotal)} kgf</div></div>
+      <div><label>起飞质量</label><div class="mono" id="pf_m">${f(p.massTakeoff)} kg</div></div>
+      <div><label>推重比 T/W</label><div class="mono" id="pf_tw">${p.tw==null?'—':(p.twTrustworthy===false?num(p.tw)+'（推力字段不可用，仅供参考）':num(p.tw))}</div></div>
+      <div><label>功重比 hp/t</label><div class="mono" id="pf_pwt">${p.pw==null?'—':num(p.pw)}</div></div>
+    </div>
+    <div class="hint">${esc(p.note||'')}</div></div>`;
+}
+/* 按当前输入框里的值实时重算推重比 / 功重比（不写盘，只是预览） */
+function bindAirPerf(){
+  const box=AIR&&AIR.engines; if(!box) return;
+  const recalc=()=>{
+    let power=0, thrust=0;
+    $$('#tabbox input[data-aeng]').forEach(inp=>{
+      const f=String(inp.dataset.aeng).split('|')[1];
+      const x=parseFloat(inp.value);
+      if(!isFinite(x)) return;
+      if(f==='power') power+=x;
+      if(f==='thrustMax0') thrust+=x;
+    });
+    let mass=0;
+    const take=$('#tabbox input[data-amass="Takeoff"]');
+    const empty=$('#tabbox input[data-amass="EmptyMass"]');
+    const fuel=$('#tabbox input[data-amass="MaxFuelMass0"]');
+    const nv=e=>e&&isFinite(parseFloat(e.value))?parseFloat(e.value):0;
+    mass=nv(take)||(nv(empty)+nv(fuel));
+    const set=(id,txt)=>{const e=$('#'+id); if(e) e.textContent=txt;};
+    set('pf_pw',(power?num(power):'—')+' 马力');
+    set('pf_thr',(thrust?num(thrust):'—')+' kgf');
+    set('pf_m',(mass?num(mass):'—')+' kg');
+    set('pf_tw',(mass>0&&thrust>0)?(num(thrust/mass)+((AIR&&AIR.perf&&AIR.perf.twTrustworthy===false)?'（推力字段不可用，仅供参考）':'')):'—');   // ThrustMax0 单位 kgf → T/W = kgf/kg
+    set('pf_pwt',(mass>0&&power>0)?num(power/(mass/1000)):'—');
+  };
+  $$('#tabbox input[data-aeng], #tabbox input[data-amass]').forEach(inp=>inp.addEventListener('input',recalc));
+  recalc();
+}
+function renderAirPower(){
+  if(!loadAirThen(renderAirPower)) return;
+  const d=AIR;
+  $('#tabbox').innerHTML=airHeadHtml(d)+airPerfHtml(d)+airEngineHtml(d)+airFuelHtml(d);
+  bindAirInputs();
+  bindAirPerf();
+}
+
 
 /* ==================================================================== 收集 + 应用 */
 function collectChanges(){
@@ -7589,17 +9044,24 @@ function collectChanges(){
       mats[m][inp.dataset.mf]=inp.value;
     });
     Object.values(mats).forEach(x=>ch.push(x));
-    const aa={top:{},areas:{},focus:{},aerodynamics:{},stab:{},fin:{},fuselage:{}};
+    // 气动（两套方言共用 data-aa 通道；bucket 名必须与后端 wtlib._AERO_BUCKETS 一致）
+    const aa={top:{},areas:{},focus:{},aerodynamics:{},stab:{},fin:{},fuselage:{},
+              wing:{},wingAreas:{},wingArm:{},fusplane:{},fusplaneAreas:{},
+              horstab:{},horstabAreas:{},verstab:{},verstabAreas:{},
+              ailerons:{},elevator:{},rudder:{}};
     $$('#tabbox input[data-aa]').forEach(inp=>{
       if(inp.value===inp.dataset.orig) return;
       if(inp.value.trim()==='') return;
       const [b,f]=inp.dataset.aa.split('|');
-      if(inp.dataset.vec2){
+      if(!aa[b]) aa[b]={};                       // 后端以后加 bucket 也不至于整条丢失
+      if(inp.dataset.vec2||inp.dataset.vec3){
         const arr=inp.value.split(',').map(x=>x.trim());
-        if(arr.length===2&&arr[0]!==''&&arr[1]!=='') aa[b][f]=arr;
+        // 向量：2 个（p2）或 3 个（p3, 如 Arm 坐标）都必须给全，缺一个就当没改
+        if(arr.length>=2 && arr.every(x=>x!=='')) aa[b][f]=arr;
       }else aa[b][f]=inp.value;
     });
-    if(Object.values(aa).some(o=>Object.keys(o).length)) ch.push({kind:'air_aero',unit:curUnit,...aa});
+    if(Object.values(aa).some(o=>Object.keys(o).length))
+      ch.push({kind:'air_aero',unit:curUnit,dialect:(AIR&&AIR.aero&&AIR.aero.dialect)||null,...aa});
     // 出击油量（起飞油量）：MaxFuelMass0 + 各箱 tankN_capacity
     const fuel={kind:'air_fuel',unit:curUnit,fuel:{tanks:{}}};
     let hasFuel=false;
@@ -7634,8 +9096,8 @@ function collectChanges(){
     Object.values(pay).forEach(x=>ch.push(x));
   }
 
-  // ---- 动力（坦克「动力」+ 飞机「气动」里共用的 pw_* 输入）
-  if((tab==='power'||tab==='air_aero')&&A){
+  // ---- 动力（坦克「动力」+ 飞机「动力」里共用的 pw_* 输入）
+  if((tab==='power'||tab==='air_power')&&A){
     const g=id=>{const e=$('#'+id);return e&&e.value!==e.dataset.orig?e.value:null};
     const hp=g('pw_hp'),rpm=g('pw_rpm'),yaw=g('pw_yaw'),pitch=g('pw_pitch'),bul=g('pw_bul');
     const pmin=g('pw_pmin'),pmax=g('pw_pmax'),ymin=g('pw_ymin'),ymax=g('pw_ymax');
@@ -7712,8 +9174,8 @@ function collectChanges(){
     if(seAny) ch.push(se);
   }
 
-  // ---- 飞机发动机 / 质量（气动页；写 flightmodels/fm/<unit>.blk）
-  if(tab==='air_aero'&&AIR&&AIR.engines){
+  // ---- 飞机发动机 / 质量（问题 9：已从「气动」移到「动力」页；写 flightmodels/fm/<unit>.blk）
+  if(tab==='air_power'&&AIR&&AIR.engines){
     const byName={}; let any=false;
     $$('#tabbox input[data-aeng]').forEach(inp=>{
       if(inp.value===inp.dataset.orig||inp.value.trim()==='') return;
@@ -7744,7 +9206,7 @@ $('#btnInstall').onclick=async()=>{
   $('#btnInstall').textContent='保存并安装到游戏';
   const rep=j&&j.install;
   if(j&&j.ok){
-    appliedChanges+=changes.length;              // 这批改动已进内存
+    appliedChanges+=changeFieldCount(changes);   // 这批改动已进内存（按字段计数）
     $$('#tabbox input.changed,#tabbox select.changed').forEach(i=>{i.dataset.orig=i.value;i.classList.remove('changed')});
     if(rep&&rep.ok){
       appliedChanges=0;                          // 安装成功 → 内存改动已落盘
@@ -7755,7 +9217,7 @@ $('#btnInstall').onclick=async()=>{
       if(mode==='ammo'){ AMMO_CAT=null; renderAmmoCatalog(); }
       else if(curUnit) await openUnit(curUnit);
     }else{
-      toast('已写入内存，但安装失败：'+esc((rep&&rep.error)||'未知错误')+'（可用备份回滚）',20000,true);
+      toast('已写入内存，但安装失败：'+esc((rep&&rep.error)||'未知错误')+'（先看关键行确认是装机写坏，再去设置页回滚；别回滚本来正确的安装）',20000,true);
     }
   }else{
     const bad=(j&&j.results||[]).filter(r=>!r.ok);
@@ -7901,121 +9363,335 @@ $('#btnBackups').onclick=async()=>{
 };
 
 /* ==================================================================== 更新通知 */
-function showChangelog(){
-  $('#dlg').innerHTML=`<h3>WT 改模工具 · 更新日志</h3>
-    <div class="changelog">
-      <h4>v3.1.0 · 2026-12-05</h4>
-      <div class="announce">
-        <p class="announce-t">【更新通告】</p>
-        <p>本次为重大版本更新，<span class="warn">后续更新重心转向 0.9.5+，请阅读第一条</span>。</p>
-      </div>
-      <h5 class="notice-red">一、重要提示：后续更新以 0.9.5+ 为主</h5>
-      <ul class="notice-red">
-        <li>自 v3.1.0 起，后续版本的适配与新功能以 <b>0.9.5+（WOP 0.9.5+ / 引擎 2.61.0.11）</b>为主要适配目标。</li>
-        <li><b>对 0.9.5 的兼容性不再作保证</b>——不是不能用，而是新功能 / 修复可能依赖 0.9.5+ 的字段规范，个别功能在 0.9.5 上可能失效。</li>
-        <li>0.9.5 用户：可继续使用 <b>v2.9.0</b>（功能完整）；升级后若发现某功能异常，回退 v2.9.0 即可。</li>
-        <li>涉及版本差异的功能（如跨国复制）已做双版本自动探测，尽量两边都能用。</li>
-      </ul>
-      <h5>二、新增功能</h5>
-      <ul>
-        <li><b>科技树国旗背景</b>：按当前国家以半透明国旗水印铺满树显示区域（浅色/深色两套），设置中可选 <b>86 面国旗</b>（含子国家/历史旗）。</li>
-        <li><b>原版弹药查看器</b>：全量导出 <b>2656 条</b>原版弹药数据，单文件离线查看（搜索 / 筛选 / 排序 / 两弹对比）。</li>
-        <li><b>弹药对比器</b>：新增选弹主页（已选弹药常驻并实时对比）；选车改为复用游戏科技树；弹药列表显示游戏原版图标。</li>
-      </ul>
-      <h5>三、优化与改进</h5>
-      <ul>
-        <li><b>适配 0.9.5+</b>：跟随新版 mod_loader 载具字段规范（弃用 country/gold，改用 base + nativeFile + rank/battleRating + economySource + techTreeFolderWith）。</li>
-        <li><b>跨国复制</b>：自动探测游戏版本，0.9.5 写旧格式、0.9.5+ 写新格式，并保留 vehicles.095.json 回退副本。</li>
-      </ul>
-      <h5>四、问题修复</h5>
-      <ul>
-        <li>修复自定义挂载进入对局提示「弹药储备不足，无法加入战斗」的问题（免费预设行误写 maxCount/validIfBought）。</li>
-        <li>修复修改飞机机枪备弹后完整性校验不通过的问题（装机改为事务，失败自动回滚；base aces 纳入权限修复）。</li>
-        <li>修复设置弹窗点击无响应的问题（改为点开即显示，数据异步填充）。</li>
-        <li>修复科技树国旗背景溢出、裁切、露边的问题。</li>
-      </ul>
-      <h5>五、升级说明</h5>
-      <ul>
-        <li>0.9.5+ 用户：直接覆盖升级，首次启动后按提示重新「安装」一次即可。</li>
-        <li>0.9.5 用户：可先继续使用 v2.9.0；若升级后个别功能异常，回退 v2.9.0 即可。</li>
-      </ul>
-      <p class="sign">发布：爱发电-无名氏 · 2026-12-05</p>
-      <h4>v2.9.0</h4>
-      <ul>
-        <li>导航：左侧新增一级图标栏（载具/弹药/自制/跨国/备份/设置），顶部面包屑显示完整层级路径（单位修改 › 陆军 › 国家 › 载具 › 页签）。</li>
-        <li>页签按「动力 / 装甲 / 火力 / 其它」大块归组，点大块只显示该组页签。</li>
-        <li>说明折叠：超长说明统一收成蓝色小问号，悬停显示；原生浏览器提示不再重复弹。</li>
-        <li>安全：全局数值校验（NaN / 超大值直接拒绝，防改崩游戏）；未保存改动关页提醒 + 30 秒自动落内存；多版本回退沿用备份系统。</li>
-        <li>适配：侧栏/弹药网格随屏幕自适应，支持 1080P / 2K / 4K 与 16:9 / 16:10 / 4:3。</li>
-        <li>修复：直升机 3D（模型在 heliaircrafts.grp）、3D 异步解码期间切页报错、水印与底部遮罩撞 id。</li>
-        <li>移除独立的「改国籍」按钮（统一走跨国复制）。</li>
-        <li>作者：爱发电-无名氏。</li>
-      </ul>
-      <h4>v2.8.0</h4>
-      <ul>
-        <li>新增：火炮俯角/水平射界编辑（坦克 + 防空等有炮塔车通用）。</li>
-        <li>新增：跨国复制——载具复制到他国高级栏（改国籍/金币）。</li>
-        <li>新增：载具数据缓存（连改多辆秒开不丢）、安装进度条+步骤反馈。</li>
-        <li>修复：vromfs 大小写 bug（flightmodels 撞车导致崩溃，根治）；俯仰角序列化丢失。</li>
-        <li>修复：292 钢针漏弹、me_264 引擎数量、换页竞态、安装 .dict 间歇失败、工具锁文件、乱码、aces 权限。</li>
-        <li>说明：无炮塔固定炮车（犟埃米尔等）俯角受首上装甲模型限制，UI 已标注。</li>
-      </ul>
-      <h4>v2.5.2</h4>
-      <ul>
-        <li>新增：自制武器（母体四列抽屉分类+搜索、装药抽屉、常规/原子弹模式、自动折叠、id 提示）。</li>
-        <li>新增：自制武器本地配方持久化，重启工具不丢；玩家自制武器分类在挂点「+弹药」常显。</li>
-        <li>修复：弹药库/弹药目录缓存未随改动失效；_user 副本归类；母体按钮文字为空；四列归属判断。</li>
-      </ul>
-      <h4>v2.2.0</h4>
-      <ul>
-        <li>新增：新建弹链（按弹种+数量从现有弹链复制重建，可设为弹链供弹）。</li>
-        <li>新增：弹夹长度（bulletsCluster）、飞机发动机与质量、按功率自动匹配联动。</li>
-        <li>修复：挂载不生效根因——新成员路径大写导致引擎读不到，已强制小写入档。</li>
-        <li>修复：wpcost 账本、替换/换挂架同步、删除清理、F-4 读取、弹药库整类缺失、载具弹容量统一。</li>
-        <li>优化：取消开机预热 + 弹药库磁盘缓存，界面不再卡顿。</li>
-      </ul>
-      <h4>v2.0.4</h4>
-      <ul>
-        <li>修复：挂载改动不生效（新增弹药未打包、挂点账本键名错误、替换未同步、删除残留）。</li>
-        <li>修复：F-4 系列挂载页打不开。</li>
-        <li>新增：挂点尺寸上限提示、挂载预设图标行。</li>
-        <li>优化：火控计算机区分 CCIP／CCRP／EEGS（对空机炮前置量）。</li>
-        <li>新增：挂载预设的吊舱依赖（需同时挂某吊舱）在界面上标注，新增预设自动继承该依赖。</li>
-        <li>新增：总备弹分配——按门设携弹量或填总数均分（不能整除自动上调并提示）。</li>
-        <li>优化：携弹量/射速输入加上独立标签与说明，射速按发/分显示。</li>
-      </ul>
-      <h4>v2.0.1</h4>
-      <ul>
-        <li>新增：科技树界面。</li>
-        <li>新增：科技树／列表视图切换。</li>
-        <li>新增：烟雾系统面板（抛射烟雾弹、炮射烟雾弹、引擎烟）。</li>
-        <li>新增：载具分组显示名本地化。</li>
-        <li>优化：科技树自适应布局。</li>
-        <li>优化：高级载具以金色底色标识。</li>
-        <li>优化：等级带间增加分隔线。</li>
-        <li>修复：挂载预设（旧格式）解析错误。</li>
-      </ul>
-      <h4>v1.1.2</h4>
-      <ul>
-        <li>新增：电子设备注入。</li>
-        <li>新增：自由挂载。</li>
-        <li>新增：挂点冲突检测。</li>
-        <li>优化：挂架名称中文化。</li>
-        <li>优化：挂载删除与清空。</li>
-        <li>优化：刷新保留当前状态。</li>
-        <li>优化：安装耗时。</li>
-        <li>修复：挂载修改无法生效。</li>
-        <li>修复：电子设备注入后不生效。</li>
-        <li>修复：激光测距仪无法勾选。</li>
-        <li>修复：挂载显示为空、复合挂架误显示为并列项。</li>
-        <li>修复：激光测距后炮管不自动修正。</li>
-      </ul>
+/* 一次只显示一个版本（分页）：头部「第 N / M 页」+ 版本号旁「最新」标签；
+   「详情」= 另开一个二级模态窗（盖在更新日志之上、内部滚动），关闭后仍停在本页；
+   「上一页 / 下一页」按版本翻页，翻页自动收起详情并回到顶部。
+   数据按 新 → 旧 排；正文沿用原来的 .changelog h4 / h5 / ul 结构，详情里的表格用 .cld-body table。 */
+const CHANGELOG_PAGES=[
+  {v:'v3.1.0', body:`
+    <h4>v3.1.0 · 2026-12-05 <span class="tag ok">最新</span></h4>
+    <div class="announce">
+      <p class="announce-t">【更新通告】</p>
+      <p>本次更新集中在 <b>界面、操作逻辑与响应速度</b> 三块：整理 4 处重复入口、重做 3D 筛选交互、修掉 8 个操作层面的问题。</p>
+    </div>
+    <h5 class="notice-red">一、重要提示：后续更新以 0.9.5+ 为主</h5>
+    <ul class="notice-red">
+      <li>后续版本的适配与新功能以 <b>0.9.5+（WOP 0.9.5+ / 引擎 2.61.0.11）</b>为主要适配目标。</li>
+      <li><b>对 0.9.5 的兼容性不再作保证</b>——不是不能用，而是新功能 / 修复可能依赖 0.9.5+ 的字段规范，个别功能在 0.9.5 上可能失效。</li>
+      <li>0.9.5 用户：可继续使用 <b>v2.9.0</b>（功能完整）；升级后若发现某功能异常，回退 v2.9.0 即可。</li>
+      <li>升级后首次启动会重建缓存，期间显示「正在同步数据中…」，完成后恢复正常。</li>
+    </ul>
+    <h5>二、界面：入口去重，层级重排</h5>
+    <ul>
+      <li><b>移除 4 处重复入口</b>：国家选择（筛选行与空选择状态各一套 → 只留筛选行）、视图切换（顶栏与图标栏各一套 → 只留顶栏）、设置（顶栏与图标栏各一套 → 归位图标栏底部）、右上提示行（纯文字 → 删除）。</li>
+      <li><b>配色与层级</b>：深浅两套主题统一到语义色；标题 / 正文 / 次要文字三级区分；卡片改用圆角 + 轻阴影 + 细描边。</li>
+      <li><b>主次操作</b>：「保存并安装到游戏」= 实心主按钮，「停止」= 危险色描边，一眼可辨。</li>
+      <li><b>空态引导</b>：未选国家时给引导文字，不再是大片空白。</li>
+    </ul>
+    <h5>三、操作逻辑：3D 视图重做</h5>
+    <ul>
+      <li><b>筛选只保留一个维度</b>：「部位」6 项（车体 / 炮塔 / 炮盾 / 附加装甲 / 内部件 / 其它），每项显示层数。</li>
+      <li><b>「层」退出筛选</b>，只作渲染图例；交叉筛选收进默认折叠的高级选项。</li>
+      <li><b>筛选与高亮彻底分离</b>：单击高亮、再点同块或空白取消、双击高亮并缩放。</li>
+      <li><b>实时计数 + 一键重置筛选</b>：随时看到「显示 N/M · 已筛掉 K」。</li>
+      <li><b>复杂装甲下钻</b>：按部位聚合，超过 8 层默认折叠；展开后显示每层厚度、质量、材质。</li>
+      <li>操作步数：只看某部位装甲 <b>4 步 → 1 步</b>；取消高亮从「无入口」→ <b>1 步</b>；全部筛选复位 <b>最多 11 步 → 1 步</b>。</li>
+    </ul>
+    <h5>四、操作逻辑：待改动可预览、可撤销</h5>
+    <ul>
+      <li>顶栏「已改 N 项」改为可点入口：逐条显示「字段路径 · 原值 → 新值 · 所属载具」。</li>
+      <li>支持 <b>单条撤销</b> / <b>全部撤销</b>；只操作内存，不写游戏文件。</li>
+    </ul>
+    <h5>五、操作逻辑：部件说明与可见性</h5>
+    <ul>
+      <li>装甲页新增「位置」「3D」两列：<b>中文名称 + 车上位置</b>；标注 <code>3D 可见</code> / <code>3D 可见*</code>（名称族匹配）/ <b>无独立模型</b>（游戏数据本身没有几何）。</li>
+      <li>支持「只看 3D 看不到的」筛选。实测 AH-64E 21/42 可见、21/42 无模型；M1A2 SEP 356 可见 / 254 无模型。</li>
+    </ul>
+    <h5>六、响应速度</h5>
+    <ul>
+      <li><b>优化了数据加载速度</b>：冷启动、装机后重建、二次启动均明显加快；数据解析改为并行，并新增本地缓存，归档更新后自动重建。</li>
+      <li>具体耗时因机器配置与游戏数据规模而异，不在通告中标注固定数值（完整实测见「详情」）。</li>
+      <li>新增「正在同步数据中… N%」进度提示，长任务不再无反馈。</li>
+    </ul>
+    <h5>七、其他改动（简）</h5>
+    <ul>
+      <li>新增待改动预览；弹药分类细分（铁炸弹 371 / 制导炸弹 93 / 干扰弹 20 等）。</li>
+      <li>飞机新增「动力」页，含发动机、质量与 <b>推重比自动联动</b>。</li>
+      <li>跨国 / 自定义载具可在科技树顶部统一管理与移除。</li>
+      <li>挂架库 899/905、弹药 2265 条图标补齐。</li>
+      <li>修复玩家反馈的 8 项问题（详见「详情」）。</li>
+    </ul>
+    <h5>八、获取</h5>
+    <ul>
+      <li>完全免费，任何收费售卖均为诈骗；提供一键安装程序，选择目录后自动部署并启动。</li>
+      <li>作者：爱发电-无名氏　|　支持：<a href="https://ifdian.net/a/WarThunder_free_mod" target="_blank" rel="noopener">ifdian.net/a/WarThunder_free_mod</a></li>
+      <li>仅限本地离线环境使用，请勿用于联机对战。</li>
+    </ul>
+    <p class="sign">发布：爱发电-无名氏 · 2026-12-05</p>
+  `, detail:`
+    <h5>一、新增功能</h5>
+    <h5 class="cld-sub">1. 待改动预览与逐条撤销</h5>
+    <ul>
+      <li>顶栏「已改 N 项」改为可点击入口，打开本次所有待写入改动的明细：逐条显示「字段路径 · 原值 → 新值 · 所属载具」。</li>
+      <li>支持<b>单条撤销</b>（撤销后该字段回原值、从待写入列表消失）与<b>全部撤销</b>；只操作内存，不写游戏文件。</li>
+    </ul>
+    <h5 class="cld-sub">2. 弹药分类细分</h5>
+    <p>全局弹药库与挂载对话框分类重排：</p>
+    <table>
+      <thead><tr><th>类别</th><th>数量</th></tr></thead>
+      <tbody>
+        <tr><td>铁炸弹（自由落体）</td><td>371</td></tr>
+        <tr><td>制导炸弹</td><td>93</td></tr>
+        <tr><td>集束弹</td><td>7</td></tr>
+        <tr><td>火箭助推炸弹</td><td>16</td></tr>
+        <tr><td>核弹</td><td>5</td></tr>
+        <tr><td>深水炸弹（反潜）</td><td>41</td></tr>
+        <tr><td>干扰弹 / 反制</td><td>20</td></tr>
+      </tbody>
+    </table>
+    <p>制导炸弹可再按红外 / 电视 / 激光 / GPS 细分筛选。</p>
+    <h5 class="cld-sub">3. 飞机动力与推重比联动</h5>
+    <ul>
+      <li>飞机与直升机新增「动力」页签：发动机功率与推力、空重 / 起飞重量 / 满油重量 / 滑油重量、出击油量。</li>
+      <li><b>推重比（T/W）实时计算</b>，支持「仅调发动机 / 仅调质量 / 两者各半」三种自动匹配联动模式；原「气动」页只保留气动系数。</li>
+    </ul>
+    <h5 class="cld-sub">4. 跨国与自定义载具管理</h5>
+    <ul>
+      <li>这些副本由游戏 mod_loader 启动时临时生成，不在原版 shop.blk 内，硬塞进科技树会与其他载具重叠串线；因此改为在科技树顶部提供独立的「自定义 / 跨国载具」栏。</li>
+      <li>每张卡带类别角标、国家、类型、等级、BR、母体侧视图；支持<b>单条移除</b>与<b>全部移除</b>（带二次确认）。</li>
+      <li>移除时同步清理：载具列表条目（按 mod_loader 版本重写，含 0.9.5 回退副本）、不再被引用的原生 blk、以及残留的经济与商店行。</li>
+    </ul>
+    <h5 class="cld-sub">5. 装甲部件说明与 3D 可见性</h5>
+    <ul>
+      <li>装甲页新增「位置」与「3D」两列：每个部件显示<b>中文名称</b>与<b>车上位置</b>。</li>
+      <li>标注三种状态：<code>3D 可见</code> / <code>3D 可见*</code>（名称族匹配）/ <b>无独立模型</b>（伤害模型有记录但 3D 无几何）；支持「只看 3D 看不到的」筛选。</li>
+      <li>实测：AH-64E 21/42 可见、21/42 无模型；M1A2 SEP 356 可见 / 254 无模型。</li>
+    </ul>
+    <h5 class="cld-sub">6. 图标补全</h5>
+    <ul>
+      <li>挂架库 <b>899 / 905</b> 使用真实图标（含「挂架里装挂架」双层容器向下取真实弹药图标）。</li>
+      <li>弹药目录 <b>2265 条</b>全部具备图标；缺失统一使用占位图，不再出现空白格。</li>
+    </ul>
+    <h5>二、优化与改进</h5>
+    <h5 class="cld-sub">1. 加载性能</h5>
+    <p>以下为本机实测数据，仅供参照；实际耗时因机器配置与游戏数据规模而异。</p>
+    <table>
+      <thead><tr><th>接口</th><th>优化前</th><th>优化后</th></tr></thead>
+      <tbody>
+        <tr><td>弹药库（冷启动）</td><td>30.2 s</td><td><b>8.2 s</b></td></tr>
+        <tr><td>弹药库（装机后）</td><td>30.2 s</td><td><b>0.29 s</b></td></tr>
+        <tr><td>弹药库（二次启动）</td><td>30.2 s</td><td><b>0.012 s</b></td></tr>
+        <tr><td>字段选项</td><td>36.7 s</td><td>8.6 s</td></tr>
+        <tr><td>挂架库</td><td>6.5 s</td><td>缓存命中 &lt; 0.02 s</td></tr>
+        <tr><td>弹药目录</td><td>4.9 s</td><td>缓存命中 &lt; 0.03 s</td></tr>
+        <tr><td>科技树 / 材质 / 武器名</td><td>—</td><td>全部 &lt; 1 s</td></tr>
+      </tbody>
+    </table>
+    <p>实现要点：</p>
+    <ul>
+      <li>瓶颈定位为<b>纯 Python 的 blk 解析</b>（占 30.2 s 中 29.0 s），非 I/O。</li>
+      <li>冷启动改用<b>多进程解析</b>（8 进程，解析 29.0 s → 7.4 s）；线程池实测反而更慢，已弃用。</li>
+      <li>新增磁盘缓存层，按归档与代码指纹自动失效重建，无需手动清缓存。</li>
+      <li>新增<b>成员级缓存</b>：装机重打包后容器变化但炮 blk 字节未变，不再整段重解析。</li>
+      <li>后台分类线程在缓存重建时主动让路，避免抢锁；图标响应改为 ETag + 缓存，减少重复下载。</li>
+      <li>长任务显示「正在同步数据中… N%」进度，&gt; 400 ms 才出现（命中缓存不闪）。</li>
+    </ul>
+    <h5 class="cld-sub">2. 3D 视图交互重设计</h5>
+    <ul>
+      <li>筛选从「层 + 部位」两排并列，简化为<b>单一「部位」维度</b>（车体 / 炮塔 / 炮盾 / 附加装甲 / 内部件 / 其它）。</li>
+      <li>「层」退出筛选，仅作渲染图例（半透明 / 实心 / 压暗）；交叉筛选收进默认折叠的高级选项。</li>
+      <li><b>筛选与高亮彻底分离</b>：单击高亮、再点同块或空白取消、双击高亮并缩放。</li>
+      <li>新增实时计数「显示 N/M · 已筛掉 K」与<b>一键重置筛选</b>。</li>
+      <li><b>复杂装甲按部位聚合下钻</b>：标题显示层数，超过 8 层默认折叠；展开后缩进显示每层厚度、质量、材质；简单车自动呈现为「部位 = 一层」。</li>
+      <li>操作步数：只看某部位装甲 4 步 → <b>1 步</b>；取消高亮「无入口」→ <b>1 步</b>；全部筛选复位 最多 11 步 → <b>1 步</b>。</li>
+    </ul>
+    <h5 class="cld-sub">3. 界面整理</h5>
+    <ul>
+      <li>配色与层级统一到语义色，深浅两套主题同步调整；主操作（实心主按钮）与次操作（描边）视觉权重区分。</li>
+      <li><b>移除 4 处重复入口</b>：国家选择、视图切换、设置、右上提示行；设置入口归位左侧图标栏底部（全站唯一入口）。</li>
+      <li>科技树空态改为引导文字，不再留大片空白。</li>
+    </ul>
+    <h5>三、问题修复</h5>
+    <h5 class="cld-sub">玩家反馈（5 项）</h5>
+    <table>
+      <thead><tr><th>问题</th><th>修复</th></tr></thead>
+      <tbody>
+        <tr><td>每次安装提示「完整性校验未全绿」</td><td>校验脚本缺席或执行异常时，自动改用内置 SHA-256 校验（8 项，含语言包）；失败提示附关键行</td></tr>
+        <tr><td>517 架飞机无编辑界面</td><td>修复飞行模型路径解析（真实原因为单位 ID 与模型文件名不一致）；<b>1546 架全部可打开</b></td></tr>
+        <tr><td>首次启动提示「找不到游戏目录」并卡住</td><td>配置路径无效时继续自动探测；无交互环境不再阻塞等待输入</td></tr>
+        <tr><td>服务已启动但浏览器未打开页面</td><td>按 Chrome → Edge → Firefox 顺序直接调用，失败时打印地址并保留窗口</td></tr>
+        <tr><td>列表中出现两个同名载具</td><td>同名条目附加单位 ID 区分</td></tr>
+      </tbody>
+    </table>
+    <h5 class="cld-sub">其他修复</h5>
+    <table>
+      <thead><tr><th>问题</th><th>修复</th></tr></thead>
+      <tbody>
+        <tr><td>弹药编辑器改多个字段，「已改 N 项」只增加 1</td><td>计数改为按字段统计</td></tr>
+        <tr><td>部分弹药字段界面不可编辑</td><td>补齐舵面过载、二级动力段等字段，界面与后端白名单一致（21 项）</td></tr>
+        <tr><td>安装按钮灰色无原因</td><td>区分「无待写入改动 / 服务端忙 / 页面自检失败」三种状态</td></tr>
+        <tr><td>页面自检失败后按钮仍可被点亮</td><td>改为硬性锁定</td></tr>
+        <tr><td>挂载对话框把吊舱、鱼雷、干扰弹归入「炸弹」</td><td>分类逻辑重写，新增独立类别</td></tr>
+        <tr><td>干扰弹、部分空地导弹、反潜深弹归类错误</td><td>逐类纠正</td></tr>
+        <tr><td>3D 视图左上角按钮显示不完整</td><td>移出画布覆盖层，改为画布上方独立工具条</td></tr>
+        <tr><td>直升机引擎参数位于「气动」页</td><td>归入「动力」页</td></tr>
+      </tbody>
+    </table>
+    <h5>四、升级说明</h5>
+    <ul>
+      <li><b>0.9.5+ 用户</b>：直接覆盖安装包，首次启动后按提示重新执行一次「安装」即可。</li>
+      <li><b>0.9.5 用户</b>：可继续使用 v2.9.0；升级后如遇功能异常，回退 v2.9.0。</li>
+      <li>升级后首次启动会重建缓存，期间显示「正在同步数据中…」。</li>
+    </ul>
+    <p class="sign">作者：爱发电-无名氏 · 支持：ifdian.net/a/WarThunder_free_mod</p>
+  `},
+  {v:'v2.9.0', body:`
+    <h4>v2.9.0</h4>
+    <ul>
+      <li>导航：左侧新增一级图标栏（载具/弹药/自制/跨国/备份/设置），顶部面包屑显示完整层级路径（单位修改 › 陆军 › 国家 › 载具 › 页签）。</li>
+      <li>页签按「动力 / 装甲 / 火力 / 其它」大块归组，点大块只显示该组页签。</li>
+      <li>说明折叠：超长说明统一收成蓝色小问号，悬停显示；原生浏览器提示不再重复弹。</li>
+      <li>安全：全局数值校验（NaN / 超大值直接拒绝，防改崩游戏）；未保存改动关页提醒 + 30 秒自动落内存；多版本回退沿用备份系统。</li>
+      <li>适配：侧栏/弹药网格随屏幕自适应，支持 1080P / 2K / 4K 与 16:9 / 16:10 / 4:3。</li>
+      <li>修复：直升机 3D（模型在 heliaircrafts.grp）、3D 异步解码期间切页报错、水印与底部遮罩撞 id。</li>
+      <li>移除独立的「改国籍」按钮（统一走跨国复制）。</li>
+      <li>作者：爱发电-无名氏。</li>
+    </ul>`},
+  {v:'v2.8.0', body:`
+    <h4>v2.8.0</h4>
+    <ul>
+      <li>新增：火炮俯角/水平射界编辑（坦克 + 防空等有炮塔车通用）。</li>
+      <li>新增：跨国复制——载具复制到他国高级栏（改国籍/金币）。</li>
+      <li>新增：载具数据缓存（连改多辆秒开不丢）、安装进度条+步骤反馈。</li>
+      <li>修复：vromfs 大小写 bug（flightmodels 撞车导致崩溃，根治）；俯仰角序列化丢失。</li>
+      <li>修复：292 钢针漏弹、me_264 引擎数量、换页竞态、安装 .dict 间歇失败、工具锁文件、乱码、aces 权限。</li>
+      <li>说明：无炮塔固定炮车（犟埃米尔等）俯角受首上装甲模型限制，UI 已标注。</li>
+    </ul>`},
+  {v:'v2.5.2', body:`
+    <h4>v2.5.2</h4>
+    <ul>
+      <li>新增：自制武器（母体四列抽屉分类+搜索、装药抽屉、常规/原子弹模式、自动折叠、id 提示）。</li>
+      <li>新增：自制武器本地配方持久化，重启工具不丢；玩家自制武器分类在挂点「+弹药」常显。</li>
+      <li>修复：弹药库/弹药目录缓存未随改动失效；_user 副本归类；母体按钮文字为空；四列归属判断。</li>
+    </ul>`},
+  {v:'v2.2.0', body:`
+    <h4>v2.2.0</h4>
+    <ul>
+      <li>新增：新建弹链（按弹种+数量从现有弹链复制重建，可设为弹链供弹）。</li>
+      <li>新增：弹夹长度（bulletsCluster）、飞机发动机与质量、按功率自动匹配联动。</li>
+      <li>修复：挂载不生效根因——新成员路径大写导致引擎读不到，已强制小写入档。</li>
+      <li>修复：wpcost 账本、替换/换挂架同步、删除清理、F-4 读取、弹药库整类缺失、载具弹容量统一。</li>
+      <li>优化：取消开机预热 + 弹药库磁盘缓存，界面不再卡顿。</li>
+    </ul>`},
+  {v:'v2.0.4', body:`
+    <h4>v2.0.4</h4>
+    <ul>
+      <li>修复：挂载改动不生效（新增弹药未打包、挂点账本键名错误、替换未同步、删除残留）。</li>
+      <li>修复：F-4 系列挂载页打不开。</li>
+      <li>新增：挂点尺寸上限提示、挂载预设图标行。</li>
+      <li>优化：火控计算机区分 CCIP／CCRP／EEGS（对空机炮前置量）。</li>
+      <li>新增：挂载预设的吊舱依赖（需同时挂某吊舱）在界面上标注，新增预设自动继承该依赖。</li>
+      <li>新增：总备弹分配——按门设携弹量或填总数均分（不能整除自动上调并提示）。</li>
+      <li>优化：携弹量/射速输入加上独立标签与说明，射速按发/分显示。</li>
+    </ul>`},
+  {v:'v2.0.1', body:`
+    <h4>v2.0.1</h4>
+    <ul>
+      <li>新增：科技树界面。</li>
+      <li>新增：科技树／列表视图切换。</li>
+      <li>新增：烟雾系统面板（抛射烟雾弹、炮射烟雾弹、引擎烟）。</li>
+      <li>新增：载具分组显示名本地化。</li>
+      <li>优化：科技树自适应布局。</li>
+      <li>优化：高级载具以金色底色标识。</li>
+      <li>优化：等级带间增加分隔线。</li>
+      <li>修复：挂载预设（旧格式）解析错误。</li>
+    </ul>`},
+  {v:'v1.1.2', body:`
+    <h4>v1.1.2</h4>
+    <ul>
+      <li>新增：电子设备注入。</li>
+      <li>新增：自由挂载。</li>
+      <li>新增：挂点冲突检测。</li>
+      <li>优化：挂架名称中文化。</li>
+      <li>优化：挂载删除与清空。</li>
+      <li>优化：刷新保留当前状态。</li>
+      <li>优化：安装耗时。</li>
+      <li>修复：挂载修改无法生效。</li>
+      <li>修复：电子设备注入后不生效。</li>
+      <li>修复：激光测距仪无法勾选。</li>
+      <li>修复：挂载显示为空、复合挂架误显示为并列项。</li>
+      <li>修复：激光测距后炮管不自动修正。</li>
+    </ul>`},
+];
+let CL_PAGE=0;                     // 当前页（0 = 最新版本）
+
+/* 详情二级弹窗：盖在更新日志弹窗之上（#clDlg 层级 71 > #dlg 51），关闭后回到原版本页 */
+let CL_DETAIL_RETURN=null;         // 关闭后把焦点还给「详情」按钮
+function clDetailOpen(){
+  const p=CHANGELOG_PAGES[CL_PAGE];
+  if(!p||!p.detail) return;
+  const dlg=$('#clDlg'), mask=$('#clDlgMask'), body=$('#clDlgBody');
+  if(!dlg||!mask||!body) return;
+  CL_DETAIL_RETURN=document.activeElement;
+  $('#clDlgTitle').textContent=p.v+' 详情';
+  body.innerHTML=p.detail;
+  body.scrollTop=0;                                  // 每次打开从详情顶部看起
+  mask.classList.add('open'); dlg.classList.add('open');
+  const btn=$('#clDlgClose'); if(btn) btn.focus();
+}
+function clDetailClose(){
+  const dlg=$('#clDlg'), mask=$('#clDlgMask');
+  if(dlg) dlg.classList.remove('open');
+  if(mask) mask.classList.remove('open');
+  if(CL_DETAIL_RETURN&&CL_DETAIL_RETURN.focus){ try{CL_DETAIL_RETURN.focus()}catch(_){} }
+  CL_DETAIL_RETURN=null;
+}
+function clDetailOpen_(){
+  const dlg=$('#clDlg'); return !!(dlg&&dlg.classList.contains('open'));
+}
+/* Esc / 点遮罩关详情：capture 阶段拦下来，避免同时把底下的更新日志弹窗也关掉 */
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&clDetailOpen_()){ e.stopPropagation(); e.preventDefault(); clDetailClose(); }
+},true);
+
+function showChangelog(){ CL_PAGE=0; clDetailClose(); renderChangelog(); }
+function renderChangelog(){
+  const pages=CHANGELOG_PAGES, n=pages.length;
+  const p=pages[CL_PAGE]||pages[0];
+  const hasDetail=!!p.detail;
+  $('#dlg').innerHTML=`<h3>WT 改模工具 · 更新日志
+      <span class="badge" id="cl_page" title="按版本翻页：第 ${CL_PAGE+1} 页 / 共 ${n} 页">第 ${CL_PAGE+1} / ${n} 页</span></h3>
+    <div class="changelog" id="cl_body">${p.body}</div>
+    ${hasDetail?`<div class="cl-detailbar"><button type="button" class="ghost" id="cl_btn_detail"
+      title="另开窗口看这一版的完整技术详情">详情</button></div>`:''}
+    <div class="cl-pager">
+      <button type="button" class="ghost" id="cl_prev" title="上一页（更新的版本）">← 上一页</button>
+      <span class="sp"></span>
+      <span class="cl-pos" id="cl_pos">${esc(p.v)} · 第 ${CL_PAGE+1} / ${n} 页</span>
+      <span class="sp"></span>
+      <button type="button" class="ghost" id="cl_next" title="下一页（更早的版本）">下一页 →</button>
     </div>
     <div class="foot"><button class="primary" data-close>关闭</button></div>`;
   $('#dlg').classList.add('open');$('#mask').classList.add('open');
+  $('#dlg').scrollTop=0;                       // 打开 / 翻页都回到顶部
   $$('#dlg button[data-close]').forEach(b=>b.onclick=closeDlg);
+  const prev=$('#cl_prev'), next=$('#cl_next');
+  if(prev){ prev.disabled=CL_PAGE<=0; prev.onclick=()=>clGoPage(CL_PAGE-1); }        // 首页：上一页置灰
+  if(next){ next.disabled=CL_PAGE>=n-1; next.onclick=()=>clGoPage(CL_PAGE+1); }      // 末页：下一页置灰
+  const bd=$('#cl_btn_detail');
+  if(bd) bd.onclick=clDetailOpen;
+}
+function clGoPage(i){
+  if(i<0||i>=CHANGELOG_PAGES.length) return;    // 首页/末页再点也不越界
+  CL_PAGE=i;
+  clDetailClose();                              // 翻页顺带收起详情
+  renderChangelog();                            // 重渲染 → 回到顶部
 }
 $('#btnChangelog').onclick=showChangelog;
+$('#clDlgMask').onclick=clDetailClose;      // 点遮罩关
+$('#clDlgClose').onclick=clDetailClose;     // 右上 ✕ 关
+
+
 
 /* ==================================================================== 设置
  * 科技树背景旗（用户需求：科技树用对应国旗当背景；子国家多，要能自选 → 放设置里）
@@ -8298,8 +9974,13 @@ new MutationObserver(()=>applyGlossaryTips(document)).observe(document.body,{sub
           +'<p class="io-sub">本模组为免费创作，任何收费售卖均为诈骗。请从官方渠道重新获取完整文件。</p></div>';
         document.body.appendChild(ov);
       }
-      const bi=document.getElementById('btnInstall');
-      if(bi){bi.disabled=true;bi.textContent='文件已损坏，已禁用安装';}
+      // 记下原因：updateDirtyBadge() 用它给出「禁用原因」，并且**任何轮询都不会再把按钮点亮**
+      // （以前只在这里 disabled=true，下一次轮询 N>0 就又变回可点，点下去才被服务端 403）
+      INTEGRITY_BROKEN=String(msg||'水印校验失败').replace(/。$/,'');
+      try{ updateDirtyBadge(); }catch(e){
+        const bi=document.getElementById('btnInstall');
+        if(bi){bi.disabled=true;bi.textContent='文件已损坏，已禁用安装';}
+      }
     }
     (async()=>{
       try{
@@ -8312,6 +9993,100 @@ new MutationObserver(()=>applyGlossaryTips(document)).observe(document.body,{sub
       }
     })();
   })();
+</script>
+<!-- ===== 同步进度 UI：顶部细进度条 + 居中「正在同步数据中… N%」===== -->
+<div id="syncbar" aria-hidden="true"><i></i></div>
+<div id="syncov" role="status" aria-live="polite" aria-atomic="true">
+  <div class="sync-box">
+    <div class="sync-t">正在同步数据中…</div>
+    <div class="sync-s" id="syncsub">首次启动要解析游戏数据（约几秒），之后会直接读缓存秒开</div>
+    <div class="sync-track"><i id="syncfill"></i></div>
+    <div class="sync-pct" id="syncpct">—</div>
+  </div>
+</div>
+<script>
+/* ==================================================================== 同步进度 + 长接口守卫
+ * 后端 GET /api/sync 返回 {running,label,done,total,pct,elapsed}。
+ * 只有「真要解析归档」时才 running；命中磁盘缓存时秒回，本组件不显示任何东西。
+ */
+(function(){
+  'use strict';
+  const bar=$('#syncbar'), fill=bar?bar.querySelector('i'):null;
+  const ov=$('#syncov'), pctEl=$('#syncpct'), subEl=$('#syncsub'), ovFill=$('#syncfill');
+  let _shown=false, _last=-1, _hideT=null;
+
+  function paint(st){
+    const running=!!(st&&st.running);
+    let pct=(st&&typeof st.pct==='number')?st.pct:-1;
+    if(running){
+      _shown=true; clearTimeout(_hideT);
+      if(bar) bar.classList.add('on');
+      if(ov) ov.classList.add('on');
+      if(pct>=0){
+        if(fill) fill.style.width=pct+'%';
+        if(ovFill) ovFill.style.width=pct+'%';
+        if(pctEl) pctEl.textContent=pct+'%'+((st.done&&st.total)?(' （'+st.done+' / '+st.total+'）'):'');
+      }else{
+        if(fill) fill.style.width='35%';
+        if(ovFill) ovFill.style.width='35%';
+        if(pctEl) pctEl.textContent=(st&&st.label)?('正在处理：'+st.label):'—';
+      }
+      if(subEl&&st&&st.label) subEl.textContent=st.label;
+    }else if(_shown){
+      // 完成后自动消失（不残留）
+      _shown=false;
+      if(pct>=0){ if(fill) fill.style.width='100%'; if(ovFill) ovFill.style.width='100%'; }
+      _hideT=setTimeout(()=>{
+        if(bar) bar.classList.remove('on');
+        if(ov) ov.classList.remove('on');
+        if(fill) fill.style.width='0%';
+        if(ovFill) ovFill.style.width='0%';
+        if(pctEl) pctEl.textContent='—';
+        _last=-1;
+      }, 260);
+    }
+  }
+  window.__wtSyncPaint=paint;
+  window.__wtSyncShow=()=>{ if(!_shown) paint({running:true,pct:-1}); };
+  window.__wtSyncHide=()=>paint({running:false,pct:-1});
+
+  const getSync=async()=>{
+    try{ const r=await fetch('/api/sync',{cache:'no-store'}); if(!r.ok) return null; return await r.json(); }
+    catch(e){ return null; }
+  };
+  window.__wtSyncGet=getSync;
+  // 页面加载后如果服务端正在重建缓存，立刻显示（不必等到某个长接口）
+  (async()=>{ const j=await getSync(); if(j) paint(j); })();
+})();
+
+/* 长接口守卫：超过 400ms 才亮进度（命中缓存时不闪），结束后自动消失 */
+window.SYNC_LONG_APIS=['/api/ammo-library','/api/ammo-catalog','/api/rack-library',
+  '/api/fieldoptions','/api/units','/api/techtree','/api/weaponnames','/api/explosives',
+  '/api/materials','/api/overheat'];
+window.apiSync=async function(url,opt,fn){
+  const t0=(window.performance?performance.now():Date.now());
+  let timer=null, visible=false;
+  const show=setTimeout(()=>{
+    visible=true;
+    if(window.__wtSyncShow) window.__wtSyncShow();
+    timer=setInterval(async()=>{
+      const j=window.__wtSyncGet?await window.__wtSyncGet():null;
+      if(j&&window.__wtSyncPaint) window.__wtSyncPaint(j);
+    },320);
+  },400);
+  try{
+    return await fn();
+  }finally{
+    clearTimeout(show);
+    if(timer) clearInterval(timer);
+    if(visible){
+      // 最后一次刷新，确认是否真的结束（服务端可能还在预热别的视图）
+      const j=window.__wtSyncGet?await window.__wtSyncGet():null;
+      if(window.__wtSyncPaint) window.__wtSyncPaint(j||{running:false});
+      if(!(j&&j.running)&&window.__wtSyncHide) window.__wtSyncHide();
+    }
+  }
+}
 </script>
 </body>
 </html>
