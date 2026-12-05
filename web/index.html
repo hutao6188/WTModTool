@@ -26,6 +26,10 @@
 #notReadyBanner{position:sticky;top:0;z-index:60;display:flex;align-items:center;gap:10px;
   padding:8px 14px;background:var(--color-status-warning-bg,#3a2f10);color:#ffe9a8;
   border-bottom:1px solid #7a6220;font-size:12.5px}
+/* 关键：上面的 #notReadyBanner{display:flex} 会盖过 HTML 的 hidden 属性（[hidden]{display:none}
+   只是 UA 样式，特异性低于 ID 选择器）→ 横幅永远显示、文案还是默认的「服务未就绪」。
+   加这条后 hidden 才真正生效。 */
+#notReadyBanner[hidden]{display:none!important}
 #notReadyBanner .nr-icon{font-size:16px}
 #notReadyBanner .nr-text{display:flex;flex-direction:column;line-height:1.35;flex:1}
 #notReadyBanner b{color:#fff3c4;font-weight:600}
@@ -4530,6 +4534,13 @@ async function poll(){
   if(j.ready){$('#st').textContent='就绪';$('#st').className='badge ok'}
   else if(j.error){$('#st').textContent='启动失败';$('#st').className='badge bad'}
   else {$('#st').textContent='读取游戏数据…';$('#st').className='badge warn'}
+  // 服务就绪后必须收起「服务未就绪」横幅：以前只在「某次响应恰好带 ready 字段」时才收，
+  // 而 poll() 只跑一次，启动慢/中途重启后横幅会一直挂着（状态徽标已是「就绪」）。
+  // 显示横幅仍由 _apiRaw 的 503 分支负责（含 booting 20s 内不打扰的抑制）。
+  try{
+    const bnr=document.getElementById('notReadyBanner');
+    if(bnr && j.ready) bnr.hidden=true;
+  }catch(e){}
   if(!dirtySeeded && (j.ready || j.dirty)){
     // B5：初始播种改用服务端字段级条数（/api/pending.count）——dirty 里的「文件数」会被
     // 同值重写 / 全局表放大，直接拿来当条数会虚高。syncDirtyFromServer 成功后自己置 dirtySeeded。
@@ -11499,6 +11510,9 @@ async function viewErrorLog(){
 /* ==================================================================== 启动 */
 (async function(){
   poll(); loadMaterials(); loadFieldOptions(); loadExplosives(); loadWeaponNames(); await loadUnits();
+  // 持续轮询服务状态：启动/重启期间横幅能自动收起，状态徽标也不会停在旧值
+  if(!pollTimer) pollTimer=setInterval(poll,3000);
+  window.addEventListener('beforeunload',()=>{ if(pollTimer){clearInterval(pollTimer); pollTimer=null;} });
   if(UNITS.length){
     const saved=_loadState();
     let t=null, ammo=false;
