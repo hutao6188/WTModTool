@@ -647,9 +647,17 @@ def _common_prefix_len(a, b):
 # 处理：保留全部单位（不丢可编辑对象），只给同国别同类型的"非首选"那条加 (unit_id)。
 PLACEHOLDER_PREFIXES = ("nt_", "ucav_")
 
+# 视觉残骸/装饰物：不是可编辑载具，出现在列表里点开必然 404（玩家反馈「点开就报错」）。
+# debris_preset_*（沉船残骸）、ships_debris_*、fishboat*（渔船装饰）、buoy*（浮标）、giftbox（礼盒）。
+JUNK_UNIT_PREFIXES = ("debris_preset_", "ships_debris_", "fishboat", "buoy", "mooring_buoy", "giftbox")
+
 
 def is_placeholder_unit(uid):
     return str(uid or "").lower().startswith(PLACEHOLDER_PREFIXES)
+
+
+def is_junk_unit(uid):
+    return str(uid or "").lower().startswith(JUNK_UNIT_PREFIXES)
 
 
 def _disambiguate_unit_names(units):
@@ -1944,13 +1952,19 @@ class Store:
             # （那一步实测要 ~69s 的后台 CPU，还会跟弹药库构建抢归档锁）
             _units_hit = _cache_load("units", _archive_fp())
             _units_warm_needed = True
-            if (isinstance(_units_hit, dict) and _units_hit.get("complete")
-                    and isinstance(_units_hit.get("units"), list)
-                    and len(_units_hit["units"]) == len(self.units)):
-                self.units = _units_hit["units"]
-                self.meta["total"] = len(self.units)
-                self.meta["done"] = len(self.units)
-                _units_warm_needed = False
+            _cached_units = (_units_hit.get("units")
+                             if isinstance(_units_hit, dict) and isinstance(_units_hit.get("units"), list)
+                             else None)
+            if _cached_units is not None:
+                # 旧缓存里可能还有残骸/装饰物条目（点开 404）→ 过滤后再比对长度
+                _cached_units = [u for u in _cached_units
+                                 if not is_junk_unit((u or {}).get("id"))]
+                if (isinstance(_units_hit, dict) and _units_hit.get("complete")
+                        and len(_cached_units) == len(self.units)):
+                    self.units = _cached_units
+                    self.meta["total"] = len(self.units)
+                    self.meta["done"] = len(self.units)
+                    _units_warm_needed = False
             self._index_wpcost()
             self.ready = True
             note(f"就绪：{len(self.units)} 台载具 / {len(self.units)} 条索引，用时 {time.time()-t0:.1f}s")
@@ -2000,6 +2014,8 @@ class Store:
             else:
                 continue
             uid = rel.rsplit("/", 1)[-1][:-4]
+            if is_junk_unit(uid):
+                continue
             if uid in seen:
                 continue
             seen.add(uid)
@@ -4926,7 +4942,7 @@ class Store:
               error, mounts:[{bullets, slotIndex, tier, preset, external, source}]}]。
         """
         out, byblk = [], {}
-        for w in W.weapons_of_unit(t):
+        for w in W.weapons_of_unit(t, self.aces):
             blk = w["blk"] or ""
             if not W.is_countermeasure_blk(blk):
                 continue
@@ -4954,12 +4970,19 @@ class Store:
 
     # ---------------- 舰船武器（新格式 commonWeapons，bismarck/yamato 一类）
     def _ship_weapons(self, t, unit):
-        """新格式舰船（commonWeapons/Weapon）→ 按 triggerGroup 分组的武器 + 弹种 + wpcost 弹量。
+        """舰船武器 → 按 triggerGroup 分组的武器 + 弹种 + wpcost 弹量。
+
+        来源有两处（以前只读了第一处，导致鱼雷/水雷/深弹/迫击炮整类不显示）：
+          * `commonWeapons/Weapon`（主炮/副炮/防空/部分火箭）；
+          * `weapon_presets/preset` → `ships/weaponPresets/<unit>_*.blk` 的 `Weapon`
+            （triggerGroup = torpedoes/mine/depth_charge/mortar/rockets，见 W.SHIP_TRIGGER_CN）。
+        同一物理发射器会在多个预设变体里重复出现，weapons_of_unit 已按 (blk, emitter) 去重，
+        这里额外收集它出现在哪些预设（presets），便于界面提示。
 
         弹种 = 炮文件里的具名 section（主炮/副炮一节=1 发弹；防空炮一节=一条弹链含多弹）。
         弹量 = char/wpcost/<unit>/modifications/<sectionId>/ammoCount + maxCount。
         """
-        wpns = W.weapons_of_unit(t)
+        wpns = W.weapons_of_unit(t, self.aces)
         groups, order = {}, []
         for w in wpns:
             key = (w["blk"] or "").lower() or f"#{w['i']}"
@@ -4969,32 +4992,38 @@ class Store:
                 g = {"blk": w["blk"], "path": None,
                      "group": grp,
                      "groupCn": W.SHIP_TRIGGER_CN.get(grp, grp or "其他"),
-                     "mounts": 0, "bullets": w["bullets"],
+                     "mounts": 0, "bullets": w["bullets"], "presets": [],
+                     "category": "", "categoryCn": "", "icon": "",
+                     "torpedo": None, "bomb": None, "rocket": None,
                      "stats": {}, "shells": [], "error": None}
                 groups[key] = g
                 order.append(g)
             g["mounts"] += 1
             if w["bullets"] is not None:
                 g["bullets"] = w["bullets"]
+            for pn in (w.get("presets") or ([w["preset"]] if w.get("preset") else [])):
+                if pn and pn not in g["presets"]:
+                    g["presets"].append(pn)
         for g in order:
-            grel = self.aces.resolve(g["blk"]) if g["blk"] else None
-            if not grel:
+            if not g["blk"]:
                 continue
-            g["path"] = grel
-            try:
-                gun = self.aces.load(grel)
-                g["stats"] = {k: W.num_plain(W.gv(gun, k)) for k in
-                              ("bullets", "bulletsCartridge", "shotFreq", "isBulletBelt",
-                               "weaponType", "reloadTime")}
-                for b in W.gun_belts(gun):
-                    g["shells"].append({
-                        "id": b["id"], "kind": b["kind"],
-                        "bulletCountSum": b["bulletCount_sum"],
-                        "bulletsCartridge": b["bulletsCartridge"],
-                        "bullets": [W.bullet_info(i, bn) for i, bn in enumerate(b["bullets"])],
-                    })
-            except Exception as e:
-                g["error"] = repr(e)
+            d = self._weapon_detail(g["blk"])
+            g["path"] = d.get("path")
+            g["category"] = d.get("category") or ""
+            g["categoryCn"] = d.get("categoryCn") or ""
+            g["icon"] = d.get("icon") or ""
+            g["torpedo"] = d.get("torpedo")
+            g["bomb"] = d.get("bomb")
+            g["rocket"] = d.get("rocket")
+            g["stats"] = d.get("stats") or {}
+            g["error"] = d.get("error")
+            for src in (d.get("belts") or []):
+                g["shells"].append({
+                    "id": src.get("id"), "kind": src.get("kind"),
+                    "bulletCountSum": src.get("bulletCountSum"),
+                    "bulletsCartridge": src.get("bulletsCartridge"),
+                    "bullets": src.get("bullets") or [],
+                })
         # wpcost 弹量（modifications/<sectionId>/ammoCount + maxCount）
         mods = {}
         wkey = self.wpcost_key(unit)
@@ -5075,10 +5104,41 @@ class Store:
             }
         return {"gunner": zoom_of("cockpit"), "commander": zoom_of("commanderView")}
 
+    def _smoke_grenade_of(self, wn, source="modification"):
+        """一个 triggerGroup=smoke 的 Weapon 节点 → 烟雾弹摘要（数量/齐射 + 发射器 rocket 参数）。
+
+        mod 路径（改装件 effects）与 commonWeapons 路径共用这一段：
+        发射器 blk 的 rocket/smokeShellRad=范围、smokeTime=持续时间、smokeActivateTime=激活延迟。
+        """
+        launcher_blk = W.gvt(wn, "blk") or ""
+        g = {"exists": True, "source": source,
+             "count": W.num_plain(W.gv(wn, "bullets")),
+             "salvo": W.num_plain(W.gv(wn, "salvo")),
+             "salvoDelay": W.num_plain(W.gv(wn, "salvoDelay")),
+             "launcherBlk": launcher_blk,
+             "launcherShared": True}
+        lrel = self.aces.resolve(launcher_blk) if launcher_blk else None
+        if lrel:
+            try:
+                lt = self.aces.load(lrel)
+                rk = W.first(lt, "rocket")
+                if isinstance(rk, dict):
+                    g["smokeShellRad"] = W.num_plain(W.gv(rk, "smokeShellRad"))
+                    g["smokeTime"] = W.num_plain(W.gv(rk, "smokeTime"))
+                    g["smokeActivateTime"] = W.num_plain(W.gv(rk, "smokeActivateTime"))
+                    nm = W.gvt(rk, "bulletName")
+                    if nm:
+                        g["bulletName"] = nm
+            except Exception as e:
+                note(f"读烟雾发射器 {launcher_blk} 失败: {e!r}")
+        return g
+
     def _smoke_info(self, t):
         """坦克烟雾系统：抛射烟雾弹 / 炮射烟雾弹 / 引擎烟(ESS) 三块。
         拆包依据：
           * 抛射：modifications/tank_smoke_screen_system_mod/effects/commonWeapons/Weapon[triggerGroup=smoke]
+            **或** 直接挂在 commonWeapons/Weapon（P1-2：M1A2 SEP 全家族 / 挑战者2 多切斯特 /
+            黑豹 II / TOG II 等 21 台车是这种写法，原来一律显示「本车没有抛射烟雾弹」）
             → bullets=数量, salvo=齐射；发射器 blk 的 rocket/smokeShellRad=范围, smokeTime=持续时间,
             smokeActivateTime=激活延迟（发射器 blk 是全库共享，改它要 clone 成 _user）。
           * 炮射：主炮 blk 顶层以改装名为 section，bullet.bulletType 含 smoke（如 105mm_us_M416_Smoke）
@@ -5097,22 +5157,23 @@ class Store:
                     continue
                 if (W.gvt(wn, "triggerGroup") or "").lower() != "smoke":
                     continue
-                launcher_blk = W.gvt(wn, "blk") or ""
-                g = {"exists": True,
-                     "count": W.num_plain(W.gv(wn, "bullets")),
-                     "salvo": W.num_plain(W.gv(wn, "salvo")),
-                     "salvoDelay": W.num_plain(W.gv(wn, "salvoDelay")),
-                     "launcherBlk": launcher_blk,
-                     "launcherShared": True}
-                lrel = self.aces.resolve(launcher_blk) if launcher_blk else None
-                if lrel:
-                    lt = self.aces.load(lrel)
-                    rk = W.first(lt, "rocket")
-                    if isinstance(rk, dict):
-                        g["smokeShellRad"] = W.num_plain(W.gv(rk, "smokeShellRad"))
-                        g["smokeTime"] = W.num_plain(W.gv(rk, "smokeTime"))
-                        g["smokeActivateTime"] = W.num_plain(W.gv(rk, "smokeActivateTime"))
-                info["grenade"] = g
+                info["grenade"] = self._smoke_grenade_of(wn, "modification")
+                break
+        if not info["grenade"].get("exists"):
+            # P1-2 回退：车载 commonWeapons 里找烟雾发射器（triggerGroup=smoke，
+            # 或 blk 名同时含 smoke 与 launcher/mortar —— 老数据两种写法都有）
+            cw_all = W.first(t, "commonWeapons")
+            for wn in (W.all_of(cw_all, "Weapon") if isinstance(cw_all, dict) else []):
+                if not isinstance(wn, dict):
+                    continue
+                launcher_blk = (W.gvt(wn, "blk") or "").lower()
+                is_smoke = (W.gvt(wn, "triggerGroup") or "").lower() == "smoke"
+                if not is_smoke and not ("smoke" in launcher_blk
+                                         and ("launcher" in launcher_blk or "mortar" in launcher_blk)):
+                    continue
+                info["grenade"] = self._smoke_grenade_of(wn, "commonWeapons")
+                info["grenade"]["note"] = ("本车烟雾发射器直接挂在 commonWeapons/Weapon（不是改装件），"
+                                           "游戏里默认就有，不需要装改装件")
                 break
         wpn = W.first(W.first(t, "commonWeapons"), "Weapon")
         if isinstance(wpn, dict):
@@ -5178,7 +5239,9 @@ class Store:
         except Exception as e:
             note("3D 部件索引失败 %s：%r" % (unit, e))
         for p in parts:
-            nm = str(p.get("name") or "")
+            # P1-3：容器里的部件 name 带前缀（submodule/ex_armor_01_dm），
+            # 中文名/位置/3D 匹配都要用叶子名，否则规则全不命中。
+            nm = str(p.get("leaf") or p.get("name") or "")
             grp = str(p.get("group") or "")
             p["cn"] = W.part_cn(nm)
             p["groupCn"] = W.group_cn(grp)
@@ -5208,6 +5271,8 @@ class Store:
         eng = W.first(W.first(t, "VehiclePhys"), "engine")
         wpn = W.first(W.first(t, "commonWeapons"), "Weapon")
         gsum = [{"group": g["group"], "defaults": g["defaults"],
+                 "own": g.get("own") or {},
+                 "topDefaults": g.get("top") or {},
                  "internal": g["group"].lower() in W.INTERNAL_GROUPS
                              or (kind == "ship" and g["group"].lower() in W.SHIP_INTERNAL_GROUPS),
                  "count": len(g["parts"]),
@@ -5233,7 +5298,7 @@ class Store:
                         "material": W.armorclass_info(ac, g["group"]) if ac is not None else None,
                         "parts": [{k: p[k] for k in ("name", "hp")} for p in g["parts"]],
                     })
-                for w in W.weapons_of_unit(t):
+                for w in W.weapons_of_unit(t, self.aces):
                     old_weapons.append({
                         "blk": w["blk"], "path": self.aces.resolve(w["blk"]) or w["blk"],
                         "speedYaw": w["speedYaw"], "speedPitch": w["speedPitch"],
@@ -5320,6 +5385,26 @@ class Store:
                 "penetration": None if p is None else round(p, 1),
                 "damagePath": path}
 
+    @staticmethod
+    def _torpedo_summary(tnode):
+        """顶层 `torpedo` 块 → 只读摘要（鱼雷没有弹链，数值都在这里）。
+
+        当量优先 explosiveMass（102 条鱼雷里 98 条只有它）；老字段 explodeHitPower 兜底。
+        """
+        if not isinstance(tnode, dict):
+            return None
+        return {
+            "mass": W.num_plain(W.gv(tnode, "mass")),
+            "caliber": W.num_plain(W.gv(tnode, "caliber")),
+            "bulletType": W.gvt(tnode, "bulletType") or "",
+            "guidanceType": W.gvt(tnode, "guidanceType") or "",
+            "explosiveMass": W.num_plain(W.gv(tnode, "explosiveMass")),
+            "explodeHitPower": W.num_plain(W.gv(tnode, "explodeHitPower")),
+            "explodeArmorPower": W.num_plain(W.gv(tnode, "explodeArmorPower")),
+            "maxSpeedInWater": W.num_plain(W.gv(tnode, "maxSpeedInWater")),
+            "iconType": W.gvt(tnode, "iconType") or "",
+        }
+
     def _weapon_detail(self, blk):
         """加载一个武器 blk → {path, exists, category, categoryCn, rocket, stats, belts, error}。
 
@@ -5349,6 +5434,7 @@ class Store:
         cat = W.weapon_category(gun, grel)
         rnode = W.rocket_of(gun)
         bnode = W.bomb_of(gun)
+        tnode = W.first(gun, "torpedo")
         detail = {
             "path": grel, "exists": True, "category": cat,
             "categoryCn": W.WEAPON_CATEGORY_CN.get(cat, cat),
@@ -5356,6 +5442,8 @@ class Store:
             "roleCn": W.WEAPON_PURPOSE_CN.get(W.weapon_purpose(cat), ""),
             "rocket": W.rocket_summary(rnode) if rnode is not None else None,
             "bomb": W.bomb_summary(bnode) if bnode is not None else None,
+            # 鱼雷没有弹链，靠顶层 torpedo 块；舰船武器页/弹药页要显示当量、口径等
+            "torpedo": (self._torpedo_summary(tnode) if isinstance(tnode, dict) else None),
             "stats": {k: W.num_plain(W.gv(gun, k)) for k in
                       ("bullets", "bulletsCartridge", "shotFreq", "shotFreqRndK",
                        "isBulletBelt", "cannon", "weaponType", "reloadTime", "traceFreq")},
@@ -6225,7 +6313,7 @@ class Store:
         if not rel:
             raise KeyError(f"找不到载具 {unit}")
         t = self.aces.load(rel)
-        wpns = W.weapons_of_unit(t)
+        wpns = W.weapons_of_unit(t, self.aces)
         # 同一份炮文件可能被多个挂点共用（一架飞机 4 门 MK108）→ 按 blk 合并
         out, byblk = [], {}
         for w in wpns:
@@ -6694,7 +6782,7 @@ class Store:
         else:
             eff_kind = kind
         tree = self.aces.load(rel)
-        groups = DEV.report(tree, eff_kind, self.aces)
+        groups = DEV.report(tree, eff_kind, self.aces, unit)
         note_kind = "air" if eff_kind in ("air", "helicopter") else eff_kind
         return {"unit": unit, "name": self.unit_name(unit), "kind": eff_kind,
                 "blk": rel, "groups": groups, "note": DEV.DEVICE_NOTES.get(note_kind, "")}
@@ -7428,6 +7516,7 @@ class Store:
         "electronics": "_kind_electronics",
         "aps": "_kind_aps",
         "devices": "_kind_devices",
+        "device_restore": "_kind_device_restore",
         "avionics": "_kind_avionics",
         "cm_kit": "_kind_cm_kit",
         "radar_field": "_kind_radar_field",
@@ -7471,12 +7560,8 @@ class Store:
         dmg = W.first(t, "DamageParts")
         n = 0
         for it in ch.get("items") or []:
-            g = W.first(dmg, it["group"])
-            if not isinstance(g, dict):
-                raise KeyError(f"分组不存在 {it['group']}")
-            p = W.first(g, it["name"])
-            if not isinstance(p, dict):
-                raise KeyError(f"部件不存在 {it['group']}/{it['name']}")
+            # P1-3：容器里的部件名带前缀（submodule/ex_armor_01_dm），按 "/" 逐级定位
+            p = W.damage_part_node(dmg, it["group"], it["name"])
             for f, key in (("thickness", "armorThickness"), ("quality", "armorQuality"),
                            ("max", "armorEffectiveThicknessMax"), ("hp", "hp"),
                            ("ke", "genericArmorQuality"), ("ce", "cumulativeArmorQuality"),
@@ -7507,21 +7592,36 @@ class Store:
         return {"blk": rel}
 
     def _kind_smoke_grenade(self, ch):
-        """抛射烟雾弹：数量/齐射（车载 Weapon），范围/时长/激活延迟（发射器 blk，clone 成 _user）。"""
+        """抛射烟雾弹：数量/齐射（车载 Weapon），范围/时长/激活延迟（发射器 blk，clone 成 _user）。
+
+        找 Weapon 的顺序与 _smoke_info 一致：改装件 effects 优先，其次车载 commonWeapons
+        （P1-2：M1A2 SEP 家族等 21 台车的发射器直接挂在 commonWeapons，没有改装件块）。
+        """
         rel, t = self._unit_tree(ch["unit"])
         mods = W.first(t, "modifications")
         sm = W.first(mods, "tank_smoke_screen_system_mod") if isinstance(mods, dict) else None
-        if not isinstance(sm, dict):
-            raise KeyError("该车没有抛射烟雾弹（tank_smoke_screen_system_mod）")
-        eff = W.first(sm, "effects")
-        cw = W.first(eff, "commonWeapons") if isinstance(eff, dict) else None
         weapon = None
-        for wn in W.all_of(cw, "Weapon") if isinstance(cw, dict) else []:
-            if isinstance(wn, dict) and (W.gvt(wn, "triggerGroup") or "").lower() == "smoke":
-                weapon = wn
-                break
+        if isinstance(sm, dict):
+            eff = W.first(sm, "effects")
+            cw = W.first(eff, "commonWeapons") if isinstance(eff, dict) else None
+            for wn in W.all_of(cw, "Weapon") if isinstance(cw, dict) else []:
+                if isinstance(wn, dict) and (W.gvt(wn, "triggerGroup") or "").lower() == "smoke":
+                    weapon = wn
+                    break
         if weapon is None:
-            raise KeyError("找不到 triggerGroup=smoke 的武器条目")
+            cw_all = W.first(t, "commonWeapons")
+            for wn in (W.all_of(cw_all, "Weapon") if isinstance(cw_all, dict) else []):
+                if not isinstance(wn, dict):
+                    continue
+                launcher_blk = (W.gvt(wn, "blk") or "").lower()
+                if (W.gvt(wn, "triggerGroup") or "").lower() == "smoke" or \
+                        ("smoke" in launcher_blk
+                         and ("launcher" in launcher_blk or "mortar" in launcher_blk)):
+                    weapon = wn
+                    break
+        if weapon is None:
+            raise KeyError("该车没有抛射烟雾弹"
+                           "（tank_smoke_screen_system_mod 与 commonWeapons 里都没有烟雾发射器）")
         wrote = []
         for f in ("count", "salvo", "salvoDelay"):
             key = "bullets" if f == "count" else f
@@ -10582,10 +10682,29 @@ class Store:
         on = bool(ch.get("on"))
         rel, t = self._unit_tree(ch["unit"])
         self._ensure_dev_sources()
-        r = DEV.apply_one(t, key, on, ch.get("params"), self._dev_sources, self.aces)
+        r = DEV.apply_one(t, key, on, ch.get("params"), self._dev_sources, self.aces,
+                          unit=ch.get("unit"))
         self.aces.put(rel, t)
         wp = self._sync_wpcost_device(ch["unit"], key, on)
         out = {"blk": rel, "key": key, **r}
+        if wp is not None:
+            out["wpcost"] = wp
+        return out
+
+    def _kind_device_restore(self, ch):
+        """恢复原厂：用注入台账里存的快照整块写回（P1-4）。"""
+        unit = str(ch.get("unit") or "")
+        key = str(ch.get("key") or "")
+        rel, t = self._unit_tree(unit)
+        snap_tree, info = DEV.restore_snapshot(unit, key)
+        self.aces.put(rel, snap_tree)
+        now_on = DEV.equipped(snap_tree, key, self.aces)
+        try:
+            wp = self._sync_wpcost_device(unit, key, bool(now_on))
+        except Exception:
+            wp = None
+        DEV._ledger_del(unit, key)
+        out = {"blk": rel, "key": key, "restored": True, "equipped": bool(now_on), **info}
         if wp is not None:
             out["wpcost"] = wp
         return out

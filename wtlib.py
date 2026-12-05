@@ -61,6 +61,7 @@ __all__ = [
     "dec", "enc", "parse_fat_blk", "flatten_tree", "roundtrip_diffs", "txt", "first", "all_of", "gv", "gvt",
     "set_float", "set_int", "set_str", "set_bool", "set_vec2",
     "unit_blk", "unit_rel", "armor_parts", "armor_group_rows", "apply_armor_batch",
+    "damage_part_node", "armor_groups",
     "zone_of", "is_non_armor", "gun_belts", "bullet_info", "set_bullet",
     "weapons_of_unit", "armor_render_tree", "lang_csv_rows", "lang_add_rows",
     "lang_add_key", "lang_rows", "LANG_MODS", "LANG_WEAPONRY",
@@ -139,7 +140,7 @@ BASE_ACES = _base_aces()
 
 # 工具自身版本号：**必须跟发行号一致**（/api/status 的 toolVersion 直接透出它，
 # 玩家反馈问题时靠它定位构建；历史上停在 1.1.2 导致"发行 v3.1.0、接口报 1.1.2"）
-TOOL_VERSION = "3.5.5"
+TOOL_VERSION = "3.5.6"
 
 
 def work_dir(tag="tool", keep=2):
@@ -1912,23 +1913,94 @@ def _node_fields(node):
     return out
 
 
+_ARMOR_MAX_NEST = 2      # 容器最多再展开 2 层（实测游戏数据只有 chassis/submodule 这 1 层）
+
+
+def _armor_is_container(node):
+    """判断一个节点是不是「容器组」（组里套组）。
+
+    实测（全量 1384 台）：DamageParts/<组>/<节点> 里，**真部件从不带 dict 子节点**，
+    而容器（chassis/submodule、hull/body_shields、hull/timber、turret/chassis …）下面
+    一定有部件节点。所以判据 = 有 dict 子节点。容器自己的 armorClass/armorThickness/hp
+    是它给子件的默认值（如 submodule 的 20mm / tank_traks），不是它自己的装甲。
+
+    P1-3：原来只扫两层 → 容器里的附加装甲件（93 台车 / 292 件带自己的厚度值，
+    含继承值的更多）整片漏出装甲表；容器本身还被当成一个可编辑部件。
+    """
+    if not isinstance(node, dict):
+        return False
+    for k in node.keys():
+        if isinstance(first(node, k), dict):
+            return True
+    return False
+
+
+def _armor_group_parts(gnode, prefix="", depth=0, inherited=None, chain=None):
+    """组节点 → 部件清单；容器递归展开（容器自己不进清单，避免被误当部件写回）。
+
+    继承链：部件自身 > 容器自身 > 组自身 > DamageParts 顶层（越靠近部件优先级越高）。
+    返回 [{"name": 展示名（submodule/ex_armor_01_dm）, "leaf": 叶子名, "node": 节点,
+           "own": 部件自身字段, "defaults": 该部件可用的默认值, "chain": [(级别, 字段)]}]。
+    写回时用 damage_part_node() 按 "/" 逐级定位。
+    """
+    out = []
+    if not isinstance(gnode, dict) or depth > _ARMOR_MAX_NEST:
+        return out
+    base = dict(inherited or {})
+    base.update(_node_fields(gnode))          # 容器/组自身字段 = 下一级的默认
+    for pk in gnode.keys():
+        pnode = first(gnode, pk)
+        if not isinstance(pnode, dict):
+            continue
+        nm = str(pk)
+        if depth < _ARMOR_MAX_NEST and _armor_is_container(pnode):
+            out.extend(_armor_group_parts(pnode, prefix + nm + "/", depth + 1, base, chain))
+            continue
+        out.append({"name": prefix + nm, "leaf": nm, "node": pnode,
+                    "own": _node_fields(pnode), "defaults": base,
+                    "chain": list(chain or [])})
+    return out
+
+
+def damage_part_node(dmg_root, group, name):
+    """按「组 + 部件名」取节点；部件名可带容器前缀（submodule/ex_armor_01_dm）。
+
+    写回用：容器里的部件不能用 first(组节点, 部件名) 一步命中。
+    """
+    g = first(dmg_root, group)
+    if not isinstance(g, dict):
+        raise KeyError(f"分组不存在 {group}")
+    cur = g
+    for part in [x for x in str(name or "").split("/") if x]:
+        cur = first(cur, part)
+        if not isinstance(cur, dict):
+            raise KeyError(f"部件不存在 {group}/{name}")
+    return cur
+
+
 def armor_groups(dmg_root):
-    """遍历 DamageParts：返回 [{group, node, defaults, parts:[{name,node,own}]}]。"""
+    """遍历 DamageParts：返回 [{group, node, defaults, own, top, parts}]。
+
+    defaults = 组自身字段 **叠加 DamageParts 顶层默认**（P1-1）。坦克的装甲材质/HP 默认值
+    写在 DamageParts 顶层（如 germ_pzkpfw_35t 的 armorClass=RHA_tank），组和部件都不写；
+    原来只做「部件→组」两级继承 → 1059 台车 / 22328 个部件材质显示空（UI 全是「—」）。
+    parts    = 含容器展开（P1-3），每件带自己的默认值链。
+    """
     out = []
     if not isinstance(dmg_root, dict):
         return out
+    top = _node_fields(dmg_root)
     for gk in dmg_root.keys():
         gnode = first(dmg_root, gk)
         if not isinstance(gnode, dict):
             continue
-        parts = []
-        for pk in gnode.keys():
-            pnode = first(gnode, pk)
-            if not isinstance(pnode, dict):
-                continue
-            parts.append({"name": str(pk), "node": pnode, "own": _node_fields(pnode)})
-        out.append({"group": str(gk), "node": gnode, "defaults": _node_fields(gnode),
-                    "parts": parts})
+        own = _node_fields(gnode)
+        defaults = dict(top)
+        defaults.update(own)                  # 组 > 顶层
+        out.append({"group": str(gk), "node": gnode, "defaults": defaults,
+                    "own": own, "top": top,
+                    "parts": _armor_group_parts(gnode, "", 0, defaults,
+                                                [("top", top), ("group", own)])})
     return out
 
 
@@ -1950,31 +2022,52 @@ def armor_parts(tree, kind="tank"):
     """给 API 用：展平的部件清单（含继承值、位置组、非装甲标记）。
 
     kind 为 "ship" 时用舰船自己的内部组清单（舱室/炮座/设备），其余与坦克同构。
+
+    继承三级：部件自身 → 组默认 → DamageParts 顶层默认（P1-1）。
+    每个部件额外给 leaf（叶子名，不带容器前缀）和 inheritedFrom（值到底来自哪一级），
+    面板用 leaf 做中文名/部位/3D 匹配，用 name 显示完整路径（如 submodule/ex_armor_01_dm）。
     """
     top, groups = armor_render_tree(tree)
     out = []
     for g in groups:
-        gdef = g["defaults"]
+        gdef = g["defaults"]                 # 组默认（已叠加 DamageParts 顶层）
+        gon = g.get("own") or {}
+        gtop = g.get("top") or {}
         gl = g["group"].lower()
         internal = gl in INTERNAL_GROUPS or (kind == "ship" and gl in SHIP_INTERNAL_GROUPS)
         for p in g["parts"]:
             name = p["name"]
+            leaf = p.get("leaf") or name
             own = p["own"]
-            th = own.get("armorThickness", gdef.get("armorThickness"))
-            qu = own.get("armorQuality", gdef.get("armorQuality"))
-            cl = own.get("armorClass", gdef.get("armorClass"))
-            mx = own.get("armorEffectiveThicknessMax", gdef.get("armorEffectiveThicknessMax"))
-            hp = own.get("hp", gdef.get("hp"))
-            ke = own.get("genericArmorQuality", gdef.get("genericArmorQuality"))
-            ce = own.get("cumulativeArmorQuality", gdef.get("cumulativeArmorQuality"))
-            ke_era = own.get("kineticProtectionEquivalent", gdef.get("kineticProtectionEquivalent"))
-            ce_era = own.get("cumulativeProtectionEquivalent", gdef.get("cumulativeProtectionEquivalent"))
+            pdef = p.get("defaults") or gdef     # 容器链（容器 > 组 > 顶层）
+            chain = p.get("chain") or [("top", gtop), ("group", gon)]
+
+            def _from(key):
+                if key in own:
+                    return "own"
+                for label, d in reversed(chain):
+                    if key in (d or {}):
+                        return label
+                if key in gtop:
+                    return "top"
+                return ""
+
+            th = own.get("armorThickness", pdef.get("armorThickness"))
+            qu = own.get("armorQuality", pdef.get("armorQuality"))
+            cl = own.get("armorClass", pdef.get("armorClass"))
+            mx = own.get("armorEffectiveThicknessMax", pdef.get("armorEffectiveThicknessMax"))
+            hp = own.get("hp", pdef.get("hp"))
+            ke = own.get("genericArmorQuality", pdef.get("genericArmorQuality"))
+            ce = own.get("cumulativeArmorQuality", pdef.get("cumulativeArmorQuality"))
+            ke_era = own.get("kineticProtectionEquivalent", pdef.get("kineticProtectionEquivalent"))
+            ce_era = own.get("cumulativeProtectionEquivalent", pdef.get("cumulativeProtectionEquivalent"))
             out.append({
-                "group": g["group"], "name": name, "zone": zone_of(name),
-                "zoneLabel": ZONE_LABEL[zone_of(name)],
+                "group": g["group"], "name": name, "leaf": leaf, "zone": zone_of(leaf),
+                "zoneLabel": ZONE_LABEL[zone_of(leaf)],
                 "thickness": th, "quality": qu, "class": cl, "max": mx, "hp": hp,
                 "ke": ke, "ce": ce, "keEra": ke_era, "ceEra": ce_era,
                 "own": own, "groupDefaults": gdef,
+                "container": ("/" in name),
                 "inherited": {
                     "thickness": "armorThickness" not in own,
                     "quality": "armorQuality" not in own,
@@ -1986,8 +2079,19 @@ def armor_parts(tree, kind="tank"):
                     "keEra": "kineticProtectionEquivalent" not in own,
                     "ceEra": "cumulativeProtectionEquivalent" not in own,
                 },
+                "inheritedFrom": {
+                    "thickness": _from("armorThickness"),
+                    "quality": _from("armorQuality"),
+                    "class": _from("armorClass"),
+                    "max": _from("armorEffectiveThicknessMax"),
+                    "hp": _from("hp"),
+                    "ke": _from("genericArmorQuality"),
+                    "ce": _from("cumulativeArmorQuality"),
+                    "keEra": _from("kineticProtectionEquivalent"),
+                    "ceEra": _from("cumulativeProtectionEquivalent"),
+                },
                 "internal": internal,
-                "nonArmor": is_non_armor(name),
+                "nonArmor": is_non_armor(leaf),
                 "variableThickness": bool(own.get("variableThickness", False)),
             })
     return top, groups, out
@@ -2007,10 +2111,10 @@ def apply_armor_batch(tree, zones, skip_non_armor=True, write_group_defaults=Fal
             continue
         gvals = {}
         for p in g["parts"]:
-            if skip_non_armor and is_non_armor(p["name"]):
+            if skip_non_armor and is_non_armor(p.get("leaf") or p["name"]):
                 skipped += 1
                 continue
-            z = zone_of(p["name"])
+            z = zone_of(p.get("leaf") or p["name"])
             if z not in zones:
                 skipped += 1
                 continue
@@ -2035,19 +2139,53 @@ def apply_armor_batch(tree, zones, skip_non_armor=True, write_group_defaults=Fal
 
 # ------------------------------------------------------------------ 弹药 / 弹链
 # 舰船 commonWeapons 里 Weapon/triggerGroup 的分组（实测 bismarck/yamato + 全库枚举）
+# 舰船的鱼雷/水雷/深弹/迫击炮/反潜火箭**不在 commonWeapons**，而在
+# `weapon_presets/preset` 指向的 `weaponPresets/<unit>_*.blk` 的 Weapon 条目里，
+# 这些条目的 triggerGroup 是 torpedoes / mine / depth_charge / mortar / rockets（见 SHIP_PRESET_*）。
 SHIP_TRIGGER_CN = {
     "primary": "主炮", "secondary": "副炮", "machinegun": "防空",
     "special": "特殊", "rockets": "火箭", "rockets_secondary": "火箭(副)",
     "rockets_tertiary": "火箭(三)", "depth_charge": "深弹", "mortar": "迫击炮",
+    "torpedoes": "鱼雷", "mine": "水雷", "smoke": "烟幕",
 }
 
 
-def weapons_of_unit(tree):
+def ship_weapon_presets(tree):
+    """舰船 blk 顶层的 `weapon_presets/preset` → [{name, blk}]。
+
+    舰船的单位 blk 里没有把鱼雷/水雷/深弹放进 commonWeapons：它们只在
+    `gamedata/units/ships/weaponPresets/<unit>_<变体>.blk` 里（Weapon/triggerGroup）。
+    这里只挑出「指向 ships/weaponPresets/ 的 preset」；飞机同名块指向
+    `gamedata/flightModels/weaponPresets/`，不走这条路径（飞机挂载由 WeaponSlots 解析）。
+    """
+    out = []
+    wp = first(tree, "weapon_presets")
+    if not isinstance(wp, dict):
+        return out
+    for p in all_of(wp, "preset"):
+        if not isinstance(p, dict):
+            continue
+        blk = gvt(p, "blk") or ""
+        if not blk or not blk.lower().startswith("gamedata/units/ships/weaponpresets/"):
+            continue
+        out.append({"name": gvt(p, "name") or "", "blk": blk})
+    return out
+
+
+
+def weapons_of_unit(tree, arch=None):
     """载具 blk → 武器条目（坦克/舰船读 commonWeapons，飞机还要读 WeaponSlots；
     旧格式舰船读顶层 weapon×N；旧格式飞机（me-262）读 weapon_presets）。
 
+    舰船额外：`weapon_presets/preset` → `gamedata/units/ships/weaponPresets/<unit>_*.blk`
+    的 `Weapon` 条目（鱼雷/水雷/深弹/迫击炮/反潜火箭，triggerGroup 见 SHIP_TRIGGER_CN）。
+    这一步需要 `arch`（Package）才能读到预设文件；不传时保持原来的纯 blk 解析行为。
+    同一物理发射器会在多个预设变体里重复出现，这里按 (blk, emitter, ammoDP) 去重，
+    并把它出现在哪些预设里收进 `presets`。
+
     返回 [{i, blk, source, bullets, speedYaw, speedPitch, triggerGroup,
-           slotIndex, tier, external, separate, order, preset}]；
+           slotIndex, tier, external, separate, order, preset, presets,
+           emitter, ammoDP, dropSpeed, weaponType}]；
     同一炮文件出现多次时由调用方按 blk 合并（一架飞机的 4 门 MK108 共用同一份炮文件）。
     """
     out = []
@@ -2064,7 +2202,10 @@ def weapons_of_unit(tree):
              "speedPitch": num_plain(gv(wnode, "speedPitch")),
              "recoilMultiplier": num_plain(gv(wnode, "recoilMultiplier")),
              "triggerGroup": gvt(wnode, "triggerGroup"),
-             "preset": gvt(wnode, "preset"),
+             "preset": gvt(wnode, "preset"), "presets": [],
+             "emitter": gvt(wnode, "emitter"), "ammoDP": gvt(wnode, "ammoDP"),
+             "dropSpeed": num_plain(gv(wnode, "dropSpeed")),
+             "weaponType": gvt(wnode, "weaponType"),
              "slotIndex": None, "tier": None, "external": None,
              "separate": None, "order": None}
         e.update(meta)
@@ -2101,6 +2242,49 @@ def weapons_of_unit(tree):
             if w["blk"]:
                 add({"blk": w["blk"]}, f"weapon_presets/{p['name']}",
                     slotIndex=None, tier=None, external=True, preset=p["name"])
+    # 舰船：鱼雷/水雷/深弹/迫击炮/反潜火箭只在 weapon_presets 指向的预设文件里
+    if arch is not None:
+        seen = {}
+        for p in ship_weapon_presets(tree):
+            prel = arch.resolve(p["blk"]) if p["blk"] else None
+            if not prel:
+                continue
+            try:
+                pt = arch.load(prel)
+            except Exception:
+                continue
+            for wnode in all_of(pt, "Weapon"):
+                if not isinstance(wnode, dict):
+                    continue
+                blk = gvt(wnode, "blk") or ""
+                if not blk:
+                    continue
+                emitter = (gvt(wnode, "emitter") or "").lower()
+                ammo_dp = (gvt(wnode, "ammoDP") or "").lower()
+                key = (blk.lower(), emitter, ammo_dp)
+                if emitter or ammo_dp:
+                    got = seen.get(key)
+                    if got is not None:
+                        if p["name"] and p["name"] not in got["presets"]:
+                            got["presets"].append(p["name"])
+                        continue
+                e = {"i": len(out), "source": "weapon_presets", "blk": blk,
+                     "bullets": num_plain(gv(wnode, "bullets")),
+                     "speedYaw": num_plain(gv(wnode, "speedYaw")),
+                     "speedPitch": num_plain(gv(wnode, "speedPitch")),
+                     "recoilMultiplier": num_plain(gv(wnode, "recoilMultiplier")),
+                     "triggerGroup": gvt(wnode, "triggerGroup") or gvt(wnode, "trigger"),
+                     "preset": p["name"],
+                     "presets": [p["name"]] if p["name"] else [],
+                     "slotIndex": None, "tier": None,
+                     "external": bool(gv(wnode, "external") or False),
+                     "separate": None, "order": None,
+                     "emitter": gvt(wnode, "emitter"), "ammoDP": gvt(wnode, "ammoDP"),
+                     "dropSpeed": num_plain(gv(wnode, "dropSpeed")),
+                     "weaponType": gvt(wnode, "weaponType")}
+                out.append(e)
+                if emitter or ammo_dp:
+                    seen[key] = e
     return out
 
 
@@ -4677,7 +4861,7 @@ def main(argv):
                     break
             t = aces.load(rel)
             out = []
-            for w in weapons_of_unit(t):
+            for w in weapons_of_unit(t, aces):
                 grel = aces.resolve(w["blk"])
                 gun = aces.load(grel) if grel else None
                 out.append({"blk": w["blk"], "exists": bool(grel),

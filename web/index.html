@@ -1270,7 +1270,7 @@ html.dark .ammo-card:hover{background:var(--color-bg-surface)}
 </head>
 <body>
 <script>
-window.__WTV='v3.5.5';
+window.__WTV='v3.5.6';
 /* 把 JS 报错直接显示在页面上（排查用，不影响正常使用） */
 (function(){
   function show(msg){
@@ -1295,7 +1295,7 @@ window.__WTV='v3.5.5';
   <!-- ===== 第一行：浏览区（品牌 | 浏览 | 工具 | 声明）===== -->
   <div class="hdr-row hdr-main" role="group" aria-label="顶栏浏览区">
     <div class="hdr-grp">
-      <h1>WT 改模工具 <span class="badge">v3.5.5</span></h1>
+      <h1>WT 改模工具 <span class="badge">v3.5.6</span></h1>
       <span id="st" class="badge warn">连接中…</span>
       <span id="cnt" class="badge"></span>
     </div>
@@ -2078,24 +2078,62 @@ async function refetchData(){
   if(air&&!air.error) AIR=air;
 }
 
-/* 当前页签里未写入的改动 → 直接进内存（服务端 Package.edited），并把新值拉回本地，不重渲染、保留焦点 */
-async function flushPendingEdits(){
-  if(mode==='ammo') return await flushAmmoEdits();
-  if(!curUnit||!A) return 0;
-  let changes=[];
-  try{ changes=collectChanges(); }catch(e){ changes=[]; }
-  if(!changes.length) return 0;
-  const j=await post('/api/save',{changes});
-  if(j.ok){
-    appliedChanges+=changeFieldCount(changes);   // 按字段计数，和服务端 /api/pending 的逐字段口径一致
-    $$('#tabbox input.changed,#tabbox select.changed').forEach(i=>{i.dataset.orig=i.value;i.classList.remove('changed')});
-    await refetchData();   // 关键：让 A/M/AIR 反映刚进内存的新值，重渲染才不会丢改动
-  }else{
-    const bad=(j.results||[]).filter(r=>!r.ok);
-    toast('部分改动写入内存失败：'+bad.map(b=>esc(b.kind+' → '+b.error)).join('；'),7000);
-  }
-  updateDirtyBadge();
-  return changes.length;
+/* ============ B1：写内存失败时的「常驻」错误条 ============
+ * 以前失败只弹 3.2s toast，而调用方（切页签/切载具/切模式）照样继续 → 旧内容被重绘，
+ * 未写入的输入被静默丢弃。现在失败一律：① 中止切换 ② 保留输入 ③ 这条常驻横幅（可手动关）。 */
+function showSaveError(msg){
+  try{
+    let b=document.getElementById('saveErrBar');
+    if(!b){
+      b=document.createElement('div'); b.id='saveErrBar';
+      b.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:44px;z-index:100001;'
+        +'max-width:min(980px,94vw);background:#b42318;color:#fff;font:12.5px/1.55 system-ui,sans-serif;'
+        +'padding:8px 12px;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.35);display:flex;gap:10px;align-items:flex-start';
+      b.innerHTML='<span id="saveErrMsg" style="flex:1;white-space:pre-wrap"></span>'
+        +'<button type="button" id="saveErrClose" style="flex:none;border:0;border-radius:6px;padding:2px 10px;cursor:pointer">知道了</button>';
+      document.body.appendChild(b);
+      b.querySelector('#saveErrClose').onclick=()=>{ b.remove(); };
+    }
+    document.getElementById('saveErrMsg').textContent='写入失败，改动没有保存（页面未切换，输入还在）：'+msg;
+  }catch(e){}
+}
+function clearSaveError(){ try{ const b=document.getElementById('saveErrBar'); if(b) b.remove(); }catch(e){} }
+
+/* 当前页签里未写入的改动 → 直接进内存（服务端 Package.edited），并把新值拉回本地，不重渲染、保留焦点。
+ * 返回 true=全部写成功（或没有待写改动）/ false=失败（调用方必须中止切换）。 */
+let _flushInFlight=null;
+function flushPendingEdits(){
+  if(_flushInFlight) return _flushInFlight;          // B5 单飞：并发调用共享同一次写入，避免重复 POST
+  // 注意：不能用 async 函数 + 结尾 return _flushInFlight —— 若 body 同步走完（无待写改动）会把
+  // 已 resolved 的 promise 存进 _flushInFlight 并且永远不清空（后续调用全返回陈旧 true）。
+  const p=(async()=>{
+    try{
+      if(mode==='ammo') return await flushAmmoEdits();
+      if(!curUnit||!A) return true;
+      let changes=[];
+      try{ changes=collectChanges(); }catch(e){ changes=[]; }
+      if(!changes.length) return true;
+      const j=await post('/api/save',{changes});
+      if(!j||!j.ok){
+        const bad=((j&&j.results)||[]).filter(r=>!r.ok);
+        showSaveError(bad.length?bad.map(b=>esc(b.kind+' → '+b.error)).join('；'):esc((j&&j.error)||'未知错误'));
+        updateDirtyBadge();
+        return false;
+      }
+      $$('#tabbox input.changed,#tabbox select.changed').forEach(i=>{i.dataset.orig=i.value;i.classList.remove('changed')});
+      clearSaveError();
+      await refetchData();   // 关键：让 A/M/AIR 反映刚进内存的新值，重渲染才不会丢改动
+      updateDirtyBadge();
+      await syncDirtyFromServer();   // B5：用服务端 /api/pending 的字段级条数校准，别本地累加
+      return true;
+    }catch(e){
+      showSaveError(esc((e&&e.message)||e));
+      return false;
+    }
+  })();
+  _flushInFlight=p;
+  p.finally(()=>{ if(_flushInFlight===p) _flushInFlight=null; });
+  return p;
 }
 
 /* ==================================================================== 待写入改动预览 / 撤销
@@ -2182,7 +2220,7 @@ async function openPendingPanel(){
     +'（大型全局表如 <code>config/wpcost.blk</code> 首次逐字段比对照需要几秒）</div>';
   dlg.classList.add('open'); dlg.classList.remove('wide');
   $('#mask').classList.add('open');
-  try{ await flushPendingEdits(); }catch(e){}
+  try{ if((await flushPendingEdits())===false) return; }catch(e){}
   const j=await api('/api/pending');
   if(j&&j.error){
     dlg.innerHTML='<h3>待写入改动预览</h3><div class="alert">'+esc(j.error)+'</div>'
@@ -2226,7 +2264,8 @@ async function revertPendingAll(){
 /* 撤销后把页面上的旧值换回内存里的新值（保持当前载具 / 页签 / 弹药视图不变） */
 async function refreshAfterPendingChange(){
   try{ UNIT_CACHE.clear(); }catch(e){}
-  AMMO_CAT=null; RACK_LIB=null;
+  // B6：撤销后内存树整体回退了 → 对比器/挂架/3D 的缓存一起失效
+  AMMO_CAT=null; RACK_LIB=null; CMP_LIB=null; CMP_POOL=[]; V3=null; V3SHOWN=null;
   if(mode==='ammo'){
     try{ await renderAmmoCatalog(); }catch(e){}
   }else if(curUnit){
@@ -2244,9 +2283,10 @@ let MOD_ONLY=false;        // 只看「玩家自制武器」
 let BOMB_FILTER='all';     // 炸弹目录细分筛选：all / iron / guided / cluster / rocket / nuke / depth
 const BOMB_FLAG_CN={cluster:'集束弹',rocket:'火箭助推',nuke:'核弹',depth:'深水炸弹'};
 
-function setMode(m){
+async function setMode(m){
   if(m===mode) return;
-  flushPendingEdits().then(()=>{
+  if((await flushPendingEdits())===false) return;   // B1：写失败 → 不切模式（输入保留 + 常驻错误条）
+  {
     mode=m;
     const v=m==='vehicle';
     MOD_ONLY=(m==='mod');
@@ -2272,7 +2312,7 @@ function setMode(m){
     }
     if(typeof syncRail==='function') syncRail();
     _saveState();
-  });
+  }
 }
 
 /* 一级栏目图标栏：载具/弹药/自制切换模式，跨国/备份/设置复用已有弹窗 */
@@ -2693,8 +2733,8 @@ function ammoItemBody(it){
 function torpedoReadonlyHtml(it){
   const t=it.torpedo||{};
   const row=(l,u,v)=> v!=null?`<div><label>${esc(l)}${u?` <span class="hint">(${u})</span>`:''}</label><input value="${num(v)}" disabled></div>`:'';
-  return `<div class="hint" style="margin:2px 0 6px">鱼雷 = <code>torpedoGun</code> + 顶层 <code>torpedo</code> 块。当前为<b>只读展示</b>（鱼雷暂无专用编辑器；当量用 <code>explodeHitPower</code> 表示，改鱼雷请进入对应载具的武器页）。</div>
-    <div class="kv">${row('质量 mass','kg',t.mass)}${row('口径 caliber','m',t.caliber)}${row('爆炸威力 explodeHitPower','',t.explodeHitPower)}${row('破甲威力 explodeArmorPower','',t.explodeArmorPower)}${row('水中最大速度 maxSpeedInWater','m/s',t.maxSpeedInWater)}</div>`;
+  return `<div class="hint" style="margin:2px 0 6px">鱼雷 = <code>torpedoGun</code> + 顶层 <code>torpedo</code> 块。当前为<b>只读展示</b>（鱼雷暂无专用编辑器；当量优先 <code>explosiveMass</code>，老数据用 <code>explodeHitPower</code> 兜底，改鱼雷请进入对应载具的武器页）。</div>
+    <div class="kv">${row('质量 mass','kg',t.mass)}${row('口径 caliber','m',t.caliber)}${row('装药 explosiveMass','kg',t.explosiveMass)}${row('爆炸威力 explodeHitPower','',t.explodeHitPower)}${row('破甲威力 explodeArmorPower','',t.explodeArmorPower)}${row('水中最大速度 maxSpeedInWater','m/s',t.maxSpeedInWater)}</div>`;
 }
 
 function findAmmoItem(blk){
@@ -2864,18 +2904,20 @@ async function mountVariantDialog(v){
 /* ammo 模式下把火箭/炸弹改动写入内存（/api/save，不装机），写后重拉目录刷新当量 */
 async function flushAmmoEdits(){
   const changes=collectChanges();
-  if(!changes.length) return 0;
+  if(!changes.length) return true;
   const j=await post('/api/save',{changes});
-  if(j.ok){
-    appliedChanges+=changeFieldCount(changes);   // 按字段计数（改 2 个参数 = +2）
-    $$('#tabbox input.changed,#tabbox select.changed').forEach(i=>{i.dataset.orig=i.value;i.classList.remove('changed')});
-    AMMO_CAT=null;          // 服务端已在 apply() 里失效缓存；这里丢弃本地缓存，下次进入弹药视图重拉最新当量
-  }else{
-    const bad=(j.results||[]).filter(r=>!r.ok);
-    toast('部分改动写入内存失败：'+bad.map(b=>esc(b.kind+' → '+b.error)).join('；'),7000);
+  if(!j||!j.ok){
+    const bad=((j&&j.results)||[]).filter(r=>!r.ok);
+    showSaveError(bad.length?bad.map(b=>esc(b.kind+' → '+b.error)).join('；'):esc((j&&j.error)||'未知错误'));
+    updateDirtyBadge();
+    return false;
   }
+  $$('#tabbox input.changed,#tabbox select.changed').forEach(i=>{i.dataset.orig=i.value;i.classList.remove('changed')});
+  AMMO_CAT=null;          // 服务端已在 apply() 里失效缓存；这里丢弃本地缓存，下次进入弹药视图重拉最新当量
+  clearSaveError();
   updateDirtyBadge();
-  return changes.length;
+  await syncDirtyFromServer();   // B5
+  return true;
 }
 
 /* ==================================================================== 弹药 / 弹道对比器（只读）
@@ -4488,10 +4530,10 @@ async function poll(){
   if(j.ready){$('#st').textContent='就绪';$('#st').className='badge ok'}
   else if(j.error){$('#st').textContent='启动失败';$('#st').className='badge bad'}
   else {$('#st').textContent='读取游戏数据…';$('#st').className='badge warn'}
-  if(!dirtySeeded){
-    const files=Object.values(j.dirty||{}).reduce((a,b)=>a+(Array.isArray(b)?b.length:0),0);
-    if(files>0) appliedChanges=files;   // 上次会话已进内存但未安装的改动
-    dirtySeeded=true;
+  if(!dirtySeeded && (j.ready || j.dirty)){
+    // B5：初始播种改用服务端字段级条数（/api/pending.count）——dirty 里的「文件数」会被
+    // 同值重写 / 全局表放大，直接拿来当条数会虚高。syncDirtyFromServer 成功后自己置 dirtySeeded。
+    syncDirtyFromServer();
   }
   // Mod/ 目录（跨国 / 自定义副本）还没被游戏重建消费 → 计入「已改 N 项」，让保存按钮亮起来
   const _mods=(j&&j.mods)||{};
@@ -4532,6 +4574,7 @@ async function poll(){
 async function loadUnits(){
   const j=await api('/api/units');
   if(Array.isArray(j)){UNITS=j}
+  else toast('载具列表读取失败：'+esc((j&&j.error)||'返回格式异常')+'（沿用上次的数据）',9000,true);   // B7
   await loadLayouts();      // 科技树布局（服务端按 shoptree.py 算好）
   await loadCrossUnits();   // 问题 1：自定义 / 跨国载具（不在 shop.blk 里，单独一栏）
   renderUnits();
@@ -4577,8 +4620,12 @@ async function loadLayouts(){
   LAYOUTS_LOADING=(async()=>{
     try{
       const all=await api('/api/techtree');
+      if(!all || all.error) throw new Error((all&&all.error)||'返回格式异常');
       for(const ck in all){ for(const tk in all[ck]){ LAYOUTS[ck+'/'+tk]=all[ck][tk]; } }
-    }catch(e){}
+    }catch(e){
+      LAYOUTS_LOADING=null;      // B7：允许下次重试，并且明确告诉用户（不再静默）
+      toast('科技树布局读取失败：'+esc((e&&e.message)||e)+'（列表视图仍可用，稍后会自动重试）',9000,true);
+    }
     return LAYOUTS;
   })();
   return LAYOUTS_LOADING;
@@ -4625,8 +4672,11 @@ let CROSS_UNITS=[];
 async function loadCrossUnits(){
   try{
     const j=await api('/api/cross-mod');
-    CROSS_UNITS=(j&&Array.isArray(j.items))?j.items:[];
-  }catch(e){ CROSS_UNITS=[]; }
+    if(j&&Array.isArray(j.items)) CROSS_UNITS=j.items;
+    else if(j&&j.error) toast('自定义/跨国载具读取失败：'+esc(j.error)+'（沿用上次的数据）',8000,true);   // B7
+  }catch(e){
+    toast('自定义/跨国载具读取失败：'+esc((e&&e.message)||e)+'（沿用上次的数据）',8000,true);   // B7
+  }
   return CROSS_UNITS;
 }
 function crossCountryName(it){
@@ -4705,7 +4755,7 @@ function bindCrossStrip(){
       const uid=el.dataset.crossOpen;
       if(!uid){ toast('这个副本的母体不在载具索引里，无法打开修改页',6000); return; }
       toast('已打开母体 '+uid+'（跨国副本是母体单位文件的副本；要删副本请在「自定义 / 跨国载具」栏点 ×）',7000);
-      await flushPendingEdits(); await openUnit(uid);
+      if((await flushPendingEdits())===false) return; await openUnit(uid);
     };
   });
   $$('#unitlist [data-cross-rm]').forEach(b=>{
@@ -4802,7 +4852,7 @@ function bindTreeClicks(){
     // 组（折叠载具）：点卡片任意位置 → 展开成员列表（不跳转）
     if(e.dataset.grp){ openGroupPopup(e, e.dataset.grp); return; }
     if(CMP_TREE_PICK){ cmpTakeTreeUnit(e.dataset.u); return; }   // 对比器选车：把车带回第 3 步
-    await flushPendingEdits(); await openUnit(e.dataset.u);
+    if((await flushPendingEdits())===false) return; await openUnit(e.dataset.u);
   });
   $$('#unitlist .ttg').forEach(b=>b.onclick=async ev=>{
     ev.stopPropagation();
@@ -4813,7 +4863,7 @@ function bindTreeClicks(){
   $$('#unitlist .tt-cico').forEach(img=>img.onclick=async ev=>{
     ev.stopPropagation();
     if(CMP_TREE_PICK){ cmpTakeTreeUnit(img.dataset.u); return; }
-    await flushPendingEdits(); await openUnit(img.dataset.u);
+    if((await flushPendingEdits())===false) return; await openUnit(img.dataset.u);
   });
   // 等级带折叠
   $$('#unitlist .tt-bandbtn').forEach(b=>b.onclick=ev=>{
@@ -4883,7 +4933,7 @@ function openGroupPopup(cellEl, groupId){
   pop.querySelectorAll('[data-gu]').forEach(el=>el.onclick=async()=>{
     pop.remove();
     if(CMP_TREE_PICK){ cmpTakeTreeUnit(el.dataset.gu); return; }
-    await flushPendingEdits(); await openUnit(el.dataset.gu);
+    if((await flushPendingEdits())===false) return; await openUnit(el.dataset.gu);
   });
   setTimeout(()=>{
     const close=ev=>{ if(!pop.contains(ev.target)){ pop.remove(); document.removeEventListener('mousedown', close); } };
@@ -5116,7 +5166,7 @@ function unitListHtml(list){
 function renderUnitList(list){
   // 问题 1：列表视图也带上自定义/跨国载具栏（同样可一键移除）
   $('#unitlist').innerHTML=`<div class="tt-custom-wrap">${crossUnitsStripHtml()}<div style="flex:1;min-height:0;display:flex;flex-direction:column">${unitListHtml(list)}</div></div>`;
-  $$('#unitlist .u').forEach(e=>e.onclick=async()=>{await flushPendingEdits();await openUnit(e.dataset.u)});
+  $$('#unitlist .u').forEach(e=>e.onclick=async()=>{if((await flushPendingEdits())===false) return;await openUnit(e.dataset.u)});
   bindCrossStrip();
 }
 $('#viewTree').onclick=()=>setUnitView('tree');
@@ -5127,7 +5177,9 @@ $('#q').oninput=e=>{FILTER.q=e.target.value;if(mode==='ammo')renderAmmoCatalog()
 /* ==================================================================== 打开载具 */
 async function openUnit(uid){
   const mySeq=++_openSeq;      // 本次打开序号：后续异步完成时对不上就丢弃
-  if(curUnit && A){ UNIT_CACHE.set(curUnit,{A,M,AIR}); }   // 先把当前车数据存进缓存
+  // B3：只缓存「确实属于当前车」的数据。以前这里无条件把全局 A/M/AIR 存到 curUnit 名下，
+  // 连着点 A→B→C 时 B 还没加载完，就用 A 的数据覆盖了 B 的缓存（再点回 B 显示成 A）。
+  if(curUnit && A && String(A.unit||'')===String(curUnit)){ UNIT_CACHE.set(curUnit,{A,M,AIR}); }
   curUnit=uid;
   showDetail();                     // 点载具 → 跳到详情界面（隐藏科技树）
   _saveState();                    // 先存「当前载具」，避免读取失败时丢状态
@@ -5137,7 +5189,10 @@ async function openUnit(uid){
   renderTabs(kind);
   $('#crumbs').innerHTML='';
   // 缓存命中：立即渲染缓存数据（连改多辆时切换回来秒开、不丢），后台再静默刷新
-  const hit=UNIT_CACHE.get(uid);
+  let hit=UNIT_CACHE.get(uid);
+  if(hit && !(hit.A && String(hit.A.unit||'')===String(uid))){   // B3：缓存里的数据不是这台车的 → 丢弃
+    UNIT_CACHE.delete(uid); hit=null;
+  }
   if(hit){
     A=hit.A; M=hit.M; AIR=hit.AIR;
     renderTab(); updateCrumbs(); updateDirtyBadge();
@@ -5149,7 +5204,12 @@ async function openUnit(uid){
     (tab==='ammo'||tab==='overview')?api('/api/ammo/'+encodeURIComponent(uid)):Promise.resolve(null),
     (kind==='air'||kind==='helicopter')?api('/api/air/'+encodeURIComponent(uid)):Promise.resolve(null)]);
   if(mySeq!==_openSeq)return;   // 期间又切换了载具/页签，丢弃这份过期结果
-  if(a.error){$('#tabbox').innerHTML='<div class="alert">'+esc(a.error)+'</div>';return}
+  if(a.error||!a){
+    // B4：打开失败 → 旧车的 A/M/AIR 必须清掉，否则页面继续显示上一台车的数据（改错车）
+    A=null; M=null; AIR=null; UNIT_CACHE.delete(uid);
+    $('#tabbox').innerHTML='<div class="alert">载具读取失败：'+esc((a&&a.error)||'未知错误')+'（没有加载任何数据，请重试）</div>';
+    updateCrumbs(); updateDirtyBadge(); return;
+  }
   A=a; M=(m&&!m.error)?m:null; if(m&&m.error) toast('弹药读取失败：'+esc(m.error));
   AIR=(air&&!air.error)?air:null; if(air&&air.error) toast('飞机数据读取失败：'+esc(air.error));
   UNIT_CACHE.set(uid,{A,M,AIR});
@@ -5204,7 +5264,7 @@ $('#tabGroups').onclick=async e=>{
   tabGroup=gk;
   const first=list[0][0];
   if(first!==tab){
-    await flushPendingEdits();     // 先把旧页签的改动进内存（与页签切换一致）
+    if((await flushPendingEdits())===false) return;   // B1：写失败 → 不切页签（输入保留）
     tab=first;
   }
   renderTabs(kind);
@@ -5215,7 +5275,7 @@ $('#tabs').onclick=async e=>{
   const b=e.target.closest('button'); if(!b)return;
   const newTab=b.dataset.t;
   if(newTab===tab)return;
-  await flushPendingEdits();      // 先把旧页签的改动进内存
+  if((await flushPendingEdits())===false) return;   // B1：写失败 → 不切页签（输入保留）
   tab=newTab;
   renderTabs(curKind||currentKind());
   if(curUnit){
@@ -5291,9 +5351,16 @@ function part3dTag(p){
 }
 
 function armorPartRow(p){
-  const inh=p.inherited;
-  // 中文名优先用服务端给的（wtlib.part_cn，和 3D 面板同一张表），老数据退回本地 cnPart
-  const cn=p.cn||cnPart(p.name);
+  const inh=p.inherited||{};
+  // 中文名优先用服务端给的（wtlib.part_cn，和 3D 面板同一张表），老数据退回本地 cnPart。
+  // 容器里的部件 name 带前缀（submodule/ex_armor_01_dm）→ 用叶子名查中文名。
+  const cn=p.cn||cnPart(p.leaf||p.name);
+  // 值的来源：own 自带 / group 继承组 / top 继承 DamageParts 顶层（P1-1 三级继承）
+  const from=(p.inheritedFrom||{});
+  const fromTop=['thickness','quality','class','hp','ke','ce','keEra','ceEra','max']
+      .some(k=>from[k]==='top');
+  const fromGroup=['thickness','quality','class','hp','ke','ce','keEra','ceEra','max']
+      .some(k=>from[k]==='group'||from[k]==='container');
   const eff=armorEff(p);
   const where=p.where||'';
   // 问题 8：这个部件在 3D 里到底看不看得见（服务端解模型节点名得出，不是瞎猜）
@@ -5303,7 +5370,9 @@ function armorPartRow(p){
   return `<tr data-row="${esc(p.group)}|${esc(p.name)}" data-part="${esc(p.name)}">
     <td class="pname"><span class="g">${esc(p.group)}/</span>${esc(p.name)}
       ${cn?`<span class="cn">（${esc(cn)}）</span>`:''}
-      ${inh.quality?'<span class="tag">继承组值</span>':''}
+      ${fromGroup?'<span class="tag" title="这个部件的厚度/质量/材质没有自己写值，继承所在组">继承组值</span>':''}
+      ${fromTop?'<span class="tag" title="这个部件继承的是 DamageParts 顶层的默认值（老车只写顶层 armorClass/hp）">继承顶层</span>':''}
+      ${p.container?'<span class="tag" title="在容器组里（如 chassis/submodule），按完整路径写回">容器件</span>':''}
       ${p.nonArmor?'<span class="tag bad">非装甲</span>':''}
       ${p.internal?'<span class="tag bad">内部件</span>':''}</td>
     <td><input data-g="${esc(p.group)}" data-n="${esc(p.name)}" data-f="thickness"
@@ -5344,9 +5413,12 @@ let HAS_TURRET_GROUP=true;
 /* 后端是否提供「部件位置 / 3D 可见性」字段（问题 8）。旧服务端没有这两个字段，
  * 此时整列（位置 + 3D）不渲染，避免一列「未检测」误导用户；重启服务后自动出现。 */
 let HAS_PART3D=false;
-/* 装甲页：把一个 DamageParts 部件归到 6 个部位之一（规则与 meshsrv.classify_layer 对齐） */
+/* 装甲页：把一个 DamageParts 部件归到 6 个部位之一（规则与 meshsrv.classify_layer 对齐）。
+ * 容器里的部件 name 带前缀（submodule/ex_armor_01_dm）→ 必须用叶子名归类，
+ * 否则以 submodule 开头的附加装甲件会被误判成「内部件」而默认隐藏。 */
 function kindOfArmorPart(p){
-  const g=String(p.group||'').toLowerCase(), n=String(p.name||'').toLowerCase();
+  const g=String(p.group||'').toLowerCase();
+  const n=String(p.leaf||p.name||'').toLowerCase();
   if(g==='body_shields'||n.startsWith('ex_')) return 'shield';
   if(g==='inner_armor'||n.startsWith('inner_armor')||n.startsWith('composite_armor')
      ||n.startsWith('submodule')||p.internal) return 'inner';
@@ -5398,13 +5470,21 @@ function armorEff(p){
   const v=th*q;
   return (Math.round(v*10)/10)+' mm';
 }
-/* 一个 DamageParts 组 = 一个可折叠小节；标题行就是该组默认值（写组节点） */
+/* 一个 DamageParts 组 = 一个可折叠小节。
+ * g.defaults = 组默认（组自身 > DamageParts 顶层，P1-1 三级继承）；
+ * g.own      = 组节点**自己的**字段（编辑框只认它，避免把继承值写进组节点）；
+ * g.topDefaults = DamageParts 顶层默认，用来标注「这个值是继承来的」。 */
 function armorGroupRow(g, kind, parts){
   const gd=g.defaults||{};
+  const go=(g.own&&typeof g.own==='object')?g.own:gd;      // 老服务端没有 own → 退回 defaults
+  const topD=g.topDefaults||{};
   const gsum=[`厚度 ${gd.armorThickness!=null?num(gd.armorThickness)+' mm':'—'}`,
               `质量 ${gd.armorQuality!=null?num(gd.armorQuality):'—'}`,
               `生命值 ${gd.hp!=null?num(gd.hp):'—'}`,
               `材质 ${gd.armorClass!=null?gd.armorClass:'—'}`].join(' · ');
+  // 哪些值其实是 DamageParts 顶层给的（组节点自己没写）
+  const fromTop=[['armorThickness','厚度'],['armorQuality','质量'],['hp','生命值'],['armorClass','材质']]
+      .filter(([k])=>!(k in go)&&(k in topD)).map(([k,cn])=>`${cn} ${topD[k]}`);
   const bad=[];
   if(g.internal||kind==='inner') bad.push('<span class="tag bad">内部件</span>');
   if(kind==='shield') bad.push('<span class="tag q">附加/外部装甲</span>');
@@ -5420,15 +5500,15 @@ function armorGroupRow(g, kind, parts){
       <span class="sp"></span>
       <span class="hint">组默认值（子件没写自己的值就继承它）</span></div>
     <div class="agrp-def">
-      <label title="${esc(ARMOR_TIPS.armorThickness)}">标称厚度 ${gg('thickness',gd.armorThickness,'继承',false,ARMOR_TIPS.armorThickness)}</label>
-      <label title="${esc(ARMOR_TIPS.armorQuality)}">装甲质量 ★ ${gg('quality',gd.armorQuality,'继承',false,ARMOR_TIPS.armorQuality)}</label>
-      <label title="${esc(ARMOR_TIPS.armorClass)}">装甲材质 ${gc('class',gd.armorClass)}</label>
-      <label title="${esc(ARMOR_TIPS.hp)}">生命值 hp ${gg('hp',gd.hp,'继承',false,ARMOR_TIPS.hp)}</label>
-      <label title="${esc(ARMOR_TIPS.genericArmorQuality)}">KE 系数 ${gg('ke',gd.genericArmorQuality,'继承',false,ARMOR_TIPS.genericArmorQuality)}</label>
-      <label title="${esc(ARMOR_TIPS.cumulativeArmorQuality)}">CE 系数 ${gg('ce',gd.cumulativeArmorQuality,'继承',false,ARMOR_TIPS.cumulativeArmorQuality)}</label>
-      <label title="${esc(ARMOR_TIPS.kineticProtectionEquivalent)}">爆反 KE mm ${gg('keEra',gd.kineticProtectionEquivalent,'继承',false,ARMOR_TIPS.kineticProtectionEquivalent)}</label>
-      <label title="${esc(ARMOR_TIPS.cumulativeProtectionEquivalent)}">爆反 CE mm ${gg('ceEra',gd.cumulativeProtectionEquivalent,'继承',false,ARMOR_TIPS.cumulativeProtectionEquivalent)}</label>
-      <span class="hint">组节点现在：${esc(gsum)}${inh?`　·　${inh} 件正在继承`:''}　·　<span title="有效抗穿 ≈ 标称厚度 × 装甲质量（未含角度修正）">有效抗穿 ≈ ${armorEff({thickness:gd.armorThickness,quality:gd.armorQuality})}</span></span></div>
+      <label title="${esc(ARMOR_TIPS.armorThickness)}">标称厚度 ${gg('thickness',go.armorThickness,'继承',false,ARMOR_TIPS.armorThickness)}</label>
+      <label title="${esc(ARMOR_TIPS.armorQuality)}">装甲质量 ★ ${gg('quality',go.armorQuality,'继承',false,ARMOR_TIPS.armorQuality)}</label>
+      <label title="${esc(ARMOR_TIPS.armorClass)}">装甲材质 ${gc('class',go.armorClass)}</label>
+      <label title="${esc(ARMOR_TIPS.hp)}">生命值 hp ${gg('hp',go.hp,'继承',false,ARMOR_TIPS.hp)}</label>
+      <label title="${esc(ARMOR_TIPS.genericArmorQuality)}">KE 系数 ${gg('ke',go.genericArmorQuality,'继承',false,ARMOR_TIPS.genericArmorQuality)}</label>
+      <label title="${esc(ARMOR_TIPS.cumulativeArmorQuality)}">CE 系数 ${gg('ce',go.cumulativeArmorQuality,'继承',false,ARMOR_TIPS.cumulativeArmorQuality)}</label>
+      <label title="${esc(ARMOR_TIPS.kineticProtectionEquivalent)}">爆反 KE mm ${gg('keEra',go.kineticProtectionEquivalent,'继承',false,ARMOR_TIPS.kineticProtectionEquivalent)}</label>
+      <label title="${esc(ARMOR_TIPS.cumulativeProtectionEquivalent)}">爆反 CE mm ${gg('ceEra',go.cumulativeProtectionEquivalent,'继承',false,ARMOR_TIPS.cumulativeProtectionEquivalent)}</label>
+      <span class="hint">组默认值：${esc(gsum)}${fromTop.length?`　·　<b title="组节点没有这些字段，值来自 DamageParts 顶层的默认值（老车只写顶层 armorClass/hp）">继承顶层：${esc(fromTop.join('、'))}</b>`:''}${inh?`　·　${inh} 件正在继承`:''}　·　<span title="有效抗穿 ≈ 标称厚度 × 装甲质量（未含角度修正）">有效抗穿 ≈ ${armorEff({thickness:gd.armorThickness,quality:gd.armorQuality})}</span></span></div>
     <div class="agrp-body"><table>
       <thead><tr><th>部件名</th><th title="${esc(ARMOR_TIPS.armorThickness)}">标称厚度</th><th title="${esc(ARMOR_TIPS.armorQuality)}">装甲质量 ★</th><th title="${esc(ARMOR_TIPS.armorClass)}">装甲材质</th>
         <th title="${esc(ARMOR_TIPS.hp)}">生命值 hp</th>
@@ -5466,7 +5546,7 @@ function renderArmor(){
   const sec={}, shown=[];
   (d.parts||[]).forEach(p=>{
     if(OPT.hideInternal&&p.internal) return;
-    if(OPT.skipNonArmor&&isNoisePart(p.name)) return;
+    if(OPT.skipNonArmor&&isNoisePart(p.leaf||p.name)) return;
     if(HAS_PART3D&&OPT.miss3d&&p.in3d!==false) return;   // 「只看 3D 看不到的部件」
     shown.push(p);
     const k=kindOfArmorPart(p);
@@ -5545,10 +5625,10 @@ function renderArmor(){
       <div id="tree">${treeHtml(sec,gorder,kindCount)}</div></details>
   </div>`;
 
-  $('#selField').onchange=async e=>{OPT.field=e.target.value;await flushPendingEdits();renderArmor()};
-  $('#cbSkip').onchange=async e=>{OPT.skipNonArmor=e.target.checked;await flushPendingEdits();renderArmor()};
-  $('#cbInt').onchange=async e=>{OPT.hideInternal=e.target.checked;await flushPendingEdits();renderArmor()};
-  const _cbMiss=$('#cbMiss3d'); if(_cbMiss) _cbMiss.onchange=async e=>{OPT.miss3d=e.target.checked;await flushPendingEdits();renderArmor()};
+  $('#selField').onchange=async e=>{OPT.field=e.target.value;if((await flushPendingEdits())===false) return;renderArmor()};
+  $('#cbSkip').onchange=async e=>{OPT.skipNonArmor=e.target.checked;if((await flushPendingEdits())===false) return;renderArmor()};
+  $('#cbInt').onchange=async e=>{OPT.hideInternal=e.target.checked;if((await flushPendingEdits())===false) return;renderArmor()};
+  const _cbMiss=$('#cbMiss3d'); if(_cbMiss) _cbMiss.onchange=async e=>{OPT.miss3d=e.target.checked;if((await flushPendingEdits())===false) return;renderArmor()};
   $('#cbGd').onchange=e=>{OPT.groupDefaults=e.target.checked};
   $('#btnBatch').onclick=batchDialog;
   // 批量 ERA 勾选 + 应用
@@ -5633,7 +5713,7 @@ function batchDialog(){
     let n=0;
     A.parts.forEach(p=>{
       if(OPT.hideInternal&&p.internal)return;
-      if(OPT.skipNonArmor&&isNoisePart(p.name))return;
+      if(OPT.skipNonArmor&&isNoisePart(p.leaf||p.name))return;
       if(zones[p.zone]===undefined)return;
       const inp=document.querySelector(`input[data-g="${cssq(p.group)}"][data-n="${cssq(p.name)}"][data-f="${field}"]`);
       if(!inp)return;
@@ -6708,12 +6788,18 @@ function ammoBeltStats(d){
 }
 
 function renderAmmo(){
+  if(!curUnit){ $('#tabbox').innerHTML='<div class="hint">未选载具</div>'; return; }
+  // B2：M 缓存可能属于上一台车（切车时的慢响应回填）→ 先丢掉，别拿它渲染本车
+  if(M && M.unit && String(M.unit)!==String(curUnit)) M=null;
   if(!M){
+    const _uid=curUnit, _seq=_openSeq;
     $('#tabbox').innerHTML='<div class="hint">读取弹药中…</div>';
-    api('/api/ammo/'+encodeURIComponent(curUnit)).then(m=>{
-      if(m.error){$('#tabbox').innerHTML='<div class="alert">'+esc(m.error)+'</div>';return}
+    api('/api/ammo/'+encodeURIComponent(_uid)).then(m=>{
+      if(_seq!==_openSeq || curUnit!==_uid) return;      // 期间已切走 → 丢弃慢响应
+      if(!m || m.error){$('#tabbox').innerHTML='<div class="alert">'+esc((m&&m.error)||'读取失败')+'</div>';return}
+      if(m.unit && String(m.unit)!==String(curUnit)) return;
       M=m;renderAmmo();
-    });
+    }).catch(e=>{ if(_seq!==_openSeq||curUnit!==_uid) return; toast('弹药读取失败：'+esc((e&&e.message)||e),8000,true); });
     return;
   }
   const d=M;
@@ -7167,15 +7253,22 @@ function ammoWeaponCards(d){
     if(!w.exists&&!w.mounts.filter(m=>m.blk).length) return '';
     const isRocket=w.category==='rocket'||(w.category||'').startsWith('missile');
     const isBomb=w.category==='bomb';
+    const isTorpedo=w.category==='torpedo';
     const hasOwnBody=(isRocket&&w.rocket)||(isBomb&&w.bomb);
-    const body=hasOwnBody
-      ?(isRocket?missileEditorHtml(w):bombEditorHtml(w))
-      :(w.belts.map((b,bi)=>beltHtml(w,b)).join('')||'<div class="hint" style="padding:6px">这门炮没有可编辑的弹链</div>');
+    const body=(isTorpedo&&w.torpedo)
+      ?torpedoReadonlyHtml(w)
+      :hasOwnBody
+        ?(isRocket?missileEditorHtml(w):bombEditorHtml(w))
+        :(w.belts.map((b,bi)=>beltHtml(w,b)).join('')||'<div class="hint" style="padding:6px">这门炮没有可编辑的弹链</div>');
     const catTag=w.categoryCn?`<span class="tag${(w.category||'').startsWith('missile')?' mis':''}">${esc(w.categoryCn)}</span>`:'';
+    const torpTag=(isTorpedo&&w.torpedo&&w.torpedo.explosiveMass!=null)
+      ?`<span class="tag mis" title="鱼雷当量 explosiveMass">当量 ${num(w.torpedo.explosiveMass)}</span>`:'';
+    const presetTag=((w.mounts||[]).some(m=>m.preset))
+      ?`<span class="tag" title="${esc([...new Set((w.mounts||[]).map(m=>m.preset).filter(Boolean))].join(' / '))}">来自 weapon_presets 预设</span>`:'';
     const wcn=wname(w.path||w.blk,w.categoryCn||'武器');
     return `<div class="card"><h3>武器 ${wi+1} · ${esc(wcn)}
       <span class="sub" title="${esc(w.path||w.blk||'（空 blk）')}">（悬停看文件路径）</span>
-      ${catTag}
+      ${catTag}${torpTag}${presetTag}
       <span class="tag">挂点×${w.mounts.length}</span>
       ${w.stats.bullets?`<span class="tag" title="weapon.bullets：这门炮的携弹量">携弹 ${w.stats.bullets}</span>`:''}
       ${w.stats.shotFreq?`<span class="tag" title="射速（shotFreq）：装填间隔 = 1/shotFreq">${w.stats.shotFreq} 发/秒</span>`:''}
@@ -7728,10 +7821,11 @@ function powerFieldsHtml(d){
       ${zoOpt('commander','zoomInFov','车长镜 高倍 FOV','commanderView 块')}
     </div>
     <div class="kv" style="margin-top:10px">
-      <div style="grid-column:1/-1;font-weight:600;color:var(--acc)">传动系统（前进/倒车极速 · 车体转向 · 档位传动比）</div>
-      <div><label title="前进极速 maxFwdSpeed（km/h）">前进极速 km/h</label><input data-trans="maxFwdSpeed" value="${num((d.transmission||{}).maxFwdSpeed)}" data-orig="${num((d.transmission||{}).maxFwdSpeed)}"></div>
-      <div><label title="倒车极速 maxRevSpeed（km/h）">倒车极速 km/h</label><input data-trans="maxRevSpeed" value="${num((d.transmission||{}).maxRevSpeed)}" data-orig="${num((d.transmission||{}).maxRevSpeed)}"></div>
-      <div><label title="车体转向角速度 maxAngSpeed（度/秒）">车体转向 °/s</label><input data-trans="maxAngSpeed" value="${num((d.transmission||{}).maxAngSpeed)}" data-orig="${num((d.transmission||{}).maxAngSpeed)}"></div>
+      <div style="grid-column:1/-1;font-weight:600;color:var(--acc)">传动系统（速度上限 · 车体转向 · 档位传动比）</div>
+      <div><label title="maxFwdSpeed：物理「速度上限」（引擎每帧封顶），不是实际极速。实测 1384 台里 1324 台都是 75，只有本来就慢的车（野蜂 42、M55/AS90 60）才更低。改大基本不会提速——真实极速由 转速×齿轮比×驱动轮半径 决定，想提速请调下面的档位传动比、或去「动力」页调 maxRPM/马力。">前进速度上限 km/h</label><input data-trans="maxFwdSpeed" value="${num((d.transmission||{}).maxFwdSpeed)}" data-orig="${num((d.transmission||{}).maxFwdSpeed)}" title="物理封顶值，不是实际极速"></div>
+      <div><label title="maxRevSpeed：倒车物理速度上限（km/h），同样不是实际极速">倒车速度上限 km/h</label><input data-trans="maxRevSpeed" value="${num((d.transmission||{}).maxRevSpeed)}" data-orig="${num((d.transmission||{}).maxRevSpeed)}" title="物理封顶值，不是实际极速"></div>
+      <div><label title="maxAngSpeed：车体转向角速度上限（度/秒）">车体转向 °/s</label><input data-trans="maxAngSpeed" value="${num((d.transmission||{}).maxAngSpeed)}" data-orig="${num((d.transmission||{}).maxAngSpeed)}" title="车体转向角速度上限"></div>
+      <div style="grid-column:1/-1"><span class="hint">「速度上限」是引擎的物理封顶（绝大多数车都是 75/10/30），<b>调高不会让车跑更快</b>；真实极速由 <code>maxRPM × 档位传动比 × mechanics/driveGearRadius</code> 决定 —— 想提速改下面的传动比或去「动力」页改转速/马力，调低上限才会真的降速。</span></div>
       ${((d.transmission||{}).gearRatios||[]).map((r,i)=>{
         const k=r<0?'倒车':r===0?'空档':'前进';
         return `<div><label title="档位 ${i}：${k}档，传动比 gearRatios/ratio（越大越低速高扭矩，越小越高速低扭矩）">${k}档${i}</label><input data-trans-gear="${i}" value="${num(r)}" data-orig="${num(r)}" title="传动比"></div>`;
@@ -7761,7 +7855,7 @@ function renderOverview(){
   const pow=`<div class="kv">
     <div><label>马力（原始 / 游戏显示）</label><div class="mono">${num(en.horsePowers)} / ${en.horsePowers!=null?num(en.horsePowers*0.885):'—'}</div></div>
     <div><label>最高转速 RPM</label><div class="mono">${num(en.maxRPM)}</div></div>
-    <div><label>前进 / 倒车极速 km/h</label><div class="mono">${num(tr.maxFwdSpeed)} / ${num(tr.maxRevSpeed)}</div></div>
+    <div><label title="maxFwdSpeed / maxRevSpeed 是物理速度上限（封顶），不是实际极速；绝大多数车都是 75/10">前进 / 倒车速度上限 km/h</label><div class="mono">${num(tr.maxFwdSpeed)} / ${num(tr.maxRevSpeed)}</div></div>
     <div><label>车体转向 °/s</label><div class="mono">${num(tr.maxAngSpeed)}</div></div>
     <div><label>方向机 / 高低机 °/s</label><div class="mono">${num(tu.speedYaw)} / ${num(tu.speedPitch)}</div></div>
     <div><label>携弹量</label><div class="mono">${num(tu.bullets)}</div></div>
@@ -7833,6 +7927,7 @@ function renderSmoke(){
       <div><label title="激活延迟秒（rocket.smokeActivateTime）">激活延迟 s</label><input data-sg-f="smokeActivateTime" value="${numV(g.smokeActivateTime)}" data-orig="${numV(g.smokeActivateTime)}"></div>
     </div>`;
     if(g.launcherBlk) gren+=`<div class="hint" style="margin-top:4px">发射器：<code>${esc(g.launcherBlk)}</code></div>`;
+    if(g.note) gren+=`<div class="hint" style="margin-top:2px">${esc(g.note)}</div>`;
   }
   gren+=`</div>`;
   // 炮射烟雾弹
@@ -7992,11 +8087,16 @@ function devicesHtml(d){
           <div style="margin:6px 0 2px"><button type="button" class="sm primary" data-rf-apply="1">写入雷达参数</button>
             <span class="hint" style="margin-left:6px">写的是传感器文件本身（不进 aces 载具 blk）；保存并安装后生效。</span></div>
         </div>` : '';
+      // P1-4：区分「本工具注入」和「原厂」；原厂设备取消勾选不会删原厂数据，可恢复原厂
+      const srcTag = it.source==='native'
+        ? '<span class="sub" title="原厂配置：取消勾选不会删除原厂数据；本工具改动过的才有台账">原厂</span>' : '';
+      const restoreBtn = it.canRestore
+        ? `<button type="button" class="sm ghost" data-dvrestore="${esc(it.key)}" title="用注入前的快照把这块数据整块写回（恢复原厂）">恢复原厂</button>` : '';
       return `<label class="ee-item" title="${esc(it.tooltip)}">
         <input type="checkbox" data-dv="${esc(it.key)}" ${it.equipped?'checked':''}>
-        <span class="ee-label">${esc(it.label)}</span>
+        <span class="ee-label">${esc(it.label)}</span>${srcTag}
         <span class="ee-detail">${esc(it.detail||'')}</span>
-        ${genSel}
+        ${genSel}${restoreBtn}
       </label>${radarPar}`;
     }).join('');
     return `<div class="card"><h3>${esc(g.category)}</h3><div class="ee-grid">${rows}</div></div>`;
@@ -8274,6 +8374,18 @@ async function renderElectronics(){
     const [w,h]=String(sel.value).split('x');
     return {gen:{w:parseInt(w,10),h:parseInt(h,10),noise:parseFloat(sel.selectedOptions[0].dataset.noise||'0.04')}};
   };
+  // 「恢复原厂」：用台账快照整块写回（P1-4）
+  $$('#tabbox [data-dvrestore]').forEach(btn=>{
+    btn.addEventListener('click',async()=>{
+      const key=btn.dataset.dvrestore;
+      if(!confirm('用注入前的快照把「'+key+'」整块恢复成原厂数据？\n（本工具对这块的其它改动会一并还原）')) return;
+      btn.disabled=true;
+      const j=await post('/api/save',{changes:[{kind:'device_restore',unit:curUnit,key}]});
+      btn.disabled=false;
+      if(j.ok){ bumpDirtyNow(); toast('已恢复原厂：'+key); await refreshElectronicsRow('dv', key); }
+      else { toast('恢复失败：'+esc(((j.results||[])[0]||{}).error||''),8000,true); }
+    });
+  });
   $$('#tabbox input[data-dv]').forEach(cb=>{
     cb.addEventListener('change',async()=>{
       const on=cb.checked, key=cb.dataset.dv;
@@ -8559,17 +8671,21 @@ function shipWeaponsHtml(d){
   if(!sw||!sw.weapons||!sw.weapons.length) return '<div class="hint">该舰没有 commonWeapons（旧格式，见下）。</div>';
   const byGroup={};
   sw.weapons.forEach(g=>{(byGroup[g.groupCn]=byGroup[g.groupCn]||[]).push(g)});
-  const order=['主炮','副炮','防空','火箭','火箭(副)','火箭(三)','深弹','迫击炮','特殊'];
+  const order=['主炮','副炮','防空','鱼雷','水雷','火箭','火箭(副)','火箭(三)','深弹','迫击炮','烟幕','特殊'];
   const keys=[...new Set([...order.filter(k=>byGroup[k]),...Object.keys(byGroup)])];
   return keys.map(gn=>{
     const gs=byGroup[gn];
     const guns=gs.map(g=>`<div class="belt">
       <div class="bh"><span class="id mono">${esc(g.blk)}</span>
         <span class="tag">挂点×${g.mounts}</span>
+        ${g.categoryCn?`<span class="tag">${esc(g.categoryCn)}</span>`:''}
         ${g.bullets!=null?`<span class="tag">weapon.bullets ${g.bullets}</span>`:''}
+        ${g.torpedo&&g.torpedo.explosiveMass!=null?`<span class="tag mis" title="鱼雷当量 explosiveMass">当量 ${num(g.torpedo.explosiveMass)}</span>`:''}
+        ${g.bomb&&g.bomb.explosiveMass!=null?`<span class="tag mis" title="装药 explosiveMass">当量 ${num(g.bomb.explosiveMass)}</span>`:''}
+        ${(g.presets||[]).length>1?`<span class="tag" title="${esc(g.presets.join(' / '))}">出现于 ${g.presets.length} 个预设</span>`:''}
         ${g.stats.shotFreq?`<span class="tag">${g.stats.shotFreq} 发/秒</span>`:''}
         ${g.error?`<span class="tag bad">${esc(g.error)}</span>`:''}</div>
-      <div class="bb">${g.shells.map(s=>shipShellRowHtml(g,s)).join('')||'<div class="hint">无可编辑弹种</div>'}</div></div>`).join('');
+      <div class="bb">${g.shells.map(s=>shipShellRowHtml(g,s)).join('')||`<div class="hint">${g.category==='torpedo'?'鱼雷没有弹链，当量/口径见上方标签':'无可编辑弹种'}</div>`}</div></div>`).join('');
     return `<div class="agrp"><div class="agrp-head"><b>${esc(gn)}</b><span class="tag">${gs.reduce((a,g)=>a+g.mounts,0)} 门 / ${gs.reduce((a,g)=>a+g.shells.length,0)} 弹种</span></div>${guns}</div>`;
   }).join('');
 }
@@ -8652,7 +8768,7 @@ function renderShipArmor(){
     ${sections||'<div class="hint">当前筛选下没有装甲件（把「隐藏内部结构」勾掉再看看）</div>'}
   </div>`;
 
-  $('#cbShipInt').onchange=async e=>{OPT.hideInternal=e.target.checked;await flushPendingEdits();renderShipArmor()};
+  $('#cbShipInt').onchange=async e=>{OPT.hideInternal=e.target.checked;if((await flushPendingEdits())===false) return;renderShipArmor()};
   bindShipInputs();
 }
 function renderShipWeapons(){
@@ -8931,11 +9047,14 @@ function bindAirInputs(){
 /* 飞机三个页签共用的懒加载：AIR 没读到就先取一次再重画 */
 function loadAirThen(render){
   if(!AIR){
+    const _uid=curUnit, _seq=_openSeq;
     $('#tabbox').innerHTML='<div class="hint">读取飞机数据中…</div>';
-    api('/api/air/'+encodeURIComponent(curUnit)).then(a=>{
-      if(a.error){$('#tabbox').innerHTML='<div class="alert">'+esc(a.error)+'</div>';return}
+    api('/api/air/'+encodeURIComponent(_uid)).then(a=>{
+      if(_seq!==_openSeq || curUnit!==_uid) return;      // 期间已切走 → 丢弃
+      if(!a || a.error){$('#tabbox').innerHTML='<div class="alert">'+esc((a&&a.error)||'读取失败')+'</div>';return}
+      if(a.unit && String(a.unit)!==String(curUnit)) return;
       AIR=a;render();
-    });
+    }).catch(e=>{ if(_seq!==_openSeq||curUnit!==_uid) return; toast('飞机数据读取失败：'+esc((e&&e.message)||e),8000,true); });
     return false;
   }
   return true;
@@ -9793,12 +9912,18 @@ function renderAirPayload(){
     renderHardpointMap(curUnit,M.hardpoints||[]);
   };
   if(!M){
+    const _uid=curUnit, _seq=_openSeq;
     $('#tabbox').innerHTML='<div class="hint">读取机炮/挂点数据中…</div>';
-    api('/api/ammo/'+encodeURIComponent(curUnit)).then(m=>{
-      if(m.error){ toast('机炮读取失败：'+esc(m.error)); M={name:AIR.name,unit:AIR.unit,kind:'air',weapons:[],cannons:[],hardpoints:[],wpcostKey:null}; }
+    api('/api/ammo/'+encodeURIComponent(_uid)).then(m=>{
+      if(_seq!==_openSeq || curUnit!==_uid) return;      // B2 同源：切走了就别回填
+      if(m && m.error){
+        toast('机炮读取失败：'+esc(m.error));
+        if(!AIR) return;
+        M={name:AIR.name,unit:AIR.unit,kind:'air',weapons:[],cannons:[],hardpoints:[],wpcostKey:null};
+      }else if(m && m.unit && String(m.unit)!==String(curUnit)) return;
       else M=m;
       renderBody();
-    });
+    }).catch(e=>{ if(_seq!==_openSeq||curUnit!==_uid) return; toast('机炮读取失败：'+esc((e&&e.message)||e),8000,true); });
     return;
   }
   renderBody();
@@ -10415,6 +10540,9 @@ $('#btnInstall').onclick=async()=>{
     $$('#tabbox input.changed,#tabbox select.changed').forEach(i=>{i.dataset.orig=i.value;i.classList.remove('changed')});
     if(rep&&rep.ok){
       appliedChanges=0;                          // 安装成功 → 内存改动已落盘
+      // B6：装机后磁盘已变 → 前端所有缓存都要失效，否则再点回载具/弹药库还是旧数据
+      try{ UNIT_CACHE.clear(); }catch(e){}
+      AMMO_CAT=null; CMP_LIB=null; CMP_POOL=[]; RACK_LIB=null; V3=null; V3SHOWN=null;
       // 安装结果分两类：写进容器 ≠ 游戏里能挂；自制武器要挂到挂点才可见
       const _ms=rep.mountSummary;
       const _extra=_ms?('　'+_ms.containerNote+(_ms.mountNote?('；'+_ms.mountNote):'')):'';
@@ -10609,8 +10737,8 @@ $('#btnBackups').onclick=async()=>{
    「上一页 / 下一页」按版本翻页，翻页自动收起详情并回到顶部。
    数据按 新 → 旧 排；正文沿用原来的 .changelog h4 / h5 / ul 结构，详情里的表格用 .cld-body table。 */
 const CHANGELOG_PAGES=[
-  {v:'v3.5.5', body:`
-    <h4>v3.5.5 · 2026-12-05 <span class="tag ok">最新</span></h4>
+  {v:'v3.5.6', body:`
+    <h4>v3.5.6 · 2026-12-05 <span class="tag ok">最新</span></h4>
     <div class="announce">
       <p class="announce-t">【更新通告】</p>
       <p>本次更新集中在 <b>界面、操作逻辑与响应速度</b> 三块：整理 4 处重复入口、重做 3D 筛选交互、修掉 8 个操作层面的问题。</p>

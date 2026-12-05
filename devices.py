@@ -614,8 +614,12 @@ def equipped(tree, key, aces=None):
     if key == "night_vision":
         return W.first(tree, "nightVision") is not None
     if key == "power_system":
-        g = dm_group(tree)
-        return g is not None and W.first(g, "power_system_dm") is not None
+        # 注入落点：优先 DamageParts/power_block，其次 equipment_body_turret —— 回读必须两处都看，
+        # 否则「power_block 里已有」的车会显示未装、而注入又因已存在而跳过（勾选状态与实际不符）。
+        for g in (power_group(tree), dm_group(tree)):
+            if isinstance(g, dict) and W.first(g, "power_system_dm") is not None:
+                return True
+        return False
     if key == "ballistic_computer":
         return any(W.first(tree, f) is not None for f in BALLISTIC_FLAGS)
     if key == "ircm":
@@ -726,7 +730,7 @@ def detail(tree, key, aces=None):
     return ""
 
 
-def report(tree, kind, aces=None):
+def report(tree, kind, aces=None, unit=None):
     """给 /api/devices 的清单：每个设备的 equipped/detail + 热成像分代选项 + 雷达可编辑字段。"""
     if kind == "tank":
         cat, devs = "设备块（坦克）", DEVICE_TANK
@@ -736,8 +740,13 @@ def report(tree, kind, aces=None):
         devs = []
     items = []
     for key, label, tip in devs:
-        it = {"key": key, "label": label, "tooltip": tip,
-              "equipped": equipped(tree, key, aces), "detail": detail(tree, key, aces)}
+        eq = equipped(tree, key, aces)
+        rec = _ledger_get(unit, key) if unit else None
+        src = "tool" if (rec and rec.get("added_paths") is not None) else \
+              ("native" if eq else None)
+        it = {"key": key, "label": label, "tooltip": tip, "equipped": eq,
+              "source": src, "canRestore": bool(rec and rec.get("snap")),
+              "detail": detail(tree, key, aces)}
         if key == "radar" and aces is not None:
             it["fields"] = radar_fields(tree, aces)
         if key == "thermal":
@@ -752,22 +761,270 @@ def report(tree, kind, aces=None):
     return [{"category": cat, "items": items}] if items else []
 
 
-def apply_one(tree, key, on, params, src, aces=None):
+# ---------------------------------------------------------------- 设备注入台账（P1-4）
+# 目的：注入时记下「到底加了哪些字段」，取消勾选时只删自己加的；原厂设备不删原厂数据。
+import base64
+import json
+import os
+import pathlib
+import time
+
+
+def _ledger_dir():
+    d = pathlib.Path(W.WT_HOME) / "work" / "_devices_ledger"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _ledger_path(unit):
+    safe = "".join(ch if (ch.isalnum() or ch in "._-") else "_" for ch in str(unit))
+    return _ledger_dir() / (safe + ".json")
+
+
+def _ledger_load(unit):
+    try:
+        return json.loads(_ledger_path(unit).read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def _ledger_save(unit, data):
+    p = _ledger_path(unit)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, p)
+
+
+def _ledger_get(unit, key):
+    return _ledger_load(unit).get(str(key))
+
+
+def _ledger_set(unit, key, rec):
+    d = _ledger_load(unit)
+    d[str(key)] = rec
+    _ledger_save(unit, d)
+
+
+def _ledger_del(unit, key):
+    d = _ledger_load(unit)
+    if str(key) in d:
+        d.pop(str(key), None)
+        _ledger_save(unit, d)
+
+
+def _sig(x):
+    """节点/标量的稳定指纹：blk 树用序列化字节，标量用 (类型, 值) 的 repr。"""
+    try:
+        if isinstance(x, dict):
+            return b64(W.enc(x))
+    except Exception:
+        pass
+    try:
+        return repr((type(x).__name__, x.value if hasattr(x, "value") else x))
+    except Exception:
+        return repr(type(x).__name__)
+
+
+def b64(raw):
+    if isinstance(raw, bytes):
+        return base64.b64encode(raw).decode()
+    return None
+
+
+def _get_raw(node, key):
+    """取「整值」：blk 里很多字段是列表（role/substitute/…），W.first 只会返回第一个元素，
+    diff/移除必须拿到整个列表才不会漏掉新增元素。"""
+    try:
+        return node[Name.of(str(key))]
+    except Exception:
+        try:
+            return W.first(node, str(key))
+        except Exception:
+            return None
+
+
+def _diff_paths(before, after, path=None, out=None):
+    """返回 before → after 的逐字段差异（added / added_elem / set），路径用 key 列表。"""
+    if path is None:
+        path = []
+    if out is None:
+        out = []
+    if isinstance(before, dict) and isinstance(after, dict):
+        bkeys = {str(k) for k in before.keys()}
+        for k in after.keys():
+            kk = str(k)
+            if kk not in bkeys:
+                out.append({"p": path + [kk], "a": "added"})
+            else:
+                _diff_paths(_get_raw(before, kk), _get_raw(after, kk), path + [kk], out)
+        return out
+    if isinstance(before, list) and isinstance(after, list):
+        for i in range(len(after)):
+            if i >= len(before):
+                out.append({"p": path + [i], "a": "added_elem", "sig": _sig(after[i])})
+            else:
+                _diff_paths(before[i], after[i], path + [i], out)
+        return out
+    if _sig(before) != _sig(after):
+        out.append({"p": path, "a": "set", "sig": _sig(before),
+                    "t": type(before).__name__,
+                    "v": _plain(before)})
+    return out
+
+
+def _plain(x):
+    try:
+        if hasattr(x, "value"):
+            return x.value
+        return str(x)
+    except Exception:
+        return str(x)
+
+
+def _walk_parent(tree, path):
+    cur = tree
+    for part in path[:-1]:
+        if isinstance(cur, dict):
+            cur = _get_raw(cur, str(part))
+        elif isinstance(cur, list) and isinstance(part, int) and 0 <= part < len(cur):
+            cur = cur[part]
+        else:
+            return None
+        if cur is None:
+            return None
+    return cur, path[-1]
+
+
+def _restore_leaf(parent, key, rec):
+    v = rec.get("v")
+    typ = rec.get("t") or ""
+    try:
+        if typ in ("Bool", "bool"):
+            W.set_bool(parent, key, bool(v))
+        elif typ in ("Int", "int"):
+            W.set_int(parent, key, int(v))
+        elif typ in ("Float", "float"):
+            W.set_float(parent, key, float(v))
+        elif typ in ("Str", "str", "Name"):
+            W.set_str(parent, key, str(v))
+        else:
+            W.set_str(parent, key, str(v))
+        return True
+    except Exception:
+        return False
+
+
+def _remove_by_paths(tree, recs):
+    removed = []
+    for rec in sorted(recs or [], key=lambda r: len(r.get("p") or []), reverse=True):
+        pp = _walk_parent(tree, rec.get("p") or [])
+        if not pp:
+            continue
+        parent, last = pp
+        act = rec.get("a")
+        try:
+            if act == "added" and isinstance(parent, dict):
+                if _get_raw(parent, str(last)) is not None:
+                    del parent[Name.of(str(last))]
+                    removed.append(".".join(str(x) for x in rec["p"]))
+            elif act == "added_elem" and isinstance(parent, list):
+                if isinstance(last, int) and 0 <= last < len(parent):
+                    if rec.get("sig") in (None, _sig(parent[last])):
+                        del parent[last]
+                        removed.append(".".join(str(x) for x in rec["p"]))
+                    else:
+                        hit = [i for i, el in enumerate(parent) if _sig(el) == rec.get("sig")]
+                        if hit:
+                            del parent[hit[0]]
+                            removed.append(".".join(str(x) for x in rec["p"]))
+            elif act == "set" and isinstance(parent, dict):
+                if _restore_leaf(parent, str(last), rec):
+                    removed.append(".".join(str(x) for x in rec["p"]))
+        except Exception:
+            continue
+    return removed
+
+
+def _snap_tree(tree):
+    try:
+        return b64(W.enc(tree))
+    except Exception:
+        return None
+
+
+def _parse_snap(snap_b64):
+    raw = base64.b64decode(snap_b64 or "")
+    return W.parse_fat_blk(raw)
+
+
+def _residual_cleanup(tree, snap_b64):
+    """移除后与「注入前快照」比对，把还剩的多余字段再删一遍；返回剩余差异条数。"""
+    if not snap_b64:
+        return -1
+    try:
+        orig = _parse_snap(snap_b64)
+    except Exception:
+        return -1
+    extra = [r for r in _diff_paths(orig, tree) if r.get("a") in ("added", "added_elem")]
+    if extra:
+        _remove_by_paths(tree, extra)
+    try:
+        return 0 if _sig(orig) == _sig(tree) else len(_diff_paths(orig, tree))
+    except Exception:
+        return -1
+
+
+def apply_one(tree, key, on, params, src, aces=None, unit=None):
     """注入（on=True）/删除（on=False）一个设备块。src 是 source_pieces() 全量 dict。
 
-    aces 只用于「雷达类」判定（读 sensor blk 的 type=radar）；不传时按文件名启发式。
+    P1-4：注入时记台账（快照 + 逐字段 diff），移除时只撤销自己加的东西；
+    原厂设备（无台账）**不删**，只存快照供「恢复原厂」。
     """
     if key not in _ALL_KEYS:
         raise KeyError(f"{key} 不在设备块清单里")
+    uid = str(unit or (params or {}).get("unit") or "")
     piece = src.get(key) if isinstance(src, dict) else src
     if on:
+        snap = _snap_tree(tree)
         fn = _INJECT[key]
         r = fn(tree, piece, params or {})
+        rec = {"mode": "tool", "when": time.strftime("%Y-%m-%d %H:%M:%S"),
+               "snap": snap, "added_paths": _diff_paths(_parse_snap(snap), tree) if snap else []}
+        if uid:
+            _ledger_set(uid, key, rec)
         r["state"] = "on"
+        r["source"] = "tool"
+        r["ledger"] = {"added": len(rec["added_paths"]), "canRestore": bool(snap)}
         return r
-    r = _REMOVE[key](tree, aces, piece) if key == "radar" else _REMOVE[key](tree)
-    r["state"] = "off"
-    return r
+    if not equipped(tree, key, aces):
+        # 本来就没装：取消勾选是空操作，不写台账/不动数据
+        return {"removed": [], "state": "off", "note": "本来就没装，无需删除"}
+    rec = _ledger_get(uid, key) if uid else None
+    if rec and rec.get("added_paths") is not None:
+        removed = _remove_by_paths(tree, rec["added_paths"])
+        residual = _residual_cleanup(tree, rec.get("snap"))
+        if uid:
+            _ledger_del(uid, key)
+        return {"removed": removed, "state": "off", "byLedger": True,
+                "residual": residual, "restoredFromSnapshot": False}
+    # 原厂 / 旧版本注入（没有台账）：一律不删，先存快照（之后可「恢复原厂」）
+    snap = _snap_tree(tree)
+    if uid and snap:
+        _ledger_set(uid, key, {"mode": "native", "when": time.strftime("%Y-%m-%d %H:%M:%S"),
+                               "snap": snap, "added_paths": None})
+    return {"removed": [], "state": "native", "byLedger": False,
+            "note": "该设备是原厂配置（本工具没有注入台账）：取消勾选不会删除原厂数据；"
+                    "需要恢复原厂请点「恢复原厂」"}
+
+
+def restore_snapshot(unit, key):
+    """把「恢复原厂」快照返回成 (tree, 信息)；没有快照 → KeyError。"""
+    rec = _ledger_get(unit, key)
+    if not rec or not rec.get("snap"):
+        raise KeyError("没有该设备的原厂快照（只有本工具注入过/移除过的设备才有）")
+    cp = _parse_snap(rec["snap"])
+    return cp, {"unit": str(unit), "key": str(key), "mode": rec.get("mode"),
+                "when": rec.get("when")}
 
 
 

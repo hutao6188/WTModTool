@@ -325,10 +325,18 @@ def classify_bucket(node, part=None, has_turret_group=True):
 
 # ------------------------------------------------------------------ 部件表
 def _part_index(tank_page):
-    """名字 -> 装甲字段（含继承后的值）。"""
+    """名字 -> 装甲字段（含继承后的值）。
+
+    容器里的部件 name 带前缀（submodule/ex_armor_01_dm），3D 模型的节点名只有叶子名，
+    所以额外用 leaf 建一份索引（不覆盖已有的完整名）。
+    """
     idx = {}
     for p in tank_page.get("parts") or []:
         idx[p["name"].lower()] = p
+    for p in tank_page.get("parts") or []:
+        leaf = str(p.get("leaf") or "").lower()
+        if leaf and leaf not in idx:
+            idx[leaf] = p
     return idx
 
 
@@ -882,7 +890,7 @@ def _decorate(geom, stats, tank_page, warnings):
         p = _match_part(s["name"], idx)
         layer, layer_why = classify_layer(s["name"], p, s.get("source") or "dmg")
         bucket, bucket_why = classify_bucket(s["name"], p, has_turret)
-        cn = cn_name(p["name"] if p else s["name"])
+        cn = cn_name(p.get("leaf") or p["name"] if p else s["name"])
         tris = s["count"] // 3
         row = {"name": s["name"], "cn": cn, "start": s["start"], "count": s["count"],
                "bbox": [[round(c, 4) for c in s["bbox"][0]],
