@@ -17,8 +17,13 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <title>WT 改模工具 · 装甲 / 弹药</title>
 <style>
+/* P1-8：字段级区间越界提示（只提醒，不拦写入） */
+input.warn-range, select.warn-range { border-color: var(--color-status-warning-bg, #d8a400) !important; box-shadow: 0 0 0 1px var(--color-status-warning-bg, #d8a400) inset; }
+
 :root{
 /* ===== B 设计系统 Token（WinUI 3 / Fluent）===== */
 --color-bg-canvas:#eef2f8; --color-bg-surface:#ffffff; --color-bg-subtle:#f6f8fc; --color-bg-muted:#e8eef7;
@@ -446,8 +451,25 @@ th,td{border-bottom:1px solid var(--color-border-subtle)}
 .tag.bad{background:var(--color-status-danger-bg);color:var(--color-status-danger)}
 .tag.ok{background:var(--color-status-success-bg);color:var(--color-status-success)}
 .tag.mis{background:var(--color-status-warning-bg);color:var(--color-status-warning)}
-.hp-map{border:1px solid var(--line);border-radius:12px;background:var(--color-bg-subtle);overflow:hidden}
-.hp-map svg{display:block;width:100%;height:auto}
+/* ===== 挂点投影（俯视 / 侧视）：可缩放 / 平移的矢量视图 ===== */
+.hp-map{border:1px solid var(--line);border-radius:12px;background:var(--color-bg-subtle);
+  overflow:hidden;padding:6px}
+.hp-map-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 2px 6px;font-size:12px}
+.hp-map-tools .sp{flex:1}
+.hp-map-tools .hint{font-size:11px}
+.hp-views{display:flex;gap:10px;flex-wrap:wrap}
+.hp-views.single{justify-content:center}
+.hp-views.single .hp-proj{flex:0 1 860px;max-width:860px}
+.hp-proj{flex:1 1 320px;min-width:260px;border:1px solid var(--line);border-radius:8px;
+  padding:4px;background:var(--card)}
+.hp-proj-head{display:flex;align-items:center;gap:4px;margin:0 2px 2px}
+.hp-proj-title{font-size:11px;color:var(--dim);flex:1;margin:0;padding:0}
+.hp-proj-head .sm{padding:0 7px;font-size:12.5px;line-height:1.5}
+.hp-zoomv{font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums;
+  min-width:36px;text-align:right}
+.hp-svg{display:block;width:100%;height:auto;touch-action:none;cursor:grab;user-select:none}
+.hp-svg.dragging{cursor:grabbing}
+.hp-pin{cursor:pointer}
 .hp-row{display:flex;gap:10px;align-items:flex-start;border-top:1px dashed var(--line);padding:8px 0;flex-wrap:wrap}
 .hp-row:first-child{border-top:0}
 .hp-row .hp-idx{font-family:Consolas,monospace;font-weight:600;min-width:56px}
@@ -481,9 +503,6 @@ button.sm.danger:hover{background:#fee2e2}
 .hp-group-body{padding:6px 11px 8px;border-top:1px solid var(--line)}
 .hp-slot-label{font-size:11px;color:var(--dim);margin:2px 0 4px;padding-left:2px}
 .hp-slot-label::before{content:'▸ ';color:var(--color-brand-primary)}
-.hp-proj{border:1px solid var(--line);border-radius:8px;padding:4px;background:var(--card)}
-.hp-proj-title{font-size:11px;color:var(--dim);margin-bottom:2px;padding-left:2px}
-.hp-proj svg{display:block;width:100%;height:auto}
 .changelog h4{margin:12px 0 4px;font-size:13px;color:var(--color-brand-primary);border-left:3px solid var(--color-brand-primary);padding-left:8px}
 .changelog h5{margin:10px 0 4px;font-size:12.5px;font-weight:600;color:var(--color-text-primary)}
 .changelog .announce{margin:8px 0 6px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--color-bg-subtle)}
@@ -1241,7 +1260,7 @@ html.dark .ammo-card:hover{background:var(--color-bg-surface)}
 </head>
 <body>
 <script>
-window.__WTV='v3.4.2';
+window.__WTV='v3.5.0';
 /* 把 JS 报错直接显示在页面上（排查用，不影响正常使用） */
 (function(){
   function show(msg){
@@ -1266,7 +1285,7 @@ window.__WTV='v3.4.2';
   <!-- ===== 第一行：浏览区（品牌 | 浏览 | 工具 | 声明）===== -->
   <div class="hdr-row hdr-main" role="group" aria-label="顶栏浏览区">
     <div class="hdr-grp">
-      <h1>WT 改模工具 <span class="badge">v3.4.2</span></h1>
+      <h1>WT 改模工具 <span class="badge">v3.5.0</span></h1>
       <span id="st" class="badge warn">连接中…</span>
       <span id="cnt" class="badge"></span>
     </div>
@@ -1490,8 +1509,49 @@ function foldHints(root){
     el.replaceWith(q);
   });
 }
-async function _apiRaw(url,opt){const r=await fetch(url,opt);const j=await r.json().catch(()=>({error:'bad json'}));
-  if(!r.ok&&!j.error) j.error='HTTP '+r.status; return j}
+/* 调试模式：开了以后所有接口请求带 X-Debug:1，后端 500 才附完整 traceback（默认只给短 id）。 */
+const API_DEBUG_ON=()=>{ try{ return localStorage.getItem('wt_api_debug')==='1'; }catch(e){ return false; } };
+/* P1-5：请求超时/中止。以前 fetch 裸调用——服务端半死或长操作时请求永不返回，
+   页面永远停在「正在同步数据中…」。现在：默认 30s 超时；GET 网络失败自动重试 1 次
+   （POST 绝不重试：避免同一笔写入发两遍）。 */
+const API_TIMEOUT_MS=30000;
+async function _apiRaw(url,opt,_retried){
+  let o=opt?Object.assign({},opt):{};
+  if(API_DEBUG_ON()){ o.headers=Object.assign({'X-Debug':'1'}, o.headers||{}); }
+  const method=String(o.method||'GET').toUpperCase();
+  const ac=(typeof AbortController!=='undefined')?new AbortController():null;
+  let timer=null;
+  if(ac){ o.signal=ac.signal; timer=setTimeout(()=>{ try{ ac.abort(); }catch(e){} }, API_TIMEOUT_MS); }
+  try{
+    const r=await fetch(url,o);
+    const j=await r.json().catch(()=>({error:'bad json', id:'', log:'_server_errors.log'}));
+    if(!r.ok&&!j.error) j.error='HTTP '+r.status;
+    // P1-8：字段级区间提醒（后端只 warn 不拒绝）→ toast + 把对应输入框标黄
+    try{
+      if(j && Array.isArray(j.warnings) && j.warnings.length){
+        toast('⚠ '+j.warnings.slice(0,3).join('；'), 9000, true);
+        const flds=Array.isArray(j.warnFields)?j.warnFields:[];
+        document.querySelectorAll('#tabbox input.warn-range, #tabbox select.warn-range')
+          .forEach(el=>el.classList.remove('warn-range'));
+        const sel=flds.map(f=>['data-f','data-bf','data-wm','data-am','data-bm','data-rl','data-cmf','data-aps-f']
+          .map(a=>'#tabbox ['+a+'="'+String(f).replace(/"/g,'')+'"]').join(',')).join(',');
+        if(sel){ try{ document.querySelectorAll(sel).forEach(el=>{
+          el.classList.add('warn-range'); el.title=(el.title?el.title+' / ':'')+'超出常见范围（仅提醒）'; }); }catch(e){} }
+      }
+    }catch(e){}
+    return j;
+  }catch(e){
+    const aborted=!!(e&&(e.name==='AbortError'));
+    if(method==='GET' && !_retried && !aborted){       // GET 自动重试 1 次
+      if(timer){ clearTimeout(timer); timer=null; }
+      return _apiRaw(url,opt,true);
+    }
+    return {error: aborted?('请求超时（'+(API_TIMEOUT_MS/1000)+' 秒）——服务端可能很忙或已卡住，可稍后刷新重试')
+                          :('网络错误：'+((e&&e.message)||e)), timeout: aborted};
+  }finally{
+    if(timer) clearTimeout(timer);
+  }
+}
 /* 只读大接口（弹药库/弹药目录/挂架库/载具索引…）首次要解析游戏归档，可能要几秒：
    超过 400ms 自动显示「正在同步数据中… N%」，命中缓存秒开时完全不显示。
    POST（保存/装机）不走这里，绝不因为进度条影响写操作。 */
@@ -2469,9 +2529,14 @@ function ammoItemHtml(it){
         : `<span class="tag bad" title="只写进了游戏容器，还没挂到任何载具挂点 → 游戏内看不到。到「挂载」页用「＋ 弹药」挂上，再保存并安装">未挂载（游戏内不可见）</span>`)
     : '';
   const icon=`<span class="wicon-slot">${it.iconType?`<img class="wicon" src="/api/icon/${encodeURIComponent(it.iconType)}" alt="" loading="lazy" decoding="async" title="${esc(it.iconType)}">`:''}</span>`;
+  // 有字节相同的 _default 副本：游戏按挂载各挑一个用，只改一个 =「改了没生效」。
+  // 工具会把改动一起写进两个文件（见 apply 的 rocket/bomb），这里标出来免得玩家以为没生效。
+  const twinTag=(it.twin&&it.twin.length)
+    ?`<span class="tag ok" title="这份弹还有一份字节完全相同的副本：${esc(it.twin.join('、'))}。游戏按各自挂载随机用其中一个，本工具会把改动一起写进两个文件。">含默认副本 · 一起改</span>`
+    :'';
   return `<div class="ammo-card" data-ammo-blk="${esc(it.blk)}" title="点击打开编辑 · ${esc(it.stem)}">
     ${icon}<div class="id">${esc(it.name)}</div>
-    <div class="tags">${yieldTag}${massTag}${calTag}${btTag}${gtTag}${ext}${mountTag}${bombFlagTags(it)}</div>
+    <div class="tags">${yieldTag}${massTag}${calTag}${btTag}${gtTag}${ext}${twinTag}${mountTag}${bombFlagTags(it)}</div>
     <button type="button" class="sm" data-variant-add="${esc(it.blk)}" title="复制此弹药生成变体（子弹药），改不同过载/动力段/阻力等系数同时测">＋子弹药</button>
   </div>`;
 }
@@ -6745,6 +6810,7 @@ function ammoWeaponCards(d){
           ? (w.stats.shotFreq>=1 ? `当前 ≈ ${Math.round(w.stats.shotFreq*60)} 发/分（${num(w.stats.shotFreq)} 发/秒）` : `当前装填间隔 ≈ ${(1/w.stats.shotFreq).toFixed(2)} 秒/发`)
           : ''}${w.stats.shotFreq>0?' · ':''}整门炮共用</span></div>
       </div>`}
+      ${w.category==='container'?`<div class="hint" style="margin:8px 0 0">这是<b>挂架 / 火箭巢容器</b>：这里改的是「每巢发数、吊舱阻力」这类<b>容器</b>属性。火箭弹本体（质量 / 推力 / 装药 / 阻力）在<b>「弹药」页</b>对应的火箭条目里改；改弹体时会连字节相同的 <code>_default</code> 副本一起写，游戏里才一定生效。</div>`:''}
       ${body}</div>`;
   }).join('');
 }
@@ -7698,6 +7764,54 @@ function apsHtml(d){
     ${mods}`:''}
   </div>`;
 }
+/* 只刷新单个开关行（复选框 + 详情文字），**绝不重建整个列表**。
+   重建会：① 滚动条跳回顶部 ② 用服务端回读重填复选框（回读不全 → 勾消失 → 再点又注入一次）。
+   返回 false 表示拿不到该行数据（调用方可保留现状）。 */
+async function refreshElectronicsRow(scope, key){
+  try{
+    let it=null;
+    if(scope==='dv'){
+      const d2=await api('/api/devices/'+encodeURIComponent(curUnit));
+      const groups=(d2&&d2.groups)||[];
+      for(const g of groups){ const hit=(g.items||[]).find(x=>x.key===key); if(hit){ it=hit; break; } }
+    }else if(scope==='ee'){
+      const d2=await api('/api/electronics/'+encodeURIComponent(curUnit));
+      const groups=(d2&&d2.groups)||[];
+      for(const g of groups){ const hit=(g.items||[]).find(x=>x.key===key); if(hit){ it=hit; break; } }
+    }else if(scope==='av'){
+      const d2=await api('/api/avionics/'+encodeURIComponent(curUnit));
+      if(!d2||d2.error) return false;
+      if(key==='fire_control'){
+        const fc=d2.fireControl||{};
+        it={equipped:!!fc.equipped, detail: fc.equipped?('已开 '+(fc.count||0)+' 项'):'未装'};
+      }else if(key==='radar'){
+        it={equipped:!!d2.radar, detail: d2.radar?('已装 '+esc(d2.radar.name||d2.radar.stem||'')):'未装'};
+      }else if(key==='rwr'){
+        const r=d2.rwr||{};
+        it={equipped:!!r.equipped, detail: (r.current&&r.current.name)?('已装 '+esc(r.current.name)):'未装'};
+      }else{
+        const x=d2[key]||{};
+        it={equipped:!!x.equipped};
+      }
+    }
+    if(!it) return false;
+    const attr=(scope==='dv')?'dv':'av';
+    const sel=(scope==='ee')?'ee':attr;
+    const cb=document.querySelector(`#tabbox input[data-${sel}="${cssq(key)}"]`);
+    if(!cb) return false;
+    cb.checked=!!it.equipped;
+    const row=cb.closest('label')||cb.parentElement;
+    const det=row?row.querySelector('.ee-detail'):null;
+    if(det&&it.detail!=null) det.textContent=it.detail;
+    return true;
+  }catch(e){ return false; }   // 刷新失败不影响已写入的结果
+}
+/* 开关类改动成功后的统一收尾：按钮立即亮（乐观 +1）→ 350ms 后用服务端逐字段真值校准 */
+function bumpDirtyNow(){
+  appliedChanges++;
+  updateDirtyBadge();
+  scheduleDirtySync();
+}
 async function renderElectronics(){
   $('#tabbox').innerHTML='<div class="hint">读取电子设备中…</div>';
   const airKind=['air','helicopter'].includes(currentKind());
@@ -7725,9 +7839,9 @@ async function renderElectronics(){
       const on=cb.checked, key=cb.dataset.ee;
       const j=await post('/api/save',{changes:[{kind:'electronics',unit:curUnit,key,on}]});
       if(j.ok){
-        // 开关类改动不要盲目 +1（反复点会虚增）：写成功后按服务端逐字段 diff 校准
-        scheduleDirtySync();
+        bumpDirtyNow();                       // 按钮立刻亮 + 稍后按服务端真值校准
         toast((on?'已加装 ':'已卸下 ')+key);
+        await refreshElectronicsRow('ee', key);   // 只刷这一行，不整页重渲染
       }else{
         const bad=(j.results||[]).filter(r=>!r.ok);
         toast('写入失败：'+bad.map(b=>esc(b.error)).join('；'),7000);
@@ -7750,9 +7864,10 @@ async function renderElectronics(){
       const on=cb.checked, key=cb.dataset.dv;
       const j=await post('/api/save',{changes:[{kind:'devices',unit:curUnit,key,on,params:on?dvParams(key):null}]});
       if(j.ok){
-        scheduleDirtySync();
+        bumpDirtyNow();
         toast((on?'已注入 ':'已删除 ')+key+' 块');
-        await renderElectronics();   // 让注入状态立刻刷新（别留"未装/已装"的旧标签）
+        // 只刷这一行：整页重建会跳回顶部、还会把勾选冲掉（玩家实测：「勾一下自动拉上去，勾也没了」）
+        await refreshElectronicsRow('dv', key);
       }else{
         const bad=(j.results||[]).filter(r=>!r.ok);
         toast('写入失败：'+bad.map(b=>esc(b.error)).join('；'),7000);
@@ -7767,7 +7882,7 @@ async function renderElectronics(){
       const cb=document.querySelector(`input[data-dv="${cssq(key)}"]`);
       if(!cb || !cb.checked){ toast('已选热成像分代，勾选后生效'); return; }
       const j=await post('/api/save',{changes:[{kind:'devices',unit:curUnit,key,on:true,params:dvParams(key)}]});
-      if(j.ok){ scheduleDirtySync(); toast('热成像分代已更新'); }
+      if(j.ok){ bumpDirtyNow(); toast('热成像分代已更新'); await refreshElectronicsRow('dv', key); }
       else{ const bad=(j.results||[]).filter(r=>!r.ok); toast('更新失败：'+bad.map(b=>esc(b.error)).join('；'),6000); }
       updateDirtyBadge();
 
@@ -7810,11 +7925,10 @@ async function renderElectronics(){
       }
       const j=await post('/api/save',{changes:[{kind:'avionics',unit:curUnit,key,on,params}]});
       if(j.ok){
-        scheduleDirtySync();
+        bumpDirtyNow();
         toast((on?'已注入 ':'已删除 ')+key);
-        // 重新拉一遍航电状态并重绘：让「已开 N 项 / 未装」立即准确、复选框与服务器一致
-        //（旧代码不重绘 → 关掉后还写着"已开 9 项"，误导玩家以为没生效）
-        await renderElectronics();
+        // 只刷这一行（「已开 N 项 / 未装」立即准确），不整页重建（否则勾选/滚动都会丢）
+        await refreshElectronicsRow('av', key);
       }else{
         const bad=(j.results||[]).filter(r=>!r.ok);
         toast('写入失败：'+bad.map(b=>esc(b.error)).join('；'),7000);
@@ -7835,7 +7949,7 @@ async function renderElectronics(){
       }
       const params=isCm?{kit:sel.value}:{stem:sel.value};
       const j=await post('/api/save',{changes:[{kind:'avionics',unit:curUnit,key,on:true,params}]});
-      if(j.ok){ scheduleDirtySync(); toast('型号已更新'); await renderElectronics(); }
+      if(j.ok){ bumpDirtyNow(); toast('型号已更新'); await refreshElectronicsRow('av', key); }
       else{ const bad=(j.results||[]).filter(r=>!r.ok); toast('更新失败：'+bad.map(b=>esc(b.error)).join('；'),6000); }
       updateDirtyBadge();
     });
@@ -7854,9 +7968,8 @@ async function renderElectronics(){
       if(!Object.keys(fields).length){ toast('没有改动'); return; }
       const j=await post('/api/save',{changes:[{kind:'cm_kit',kit,fields}]});
       if(j.ok){
-        scheduleDirtySync();
+        bumpDirtyNow();
         toast('已写入 kit 参数（全局，影响所有用 '+esc(kit)+' 的载具）');
-        await renderElectronics();
       }else{
         const bad=(j.results||[]).filter(r=>!r.ok);
         toast('写入失败：'+bad.map(b=>esc(b.error)).join('；'),8000);
@@ -7872,9 +7985,9 @@ async function renderElectronics(){
     const donor=(document.querySelector('select[data-aps-donor]')||{}).value;
     const j=await post('/api/save',{changes:[{kind:'aps',unit:curUnit,on,donor}]});
     if(j.ok){
-      scheduleDirtySync();
+      bumpDirtyNow();
       toast(on?('已复制 APS 到 '+esc(curUnit)+'（含 DamageParts 配套）'):'已删除 APS');
-      await renderElectronics();
+      // APS 行状态由 apsHtml 的 data-aps 复选框自己保持；不整页重建（会跳顶）
     }else{
       const bad=(j.results||[]).filter(r=>!r.ok);
       toast('写入失败：'+bad.map(b=>esc(b.error)).join('；'),8000);
@@ -7898,9 +8011,8 @@ async function renderElectronics(){
     const fields=Object.assign({},f,{modules:mods});
     const j=await post('/api/save',{changes:[{kind:'aps',unit:curUnit,on:true,fields}]});
     if(j.ok){
-      scheduleDirtySync();
+      bumpDirtyNow();
       toast('APS 参数已写入内存');
-      await renderElectronics();
     }else{
       const bad=(j.results||[]).filter(r=>!r.ok);
       toast('写入失败：'+bad.map(b=>esc(b.error)).join('；'),8000);
@@ -8535,6 +8647,127 @@ function hardpointsHtml(m,d){
     <div id="hp-list">${rows}</div>
   </div>`;
 }
+/* ===== 挂点投影（侧视 / 俯视）：矢量绘制 + 轮廓平滑 + 缩放/平移 =====
+ * 轮廓来自 /api/airhardpoints：服务端把三角面栅格化到 160×160 再追踪边界，
+ * 原始边界是逐像素台阶链（F-4E 185 个点，每级约 0.14 m）——直接铺到放大后的
+ * 面板上就是"碎边/破碎感"。这里先 Chaikin 平滑（保留机翼根/尾撑凹陷），再画到
+ * 600×400 的矢量画布上：缩放 8 倍仍是矢量，不会糊。
+ * 交互：滚轮以光标为中心缩放、拖动平移、双击放大（≥6x 时双击复位）、右上 −/＋/重置。
+ */
+const HP_VIEWS={};                       // kind -> {k,tx,ty,pins,W,H}
+
+function hpSmooth(pts, passes){
+  if(!Array.isArray(pts)||pts.length<5) return (pts||[]).map(p=>[+p[0],+p[1]]);
+  let arr=pts.map(p=>[+p[0],+p[1]]);
+  const n=Math.max(1,Math.min(3,passes||2));
+  for(let pass=0;pass<n;pass++){
+    const out=[];
+    for(let i=0;i<arr.length;i++){
+      const a=arr[i], b=arr[(i+1)%arr.length];
+      out.push([a[0]*0.75+b[0]*0.25, a[1]*0.75+b[1]*0.25]);
+      out.push([a[0]*0.25+b[0]*0.75, a[1]*0.25+b[1]*0.75]);
+    }
+    arr=out;
+  }
+  const dedup=[];
+  for(const p of arr){
+    const q=dedup[dedup.length-1];
+    if(!q||Math.hypot(p[0]-q[0],p[1]-q[1])>0.02) dedup.push(p);
+  }
+  if(dedup.length>3 && Math.hypot(dedup[0][0]-dedup[dedup.length-1][0],
+                                dedup[0][1]-dedup[dedup.length-1][1])<=0.02) dedup.pop();
+  return dedup.length>=3?dedup:arr;
+}
+
+/* 按当前 k/tx/ty 更新图形变换与钉层（钉/字保持固定像素大小，放大不糊不膨胀） */
+function hpApplyView(kind){
+  const s=HP_VIEWS[kind];
+  const svg=document.querySelector('.hp-svg[data-proj="'+kind+'"]');
+  if(!s||!svg) return;
+  const shape=svg.querySelector('.hp-shape');
+  if(shape) shape.setAttribute('transform',
+    'translate('+s.tx.toFixed(2)+','+s.ty.toFixed(2)+') scale('+s.k.toFixed(4)+')');
+  const pins=svg.querySelector('.hp-pins');
+  if(pins){
+    pins.innerHTML=(s.pins||[]).map(p=>{
+      const x=s.tx+p.x*s.k, y=s.ty+p.y*s.k;
+      const lab=p.label===''?'':`<text x="${x.toFixed(1)}" y="${(y-7).toFixed(1)}" text-anchor="middle" font-size="9.5" fill="${p.bad?'#b42318':'#334155'}">${esc(p.label)}</text>`;
+      return `<g class="hp-pin" data-mk="${esc(p.key)}" data-i="${p.i}">
+        <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${p.bad?5.2:4.6}" fill="${p.color}" stroke="#fff" stroke-width="1.2"/>${lab}</g>`;
+    }).join('');
+  }
+  const pj=svg.closest('.hp-proj');
+  const zv=pj&&pj.querySelector('.hp-zoomv');
+  if(zv) zv.textContent=Math.round(s.k*100)+'%';
+}
+
+function hpBindView(kind, svg){
+  const st=()=>HP_VIEWS[kind];
+  const point=ev=>{
+    try{
+      const pt=svg.createSVGPoint(); pt.x=ev.clientX; pt.y=ev.clientY;
+      const m=svg.getScreenCTM();
+      if(!m) return {x:st().W/2, y:st().H/2};
+      const q=pt.matrixTransform(m.inverse());
+      return {x:q.x, y:q.y};
+    }catch(e){ return {x:st().W/2, y:st().H/2}; }
+  };
+  const zoomAt=(px,py,k2)=>{
+    const s=st(); if(!s) return;
+    k2=Math.max(0.5,Math.min(8,k2));
+    if(Math.abs(k2-s.k)<1e-4) return;
+    s.tx=px-(px-s.tx)*(k2/s.k);
+    s.ty=py-(py-s.ty)*(k2/s.k);
+    s.k=k2; hpApplyView(kind);
+  };
+  svg.addEventListener('wheel',e=>{
+    e.preventDefault();
+    const p=point(e);
+    zoomAt(p.x,p.y, st().k*Math.exp(-e.deltaY*0.0015));   // 以光标为中心
+  },{passive:false});
+  let drag=null, moved=0;
+  svg.addEventListener('pointerdown',e=>{
+    if(e.button!==0) return;
+    drag={x:e.clientX,y:e.clientY}; moved=0;
+    try{ svg.setPointerCapture(e.pointerId); }catch(_){}
+    svg.classList.add('dragging');
+  });
+  svg.addEventListener('pointermove',e=>{
+    if(!drag) return;
+    const a=point({clientX:drag.x,clientY:drag.y}), b=point(e);
+    const s=st(); if(!s) return;
+    s.tx+=b.x-a.x; s.ty+=b.y-a.y;
+    moved+=Math.abs(b.x-a.x)*1.0+Math.abs(b.y-a.y)*1.0;
+    drag.x=e.clientX; drag.y=e.clientY;
+    hpApplyView(kind);
+  });
+  const end=e=>{
+    if(!drag) return;
+    drag=null; svg.classList.remove('dragging');
+    try{ svg.releasePointerCapture(e.pointerId); }catch(_){}
+  };
+  svg.addEventListener('pointerup',end);
+  svg.addEventListener('pointercancel',end);
+  svg.addEventListener('dblclick',e=>{
+    e.preventDefault();
+    const s=st(), p=point(e);
+    if(s.k>=6){ s.k=1; s.tx=0; s.ty=0; hpApplyView(kind); }
+    else zoomAt(p.x,p.y, s.k*1.8);
+  });
+  // 点钉 → 跳到对应预设编组（刚拖动过就不触发）
+  svg.addEventListener('click',e=>{
+    if(moved>8){ moved=0; return; }
+    const pin=e.target.closest?e.target.closest('.hp-pin'):null;
+    if(!pin) return;
+    const row=document.querySelector(`.hp-group[data-hp-idx="${cssq(pin.dataset.mk)}"]`);
+    if(row){
+      row.scrollIntoView({block:'center',behavior:'smooth'});
+      row.style.outline='2px solid var(--acc)';
+      setTimeout(()=>row.style.outline='',1800);
+    }
+  });
+}
+
 async function renderHardpointMap(unit,hs){
   const box=$('#hp-map');
   if(!box) return;
@@ -8558,42 +8791,87 @@ async function renderHardpointMap(unit,hs){
     const la = maxLen(a.items), lb = maxLen(b.items);
     if (la>0 && lb>0 && dist < (la+lb)/2) { conflict.add(i); conflict.add(j); }
   }
-  // 单个投影（ax/ay = 坐标字段名）
-  const drawProj=(outline, ax, ay, title)=>{
-    if(!outline || outline.length<3) return '';
-    const pts=outline.concat(ms.map(m=>[m[ax], m[ay]]));
+  const W=600, H=400, pad=22;
+  const bbOf=pts=>{if(!pts||!pts.length)return null;let a=[1e9,1e9,-1e9,-1e9];
+    pts.forEach(([x,y])=>{a[0]=Math.min(a[0],x);a[1]=Math.min(a[1],y);a[2]=Math.max(a[2],x);a[3]=Math.max(a[3],y)});
+    return [a[2]-a[0],a[3]-a[1]];};
+  const tb=bbOf(g.outline), sb=bbOf(g.side);
+  // 服务端栅格采样偶尔会丢面（例：f_15a 的侧视只剩机头 4m 一段），这类"残块"画出来就是破碎感：
+  // 侧视水平跨度明显小于俯视（两者都以 x 为长轴）→ 判为数据不足，直接隐藏并给说明。
+  const sideOK = (g.side||[]).length>=12 && !!sb && !!tb && sb[0] >= tb[0]*0.6 && sb[1] >= 0.4;
+  const topOK = (g.outline||[]).length>=12 && !!tb && tb[0] > 0.5 && tb[1] > 0.5;
+  // 单个投影（ax/ay = 坐标字段名）：返回面板 HTML，并把 {k,tx,ty,pins} 存进 HP_VIEWS
+  const build=(kind, outline, ax, ay, title, noOutline)=>{
+    const ol = noOutline ? [] : hpSmooth(outline,2);
+    if(!noOutline && (!ol || ol.length<3)) return '';
+    const all = ol.length ? ol.concat(ms.map(m=>[m[ax], m[ay]])) : ms.map(m=>[m[ax], m[ay]]);
+    if(all.length < 2) return '';
     let minX=1e9,maxX=-1e9,minY=1e9,maxY=-1e9;
-    pts.forEach(([a,b])=>{minX=Math.min(minX,a);maxX=Math.max(maxX,a);minY=Math.min(minY,b);maxY=Math.max(maxY,b);});
-    const W=300,H=200,pad=14;
+    all.forEach(([a,b])=>{minX=Math.min(minX,a);maxX=Math.max(maxX,a);minY=Math.min(minY,b);maxY=Math.max(maxY,b);});
     const s=Math.min((W-2*pad)/((maxX-minX)||1),(H-2*pad)/((maxY-minY)||1));
     const cx=(minX+maxX)/2, cy=(minY+maxY)/2;
-    const px=v=>pad+(v-cx)*s+(W-2*pad)/2, py=v=>pad+(v-cy)*s+(H-2*pad)/2;
-    const poly=outline.map(([a,b])=>`${px(a).toFixed(1)},${py(b).toFixed(1)}`).join(' ');
-    const mks=ms.map((m,i)=>{
-      const key=m.index==null?m.name:m.index;
-      const bad=conflict.has(i);
-      return `<g class="hp-mk" data-mk="${esc(key)}" style="cursor:pointer"${bad?' data-conflict="1"':''}>
-        <circle cx="${px(m[ax]).toFixed(1)}" cy="${py(m[ay]).toFixed(1)}" r="6" fill="${bad?'#dc2626':color(m)}" stroke="#fff" stroke-width="1.5"/>
-        <text x="${px(m[ax]).toFixed(1)}" y="${(py(m[ay])-9).toFixed(1)}" text-anchor="middle" font-size="9" fill="${bad?'#dc2626':'#334155'}">${m.index!=null?m.index:(bad?'⚠':'')}</text>
-      </g>`;
-    }).join('');
-    return `<div class="hp-proj"><div class="hp-proj-title">${title}</div>
-      <svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
-        <polygon points="${poly}" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1.5"/>
-        <line x1="${(W/2).toFixed(0)}" y1="0" x2="${(W/2).toFixed(0)}" y2="${H}" stroke="#cbd5e1" stroke-width="0.5" stroke-dasharray="3 3"/>
-        ${mks}
+    const toX=v=>pad+(v-cx)*s+(W-2*pad)/2, toY=v=>pad+(v-cy)*s+(H-2*pad)/2;
+    const pts=ol.map(([a,b])=>[toX(a),toY(b)]);
+    const pins=ms.map((m,i)=>({
+      x:toX(m[ax]), y:toY(m[ay]), i,
+      key:(m.index==null?m.name:m.index),
+      bad:conflict.has(i),
+      color:conflict.has(i)?'#dc2626':color(m),
+      label:(m.index!=null?String(m.index):(conflict.has(i)?'⚠':'')),
+    }));
+    HP_VIEWS[kind]={k:1,tx:0,ty:0,pins,W,H};
+    const poly=pts.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ');
+    return `<div class="hp-proj" data-proj="${kind}">
+      <div class="hp-proj-head"><span class="hp-proj-title">${title}${noOutline?'（仅挂点）':''}</span>
+        <button type="button" class="sm ghost" data-hpz="out" title="缩小">−</button>
+        <button type="button" class="sm ghost" data-hpz="in" title="放大">＋</button>
+        <button type="button" class="sm ghost" data-hpz="reset" title="恢复 100%（整机适配）">重置</button>
+        <span class="hp-zoomv" title="当前缩放比例">100%</span></div>
+      <svg class="hp-svg" data-proj="${kind}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">
+        <g class="hp-shape">${pts.length?`<polygon points="${poly}" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1.3"
+            stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`:''}
+          <line x1="${W/2}" y1="0" x2="${W/2}" y2="${H}" stroke="#cbd5e1" stroke-width="1"
+            stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/></g>
+        <g class="hp-pins"></g>
       </svg></div>`;
   };
-  const side=drawProj(g.side,'x','y','右侧（侧视）');
-  const top=drawProj(g.outline,'x','z','顶面（俯视）');
-  box.innerHTML=`<div style="display:flex;gap:12px;flex-wrap:wrap">${side}${top}</div>`+(conflict.size
+  const notes=[];
+  const side = sideOK ? build('side', g.side, 'x','y','右侧（侧视）') : '';
+  if(!side) notes.push('该机侧视 3D 轮廓数据不足（服务端栅格采样丢失），已隐藏侧视');
+  const top = topOK ? build('top', g.outline, 'x','z','顶面（俯视）')
+                    : (ms.length ? build('top', [], 'x','z','顶面（俯视）', true) : '');
+  if(!topOK && ms.length) notes.push('该机俯视轮廓数据不足，只显示挂点位置');
+  box.innerHTML=`<div class="hp-map-tools"><b>挂点投影</b>
+      <span class="hint">滚轮缩放（以光标为中心）· 拖动平移 · 双击放大 · 点圆点跳到对应预设编组</span>
+      <span class="sp"></span><span class="hint">轮廓已平滑（原始为 160×160 栅格边界）</span>
+      ${notes.length?`<span class="hint" style="color:var(--color-status-warning)">⚠ ${esc(notes.join('；'))}</span>`:''}</div>
+    <div class="hp-views${((side?1:0)+(top?1:0))===1?' single':''}">${side}${top}</div>`+(conflict.size
     ? `<div class="alert" style="margin-top:8px">⚠ <b>挂点冲突</b>：${[...conflict].map(i=>esc(ms[i].index!=null?('挂点 '+ms[i].index):ms[i].name)).join('、')}
        的弹药过长，会压到相邻挂点（红区）——挂载预设里这些挂点应互斥，只挂其中一个。</div>`
     : `<div class="hint" style="margin-top:6px">无挂点冲突（长弹药未压到相邻挂点）</div>`);
-  $$('#hp-map .hp-mk').forEach(el=>el.onclick=()=>{
-    const idx=el.dataset.mk;
-    const row=document.querySelector(`.hp-group[data-hp-idx="${cssq(idx)}"]`);
-    if(row){row.scrollIntoView({block:'center',behavior:'smooth'});row.style.outline='2px solid var(--acc)';setTimeout(()=>row.style.outline='',1800)}
+  ['side','top'].forEach(kind=>{
+    const svg=box.querySelector('.hp-svg[data-proj="'+kind+'"]');
+    if(!svg) return;
+    hpBindView(kind,svg);
+    hpApplyView(kind);
+  });
+  $$('#hp-map [data-hpz]').forEach(btn=>{
+    btn.onclick=e=>{
+      e.stopPropagation();
+      const pj=btn.closest('.hp-proj');
+      const kind=pj&&pj.dataset.proj;
+      const s=HP_VIEWS[kind];
+      if(!s) return;
+      if(btn.dataset.hpz==='reset'){ s.k=1; s.tx=0; s.ty=0; }
+      else{
+        const k2=Math.max(0.5,Math.min(8, s.k*(btn.dataset.hpz==='in'?1.35:1/1.35)));
+        const cx=s.W/2, cy=s.H/2;
+        s.tx=cx-(cx-s.tx)*(k2/s.k);
+        s.ty=cy-(cy-s.ty)*(k2/s.k);
+        s.k=k2;
+      }
+      hpApplyView(kind);
+    };
   });
 }
 function newHardpointAmmoDialog(slotIndex){
@@ -9713,7 +9991,7 @@ $('#tabbox').addEventListener('input',()=>{
 $('#supportClose').onclick=()=>{const b=$('#supportBubble');if(b)b.style.display='none'};
 $('#btnStop').onclick=async()=>{
   if(!confirm('确定停止 WT 改模工具吗？（会结束 8850 端口的服务进程）')) return;
-  try{ await api('/api/shutdown'); }catch(e){}
+  try{ await post('/api/shutdown',{}); }catch(e){}
   toast('已停止，可以关闭此页面了');
   setTimeout(()=>{document.body.innerHTML='<div class="hint" style="padding:40px;text-align:center">WT 改模工具已停止。</div>'},300);
 };
@@ -9816,23 +10094,39 @@ async function duplicateDialog(){
 }
 $('#btnDup').onclick=duplicateDialog;
 $('#btnBackups').onclick=async()=>{
-  const list=await api('/api/backups');
-  if(!Array.isArray(list)){toast('读取备份失败');return}
+  const raw=await api('/api/backups');
+  const list=Array.isArray(raw)?raw:((raw&&raw.items)||[]);
+  const meta=Array.isArray(raw)?{}:(raw||{});
+  if(!Array.isArray(list)&&!list.length&&!(raw&&(raw.ok||raw.items))){toast('读取备份失败');return}
+  const totalMB=((meta.totalBytes||list.reduce((a,b)=>a+(b.size||b.aces||0),0))/1048576).toFixed(0);
   $('#dlg').innerHTML=`<h3>备份 / 回滚</h3>
-    <div class="alert info">每次装机前都会把容器 + 清单整体备份到 <code>work/_before-&lt;tag&gt;-&lt;时间戳&gt;</code>；改权重（BR）则备份 <code>unit-catalog.json</code> 到 <code>work/_before-br-&lt;时间戳&gt;</code>。
-    回滚会先把“当前”状态再备份一次（<code>work/_before-restore-…</code>），所以回滚本身也能回滚。</div>
+    <div class="alert info">每次装机前都会把容器 + 清单整体备份到 <code>work/_before-&lt;tag&gt;-&lt;时间戳&gt;</code>，并附 <code>backup.json</code>（版本 + 各文件 sha256，回滚前会校验）。
+    按要求只保留最近 <b>${meta.keep??8}</b> 份、总量上限 <b>${meta.maxMb??800} MB</b>；当前共 <b>${meta.count??list.length}</b> 份 / <b>${totalMB} MB</b>（下表最多列 40 条）。
+    回滚前会先校验备份版本与摘要，不符直接拒绝（不会写坏客户端）；回滚会先把“当前”状态再备份一次，所以回滚本身也能回滚。</div>
     <table><thead><tr><th>时间</th><th>目录</th><th>内容</th><th></th></tr></thead><tbody>
     ${list.map(b=>`<tr><td>${esc(b.time)}</td><td class="pname">${esc(b.name)}</td>
-      <td class="hint">${b.aces?(b.aces/1048576).toFixed(1)+'MB aces ':''}${b.has_char?'char ':''}${b.has_lang?'lang ':''}${b.has_catalog?'catalog ':''}</td>
+      <td class="hint">${b.aces?(b.aces/1048576).toFixed(1)+'MB aces ':''}${b.has_char?'char ':''}${b.has_lang?'lang ':''}${b.has_meta?'校验✅ ':'无校验 '}${b.has_catalog?'catalog ':''}</td>
       <td><button class="sm" data-restore="${esc(b.dir)}">回滚到它</button></td></tr>`).join('')}
-    </tbody></table><div class="foot"><button class="ghost" data-close>关闭</button></div>`;
+    </tbody></table>
+    <div class="foot"><button class="ghost" data-cleanup title="按保留策略删掉旧备份（保留最近 ${meta.keep??8} 份、上限 ${meta.maxMb??800} MB）">清理旧备份</button>
+      <button class="ghost" data-close>关闭</button></div>`;
   $('#dlg').classList.add('open');$('#mask').classList.add('open');
+  $$('#dlg button[data-close]').forEach(b=>b.onclick=closeDlg);
+  const cl=$('#dlg button[data-cleanup]');
+  if(cl) cl.onclick=async()=>{
+    cl.disabled=true; cl.textContent='清理中…';
+    const j=await post('/api/backups/cleanup',{});
+    if(j&&j.ok){
+      toast(`已清理 ${(j.removed||[]).length} 份旧备份，释放 ${((j.freedBytes||0)/1048576).toFixed(1)} MB；剩余 ${j.kept} 份`,8000);
+      closeDlg(); $('#btnBackups').click();
+    }else{ toast('清理失败：'+esc((j&&j.error)||'未知错误'),7000); cl.disabled=false; cl.textContent='清理旧备份'; }
+  };
   $$('#dlg button[data-restore]').forEach(btn=>btn.onclick=async()=>{
-    if(!confirm('回滚到 '+btn.dataset.restore+' ？\n（当前状态会先自动备份）'))return;
+    if(!confirm('回滚到 '+btn.dataset.restore+' ？\n（会先校验备份版本与 sha256；当前状态会先自动备份）'))return;
     const j=await post('/api/restore',{dir:btn.dataset.restore});
     closeDlg();
-    if(j.ok) toast('回滚完成，完整性 [OK] '+(j.integrity?.ok_lines??'?')+' 项',9000);
-    else toast('回滚后完整性异常 '+(j.integrity?.bad_lines??'?')+' 项，见 '+esc(j.integrity?.log||''),9000);
+    if(j.ok&&j.ok!==false) toast('回滚完成，完整性 [OK] '+(j.integrity?.ok_lines??'?')+' 项',9000);
+    else toast('回滚失败：'+esc(j.error||('回滚后完整性异常 '+(j.integrity?.bad_lines??'?'))),12000);
     appliedChanges=0; curKind=null; M=null; AIR=null;
     await loadUnits(); if(curUnit) openUnit(curUnit);
   });
@@ -9844,8 +10138,8 @@ $('#btnBackups').onclick=async()=>{
    「上一页 / 下一页」按版本翻页，翻页自动收起详情并回到顶部。
    数据按 新 → 旧 排；正文沿用原来的 .changelog h4 / h5 / ul 结构，详情里的表格用 .cld-body table。 */
 const CHANGELOG_PAGES=[
-  {v:'v3.4.2', body:`
-    <h4>v3.4.2 · 2026-12-05 <span class="tag ok">最新</span></h4>
+  {v:'v3.5.0', body:`
+    <h4>v3.5.0 · 2026-12-05 <span class="tag ok">最新</span></h4>
     <div class="announce">
       <p class="announce-t">【更新通告】</p>
       <p>本次更新集中在 <b>界面、操作逻辑与响应速度</b> 三块：整理 4 处重复入口、重做 3D 筛选交互、修掉 8 个操作层面的问题。</p>
@@ -10295,6 +10589,16 @@ async function openSettingsDialog(){
       <label for="gd_path" style="display:block;margin-bottom:6px;font-size:12.5px">游戏根目录</label>
       <input id="gd_path" style="width:100%;box-sizing:border-box" placeholder="例如 F:\\WarThunderOffline" value="${esc(cur)}">
       <p class="hint" style="margin:8px 0 0">保存后写入 <code>config.json</code>，需<b>重启服务</b>（关闭后重新用「网页版」启动）才会生效。</p>
+    </div>
+    <div class="settings-sec" style="margin-top:14px">
+      <h4>排障</h4>
+      <p class="hint" style="margin:0 0 8px">接口报「内部错误（id=…）」时，完整 traceback 只写在本机工具目录的
+        <code>_server_errors.log</code>，不会返回给页面（避免泄露本地路径/源码）。点下面按钮就能看。</p>
+      <div class="settings-row">
+        <label class="rwr-switch"><input type="checkbox" id="st_apidebug" ${API_DEBUG_ON()?'checked':''}>
+          调试模式（接口错误附带完整 traceback）</label>
+        <button class="sm" id="st_viewlog">查看错误日志</button>
+      </div>
     </div>`;
   const sel=$('#st_flagmode'), grid=$('#st_flaggrid'), prev=$('#st_flagprev');
   const syncUI=()=>{
@@ -10330,6 +10634,15 @@ async function openSettingsDialog(){
     saveTreeFlag(); syncUI(); applyTreeFlagBg();
   });
   syncUI();
+  // 排障：调试模式（接口错误附带完整 traceback）
+  const dbg=$('#st_apidebug');
+  if(dbg) dbg.onchange=()=>{
+    try{ localStorage.setItem('wt_api_debug', dbg.checked?'1':'0'); }catch(e){}
+    toast(dbg.checked?'已开调试模式：接口错误会附带完整 traceback':'已关调试模式',4000);
+  };
+  // 排障：查看错误日志（后端只把 traceback 写进 _server_errors.log，不返回给页面）
+  const vlog=$('#st_viewlog');
+  if(vlog) vlog.onclick=viewErrorLog;
   const save=$('#gd_save'), inp=$('#gd_path');
   if(save){
     save.disabled=false;
@@ -10345,6 +10658,28 @@ async function openSettingsDialog(){
   }
 }
 $('#btnSettings').onclick=openSettingsDialog;
+
+/* ===== 「设置 → 查看错误日志」：只读展示工具目录里的 _server_errors.log 末尾若干行 =====
+   后端 500 默认只回短错误码（不泄露本地路径/源码），完整 traceback 落在日志文件里；
+   排障时点这里直接看，不用跑去翻文件。 */
+async function viewErrorLog(){
+  const dlg=$('#dlg');
+  dlg.innerHTML='<h3>错误日志</h3><p class="hint">读取中…</p>'
+    +'<div class="foot"><button class="ghost" data-close>关闭</button></div>';
+  dlg.classList.add('open'); $('#mask').classList.add('open');
+  $$('#dlg button[data-close]').forEach(b=>b.onclick=closeDlg);
+  let j=null;
+  try{ j=await api('/api/errors?limit=200'); }catch(e){ j={error:String(e)}; }
+  const lines=(j&&j.lines)||[];
+  const head=(j&&j.error)
+    ? '<div class="alert">读取失败：'+esc(j.error)+'</div>'
+    : (lines.length?'<p class="hint">文件：<code>'+esc(j.file||'_server_errors.log')+'</code>（工具目录下，最近 200 行）</p>'
+                   :'<div class="alert">还没有内部错误记录（<code>'+esc((j&&j.file)||'_server_errors.log')+'</code> 不存在或为空）。</div>');
+  dlg.innerHTML='<h3>错误日志</h3>'+head
+    +(lines.length?`<pre class="mono" style="max-height:52vh;overflow:auto;white-space:pre-wrap;word-break:break-all;background:var(--bg2);border:1px solid var(--line);border-radius:6px;padding:10px;font-size:11.5px">${esc(lines.join('\n'))}</pre>`:'')
+    +'<div class="foot"><button class="ghost" data-close>关闭</button></div>';
+  $$('#dlg button[data-close]').forEach(b=>b.onclick=closeDlg);
+}
 
 /* ==================================================================== 启动 */
 (async function(){

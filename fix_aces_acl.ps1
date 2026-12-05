@@ -165,7 +165,9 @@ for ($i = 0; $i -lt $targets.Count; $i++) {
     }
 
     Write-Host ("  [{0}/3] 显式补普通用户可读（与 char.vromfs.bin 对齐）：{1}" -f $n, $f)
-    $cmd = "icacls `"$f`" /grant `"Users:(RX)`" `"Authenticated Users:(M)`""
+    # 最小权限：Users 只读执行（RX）+ 当前登录用户可修改（M）。旧版给 Authenticated Users:(M)，
+# 等于本机任何账户都能改游戏容器（其它账户/来宾会话也能写）。
+$cmd = "icacls `"$f`" /grant `"Users:(RX)`" `"$env:USERDOMAIN\$env:USERNAME:(M)`""
     if ($DryRun) { Write-Host ("        [dry] " + $cmd) }
     else {
         cmd /c $cmd 2>&1 | Out-Null

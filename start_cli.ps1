@@ -36,7 +36,37 @@ function Find-GameOnDrives([string[]]$drives) {
     return $null
 }
 
+function Resolve-GameViaPython {
+    # P1-7：游戏目录只在 gameloc.py 里实现一次（含 D~I 盘 + 嵌套目录 + config/env），
+    # 这里调用它的 CLI 拿 JSON，不再维护第二份盘符探测逻辑。
+    # 需要一个 python 才能跑它：先用 $py 候选，再退回 PATH 里的 python。
+    foreach ($cand in @($script:pyHint, (Get-Command python.exe -ErrorAction SilentlyContinue).Source,
+                        (Get-Command python -ErrorAction SilentlyContinue).Source)) {
+        if (-not $cand -or -not (Test-Path $cand)) { continue }
+        try {
+            $out = & $cand "$dir\gameloc.py" --json 2>$null
+            $obj = ($out | Out-String).Trim() | ConvertFrom-Json
+            if ($obj -and $obj.ok -and $obj.game) {
+                return @{ path = [string]$obj.game; from = ("python:" + [string]$obj.source) }
+            }
+        } catch { }
+    }
+    return $null
+}
+
 function Find-Game {
+    # 0) 权威探测：gameloc.py --json（Python 侧唯一实现；下面 PS 探测只兜底）
+    $script:pyHint = $null
+    if ($env:WT_GAME) { $pp0 = Join-Path $env:WT_GAME "runtime\python\python.exe"; if (Test-Path $pp0) { $script:pyHint = $pp0 } }
+    foreach ($drv in @("F","E","D","G","C","H","I")) {
+        if (-not $script:pyHint) {
+            $pp = "${drv}:\WarThunderOffline\runtime\python\python.exe"
+            if (Test-Path $pp) { $script:pyHint = $pp }
+        }
+    }
+    $viaPy = Resolve-GameViaPython
+    if ($viaPy) { return $viaPy.path }
+    # 以下为旧 PS 探测（仅在 python 不可用时兜底，结果与 Python 版一致）
     # 1) 环境变量
     if ($env:WT_GAME) {
         if (Test-GameDir $env:WT_GAME) { return $env:WT_GAME }

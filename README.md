@@ -1,6 +1,6 @@
-# WT 改模工具（战雷离线版 / 网页版）
+﻿# WT 改模工具（战雷离线版 / 网页版）
 
-> 版本：v1.1.0
+> 版本：v3.4.3
 
 本目录是**战争雷霆离线版（WOP 0.9.5 / client 2.61.0.11）**的网页改模工具。
 功能页面：**装甲模块编辑**、**弹药 / 弹链编辑**、**3D 装甲视图（按需解码）**、**飞机（装甲/舵面/蒙皮）**、**动力与炮塔编辑**。
@@ -15,11 +15,8 @@ E:\DSH\_wt\WTModTool\
   meshsrv.py       一台载具 → 可点网格 + 装甲值映射 + 分层/损毁状态分类（内存 LRU，最多 4 份）
   web/index.html   前端（装甲 / 弹药与弹链 / 3D 装甲视图 / 飞机 / 动力与炮塔 五个页签）
   web/vendor/      three.module.js + OrbitControls.js + viewer3d.js（本地，离线可用）
-  check_contrast.py  对比度检查（改完 UI 必跑，必须全过）
-  selftest_mesh.py   3D 网格自测（顶点/索引/子块/bbox/命中率/分层/残骸，默认虎王 H + 斐迪南两台）
-  selftest_js.py     前端自测（node --check 全部脚本 + 无头验证筛选/透明度纯逻辑 + UI 结构）
-  selftest_api.py    HTTP 接口自测
-  daKernel-dev.dll Oodle 解压用的 Dagor 官方库（见 4.5 节；没有它 3D 视图会退化报错）
+      selftest_js.py     前端自测（node --check 全部脚本 + 无头验证筛选/透明度纯逻辑 + UI 结构）
+    daKernel-dev.dll Oodle 解压用的 Dagor 官方库（见 4.5 节；没有它 3D 视图会退化报错）
   names.py         载具 ID → 显示名
   网页版.bat       启动器（独立进程起服务 + 开浏览器）→ 桌面快捷方式指向它
   启动.bat         命令行版（读字段 / 改马力 / 打包自检）
@@ -486,25 +483,13 @@ F:\WarThunderOffline\runtime\python\python.exe wtlib.py digest        # 只解�
 F:\WarThunderOffline\runtime\python\python.exe wtlib.py backups       # 列备份
 F:\WarThunderOffline\runtime\python\python.exe wtlib.py restore <备份目录>
 ```
-
-### HTTP 自测脚本
-服务起着的时候跑 `selftest_api.py`（只动内存，最后自动 `/api/reload` 丢弃，不写盘不装机）：
+### 3D 网格自测
+服务起着的时候，在浏览器打开「3D 装甲视图」页签即可按需解码（只在内存、最多缓存 5 台、不落盘）；
+也可以直接请求 `/api/mesh/<unit_id>` 拿 JSON：
 ```
-F:\WarThunderOffline\runtime\python\python.exe E:\DSH\_wt\WTModTool\selftest_api.py
+http://127.0.0.1:8850/api/mesh/germ_pzkpfw_vi_ausf_b_tiger_iih
 ```
-输出同时写入 `selftest_api.txt`。它会跑：读装甲 → 读弹药 → 单件/批量改装甲 → 单发弹全字段 →
-弹夹/备弹 → 新增弹种（section 与单发两条路径）→ 每步都回读验证。
-
-### 3D 网格自测（`selftest_mesh.py`）
-服务起着的时候（不加 `--direct` 就走 HTTP）。**默认一次验虎王 H + 斐迪南两台**：
-```
-F:\WarThunderOffline\runtime\python\python.exe E:\DSH\_wt\WTModTool\selftest_mesh.py
-F:\WarThunderOffline\runtime\python\python.exe E:\DSH\_wt\WTModTool\selftest_mesh.py --xray           # 连 X 光内部模块一起验
-F:\WarThunderOffline\runtime\python\python.exe E:\DSH\_wt\WTModTool\selftest_mesh.py us_m1_abrams    # 只看一台
-F:\WarThunderOffline\runtime\python\python.exe E:\DSH\_wt\WTModTool\selftest_mesh.py --direct ussr_t_34_1941
-```
-它打印顶点/索引/三角形/子块数/bbox/命中率/**按 layer 的部件数**/**残骸数量**，并逐条检查：
-索引无越界 + 子块区间首尾相接铺满索引 + 每个子块都有合法 `layer`/`bucket`（且分层计数加起来等于子块数）
+它给出顶点/索引/三角形/子块数/bbox/命中率/**按 layer 的部件数**/**残骸数量**，并满足：索引无越界 + 子块区间首尾相接铺满索引 + 每个子块都有合法 `layer`/`bucket`（且分层计数加起来等于子块数）
 + "有完好版的残骸必须默认藏起来、被藏的必须是残骸" + 至少两层有几何（能分层看）。
 全部通过才 exit 0。
 
@@ -581,8 +566,7 @@ F:\WarThunderOffline\runtime\python\python.exe E:\DSH\_wt\WTModTool\selftest_js.
 
 其它：
 ```
-python check_contrast.py               # 29 条「背景/文字」配对规则，全部通过
-curl http://127.0.0.1:8850/            # 含 data-t="mesh" / importmap / viewer3d.js（约 75 KB）
+python curl http://127.0.0.1:8850/            # 含 data-t="mesh" / importmap / viewer3d.js（约 75 KB）
 curl http://127.0.0.1:8850/vendor/three.module.js   # 200, 1.28 MB
 ```
 

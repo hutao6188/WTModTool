@@ -107,7 +107,29 @@ function Find-GameOnDrives([string[]]$drives) {
     return $null
 }
 
+function Resolve-GameViaPython {
+    # P1-7：游戏目录只在 gameloc.py 里实现一次（含 D~I 盘 + 嵌套目录 + config/env），
+    # 这里调用它的 CLI 拿 JSON，不再维护第二份盘符探测逻辑。
+    # 需要一个 python 才能跑它：先用 $py 候选，再退回 PATH 里的 python。
+    foreach ($cand in @($script:pyHint, (Get-Command python.exe -ErrorAction SilentlyContinue).Source,
+                        (Get-Command python -ErrorAction SilentlyContinue).Source)) {
+        if (-not $cand -or -not (Test-Path $cand)) { continue }
+        try {
+            $out = & $cand "$dir\gameloc.py" --json 2>$null
+            $obj = ($out | Out-String).Trim() | ConvertFrom-Json
+            if ($obj -and $obj.ok -and $obj.game) {
+                return @{ path = [string]$obj.game; from = ("python:" + [string]$obj.source) }
+            }
+        } catch { }
+    }
+    return $null
+}
+
 function Find-Game([hashtable]$cfg) {
+    # 0) 权威探测：gameloc.py --json（Python 侧唯一实现）
+    $viaPy = Resolve-GameViaPython
+    if ($viaPy) { return $viaPy }
+    # 以下为旧 PS 探测（仅在 python 不可用时兜底；两套逻辑保持结果一致）
     # 1) 环境变量（老用户/脚本用法保留）
     if ($env:WT_GAME -and (Test-GameDir $env:WT_GAME)) { return @{ path = $env:WT_GAME; from = 'WT_GAME' } }
     if ($env:WT_GAME) { Write-Host "  [!] 环境变量 WT_GAME=$env:WT_GAME 里没有 client\aces.vromfs.bin，忽略" }
@@ -184,6 +206,9 @@ Write-Host ''
 $cfg = Get-Config
 
 # ---- 游戏目录：先校验配置，再自动探测，最后才问人
+$script:pyHint = $null
+if ($env:WT_GAME -and (Test-Path "$env:WT_GAME\runtime\python\python.exe")) { $script:pyHint = "$env:WT_GAME\runtime\python\python.exe" }
+foreach ($d in @('F','E','D','G','C','H','I')) { if (-not $script:pyHint) { $pp = "$($d):\WarThunderOffline\runtime\python\python.exe"; if (Test-Path $pp) { $script:pyHint = $pp } } }
 $found = Find-Game $cfg
 $g = if ($found) { $found.path } else { $null }
 if ($found) {
@@ -275,8 +300,14 @@ try {
 
 Write-Host "  [1/2] 启动服务（端口 $port，独立进程，隐藏窗口）..."
 $env:WT_PORT = "$port"
+# P0-3：强制 Python 用 UTF-8 的标准流（不写 -X utf8 时的兜底）。
+# 隐藏窗口 + stdout 重定向时系统代码页是 GBK，日志里出现 `▀`(U+2580) 这类字符会让
+# print 抛 UnicodeEncodeError → boot 线程死 → 永远 ready:false。server.py 里还有一层
+# reconfigure + note() 兜底，这里是第二道。
+$env:PYTHONUTF8 = '1'
+$env:PYTHONIOENCODING = 'utf-8'
 Start-Process -FilePath $py -ArgumentList 'server.py' -WorkingDirectory $dir -WindowStyle Hidden
-Write-Log "启动服务：$py server.py（端口 $port）"
+Write-Log "启动服务：$py server.py（端口 $port，PYTHONUTF8=1）"
 
 Write-Host '  [2/2] 等待服务就绪...'
 $ok = $false
@@ -289,7 +320,15 @@ for ($i = 0; $i -lt 60; $i++) {
 }
 
 if (-not $ok) {
-    Write-Host '  [!] 60 秒内没就绪。请手动运行：'
+    # P2-6：把 /api/status 的 error 字段显示出来，别只说「未就绪」
+    $why = ''
+    try { $s = Invoke-RestMethod "$url/api/status" -TimeoutSec 3; if ($s -and $s.error) { $why = [string]$s.error } } catch { }
+    if ($why) {
+        Write-Host '  [!] 60 秒内没就绪。服务端报告的原因：'
+        Write-Host ('      ' + $why)
+    } else {
+        Write-Host '  [!] 60 秒内没就绪（服务端没给出原因，可能是启动就崩了，看看工具目录 _server_errors.log / logs\server.log）。请手动运行：'
+    }
     Write-Host "      `"$py`" `"$dir\server.py`""
     Write-Host "  然后在浏览器打开 $url"
     Write-Log '60 秒内没就绪，退出'

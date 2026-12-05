@@ -1,0 +1,320 @@
+2026-12-05 22:07:39,911 INFO 22:07:39 服务启动 http://127.0.0.1:8850  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-05 22:07:40,834 INFO 22:07:40 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 22:07:46,402 INFO 22:07:46 就绪：3890 台载具 / 3890 条索引，用时 6.5s
+2026-12-05 22:07:51,617 INFO 22:07:51 服务启动 http://127.0.0.1:8899  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-05 22:07:52,528 INFO 22:07:52 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 22:07:57,927 INFO 22:07:57 就绪：3890 台载具 / 3890 条索引，用时 6.3s
+2026-12-05 22:08:07,762 INFO 22:08:07 端口 8899 已被占用：已有本工具实例在跑（ready=true），本进程退出
+2026-12-05 22:08:07,767 INFO 22:08:07 端口 8899 已被占用：已有本工具实例在跑（ready=true），本进程退出
+2026-12-05 22:08:07,793 INFO 22:08:07 端口 8899 已被占用：已有本工具实例在跑（ready=true），本进程退出
+2026-12-05 22:08:07,807 INFO 22:08:07 端口 8899 已被占用：已有本工具实例在跑（ready=true），本进程退出
+2026-12-05 22:08:07,845 INFO 22:08:07 端口 8899 已被占用：已有本工具实例在跑（ready=true），本进程退出
+2026-12-05 22:08:07,848 INFO 22:08:07 端口 8899 已被占用：已有本工具实例在跑（ready=true），本进程退出
+2026-12-05 22:08:07,937 INFO 22:08:07 端口 8899 已被占用：已有本工具实例在跑（ready=true），本进程退出
+2026-12-05 22:08:07,940 INFO 22:08:07 端口 8899 已被占用：已有本工具实例在跑（ready=true），本进程退出
+2026-12-05 22:08:08,412 INFO 22:08:08 安装失败：stub-install
+2026-12-05 22:08:09,394 INFO 22:08:09 P1-6 落盘日志自检 8128
+2026-12-05 22:08:09,601 INFO 22:08:09 ▀ 加福德 / UnicodeEncodeError 兜底自检
+2026-12-05 22:08:27,306 INFO 22:08:27 安装失败：stub-install
+2026-12-05 22:08:28,237 INFO 22:08:28 P1-6 落盘日志自检 34848
+2026-12-05 22:08:28,444 INFO 22:08:28 ▀ 加福德 / UnicodeEncodeError 兜底自检
+2026-12-05 22:08:41,810 INFO 22:08:41 安装失败：stub-install
+2026-12-05 22:08:56,572 INFO 22:08:56 安装失败：stub-install
+2026-12-05 22:08:57,877 INFO 22:08:57 P1-6 落盘日志自检 39924
+2026-12-05 22:08:58,083 INFO 22:08:58 ▀ 加福德 / UnicodeEncodeError 兜底自检
+2026-12-05 22:09:04,686 INFO 22:09:04 载具分类已就绪
+2026-12-05 22:09:07,153 INFO 22:09:07 服务启动 http://127.0.0.1:8982  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-05 22:09:08,260 INFO 22:09:08 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 22:09:15,955 INFO 22:09:15 就绪：3890 台载具 / 3890 条索引，用时 8.8s
+2026-12-05 22:09:17,685 INFO 22:09:17 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-05 22:09:18,360 ERROR 内部错误 id=23893f9e /api/save
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 10477, in do_POST
+    rep = STORE.apply(payload)
+  File "E:\DSH\_wt\WTModTool\server.py", line 6578, in apply
+    k = ch.get("kind")
+        ^^^^^^
+AttributeError: 'str' object has no attribute 'get'
+
+2026-12-05 22:09:18,363 ERROR 内部错误 id=262067ee /api/save?debug=1
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 10477, in do_POST
+    rep = STORE.apply(payload)
+  File "E:\DSH\_wt\WTModTool\server.py", line 6578, in apply
+    k = ch.get("kind")
+        ^^^^^^
+AttributeError: 'str' object has no attribute 'get'
+
+2026-12-05 22:09:18,369 ERROR 内部错误 id=230d9c75 /api/save
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 10477, in do_POST
+    rep = STORE.apply(payload)
+  File "E:\DSH\_wt\WTModTool\server.py", line 6578, in apply
+    k = ch.get("kind")
+        ^^^^^^
+AttributeError: 'str' object has no attribute 'get'
+
+2026-12-05 22:09:26,765 INFO 22:09:26 清理旧备份：删除 0 份，释放 0.0 MB，剩余 261 份 / 4659.2 MB
+2026-12-05 22:09:38,086 INFO 22:09:38 服务启动 http://127.0.0.1:8982  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-05 22:09:39,134 INFO 22:09:39 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 22:09:47,324 INFO 22:09:47 就绪：3890 台载具 / 3890 条索引，用时 9.2s
+2026-12-05 22:09:47,994 INFO 22:09:47 载具分类已就绪
+2026-12-05 22:10:00,564 INFO 22:10:00 服务启动 http://127.0.0.1:8983  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-05 22:10:01,663 INFO 22:10:01 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 22:10:09,362 INFO 22:10:09 就绪：3890 台载具 / 3890 条索引，用时 8.8s
+2026-12-05 22:10:58,920 INFO 22:10:58 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 22:11:03,707 INFO 22:11:03 已写入容器：2 个改动文件（aces/char）；玩家自制武器：已挂载 0/4 件（共 0 个挂点），另有 4 件未挂载（游戏内不可见；到「挂载」页用「＋ 弹药」挂上）
+2026-12-05 22:11:05,610 INFO 22:11:05 就绪：3890 台载具 / 3890 条索引，用时 7.5s
+2026-12-05 22:11:14,368 INFO 22:11:14 已同步后端挂载校验数据（weapon-entitlements / respawn-support-catalog）；后端有进程内缓存，需完全退出离线端再重开才生效
+2026-12-05 22:11:14,368 INFO 22:11:14   后端数据：weapon-entitlements 更新 0 个单位 / respawn-support-catalog 更新 1 个单位
+2026-12-05 22:11:14,368 INFO 22:11:14 安装成功：
+2026-12-05 22:11:14,368 INFO 22:11:14   aces sha256 = 86f3c83535fa0d82…
+2026-12-05 22:11:14,369 INFO 22:11:14   char sha256 = 1a9a7f2a9719ce4c…
+2026-12-05 22:11:14,369 INFO 22:11:14   备份 = F:\WarThunderOffline\work\_before-webtool-20261205-221100
+2026-12-05 22:11:14,369 INFO 22:11:14   完整性 [OK] 7 项 / 异常 0 项
+2026-12-05 22:11:24,805 INFO 22:11:24 载具分类已就绪
+2026-12-05 22:13:57,080 INFO 22:13:57 载具分类已就绪
+2026-12-05 22:14:16,061 INFO 22:14:16 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 22:14:22,024 INFO 22:14:22 就绪：3890 台载具 / 3890 条索引，用时 6.9s
+2026-12-05 22:14:23,541 INFO 22:14:23 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-05 22:14:37,350 INFO 22:14:37 服务启动 http://127.0.0.1:8984  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-05 22:14:38,386 INFO 22:14:38 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 22:14:44,375 INFO 22:14:44 就绪：3890 台载具 / 3890 条索引，用时 7.0s
+2026-12-05 22:14:44,397 ERROR 内部错误 id=901216ae /api/backups
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 10398, in do_GET
+    return self._send(200, {"items": rows_all[:40], "count": len(rows_all),
+           ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                            "totalBytes": total,
+                            ^^^^^^^^^^^^^^^^^^^^
+                            "keep": W.BACKUP_KEEP, "maxMb": W.BACKUP_MAX_MB,
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                            "dir": str(W.GAME / "work")})
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 10033, in _send
+    self.wfile.write(body)
+    ~~~~~~~~~~~~~~~~^^^^^^
+  File "F:\WarThunderOffline\runtime\python\Lib\socketserver.py", line 845, in write
+    self._sock.sendall(b)
+    ~~~~~~~~~~~~~~~~~~^^^
+ConnectionAbortedError: [WinError 10053] 你的主机中的软件中止了一个已建立的连接。
+
+2026-12-05 22:14:45,495 INFO 22:14:45 清理旧备份：删除 0 份，释放 0.0 MB，剩余 8 份 / 217.6 MB
+2026-12-05 22:14:45,579 INFO 22:14:45 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-05 22:14:59,275 INFO 22:14:59 服务启动 http://127.0.0.1:8985  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-05 22:14:59,372 INFO 22:14:59 清理旧备份：删除 4 份，释放 0.0 MB，剩余 8 份 / 0.0 MB
+2026-12-05 22:14:59,503 INFO 22:14:59 清理旧备份：删除 10 份，释放 2.0 MB，剩余 1 份 / 1.0 MB
+2026-12-05 22:15:00,120 INFO 22:15:00 同名单位已加 (unit_id) 区分：169 条（例：A7V → A7V (germ_a7v_event)；T 22 → T 22 (germ_destroyer_class1939_t22_ec)；Z 12 → Z 12 (germ_destroyer_class1934a_1940_ec)）
+2026-12-05 22:15:12,705 INFO 22:15:12 安装失败：stub-install
+2026-12-05 22:15:13,634 INFO 22:15:13 P1-6 落盘日志自检 33436
+2026-12-05 22:15:13,840 INFO 22:15:13 ▀ 加福德 / UnicodeEncodeError 兜底自检
+2026-12-05 22:15:16,154 ERROR 内部错误 id=4223f793 /api/save
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 10478, in do_POST
+    rep = STORE.apply(payload)
+  File "E:\DSH\_wt\WTModTool\server.py", line 6578, in apply
+    k = ch.get("kind")
+        ^^^^^^
+AttributeError: 'str' object has no attribute 'get'
+
+2026-12-05 22:15:16,158 ERROR 内部错误 id=ce51925b /api/save?debug=1
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 10478, in do_POST
+    rep = STORE.apply(payload)
+  File "E:\DSH\_wt\WTModTool\server.py", line 6578, in apply
+    k = ch.get("kind")
+        ^^^^^^
+AttributeError: 'str' object has no attribute 'get'
+
+2026-12-05 22:15:16,184 ERROR 内部错误 id=f78eebd2 /api/save
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 10478, in do_POST
+    rep = STORE.apply(payload)
+  File "E:\DSH\_wt\WTModTool\server.py", line 6578, in apply
+    k = ch.get("kind")
+        ^^^^^^
+AttributeError: 'str' object has no attribute 'get'
+
+2026-12-05 22:15:16,441 INFO 22:15:16 清理旧备份：删除 0 份，释放 0.0 MB，剩余 8 份 / 217.6 MB
+2026-12-05 22:15:17,904 INFO 22:15:17 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 22:15:23,157 INFO 22:15:23 就绪：3890 台载具 / 3890 条索引，用时 6.1s
+2026-12-05 22:15:24,355 INFO 22:15:24 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-05 22:15:27,096 INFO 22:15:27 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 22:15:32,356 INFO 22:15:32 就绪：3890 台载具 / 3890 条索引，用时 6.1s
+2026-12-05 22:15:33,551 INFO 22:15:33 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-05 22:17:12,299 INFO 22:17:12 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 22:17:18,762 INFO 22:17:18 就绪：3890 台载具 / 3890 条索引，用时 7.3s
+2026-12-05 22:17:20,337 INFO 22:17:20 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-05 22:24:07,470 INFO 22:24:07 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 22:24:12,642 INFO 22:24:12 就绪：3890 台载具 / 3890 条索引，用时 6.0s
+2026-12-05 22:24:13,803 INFO 22:24:13 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-05 22:24:56,869 INFO 22:24:56 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 22:25:02,100 INFO 22:25:02 就绪：3890 台载具 / 3890 条索引，用时 6.1s
+2026-12-05 22:25:03,259 INFO 22:25:03 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-05 22:26:24,822 INFO 22:26:24 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 22:26:30,159 INFO 22:26:30 就绪：3890 台载具 / 3890 条索引，用时 6.2s
+2026-12-05 22:26:31,325 INFO 22:26:31 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-05 22:27:13,712 INFO 22:27:13 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 22:27:18,992 INFO 22:27:18 就绪：3890 台载具 / 3890 条索引，用时 6.2s
+2026-12-05 22:27:20,162 INFO 22:27:20 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-05 22:28:03,505 INFO 22:28:03 服务启动 http://127.0.0.1:8982  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-05 22:28:04,376 INFO 22:28:04 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 22:28:09,758 INFO 22:28:09 就绪：3890 台载具 / 3890 条索引，用时 6.3s
+2026-12-05 22:28:10,930 INFO 22:28:10 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-05 22:28:12,486 INFO 22:28:12 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 22:28:17,890 INFO 22:28:17 就绪：3890 台载具 / 3890 条索引，用时 6.3s
+2026-12-05 22:28:19,051 INFO 22:28:19 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-05 22:30:07,841 INFO 22:30:07 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 22:30:13,085 INFO 22:30:13 就绪：3890 台载具 / 3890 条索引，用时 8.7s
+2026-12-05 22:30:14,239 INFO 22:30:14 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-05 22:32:30,779 INFO 22:32:30 安装失败：stub-install
+2026-12-05 22:32:31,723 INFO 22:32:31 P1-6 落盘日志自检 52692
+2026-12-05 22:32:31,928 INFO 22:32:31 ▀ 加福德 / UnicodeEncodeError 兜底自检
+2026-12-05 22:32:35,339 INFO 22:32:35 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 22:32:40,715 INFO 22:32:40 就绪：3890 台载具 / 3890 条索引，用时 6.3s
+2026-12-05 22:32:41,875 INFO 22:32:41 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-05 22:32:44,670 INFO 22:32:44 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 22:32:49,989 INFO 22:32:49 就绪：3890 台载具 / 3890 条索引，用时 6.2s
+2026-12-05 22:32:51,157 INFO 22:32:51 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-05 22:34:13,921 INFO 22:34:13 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 22:34:19,381 INFO 22:34:19 就绪：3890 台载具 / 3890 条索引，用时 6.4s
+2026-12-05 22:34:20,738 INFO 22:34:20 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-05 22:34:58,153 ERROR 内部错误 id=b19a119a /api/save
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 10478, in do_POST
+    rep = STORE.apply(payload)
+  File "E:\DSH\_wt\WTModTool\server.py", line 6578, in apply
+    k = ch.get("kind")
+        ^^^^^^
+AttributeError: 'str' object has no attribute 'get'
+
+2026-12-05 22:34:58,180 ERROR 内部错误 id=e6fb523a /api/save?debug=1
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 10478, in do_POST
+    rep = STORE.apply(payload)
+  File "E:\DSH\_wt\WTModTool\server.py", line 6578, in apply
+    k = ch.get("kind")
+        ^^^^^^
+AttributeError: 'str' object has no attribute 'get'
+
+2026-12-05 22:34:58,195 ERROR 内部错误 id=99bf17fc /api/save
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 10478, in do_POST
+    rep = STORE.apply(payload)
+  File "E:\DSH\_wt\WTModTool\server.py", line 6578, in apply
+    k = ch.get("kind")
+        ^^^^^^
+AttributeError: 'str' object has no attribute 'get'
+
+2026-12-05 22:34:58,531 INFO 22:34:58 清理旧备份：删除 0 份，释放 0.0 MB，剩余 8 份 / 217.6 MB
+2026-12-05 22:35:33,207 INFO 22:35:33 服务启动 http://127.0.0.1:8850  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-05 22:35:34,082 INFO 22:35:34 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 22:35:39,335 ERROR 内部错误 id=b3674e47 /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 10123, in do_GET
+    return self._send(200, STORE.status())
+           ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 10033, in _send
+    self.wfile.write(body)
+    ~~~~~~~~~~~~~~~~^^^^^^
+  File "F:\WarThunderOffline\runtime\python\Lib\socketserver.py", line 845, in write
+    self._sock.sendall(b)
+    ~~~~~~~~~~~~~~~~~~^^^
+ConnectionAbortedError: [WinError 10053] 你的主机中的软件中止了一个已建立的连接。
+
+2026-12-05 22:35:39,760 INFO 22:35:39 就绪：3890 台载具 / 3890 条索引，用时 6.1s
+2026-12-05 22:35:40,969 INFO 22:35:40 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-05 23:01:05,477 INFO 23:01:05 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 23:01:10,673 INFO 23:01:10 就绪：3890 台载具 / 3890 条索引，用时 6.0s
+2026-12-05 23:02:58,945 INFO 23:02:58 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 23:03:04,137 INFO 23:03:04 就绪：3890 台载具 / 3890 条索引，用时 6.1s
+2026-12-05 23:04:50,850 INFO 23:04:50 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 23:04:56,095 INFO 23:04:56 就绪：3890 台载具 / 3890 条索引，用时 6.1s
+2026-12-05 23:07:39,159 INFO 23:07:39 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 23:07:44,418 INFO 23:07:44 就绪：3890 台载具 / 3890 条索引，用时 6.3s
+2026-12-05 23:07:51,847 INFO 23:07:51 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 23:07:57,063 INFO 23:07:57 就绪：3890 台载具 / 3890 条索引，用时 6.1s
+2026-12-05 23:08:06,112 INFO 23:08:06 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 23:08:11,343 INFO 23:08:11 就绪：3890 台载具 / 3890 条索引，用时 6.1s
+2026-12-05 23:08:20,346 INFO 23:08:20 服务启动 http://127.0.0.1:8986  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-05 23:08:21,272 INFO 23:08:21 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 23:08:26,571 INFO 23:08:26 就绪：3890 台载具 / 3890 条索引，用时 6.2s
+2026-12-05 23:08:38,188 INFO 23:08:38 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 23:08:43,714 INFO 23:08:43 就绪：3890 台载具 / 3890 条索引，用时 6.5s
+2026-12-05 23:09:35,507 INFO 23:09:35 载具分类已就绪
+2026-12-05 23:10:30,079 INFO 23:10:30 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 23:10:35,294 INFO 23:10:35 就绪：3890 台载具 / 3890 条索引，用时 6.1s
+2026-12-05 23:10:36,461 INFO 23:10:36 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-05 23:10:45,005 INFO 23:10:45 安装失败：stub-install
+2026-12-05 23:10:45,942 INFO 23:10:45 P1-6 落盘日志自检 10776
+2026-12-05 23:10:46,148 INFO 23:10:46 ▀ 加福德 / UnicodeEncodeError 兜底自检
+2026-12-05 23:10:49,415 INFO 23:10:49 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 23:10:54,554 INFO 23:10:54 就绪：3890 台载具 / 3890 条索引，用时 6.0s
+2026-12-05 23:10:55,696 INFO 23:10:55 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-05 23:10:57,179 ERROR 内部错误 id=f2ff8363 /api/save
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 10612, in do_POST
+    rep = STORE.apply(payload)
+  File "E:\DSH\_wt\WTModTool\server.py", line 6673, in apply
+    k = ch.get("kind")
+        ^^^^^^
+AttributeError: 'str' object has no attribute 'get'
+
+2026-12-05 23:10:57,193 ERROR 内部错误 id=815e54fb /api/save?debug=1
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 10612, in do_POST
+    rep = STORE.apply(payload)
+  File "E:\DSH\_wt\WTModTool\server.py", line 6673, in apply
+    k = ch.get("kind")
+        ^^^^^^
+AttributeError: 'str' object has no attribute 'get'
+
+2026-12-05 23:10:57,209 ERROR 内部错误 id=3b1a6a4b /api/save
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 10612, in do_POST
+    rep = STORE.apply(payload)
+  File "E:\DSH\_wt\WTModTool\server.py", line 6673, in apply
+    k = ch.get("kind")
+        ^^^^^^
+AttributeError: 'str' object has no attribute 'get'
+
+2026-12-05 23:10:58,622 INFO 23:10:58 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 23:11:03,807 INFO 23:11:03 就绪：3890 台载具 / 3890 条索引，用时 6.0s
+2026-12-05 23:11:04,976 INFO 23:11:04 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-05 23:12:14,707 INFO 23:12:14 服务启动 http://127.0.0.1:8850  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-05 23:12:15,562 INFO 23:12:15 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 23:12:20,800 INFO 23:12:20 就绪：3890 台载具 / 3890 条索引，用时 6.1s
+2026-12-05 23:12:21,965 INFO 23:12:21 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-05 23:15:48,774 INFO 23:15:48 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 23:15:53,953 INFO 23:15:53 就绪：3890 台载具 / 3890 条索引，用时 6.1s
+2026-12-05 23:15:55,084 INFO 23:15:55 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-05 23:17:39,914 INFO 23:17:39 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 23:17:45,063 INFO 23:17:45 就绪：3890 台载具 / 3890 条索引，用时 6.0s
+2026-12-05 23:18:28,658 INFO 23:18:28 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 23:18:33,882 INFO 23:18:33 就绪：3890 台载具 / 3890 条索引，用时 6.1s
+2026-12-05 23:18:45,547 INFO 23:18:45 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 23:18:50,683 INFO 23:18:50 就绪：3890 台载具 / 3890 条索引，用时 6.0s
+2026-12-05 23:20:41,727 INFO 23:20:41 安装失败：stub-install
+2026-12-05 23:20:42,633 INFO 23:20:42 P1-6 落盘日志自检 16940
+2026-12-05 23:20:42,839 INFO 23:20:42 ▀ 加福德 / UnicodeEncodeError 兜底自检
+2026-12-05 23:20:46,123 INFO 23:20:46 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 23:20:51,298 INFO 23:20:51 就绪：3890 台载具 / 3890 条索引，用时 6.1s
+2026-12-05 23:20:55,322 INFO 23:20:55 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 23:21:00,530 INFO 23:21:00 就绪：3890 台载具 / 3890 条索引，用时 6.1s
+2026-12-05 23:22:24,542 INFO 23:22:24 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 23:22:29,723 INFO 23:22:29 就绪：3890 台载具 / 3890 条索引，用时 6.0s
+2026-12-05 23:24:30,540 INFO 23:24:30 载具分类已就绪
+2026-12-05 23:25:09,774 INFO 23:25:09 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 23:25:14,939 INFO 23:25:14 就绪：3890 台载具 / 3890 条索引，用时 6.0s
+2026-12-05 23:25:16,273 INFO 23:25:16 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-05 23:25:38,545 INFO 23:25:38 服务启动 http://127.0.0.1:8987  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-05 23:25:39,386 INFO 23:25:39 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 23:25:44,593 INFO 23:25:44 就绪：3890 台载具 / 3890 条索引，用时 6.0s
+2026-12-05 23:25:45,975 INFO 23:25:45 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-05 23:26:31,972 INFO 23:26:31 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 23:26:38,123 INFO 23:26:38 就绪：3890 台载具 / 3890 条索引，用时 7.0s
+2026-12-05 23:26:39,484 INFO 23:26:39 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-05 23:26:47,660 INFO 23:26:47 服务启动 http://127.0.0.1:8988  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-05 23:26:48,547 INFO 23:26:48 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 23:26:53,802 INFO 23:26:53 就绪：3890 台载具 / 3890 条索引，用时 6.1s
+2026-12-05 23:26:55,173 INFO 23:26:55 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）

@@ -339,9 +339,14 @@ def _inj_auto_track(tree, src, params):
     tank_gunner + 激光测距 + 火控部件。WT 里老车没有 commanderView，车长锁不了目标。"""
     added = []
     # 1) 车长瞄准块
-    if W.first(tree, "commanderView") is None and isinstance(src.get("commanderView"), dict):
+    cv0 = W.first(tree, "commanderView")
+    if not isinstance(cv0, dict) and isinstance(src.get("commanderView"), dict):
         tree[Name.of("commanderView")] = [copy.deepcopy(src["commanderView"])]
         added.append("commanderView(aimModeAvailable)")
+    elif isinstance(cv0, dict) and not W.gv(cv0, "aimModeAvailable"):
+        # 已有 commanderView 但车长瞄准没开 → 注入时补上；否则「已注入」但回读仍算未装（勾了关不掉）
+        W.set_bool(cv0, "aimModeAvailable", True)
+        added.append("commanderView(aimModeAvailable=true)")
     # 2) 车长能当炮手用（tank_crew/commander 的 role 含 tank_gunner）
     crew = W.first(tree, "tank_crew")
     if isinstance(crew, dict):
@@ -495,6 +500,37 @@ def equipped(tree, key):
         return g is not None and W.first(g, "power_system_dm") is not None
     if key == "ballistic_computer":
         return any(W.first(tree, f) is not None for f in BALLISTIC_FLAGS)
+    if key == "ircm":
+        # 光电对抗 = 顶层 counterMeasures（_inj_ircm/_rm_ircm 就是加/删这一块）
+        return W.first(tree, "counterMeasures") is not None
+    if key == "fire_control":
+        # 火控组合 = 稳定器 + 激光测距（+ 火控内部件）。_rm_fire_control 删的是
+        # gunStabilizer 与 modern_tank_laser_rangefinder，所以按这两样回读。
+        w = main_weapon(tree)
+        mods = W.first(tree, "modifications")
+        has_stab = w is not None and W.first(w, "gunStabilizer") is not None
+        has_laser = isinstance(mods, dict) and \
+            W.first(mods, "modern_tank_laser_rangefinder") is not None
+        g = dm_group(tree) or power_group(tree)
+        has_fc = isinstance(g, dict) and W.first(g, "fire_control_system_dm") is not None
+        return bool(has_laser and (has_stab or has_fc))
+    if key == "auto_track":
+        # 车长瞄准 = commanderView 且 aimModeAvailable；个别老车注入时只加到
+        # tank_crew/commander 的 role（没有 commanderView 可注入），回读也要认，
+        # 否则「注入成功但复选框永远不勾」→ 关不掉。
+        cv = W.first(tree, "commanderView")
+        if isinstance(cv, dict) and bool(W.gv(cv, "aimModeAvailable")):
+            return True
+        crew = W.first(tree, "tank_crew")
+        cmdr = W.first(crew, "commander") if isinstance(crew, dict) else None
+        if isinstance(cmdr, dict):
+            roles = [str(r) for r in (cmdr.get(Name.of("role")) or [])]
+            return "tank_gunner" in roles
+        return False
+    if key == "radar":
+        # 防空车雷达 = sensors 块（_inj_radar 注入；_rm_radar 整块删掉）
+        return (W.first(tree, "sensors") is not None
+                or W.first(tree, "radarAnimVar") is not None)
     return False
 
 
@@ -534,6 +570,33 @@ def detail(tree, key):
     if key == "ballistic_computer":
         on = [f for f in BALLISTIC_FLAGS if W.first(tree, f) is not None]
         return "未装" if not on else "已开：" + "、".join(on)
+    if key == "ircm":
+        cm = W.first(tree, "counterMeasures")
+        if not isinstance(cm, dict):
+            return "未装"
+        names = [str(k) for k in cm.keys() if isinstance(W.first(cm, k), dict)]
+        return "已装：counterMeasures" + ("（" + "、".join(names) + "）" if names else "")
+    if key == "fire_control":
+        w = main_weapon(tree)
+        mods = W.first(tree, "modifications")
+        has_stab = w is not None and W.first(w, "gunStabilizer") is not None
+        has_laser = isinstance(mods, dict) and \
+            W.first(mods, "modern_tank_laser_rangefinder") is not None
+        if not (has_stab or has_laser):
+            return "未装"
+        return "已开：" + "、".join([n for n, ok in
+                                    (("稳定器", has_stab), ("激光测距", has_laser)) if ok])
+    if key == "auto_track":
+        cv = W.first(tree, "commanderView")
+        if not isinstance(cv, dict):
+            return "未装"
+        return "已装：车长瞄准" + ("（aimModeAvailable）" if W.gv(cv, "aimModeAvailable") else "")
+    if key == "radar":
+        sens = W.first(tree, "sensors")
+        if not isinstance(sens, dict):
+            return "未装"
+        n = len([s for s in (W.all_of(sens, "sensor") or []) if isinstance(s, dict)])
+        return "已装：sensors（%d 个 sensor）" % n
     return ""
 
 

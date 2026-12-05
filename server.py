@@ -1,4 +1,4 @@
-﻿"""WT 改模工具 —— 本地网页版服务端（端口 8850）。
+"""WT 改模工具 —— 本地网页版服务端（端口 8850）。
 
 启动（独立进程，不要占用终端）：
   Start-Process "<游戏目录>\\runtime\\python\\python.exe" -ArgumentList '"<工具目录>\\server.py"' -WindowStyle Hidden
@@ -19,16 +19,53 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, unquote, parse_qs
 from pathlib import Path
 
+# ---------------------------------------------------------------- 日志编码兜底（必须在任何 print 之前）
+# 载具名里可能出现 GBK 编不出来的字符（例如 ▀ U+2580、假名、西里尔…）。
+# 只要 stdout 不是真控制台而是**管道/文件**（隐藏窗口重定向、cmd `> log`、Git Bash 管道、任务计划），
+# print 就会抛 UnicodeEncodeError；而 boot 是在后台线程里跑的 → 线程直接终止 → ready 永远 false。
+# 这里把两个标准流都改成 UTF-8 + replace：编不出来的字符变 ?，绝不再抛异常。
+for _stream_name in ("stdout", "stderr"):
+    _stream = getattr(sys, _stream_name, None)
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass                                  # 某些宿主（pythonw / 自定义重定向对象）没有 reconfigure
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import wtlib as W
-import gameloc
-import names as N
-import meshsrv as MESH
-import bulletclass as BC
-import devices as DEV
-import avionics as AV
-import integrity as INTEG
-from blk.types import Name, Float, Int, Str, Bool
+# 依赖模块在 import 期就要解析游戏目录（gameloc.GAME）。找不到时 gameloc 抛
+# GameNotFound（**不再 import 期 sys.exit**）——这里统一接住、打中文提示、退出码 2。
+try:
+    import gameloc
+    import wtlib as W
+    import names as N
+    import meshsrv as MESH
+    import bulletclass as BC
+    import devices as DEV
+    import avionics as AV
+    import integrity as INTEG
+    from blk.types import Name, Float, Int, Str, Bool
+except Exception as _import_err:                      # 典型：找不到游戏目录
+    _msg = str(_import_err) or repr(_import_err)
+    _is_gamenotfound = False
+    try:
+        _gl = sys.modules.get("gameloc")
+        _is_gamenotfound = bool(_gl is not None and isinstance(_import_err, _gl.GameNotFound))
+    except Exception:
+        pass
+    if not _is_gamenotfound:                          # 其它 import 错误：保留前 3 行栈便于排障
+        import traceback as _tb
+        _msg = _msg + "\n" + _tb.format_exc(limit=3)
+    try:
+        print("=" * 62)
+        print(_msg)
+        print("=" * 62)
+    except Exception:
+        pass
+    try:
+        sys.stderr.write(_msg + "\n")
+    except Exception:
+        pass
+    sys.exit(2)
 
 # ---------------------------------------------------------------- 3D 预览缓存上限
 # 用户要求：「3D 就存 5 个（这玩意应该挺占存储的）」。
@@ -233,9 +270,65 @@ def _normalize_ammo_mod_entry(e, fallback_max=None):
 
 # ---- 全局数值校验：拒绝 NaN/Inf/超大值，防「改坏数据把游戏改崩」
 _MAX_NUM = 1e8   # 绝对值上限（超过必然不是真实游戏数据，如装甲 1e20、马力 -1e9）
+
+# P1-8：字段级区间。**只提醒、不拒绝**（超出区间照样写，只回 warn + 前端标黄），
+# 避免「合法但夸张」的数值被拦成 bug 报告；NaN/Inf/1e8 仍然硬拒（见下面 chk）。
+# 区间来源：本机归档实测分布（1384 坦克 + 3890 载具）× 合理倍率，覆盖高频字段。
+FIELD_RANGES = {
+    "armorThickness": (0.0, 1500.0, "装甲厚度（mm）"),
+    "armorEffectiveThicknessMax": (0.0, 3000.0, "有效厚度上限（mm）"),
+    "armorQuality": (0.05, 60.0, "装甲抗穿系数"),
+    "armorThicknessMax": (0.0, 3000.0, "厚度上限（mm）"),
+    "hp": (1.0, 4000.0, "结构 HP"),
+    "mass": (0.01, 60000.0, "质量（kg）"),
+    "massEnd": (0.01, 60000.0, "末段质量（kg）"),
+    "horsePower": (50.0, 5000.0, "马力"),
+    "maxRPM": (300.0, 12000.0, "最高转速（RPM）"),
+    "maxSpeed": (10.0, 500.0, "极速（km/h）"),
+    "speed": (0.0, 300.0, "速度（m/s）"),
+    "elevationSpeed": (0.2, 60.0, "俯仰速度（度/秒）"),
+    "azimuthSpeed": (0.2, 180.0, "方向机速度（度/秒）"),
+    "reloadTime": (0.2, 180.0, "装填/换弹时间（秒）"),
+    "shotFreq": (0.001, 6000.0, "射击频率（发/秒）"),
+    "caliber": (0.001, 0.8, "口径（m）"),
+    "startSpeed": (0.0, 4000.0, "初速（m/s）"),
+    "endSpeed": (5.0, 4000.0, "末速（m/s）"),
+    "maxDistance": (10.0, 80000.0, "最大距离（m）"),
+    "bullets": (1.0, 8000.0, "弹药数"),
+    "ammoCount": (1.0, 8000.0, "备弹数"),
+    "maxCount": (1.0, 400.0, "备弹组上限"),
+    "force": (0.0, 400000.0, "推力（N）"),
+    "explosiveMass": (0.0, 2000.0, "装药质量（kg TNT 当量）"),
+    "timeFire": (0.0, 120.0, "动力段时长（秒）"),
+    "dragCx": (0.0, 5.0, "阻力系数（0 表示无阻力）"),
+    "CxK": (0.0, 50.0, "阻力系数 K"),
+    "armorPenetration": (0.0, 1500.0, "穿深（mm）"),
+}
+
+
 def _validate_change(ch):
-    """遍历一批改动里的所有数值字段，拒绝 NaN/Inf 与异常大值。"""
+    """遍历一批改动里的所有数值字段：NaN/Inf/异常大值**硬拒**；字段级区间越界**只收 warn**。
+
+    返回 warnings 列表（每条是给玩家看的一句话）。"""
     import math
+    warns = []
+    warn_fields = []
+
+    def _warn(field, val, where):
+        spec = FIELD_RANGES.get(str(field))
+        if not spec:
+            return
+        lo, hi, label = spec
+        try:
+            fv = float(val)
+        except Exception:
+            return
+        if fv < lo or fv > hi:
+            warns.append("%s 超出常见范围 %s~%s（当前 %s）——已写入，如游戏内异常请核对"
+                         % (label, _fmt(lo), _fmt(hi), _fmt(fv)))
+            if str(field) not in warn_fields:
+                warn_fields.append(str(field))
+
     def chk(v, where):
         # 前端 collectChanges() 提交的数值大多是「字符串」（input.value），必须先按数字解析再校验，
         # 否则 "1e20" / "-5" 这类字符串会直接绕过校验进内存树。
@@ -253,6 +346,7 @@ def _validate_change(ch):
                 raise ValueError(f"{where} 不是有效数值（NaN/Inf）")
             if abs(fv) > _MAX_NUM:
                 raise ValueError(f"{where} 数值过大（{v}），已拒绝写入，避免改崩游戏")
+            _warn(where.rsplit(".", 1)[-1].split("[")[0], fv, where)
             return
         if not isinstance(v, (int, float)):
             return
@@ -260,6 +354,7 @@ def _validate_change(ch):
             raise ValueError(f"{where} 不是有效数值（NaN/Inf）")
         if abs(v) > _MAX_NUM:
             raise ValueError(f"{where} 数值过大（{v}），已拒绝写入，避免改崩游戏")
+        _warn(where.rsplit(".", 1)[-1].split("[")[0], v, where)
     for k, v in ch.items():
         if k in ("unit", "kind", "tag"):
             continue
@@ -277,6 +372,16 @@ def _validate_change(ch):
                     chk(xv, f"{k}.{kk}")
         else:
             chk(v, k)
+    return warns, warn_fields
+
+
+def _fmt(x):
+    """数值友好显示（整数不带小数点）。"""
+    try:
+        f = float(x)
+        return str(int(f)) if abs(f - int(f)) < 1e-9 else ("%.4g" % f)
+    except Exception:
+        return str(x)
 
 
 # ---- 钢针（APFSDS）Lanz-Odermatt 穿深模型 ----
@@ -574,10 +679,30 @@ MSG = []          # 页脚滚动日志
 
 
 def note(msg):
+    """页脚滚动日志 + 控制台输出。
+
+    绝不能因为日志编码问题影响业务：stdout 被重定向成 GBK 管道/文件时，
+    `▀` 之类的字符会让 print 抛 UnicodeEncodeError；这里兜底吞掉，只放弃这一行日志。
+    """
     line = f"{time.strftime('%H:%M:%S')} {msg}"
-    MSG.append(line)
-    del MSG[:-200]
-    print(line, flush=True)
+    try:
+        MSG.append(line)
+        del MSG[:-200]
+    except Exception:
+        pass
+    try:
+        print(line, flush=True)
+    except Exception:
+        try:
+            sys.stderr.write(line + "\n")
+        except Exception:
+            pass
+    # 双写滚动文件日志（P1-6）：控制台编码/重定向出问题时，磁盘上仍有完整记录
+    try:
+        if LOGGER is not None:
+            LOGGER.info(line)
+    except Exception:
+        pass
 
 
 # ================================================================ 只读数据磁盘缓存 + 同步进度
@@ -594,8 +719,98 @@ def note(msg):
 #     代码或数据一变，指纹就对不上 → 自动重建并覆盖缓存。
 TOOL_DIR = Path(__file__).resolve().parent
 CACHE_DIR = TOOL_DIR / "cache"        # 只读产物缓存（.gitignore 已忽略）
-CACHE_VER = 1                          # 改了任一视图的构建逻辑就 +1（强制全量重建一次）
+CACHE_VER = 2                          # 改了任一视图的构建逻辑就 +1（强制全量重建一次；2 = 弹药目录加 twin 字段）
 MEMBER_VER = 1                         # 单个炮文件解析结果（按成员内容 sha1 存）的格式版本
+
+# ---------------------------------------------------------------- API 内部错误：日志 + 短错误码
+# 500 不再把完整 traceback 塞回前端（会泄露本地绝对路径/源码片段，也没人看得懂）：
+# 只回 {"error": "内部错误（id=xxxxxxxx）", "id": ..., "log": ...}，完整 traceback 落到本文件。
+ERRLOG = TOOL_DIR / "_server_errors.log"
+API_DEBUG = (os.environ.get("WT_DEBUG") == "1")   # 环境变量强制调试（排障用）
+ERRLOG_MAX = 512 * 1024                           # 超过就轮转一份 .1（避免无限长）
+
+# ---------------------------------------------------------------- 落盘日志（P1-6）
+# MSG 只是内存 200 行环形缓冲：P0-3 那种「boot 线程被日志编码打死」的情况，
+# 磁盘上一点证据都没有。这里再挂一个滚动文件日志：4 MB × 5 份，UTF-8 + 替换坏字符。
+LOG_DIR = TOOL_DIR / "logs"
+LOG_FILE = LOG_DIR / "server.log"
+LOGGER = None
+try:
+    import logging
+    from logging.handlers import RotatingFileHandler
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
+    LOGGER = logging.getLogger("wtmodtool")
+    LOGGER.setLevel(logging.INFO)
+    LOGGER.propagate = False
+    if not LOGGER.handlers:
+        try:
+            _lh = RotatingFileHandler(str(LOG_FILE), maxBytes=4 * 1024 * 1024,
+                                      backupCount=5, encoding="utf-8", errors="replace",
+                                      delay=True)
+        except TypeError:      # 老 Python 的 FileHandler 不认 errors=
+            _lh = RotatingFileHandler(str(LOG_FILE), maxBytes=4 * 1024 * 1024,
+                                      backupCount=5, encoding="utf-8", delay=True)
+        _lh.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+        LOGGER.addHandler(_lh)
+except Exception:
+    LOGGER = None
+
+
+def _err_id():
+    return hashlib.sha1(("%s-%s-%s" % (time.time(), os.getpid(), threading.get_ident()))
+                        .encode("utf-8")).hexdigest()[:8]
+
+
+def log_exception(eid, where, tb):
+    """把完整 traceback 写到 _server_errors.log（UTF-8，编不出来就替换，绝不因日志再抛异常）。"""
+    try:
+        if ERRLOG.is_file() and ERRLOG.stat().st_size > ERRLOG_MAX:
+            try:
+                os.replace(ERRLOG, ERRLOG.with_name(ERRLOG.name + ".1"))
+            except Exception:
+                pass
+        with open(ERRLOG, "a", encoding="utf-8", errors="replace") as f:
+            f.write("\n===== %s  id=%s  %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), eid, where))
+            f.write(tb or "")
+            f.write("\n")
+    except Exception:
+        pass
+    # 同一份 traceback 也进滚动日志（P1-6）：_server_errors.log 只留最近一次轮转范围，
+    # 长期证据在 logs/server.log* 里。
+    try:
+        if LOGGER is not None:
+            LOGGER.error("内部错误 id=%s %s\n%s", eid, where, tb or "")
+    except Exception:
+        pass
+
+
+def api_error_payload(e, where="", debug=False):
+    """构造 500 响应体：默认简短，debug=True（?debug=1 / WT_DEBUG=1）才带 trace。"""
+    eid = _err_id()
+    tb = traceback.format_exc()
+    log_exception(eid, where, tb if tb and tb.strip() != "NoneType: None" else repr(e))
+    body = {"error": "内部错误（id=%s）——详情见工具目录 %s「设置 → 查看错误日志」"
+                      % (eid, ERRLOG.name),
+            "id": eid, "log": ERRLOG.name}
+    if debug:
+        body["detail"] = "%s: %s" % (type(e).__name__, e)
+        body["trace"] = tb[-4000:]
+    return body
+
+
+def read_error_log_tail(limit=120):
+    """读 _server_errors.log 的尾部若干行（给「设置 → 查看错误日志」用）。"""
+    try:
+        if not ERRLOG.is_file():
+            return []
+        data = ERRLOG.read_bytes()
+        if len(data) > 256 * 1024:
+            data = data[-256 * 1024:]
+        txt = data.decode("utf-8", "replace")
+        lines = txt.splitlines()
+        return lines[-max(1, min(int(limit or 120), 1000)):]
+    except Exception:
+        return []
 
 _SERVER_SIG = None
 _CATALOG = None
@@ -1310,7 +1525,11 @@ class Store:
         self._meta = {}
         self._wc = {}             # wpcost 小写键 → 实际键
         self.meta = {"done": 0, "total": 0, "running": False}
-        self.busy = None          # 正在跑的长任务
+        self.busy = None          # 正在跑的长任务（只是给人看的状态标记，**不是锁**）
+        # 装机/回滚互斥锁：busy 只是状态标记，两个并发 /api/install 会同时跑 Installer.run()，
+        # 同时解包+替换 aces/char 与清单 → 容器和 client-build.json 摘要对不上 → 客户端起不来。
+        # 用非阻塞锁把「并发装机」变成明确报错（P0-1）。
+        self._op_lock = threading.Lock()
         self.progress = []
         self.last_install = None
         self._mats = None         # 装甲材质名缓存（/api/materials）
@@ -3847,6 +4066,13 @@ class Store:
             item["iconType"] = self.icon_category_icon(cat)
         # 炸弹细分：铁炸弹（自由落体）/ 制导炸弹；再带集束/火箭助推/核弹/深水炸弹标记
         item["bombClass"], item["bombFlags"] = _bomb_class(gun, rel, cat)
+        # 字节相同的 _default 双胞胎：游戏按挂载各挑一个用，改一个不会影响另一个。
+        # 工具会**一起写**（见 apply 的 rocket/bomb/seeker/ref_weapon_dragcx），
+        # 卡片上标出来，玩家才知道自己改的是"两个一模一样的文件"。
+        try:
+            item["twin"] = [t.rsplit("/", 1)[-1] for t in self._twin_weapon_rels(rel)]
+        except Exception:
+            item["twin"] = []
         # 玩家自制武器：标出「游戏内是否已挂载」。只生成不挂载 = 游戏里看不到（不是安装失败）
         if cat == "mod":
             _rel_l = rel.lower()
@@ -6089,6 +6315,54 @@ class Store:
             raise KeyError(f"炮文件不存在：{blk}")
         return rel, self.aces.load(rel)
 
+    def _twin_weapon_rels(self, rel):
+        """同一份武器经常存成两个**字节完全相同**的文件：`<name>.blk` 和 `<name>_default.blk`。
+        游戏按挂载/预设各挑一个用（例：AH-64A 的 m261 火箭巢 → us_hydra_70_m247.blk，
+        A-10C 的默认火箭巢 → us_hydra_70_m247_default.blk），而弹药目录里这两个条目
+        **显示名一模一样**。玩家只改了其中一个 → 另一个没变 → 「改了不生效」
+        （实测 166 个 *_default.blk 里 121 个与母体字节相同，含 97 个火箭）。
+        返回与 rel 字节相同的兄弟文件（不含 rel 本身）；改弹体字段时一起写，才是真的全局生效。
+        """
+        low = rel.lower()
+        if not low.startswith("gamedata/weapons/") or not low.endswith(".blk"):
+            return []
+        stem = rel[:-4]
+        if stem.lower().endswith("_default"):
+            cands = [stem[:-len("_default")] + ".blk"]      # 副本 → 母体
+        else:
+            cands = [stem + "_default.blk"]                 # 母体 → 副本
+        try:
+            mine = self.aces.member_bytes(rel)
+        except Exception:
+            return []
+        out = []
+        for c in cands:
+            try:
+                r = self.aces.resolve(c)
+                if not r or self.aces.member_bytes(r) != mine:
+                    continue
+            except Exception:
+                continue
+            out.append(r)
+        return out
+
+    def _mirror_weapon_edit(self, twins, fn, payload, kind_note):
+        """把同一份改动同步写到字节相同的副本文件上。返回写入的旁支路径列表。
+
+        fn(tree, payload) 是对单个 tree 施加改动的函数（返回 wrote 列表/值）。
+        """
+        done = []
+        for t_rel in twins or []:
+            try:
+                t_tree = self.aces.load(t_rel)
+                if fn(t_tree, payload) is None:
+                    continue
+                self.aces.put(t_rel, t_tree)
+                done.append(t_rel)
+            except Exception:
+                continue          # 副本结构与母体不一致时跳过（不挡住主文件写入）
+        return done
+
     def _belt(self, gun, belt_id):
         for b in W.gun_belts(gun):
             if b["id"] == belt_id:
@@ -6392,13 +6666,21 @@ class Store:
     # ---------------- 写：一批改动
     def apply(self, payload):
         results = []
+        warns_all = []                  # P1-8：字段级区间提醒（不拒绝写入，前端标黄/提示）
+        fields_all = []
         with self._pending_lock:        # 与「待改动明细」互斥：明细不会读到改到一半的树
             for ch in payload.get("changes") or []:
                 k = ch.get("kind")
                 try:
-                    _validate_change(ch)   # 先做数值合理性校验，NaN/Inf/超大值直接拒绝
+                    warns, warn_fields = _validate_change(ch)   # 越界只收 warn（不拒绝）
                     r = self._apply_one(k, ch)
-                    results.append({"kind": k, "ok": True, **(r or {})})
+                    row = {"kind": k, "ok": True, **(r or {})}
+                    if warns:
+                        row["warnings"] = warns
+                        row["warnFields"] = warn_fields
+                        warns_all.extend(warns)
+                        fields_all.extend(warn_fields)
+                    results.append(row)
                 except Exception as e:
                     results.append({"kind": k, "ok": False, "error": str(e)})
             self._pending_cache.clear()     # 内存树变了 → 待改动明细缓存全部作废（下次打开面板重算）
@@ -6409,1446 +6691,1387 @@ class Store:
             # 磁盘缓存也要删：归档指纹没变（改动还在内存），不删就会读回旧结果
             _cache_drop("ammo_library", "ammo_catalog")
             MESH.clear()            # 3D 网格几何缓存 + 响应字节缓存作废（装甲/模型已变）
-        return {"ok": all(r["ok"] for r in results), "results": results,
-                "dirty": {p.key: p.dirty() for p in self.packages if p.edited}}
+        out = {"ok": all(r["ok"] for r in results), "results": results,
+               "dirty": {p.key: p.dirty() for p in self.packages if p.edited}}
+        if warns_all:
+            out["warnings"] = warns_all      # P1-8：整批提示（前端 toast + 标黄）
+            out["warnFields"] = sorted(set(fields_all))
+        return out
+
+
+    # P1-1：kind → 方法名 注册表（按原 _apply_one 里的顺序登记；未知 kind 仍报同一个错）
+    _KIND_METHODS = {
+        "br": "_kind_br",
+        "armor": "_kind_armor",
+        "armor_group": "_kind_armor_group",
+        "smoke_grenade": "_kind_smoke_grenade",
+        "smoke_cannon": "_kind_smoke_cannon",
+        "weapon_pitch": "_kind_weapon_pitch",
+        "smoke_engine": "_kind_smoke_engine",
+        "era_batch": "_kind_era_batch",
+        "air_engine": "_kind_air_engine",
+        "ballistic_flag": "_kind_ballistic_flag",
+        "air_autotune": "_kind_air_autotune",
+        "air_tw": "_kind_air_tw",
+        "engine": "_kind_engine",
+        "turret": "_kind_turret",
+        "optics": "_kind_optics",
+        "transmission": "_kind_transmission",
+        "air_part": "_kind_air_part",
+        "air_material": "_kind_air_material",
+        "air_aero": "_kind_air_aero",
+        "air_fuel": "_kind_air_fuel",
+        "bullet": "_kind_bullet",
+        "dart_pen": "_kind_dart_pen",
+        "bullet_mult": "_kind_bullet_mult",
+        "belt_mag": "_kind_belt_mag",
+        "custom_weapon": "_kind_custom_weapon",
+        "new_belt": "_kind_new_belt",
+        "weapon_mag": "_kind_weapon_mag",
+        "ammo_count": "_kind_ammo_count",
+        "sum_weapons": "_kind_sum_weapons",
+        "payload": "_kind_payload",
+        "new_bullet": "_kind_new_bullet",
+        "rocket": "_kind_rocket",
+        "bomb": "_kind_bomb",
+        "seeker": "_kind_seeker",
+        "container_dragcx": "_kind_container_dragcx",
+        "ref_weapon_dragcx": "_kind_ref_weapon_dragcx",
+        "countermeasure": "_kind_countermeasure",
+        "vehicle_economy": "_kind_vehicle_economy",
+        "tech_tree_add": "_kind_tech_tree_add",
+        "tech_tree_remove": "_kind_tech_tree_remove",
+        "cross_nation_fix_tree": "_kind_cross_nation_fix_tree",
+        "change_country": "_kind_change_country",
+        "change_country_restore": "_kind_change_country_restore",
+        "cross_nation_copy": "_kind_cross_nation_copy",
+        "cross_nation_remove": "_kind_cross_nation_remove",
+        "hardpoint_add_ammo": "_kind_hardpoint_add_ammo",
+        "hardpoint_remove_ammo": "_kind_hardpoint_remove_ammo",
+        "hardpoint_replace": "_kind_hardpoint_replace",
+        "rack_set_ammo": "_kind_rack_set_ammo",
+        "bullet_add": "_kind_bullet_add",
+        "bullet_remove": "_kind_bullet_remove",
+        "ammo_variant_add": "_kind_ammo_variant_add",
+        "ammo_variant_remove": "_kind_ammo_variant_remove",
+        "explosive_type": "_kind_explosive_type",
+        "overheat": "_kind_overheat",
+        "weapon_reload": "_kind_weapon_reload",
+        "ammo_unlock": "_kind_ammo_unlock",
+        "electronics": "_kind_electronics",
+        "aps": "_kind_aps",
+        "devices": "_kind_devices",
+        "avionics": "_kind_avionics",
+        "cm_kit": "_kind_cm_kit",
+    }
 
     def _apply_one(self, kind, ch):
-        if kind == "br":
-            """分房权重：直接改 data/unit-catalog.json（明文 JSON，不走 vromfs）。"""
-            return _write_catalog_br(ch["unit"], {
-                "rank": ch.get("rank"),
-                "battleRating": ch.get("battleRating"),
-                "arcade": ch.get("arcade"),
-                "realistic": ch.get("realistic"),
-                "simulator": ch.get("simulator"),
-            })
+        """按 kind 分发到对应 _kind_<x> 方法（P1-1 拆分；每条分支的代码原样搬过去，语义零变化）。"""
+        name = self._KIND_METHODS.get(kind)
+        if name is None:
+            raise KeyError(f"未知改动类型 {kind}")
+        return getattr(self, name)(ch)
 
-        if kind == "armor":
-            rel, t = self._unit_tree(ch["unit"])
-            dmg = W.first(t, "DamageParts")
-            n = 0
-            for it in ch.get("items") or []:
-                g = W.first(dmg, it["group"])
-                if not isinstance(g, dict):
-                    raise KeyError(f"分组不存在 {it['group']}")
-                p = W.first(g, it["name"])
-                if not isinstance(p, dict):
-                    raise KeyError(f"部件不存在 {it['group']}/{it['name']}")
-                for f, key in (("thickness", "armorThickness"), ("quality", "armorQuality"),
-                               ("max", "armorEffectiveThicknessMax"), ("hp", "hp"),
-                               ("ke", "genericArmorQuality"), ("ce", "cumulativeArmorQuality"),
-                               ("keEra", "kineticProtectionEquivalent"), ("ceEra", "cumulativeProtectionEquivalent")):
-                    if it.get(f) not in (None, ""):
-                        W.set_float(p, key, float(it[f]))
-                if it.get("class"):
-                    W.set_str(p, "armorClass", it["class"])
-                n += 1
-            self.aces.put(rel, t)
-            return {"wrote": n, "blk": rel}
+    def _kind_br(self, ch):
+        """分房权重：直接改 data/unit-catalog.json（明文 JSON，不走 vromfs）。"""
+        return _write_catalog_br(ch["unit"], {
+            "rank": ch.get("rank"),
+            "battleRating": ch.get("battleRating"),
+            "arcade": ch.get("arcade"),
+            "realistic": ch.get("realistic"),
+            "simulator": ch.get("simulator"),
+        })
 
-        if kind == "armor_group":
-            rel, t = self._unit_tree(ch["unit"])
-            dmg = W.first(t, "DamageParts")
-            g = W.first(dmg, ch["group"])
+    def _kind_armor(self, ch):
+        rel, t = self._unit_tree(ch["unit"])
+        dmg = W.first(t, "DamageParts")
+        n = 0
+        for it in ch.get("items") or []:
+            g = W.first(dmg, it["group"])
             if not isinstance(g, dict):
-                raise KeyError(f"分组不存在 {ch['group']}")
+                raise KeyError(f"分组不存在 {it['group']}")
+            p = W.first(g, it["name"])
+            if not isinstance(p, dict):
+                raise KeyError(f"部件不存在 {it['group']}/{it['name']}")
             for f, key in (("thickness", "armorThickness"), ("quality", "armorQuality"),
                            ("max", "armorEffectiveThicknessMax"), ("hp", "hp"),
                            ("ke", "genericArmorQuality"), ("ce", "cumulativeArmorQuality"),
                            ("keEra", "kineticProtectionEquivalent"), ("ceEra", "cumulativeProtectionEquivalent")):
-                if ch.get(f) not in (None, ""):
-                    W.set_float(g, key, float(ch[f]))
-            if ch.get("class"):
-                W.set_str(g, "armorClass", ch["class"])
-            self.aces.put(rel, t)
-            return {"blk": rel}
+                if it.get(f) not in (None, ""):
+                    W.set_float(p, key, float(it[f]))
+            if it.get("class"):
+                W.set_str(p, "armorClass", it["class"])
+            n += 1
+        self.aces.put(rel, t)
+        return {"wrote": n, "blk": rel}
 
-        if kind == "smoke_grenade":
-            """抛射烟雾弹：数量/齐射（车载 Weapon），范围/时长/激活延迟（发射器 blk，clone 成 _user）。"""
-            rel, t = self._unit_tree(ch["unit"])
-            mods = W.first(t, "modifications")
-            sm = W.first(mods, "tank_smoke_screen_system_mod") if isinstance(mods, dict) else None
-            if not isinstance(sm, dict):
-                raise KeyError("该车没有抛射烟雾弹（tank_smoke_screen_system_mod）")
-            eff = W.first(sm, "effects")
-            cw = W.first(eff, "commonWeapons") if isinstance(eff, dict) else None
-            weapon = None
-            for wn in W.all_of(cw, "Weapon") if isinstance(cw, dict) else []:
-                if isinstance(wn, dict) and (W.gvt(wn, "triggerGroup") or "").lower() == "smoke":
-                    weapon = wn
-                    break
-            if weapon is None:
-                raise KeyError("找不到 triggerGroup=smoke 的武器条目")
-            wrote = []
-            for f in ("count", "salvo", "salvoDelay"):
-                key = "bullets" if f == "count" else f
-                if ch.get(f) not in (None, ""):
-                    W.set_int(weapon, key, int(float(ch[f])))
-                    wrote.append(f)
-            if any(ch.get(f) not in (None, "") for f in ("smokeShellRad", "smokeTime", "smokeActivateTime")):
-                cur_blk = W.gvt(weapon, "blk") or ""
-                new_rel = self._clone_weapon_blk(cur_blk)
-                W.set_str(weapon, "blk", new_rel)
-                lt = self.aces.load(new_rel)
-                rk = W.first(lt, "rocket")
-                if not isinstance(rk, dict):
-                    raise KeyError("发射器没有 rocket 块")
-                for f, key in (("smokeShellRad", "smokeShellRad"), ("smokeTime", "smokeTime"),
-                               ("smokeActivateTime", "smokeActivateTime")):
-                    if ch.get(f) not in (None, ""):
-                        W.set_float(rk, key, float(ch[f]))
-                        wrote.append(f)
-                self.aces.put(new_rel, lt)
-            self.aces.put(rel, t)
-            return {"wrote": wrote, "blk": rel}
+    def _kind_armor_group(self, ch):
+        rel, t = self._unit_tree(ch["unit"])
+        dmg = W.first(t, "DamageParts")
+        g = W.first(dmg, ch["group"])
+        if not isinstance(g, dict):
+            raise KeyError(f"分组不存在 {ch['group']}")
+        for f, key in (("thickness", "armorThickness"), ("quality", "armorQuality"),
+                       ("max", "armorEffectiveThicknessMax"), ("hp", "hp"),
+                       ("ke", "genericArmorQuality"), ("ce", "cumulativeArmorQuality"),
+                       ("keEra", "kineticProtectionEquivalent"), ("ceEra", "cumulativeProtectionEquivalent")):
+            if ch.get(f) not in (None, ""):
+                W.set_float(g, key, float(ch[f]))
+        if ch.get("class"):
+            W.set_str(g, "armorClass", ch["class"])
+        self.aces.put(rel, t)
+        return {"blk": rel}
 
-        if kind == "smoke_cannon":
-            """炮射烟雾弹：主炮 blk clone 成 _user 后改 [改装名].bullet 的范围/时长/数量。"""
-            rel, t = self._unit_tree(ch["unit"])
-            wpn = W.first(W.first(t, "commonWeapons"), "Weapon")
-            if not isinstance(wpn, dict):
-                raise KeyError("没有主炮")
-            cur_blk = W.gvt(wpn, "blk") or ""
+    def _kind_smoke_grenade(self, ch):
+        """抛射烟雾弹：数量/齐射（车载 Weapon），范围/时长/激活延迟（发射器 blk，clone 成 _user）。"""
+        rel, t = self._unit_tree(ch["unit"])
+        mods = W.first(t, "modifications")
+        sm = W.first(mods, "tank_smoke_screen_system_mod") if isinstance(mods, dict) else None
+        if not isinstance(sm, dict):
+            raise KeyError("该车没有抛射烟雾弹（tank_smoke_screen_system_mod）")
+        eff = W.first(sm, "effects")
+        cw = W.first(eff, "commonWeapons") if isinstance(eff, dict) else None
+        weapon = None
+        for wn in W.all_of(cw, "Weapon") if isinstance(cw, dict) else []:
+            if isinstance(wn, dict) and (W.gvt(wn, "triggerGroup") or "").lower() == "smoke":
+                weapon = wn
+                break
+        if weapon is None:
+            raise KeyError("找不到 triggerGroup=smoke 的武器条目")
+        wrote = []
+        for f in ("count", "salvo", "salvoDelay"):
+            key = "bullets" if f == "count" else f
+            if ch.get(f) not in (None, ""):
+                W.set_int(weapon, key, int(float(ch[f])))
+                wrote.append(f)
+        if any(ch.get(f) not in (None, "") for f in ("smokeShellRad", "smokeTime", "smokeActivateTime")):
+            cur_blk = W.gvt(weapon, "blk") or ""
             new_rel = self._clone_weapon_blk(cur_blk)
-            W.set_str(wpn, "blk", new_rel)
-            ct = self.aces.load(new_rel)
-            mod_name = ch.get("modName") or ""
-            section = W.first(ct, mod_name)
-            if not isinstance(section, dict):
-                raise KeyError(f"主炮里没有 {mod_name} 弹种 section")
-            b = W.first(section, "bullet")
-            if not isinstance(b, dict):
-                raise KeyError(f"{mod_name} 没有 bullet 块")
-            wrote = []
+            W.set_str(weapon, "blk", new_rel)
+            lt = self.aces.load(new_rel)
+            rk = W.first(lt, "rocket")
+            if not isinstance(rk, dict):
+                raise KeyError("发射器没有 rocket 块")
             for f, key in (("smokeShellRad", "smokeShellRad"), ("smokeTime", "smokeTime"),
-                           ("smokeActivateTime", "smokeActivateTime"), ("bulletCount", "bulletCount")):
+                           ("smokeActivateTime", "smokeActivateTime")):
                 if ch.get(f) not in (None, ""):
-                    (W.set_int if key == "bulletCount" else W.set_float)(b, key, float(ch[f]))
+                    W.set_float(rk, key, float(ch[f]))
                     wrote.append(f)
-            self.aces.put(new_rel, ct)
-            self.aces.put(rel, t)
-            return {"wrote": wrote, "blk": rel, "cannonBlk": new_rel}
+            self.aces.put(new_rel, lt)
+        self.aces.put(rel, t)
+        return {"wrote": wrote, "blk": rel}
 
-        if kind == "weapon_pitch":
-            """火炮射界：commonWeapons/Weapon 的 limits.pitch / limits.yaw / limitsTable（随炮塔 yaw 分段）。"""
-            rel, t = self._unit_tree(ch["unit"])
-            wpn = W.first(W.first(t, "commonWeapons"), "Weapon")
-            if not isinstance(wpn, dict):
-                raise KeyError("没有主炮")
-            pitch = ch.get("pitch")
-            pmin = pmax = None
-            if isinstance(pitch, (list, tuple)) and len(pitch) >= 2:
-                pmin, pmax = pitch[0], pitch[1]
-            elif isinstance(pitch, dict):
-                pmin, pmax = pitch.get("min"), pitch.get("max")
-            if pmin in (None, "") or pmax in (None, ""):
-                raise KeyError("需要 pitch=[min,max] 或 {min,max}")
-            yaw = ch.get("yaw")
-            ymin = ymax = None
-            if isinstance(yaw, (list, tuple)) and len(yaw) >= 2:
-                ymin, ymax = yaw[0], yaw[1]
-            elif isinstance(yaw, dict):
-                ymin, ymax = yaw.get("min"), yaw.get("max")
-            W.set_weapon_pitch(wpn, float(pmin), float(pmax), ch.get("table"),
-                               None if ymin in (None, "") else float(ymin),
-                               None if ymax in (None, "") else float(ymax))
-            self.aces.put(rel, t)
-            return {"blk": rel, "pitch": [float(pmin), float(pmax)],
-                    "yaw": None if ymin is None else [float(ymin), float(ymax)]}
+    def _kind_smoke_cannon(self, ch):
+        """炮射烟雾弹：主炮 blk clone 成 _user 后改 [改装名].bullet 的范围/时长/数量。"""
+        rel, t = self._unit_tree(ch["unit"])
+        wpn = W.first(W.first(t, "commonWeapons"), "Weapon")
+        if not isinstance(wpn, dict):
+            raise KeyError("没有主炮")
+        cur_blk = W.gvt(wpn, "blk") or ""
+        new_rel = self._clone_weapon_blk(cur_blk)
+        W.set_str(wpn, "blk", new_rel)
+        ct = self.aces.load(new_rel)
+        mod_name = ch.get("modName") or ""
+        section = W.first(ct, mod_name)
+        if not isinstance(section, dict):
+            raise KeyError(f"主炮里没有 {mod_name} 弹种 section")
+        b = W.first(section, "bullet")
+        if not isinstance(b, dict):
+            raise KeyError(f"{mod_name} 没有 bullet 块")
+        wrote = []
+        for f, key in (("smokeShellRad", "smokeShellRad"), ("smokeTime", "smokeTime"),
+                       ("smokeActivateTime", "smokeActivateTime"), ("bulletCount", "bulletCount")):
+            if ch.get(f) not in (None, ""):
+                (W.set_int if key == "bulletCount" else W.set_float)(b, key, float(ch[f]))
+                wrote.append(f)
+        self.aces.put(new_rel, ct)
+        self.aces.put(rel, t)
+        return {"wrote": wrote, "blk": rel, "cannonBlk": new_rel}
 
-        if kind == "smoke_engine":
-            """引擎烟(ESS)：开关（增删 tank_engine_smoke_screen_system 空 mod）+ 顶层 smokeScreen* 参数。"""
-            rel, t = self._unit_tree(ch["unit"])
-            mods = W.first(t, "modifications")
-            if not isinstance(mods, dict):
-                mods = W.DictSection()
-                t[Name.of("modifications")] = [mods]
-            has = W.first(mods, "tank_engine_smoke_screen_system") is not None
-            if ch.get("enable") is True and not has:
-                mods[Name.of("tank_engine_smoke_screen_system")] = [W.copy.deepcopy(W.DictSection())]
-                has = True
-                # 首次启用：若顶层 smokeScreen* 缺失，补一套可用的默认值（对齐 t-72a 的 ESS）
-                if W.gv(t, "smokeScreenRad") is None:
-                    W.set_float(t, "smokeScreenRad", 12.0)
-                    W.set_float(t, "smokeScreenEffectTime", 7.0)
-                    W.set_float(t, "smokeScreenActivateTime", 5.0)
-                    W.set_str(t, "smokeScreenDmPart", "engine_dm")
-                    W.set_str(t, "smokeScreenFxType", "tank_smokescreen")
-                    W.set_str(t, "smokeScreenFx", "smokescreen_no_therm_small")
-            elif ch.get("enable") is False and has:
-                mods.pop(Name.of("tank_engine_smoke_screen_system"), None)
-            wrote = []
-            for f, key in (("rad", "smokeScreenRad"), ("effectTime", "smokeScreenEffectTime"),
-                           ("activateTime", "smokeScreenActivateTime")):
-                if ch.get(f) not in (None, ""):
-                    W.set_float(t, key, float(ch[f]))
-                    wrote.append(f)
-            self.aces.put(rel, t)
-            return {"wrote": wrote, "enabled": has, "blk": rel}
+    def _kind_weapon_pitch(self, ch):
+        """火炮射界：commonWeapons/Weapon 的 limits.pitch / limits.yaw / limitsTable（随炮塔 yaw 分段）。"""
+        rel, t = self._unit_tree(ch["unit"])
+        wpn = W.first(W.first(t, "commonWeapons"), "Weapon")
+        if not isinstance(wpn, dict):
+            raise KeyError("没有主炮")
+        pitch = ch.get("pitch")
+        pmin = pmax = None
+        if isinstance(pitch, (list, tuple)) and len(pitch) >= 2:
+            pmin, pmax = pitch[0], pitch[1]
+        elif isinstance(pitch, dict):
+            pmin, pmax = pitch.get("min"), pitch.get("max")
+        if pmin in (None, "") or pmax in (None, ""):
+            raise KeyError("需要 pitch=[min,max] 或 {min,max}")
+        yaw = ch.get("yaw")
+        ymin = ymax = None
+        if isinstance(yaw, (list, tuple)) and len(yaw) >= 2:
+            ymin, ymax = yaw[0], yaw[1]
+        elif isinstance(yaw, dict):
+            ymin, ymax = yaw.get("min"), yaw.get("max")
+        W.set_weapon_pitch(wpn, float(pmin), float(pmax), ch.get("table"),
+                           None if ymin in (None, "") else float(ymin),
+                           None if ymax in (None, "") else float(ymax))
+        self.aces.put(rel, t)
+        return {"blk": rel, "pitch": [float(pmin), float(pmax)],
+                "yaw": None if ymin is None else [float(ymin), float(ymax)]}
 
-        if kind == "era_batch":
-            """批量调整 ERA 爆反的 KE/CE：对勾选的 era_* 组批量写
-            kineticProtectionEquivalent（KE 等效 mm）/ cumulativeProtectionEquivalent（CE 等效 mm）。"""
-            rel, t = self._unit_tree(ch["unit"])
-            dmg = W.first(t, "DamageParts")
-            wrote = []
-            for gname in (ch.get("groups") or []):
-                g = W.first(dmg, gname)
-                if not isinstance(g, dict):
+    def _kind_smoke_engine(self, ch):
+        """引擎烟(ESS)：开关（增删 tank_engine_smoke_screen_system 空 mod）+ 顶层 smokeScreen* 参数。"""
+        rel, t = self._unit_tree(ch["unit"])
+        mods = W.first(t, "modifications")
+        if not isinstance(mods, dict):
+            mods = W.DictSection()
+            t[Name.of("modifications")] = [mods]
+        has = W.first(mods, "tank_engine_smoke_screen_system") is not None
+        if ch.get("enable") is True and not has:
+            mods[Name.of("tank_engine_smoke_screen_system")] = [W.copy.deepcopy(W.DictSection())]
+            has = True
+            # 首次启用：若顶层 smokeScreen* 缺失，补一套可用的默认值（对齐 t-72a 的 ESS）
+            if W.gv(t, "smokeScreenRad") is None:
+                W.set_float(t, "smokeScreenRad", 12.0)
+                W.set_float(t, "smokeScreenEffectTime", 7.0)
+                W.set_float(t, "smokeScreenActivateTime", 5.0)
+                W.set_str(t, "smokeScreenDmPart", "engine_dm")
+                W.set_str(t, "smokeScreenFxType", "tank_smokescreen")
+                W.set_str(t, "smokeScreenFx", "smokescreen_no_therm_small")
+        elif ch.get("enable") is False and has:
+            mods.pop(Name.of("tank_engine_smoke_screen_system"), None)
+        wrote = []
+        for f, key in (("rad", "smokeScreenRad"), ("effectTime", "smokeScreenEffectTime"),
+                       ("activateTime", "smokeScreenActivateTime")):
+            if ch.get(f) not in (None, ""):
+                W.set_float(t, key, float(ch[f]))
+                wrote.append(f)
+        self.aces.put(rel, t)
+        return {"wrote": wrote, "enabled": has, "blk": rel}
+
+    def _kind_era_batch(self, ch):
+        """批量调整 ERA 爆反的 KE/CE：对勾选的 era_* 组批量写
+        kineticProtectionEquivalent（KE 等效 mm）/ cumulativeProtectionEquivalent（CE 等效 mm）。"""
+        rel, t = self._unit_tree(ch["unit"])
+        dmg = W.first(t, "DamageParts")
+        wrote = []
+        for gname in (ch.get("groups") or []):
+            g = W.first(dmg, gname)
+            if not isinstance(g, dict):
+                continue
+            if ch.get("ke") not in (None, ""):
+                W.set_float(g, "kineticProtectionEquivalent", float(ch["ke"]))
+                wrote.append(f"{gname}/KE")
+            if ch.get("ce") not in (None, ""):
+                W.set_float(g, "cumulativeProtectionEquivalent", float(ch["ce"]))
+                wrote.append(f"{gname}/CE")
+        if not wrote:
+            raise KeyError("没有可写的 ERA 组（或 KE/CE 都空着）")
+        self.aces.put(rel, t)
+        return {"blk": rel, "wrote": wrote}
+        rel, t = self._unit_tree(ch["unit"])
+        zones = {z: float(v) for z, v in (ch.get("zones") or {}).items()
+                 if v not in (None, "")}
+        if not zones:
+            raise KeyError("四组数值都空着")
+        r = W.apply_armor_batch(t, zones,
+                                skip_non_armor=bool(ch.get("skipNonArmor", True)),
+                                write_group_defaults=bool(ch.get("writeGroupDefaults", False)),
+                                field=ch.get("field") or "armorQuality")
+        self.aces.put(rel, t)
+        return {"blk": rel, **r}
+
+    def _kind_air_engine(self, ch):
+        """飞机发动机/质量：改 flightmodels/fm/<unit>.blk 的 EngineN/Main 与 Mass 块。
+        （坦克的 VehiclePhys/engine 只对坦克有效，飞机没有那个块。）"""
+        fm_rel, fm_tried = self.air_fm_rel(ch["unit"])
+        if not fm_rel:
+            raise KeyError(f"找不到该机的气动模型（{ch['unit']}）：试过 "
+                           + "、".join(fm_tried))
+        fm = self.aces.load(fm_rel)
+        wrote = []
+        for e in (ch.get("engines") or []):
+            nm = str(e.get("name") or "")
+            src = str(e.get("srcName") or nm)   # 类型式（me_264）写回 EngineType0 而非空实例 Engine0
+            node = W.first(fm, src)
+            m = W.first(node, "Main") if isinstance(node, dict) else None
+            if not isinstance(m, dict):
+                continue
+            for f, key in (("power", "Power"), ("rpmNom", "RPMNom"),
+                           ("rpmMax", "RPMMax"), ("rpmMaxAllowed", "RPMMaxAllowed"),
+                           ("fuelFull", "FuelConsumptionOnFullThr")):
+                if e.get(f) not in (None, ""):
+                    _v = float(e[f])
+                    # 防呆：功率/转速写 0 或离谱值会让游戏把马力算成负数（-313235 这种）
+                    if key in ("Power", "RPMNom", "RPMMax", "RPMMaxAllowed") and _v <= 0:
+                        raise KeyError(f"{nm}/{key} 必须是正数（当前 {e[f]}）")
+                    if key == "Power" and _v > 20000:
+                        raise KeyError(f"{nm}/Power={e[f]} 过大（正常螺旋桨机 300~3000）")
+                    W.set_float(m, key, _v)
+                    wrote.append(f"{nm}/{key}")
+            if e.get("thrustMax0") not in (None, ""):
+                thr = W.first(m, "ThrustMax")
+                if isinstance(thr, dict):
+                    W.set_float(thr, "ThrustMax0", float(e["thrustMax0"]))
+                    wrote.append(f"{nm}/ThrustMax0")
+            # 真正决定「最大功率/起飞功率」的是 Compressor 的功率-高度曲线，
+            # 只改 Main/Power 游戏里几乎没变化。
+            comp = e.get("compressor") or {}
+            cp = W.first(node, "Compressor")   # Compressor 是 Main 的兄弟节点
+            if isinstance(cp, dict):
+                for ck in ("Power0", "PowerConstRPM0", "PowerAtCeiling0"):
+                    if comp.get(ck) not in (None, ""):
+                        W.set_float(cp, ck, float(comp[ck]))
+                        wrote.append(f"{nm}/Compressor/{ck}")
+        ms = W.first(fm, "Mass")
+        mm = ch.get("mass") or {}
+        if isinstance(ms, dict):
+            for f in ("EmptyMass", "Takeoff", "MaxFuelMass0", "OilMass"):
+                if mm.get(f) not in (None, ""):
+                    W.set_float(ms, f, float(mm[f]))
+                    wrote.append(f"Mass/{f}")
+        if not wrote:
+            raise KeyError("没有可写的发动机/质量字段")
+        self.aces.put(fm_rel, fm)
+        return {"blk": fm_rel, "wrote": wrote}
+
+    def _kind_ballistic_flag(self, ch):
+        """只单独写一个火控/瞄准布尔（例如 EEGS 的 haveCCRPForGun）。
+
+        整组 fire_control 开关会一次写入 ilsLCOSS / isBwOpticSight 等字段，
+        对没有对应座舱/HUD 数据的老飞机可能让游戏崩溃；这里只动指定那一个。
+        """
+        flag = str(ch.get("flag") or "")
+        if not flag or not flag.replace("_", "").isalnum():
+            raise KeyError(f"非法字段名 {flag!r}")
+        rel, t = self._unit_tree(ch["unit"])
+        before = W.gv(t, flag)
+        on = bool(ch.get("on"))
+        if on:
+            W.set_bool(t, flag, True)
+        else:
+            try:
+                t.pop(Name.of(flag), None)
+            except Exception:
+                pass
+        self.aces.put(rel, t)
+        return {"blk": rel, "flag": flag, "before": before, "on": on}
+
+    def _kind_air_autotune(self, ch):
+        """按目标功率/推力自动联动调整整条动力链，并把「保护类上限」拉满。
+
+        自变量：power（目标最大功率）、thrust（可选，目标静态推力）。
+        联动：Compressor 功率-高度曲线、Main/Power、ThrustMax0 按比例缩放；
+        上限类（转限、过热时间、水温/油温、结构过载、起落架/襟翼限速）推到允许上限。
+        返回逐字段 {field, before, after, note}，供界面标注。
+        """
+        fm_rel, fm_tried = self.air_fm_rel(ch["unit"])
+        if not fm_rel:
+            raise KeyError(f"找不到该机的气动模型（{ch['unit']}）：试过 "
+                           + "、".join(fm_tried))
+        fm = self.aces.load(fm_rel)
+        target = float(ch.get("power") or 0)
+        t_thrust = ch.get("thrust")
+        rows = []
+
+        def _set(node, field, val, note):
+            old = W.num_plain(W.gv(node, field))
+            W.set_float(node, field, float(val))
+            rows.append({"field": field, "before": old, "after": float(val), "note": note})
+
+        # —— 每台发动机：功率曲线 + 推力 + 转限
+        for k in fm.keys():
+            ks = str(k)
+            if not ks.startswith("Engine") or not ks[6:].isdigit():
+                continue
+            eng = W.first(fm, ks)
+            m = W.first(eng, "Main")
+            c = W.first(eng, "Compressor")
+            if not isinstance(m, dict):
+                continue
+            cur = W.num_plain(W.gv(m, "Power")) or 0
+            base = (W.num_plain(W.gv(c, "PowerConstRPM0")) if isinstance(c, dict) else None) or cur
+            if target > 0 and base > 0:
+                kk = target / float(base)
+                if isinstance(c, dict):
+                    for f in ("Power0", "PowerConstRPM0", "PowerAtCeiling0"):
+                        old = W.num_plain(W.gv(c, f))
+                        if old:
+                            _set(c, f, old * kk, f"功率曲线 ×{kk:.3f}")
+                if cur:
+                    _set(m, "Power", cur * kk, f"功率 ×{kk:.3f}")
+            if t_thrust not in (None, "", 0):
+                thr = W.first(m, "ThrustMax")
+                old_t = W.num_plain(W.gv(thr, "ThrustMax0")) if isinstance(thr, dict) else None
+                if old_t and isinstance(thr, dict):
+                    kt = float(t_thrust) / old_t
+                    _set(thr, "ThrustMax0", t_thrust, f"推力 ×{kt:.3f}")
+            # 转限：拉到上限（RPMMax 的 1.2 倍，最多 4500）
+            rpm_max = W.num_plain(W.gv(m, "RPMMax")) or 0
+            if rpm_max:
+                cap = min(round(rpm_max * 1.2), 4500)
+                old_a = W.num_plain(W.gv(m, "RPMMaxAllowed")) or 0
+                if old_a < cap:
+                    _set(m, "RPMMaxAllowed", cap, "转限拉到上限")
+            # 过热时间：拉到 600 s 上限
+            t_node = W.first(eng, "Temperature")
+            if isinstance(t_node, dict):
+                old_oh = W.num_plain(W.gv(t_node, "OverheatTime")) or 0
+                if old_oh and old_oh < 600:
+                    _set(t_node, "OverheatTime", 600, "过热时间拉到上限")
+                for tf in ("WaterMaxTemp", "OilMaxTemp", "WaterMaxRPMTemp", "OilOutMaxRPMTemp"):
+                    old_tv = W.num_plain(W.gv(t_node, tf))
+                    if old_tv:
+                        _set(t_node, tf, old_tv * 1.3, "散热上限 +30%")
+
+        # —— 机体保护：起落架限速拉到上限（结构过载是 Float2，暂不动）
+        ms = W.first(fm, "Mass")
+        if isinstance(ms, dict):
+            for f in ("GearDestructionIndSpeed",):
+                old = W.num_plain(W.gv(ms, f))
+                if old:
+                    _set(ms, f, old * 1.3, "起落架限速 +30%")
+        if not rows:
+            raise KeyError("没有可调整的字段")
+        self.aces.put(fm_rel, fm)
+        return {"blk": fm_rel, "rows": rows}
+
+    def _kind_air_tw(self, ch):
+        """建议 1：按**推重比**自动匹配联动（对应坦克侧已有的「按功率自动匹配联动」）。
+
+        自变量：ratio = 目标推重比 T/W（静态推力 N ÷ (起飞质量 kg × 9.80665)）。
+        mode：
+          engine —— 只调发动机（各发动机 ThrustMax0 / Power / Compressor 功率曲线按同一比例缩放）
+          mass   —— 只调质量（EmptyMass / Takeoff / MaxFuelMass0 / OilMass 按同一比例缩放）
+          both   —— 两边各走一半（推力 ×√k、质量 ÷√k），推重比同样达标，手感折中
+        返回逐字段 {field, before, after, note} + summary（联动前后的推重比 / 质量 / 推力），
+        前端「按推重比自动匹配联动」弹窗直接拿 rows 列表逐项标注。
+        """
+        fm_rel, fm_tried = self.air_fm_rel(ch["unit"])
+        if not fm_rel:
+            raise KeyError(f"找不到该机的气动模型（{ch['unit']}）：试过 "
+                           + "、".join(fm_tried))
+        fm = self.aces.load(fm_rel)
+        try:
+            want = float(ch.get("ratio"))
+        except (TypeError, ValueError):
+            want = 0.0
+        if not (0 < want <= 50):
+            raise KeyError("目标推重比必须在 0～50 之间（例：F-16 空战约 1.1，客机约 0.3）")
+        mode = str(ch.get("mode") or "both").lower()
+        if mode not in ("engine", "mass", "both"):
+            mode = "both"
+        box = self._air_engines(fm)
+        perf = self._air_perf(box)
+        cur_tw = perf.get("tw")
+        mass0 = perf.get("massTakeoff")
+        if not cur_tw:
+            raise KeyError("这台飞机没有可用的静态推力（Main/ThrustMax/ThrustMax0），"
+                           "无法按推重比联动；请改用「按功率自动匹配联动」")
+        if float(cur_tw) < 0.05:
+            raise KeyError("这台飞机/直升机的静态推力字段只是象征值（推重比算出来 %.4f），"
+                           "不能当推重比用；请改用「按功率自动匹配联动」" % float(cur_tw))
+        if not mass0:
+            raise KeyError("这台飞机没有 Mass/Takeoff，无法按推重比联动")
+        cur_tw = float(cur_tw)
+        mass0 = float(mass0)
+        thrust0 = float(perf.get("thrustTotal") or 0)
+        power0 = float(perf.get("powerTotal") or 0)
+        if abs(want - cur_tw) < 1e-6:
+            raise KeyError("目标推重比与当前值一致（%s），无需联动；改个目标值再执行" % cur_tw)
+        k_thrust, k_mass = 1.0, 1.0
+        if mode == "engine":
+            k_thrust = want / cur_tw
+        elif mode == "mass":
+            k_mass = cur_tw / want
+        else:
+            r = (want / cur_tw) ** 0.5
+            k_thrust, k_mass = r, 1.0 / r
+        if not (0.05 <= k_thrust <= 20) or not (0.05 <= k_mass <= 20):
+            raise KeyError("联动比例超出安全范围（推力 ×%.3f / 质量 ×%.3f）；请检查目标推重比"
+                           % (k_thrust, k_mass))
+        rows = []
+
+        def _set(node, field, val, note):
+            old = W.num_plain(W.gv(node, field))
+            W.set_float(node, field, float(val))
+            rows.append({"field": field, "before": old,
+                         "after": round(float(val), 3), "note": note})
+
+        # —— 发动机：静态推力 + 功率 + 功率曲线按同一比例缩放（保持原有推力/功率比）
+        if k_thrust != 1.0:
+            seen_src = set()
+            for e in box.get("engines") or []:
+                src = str(e.get("srcName") or e.get("name") or "")
+                if not src or src in seen_src:
                     continue
-                if ch.get("ke") not in (None, ""):
-                    W.set_float(g, "kineticProtectionEquivalent", float(ch["ke"]))
-                    wrote.append(f"{gname}/KE")
-                if ch.get("ce") not in (None, ""):
-                    W.set_float(g, "cumulativeProtectionEquivalent", float(ch["ce"]))
-                    wrote.append(f"{gname}/CE")
-            if not wrote:
-                raise KeyError("没有可写的 ERA 组（或 KE/CE 都空着）")
-            self.aces.put(rel, t)
-            return {"blk": rel, "wrote": wrote}
-            rel, t = self._unit_tree(ch["unit"])
-            zones = {z: float(v) for z, v in (ch.get("zones") or {}).items()
-                     if v not in (None, "")}
-            if not zones:
-                raise KeyError("四组数值都空着")
-            r = W.apply_armor_batch(t, zones,
-                                    skip_non_armor=bool(ch.get("skipNonArmor", True)),
-                                    write_group_defaults=bool(ch.get("writeGroupDefaults", False)),
-                                    field=ch.get("field") or "armorQuality")
-            self.aces.put(rel, t)
-            return {"blk": rel, **r}
-
-        if kind == "air_engine":
-            """飞机发动机/质量：改 flightmodels/fm/<unit>.blk 的 EngineN/Main 与 Mass 块。
-            （坦克的 VehiclePhys/engine 只对坦克有效，飞机没有那个块。）"""
-            fm_rel, fm_tried = self.air_fm_rel(ch["unit"])
-            if not fm_rel:
-                raise KeyError(f"找不到该机的气动模型（{ch['unit']}）：试过 "
-                               + "、".join(fm_tried))
-            fm = self.aces.load(fm_rel)
-            wrote = []
-            for e in (ch.get("engines") or []):
-                nm = str(e.get("name") or "")
-                src = str(e.get("srcName") or nm)   # 类型式（me_264）写回 EngineType0 而非空实例 Engine0
+                seen_src.add(src)
                 node = W.first(fm, src)
                 m = W.first(node, "Main") if isinstance(node, dict) else None
                 if not isinstance(m, dict):
                     continue
-                for f, key in (("power", "Power"), ("rpmNom", "RPMNom"),
-                               ("rpmMax", "RPMMax"), ("rpmMaxAllowed", "RPMMaxAllowed"),
-                               ("fuelFull", "FuelConsumptionOnFullThr")):
-                    if e.get(f) not in (None, ""):
-                        _v = float(e[f])
-                        # 防呆：功率/转速写 0 或离谱值会让游戏把马力算成负数（-313235 这种）
-                        if key in ("Power", "RPMNom", "RPMMax", "RPMMaxAllowed") and _v <= 0:
-                            raise KeyError(f"{nm}/{key} 必须是正数（当前 {e[f]}）")
-                        if key == "Power" and _v > 20000:
-                            raise KeyError(f"{nm}/Power={e[f]} 过大（正常螺旋桨机 300~3000）")
-                        W.set_float(m, key, _v)
-                        wrote.append(f"{nm}/{key}")
-                if e.get("thrustMax0") not in (None, ""):
-                    thr = W.first(m, "ThrustMax")
-                    if isinstance(thr, dict):
-                        W.set_float(thr, "ThrustMax0", float(e["thrustMax0"]))
-                        wrote.append(f"{nm}/ThrustMax0")
-                # 真正决定「最大功率/起飞功率」的是 Compressor 的功率-高度曲线，
-                # 只改 Main/Power 游戏里几乎没变化。
-                comp = e.get("compressor") or {}
-                cp = W.first(node, "Compressor")   # Compressor 是 Main 的兄弟节点
+                thr = W.first(m, "ThrustMax")
+                old_t = W.num_plain(W.gv(thr, "ThrustMax0")) if isinstance(thr, dict) else None
+                if isinstance(thr, dict) and old_t:
+                    nv = float(old_t) * k_thrust
+                    if not (0 < nv <= 2000000):
+                        raise KeyError("%s/ThrustMax0 联动后为 %.1f N，超出安全范围" % (src, nv))
+                    _set(thr, "ThrustMax0", nv, "推力 ×%.4f（推重比 %s → %s）"
+                         % (k_thrust, cur_tw, want))
+                old_p = W.num_plain(W.gv(m, "Power"))
+                if old_p:
+                    nv_p = float(old_p) * k_thrust
+                    if not (0 < nv_p <= 50000):
+                        raise KeyError("%s/Power 联动后为 %.1f，超出安全范围" % (src, nv_p))
+                    _set(m, "Power", nv_p, "功率随推力同步 ×%.4f" % k_thrust)
+                cp = W.first(node, "Compressor")      # 功率-高度曲线（真正决定最大功率）
                 if isinstance(cp, dict):
                     for ck in ("Power0", "PowerConstRPM0", "PowerAtCeiling0"):
-                        if comp.get(ck) not in (None, ""):
-                            W.set_float(cp, ck, float(comp[ck]))
-                            wrote.append(f"{nm}/Compressor/{ck}")
+                        ov = W.num_plain(W.gv(cp, ck))
+                        if ov:
+                            _set(cp, ck, float(ov) * k_thrust,
+                                 "功率曲线随推力同步 ×%.4f" % k_thrust)
+        # —— 质量：空重 / 满油 / 起飞重量 / 滑油按同一比例缩放
+        if k_mass != 1.0:
             ms = W.first(fm, "Mass")
-            mm = ch.get("mass") or {}
-            if isinstance(ms, dict):
-                for f in ("EmptyMass", "Takeoff", "MaxFuelMass0", "OilMass"):
-                    if mm.get(f) not in (None, ""):
-                        W.set_float(ms, f, float(mm[f]))
-                        wrote.append(f"Mass/{f}")
-            if not wrote:
-                raise KeyError("没有可写的发动机/质量字段")
-            self.aces.put(fm_rel, fm)
-            return {"blk": fm_rel, "wrote": wrote}
-
-        if kind == "ballistic_flag":
-            """只单独写一个火控/瞄准布尔（例如 EEGS 的 haveCCRPForGun）。
-
-            整组 fire_control 开关会一次写入 ilsLCOSS / isBwOpticSight 等字段，
-            对没有对应座舱/HUD 数据的老飞机可能让游戏崩溃；这里只动指定那一个。
-            """
-            flag = str(ch.get("flag") or "")
-            if not flag or not flag.replace("_", "").isalnum():
-                raise KeyError(f"非法字段名 {flag!r}")
-            rel, t = self._unit_tree(ch["unit"])
-            before = W.gv(t, flag)
-            on = bool(ch.get("on"))
-            if on:
-                W.set_bool(t, flag, True)
-            else:
-                try:
-                    t.pop(Name.of(flag), None)
-                except Exception:
-                    pass
-            self.aces.put(rel, t)
-            return {"blk": rel, "flag": flag, "before": before, "on": on}
-
-        if kind == "air_autotune":
-            """按目标功率/推力自动联动调整整条动力链，并把「保护类上限」拉满。
-
-            自变量：power（目标最大功率）、thrust（可选，目标静态推力）。
-            联动：Compressor 功率-高度曲线、Main/Power、ThrustMax0 按比例缩放；
-            上限类（转限、过热时间、水温/油温、结构过载、起落架/襟翼限速）推到允许上限。
-            返回逐字段 {field, before, after, note}，供界面标注。
-            """
-            fm_rel, fm_tried = self.air_fm_rel(ch["unit"])
-            if not fm_rel:
-                raise KeyError(f"找不到该机的气动模型（{ch['unit']}）：试过 "
-                               + "、".join(fm_tried))
-            fm = self.aces.load(fm_rel)
-            target = float(ch.get("power") or 0)
-            t_thrust = ch.get("thrust")
-            rows = []
-
-            def _set(node, field, val, note):
-                old = W.num_plain(W.gv(node, field))
-                W.set_float(node, field, float(val))
-                rows.append({"field": field, "before": old, "after": float(val), "note": note})
-
-            # —— 每台发动机：功率曲线 + 推力 + 转限
-            for k in fm.keys():
-                ks = str(k)
-                if not ks.startswith("Engine") or not ks[6:].isdigit():
+            if not isinstance(ms, dict):
+                raise KeyError("这台飞机没有 Mass 块，无法调整质量")
+            for f in ("EmptyMass", "Takeoff", "MaxFuelMass0", "OilMass"):
+                old = W.num_plain(W.gv(ms, f))
+                if not old:
                     continue
-                eng = W.first(fm, ks)
-                m = W.first(eng, "Main")
-                c = W.first(eng, "Compressor")
-                if not isinstance(m, dict):
-                    continue
-                cur = W.num_plain(W.gv(m, "Power")) or 0
-                base = (W.num_plain(W.gv(c, "PowerConstRPM0")) if isinstance(c, dict) else None) or cur
-                if target > 0 and base > 0:
-                    kk = target / float(base)
-                    if isinstance(c, dict):
-                        for f in ("Power0", "PowerConstRPM0", "PowerAtCeiling0"):
-                            old = W.num_plain(W.gv(c, f))
-                            if old:
-                                _set(c, f, old * kk, f"功率曲线 ×{kk:.3f}")
-                    if cur:
-                        _set(m, "Power", cur * kk, f"功率 ×{kk:.3f}")
-                if t_thrust not in (None, "", 0):
-                    thr = W.first(m, "ThrustMax")
-                    old_t = W.num_plain(W.gv(thr, "ThrustMax0")) if isinstance(thr, dict) else None
-                    if old_t and isinstance(thr, dict):
-                        kt = float(t_thrust) / old_t
-                        _set(thr, "ThrustMax0", t_thrust, f"推力 ×{kt:.3f}")
-                # 转限：拉到上限（RPMMax 的 1.2 倍，最多 4500）
-                rpm_max = W.num_plain(W.gv(m, "RPMMax")) or 0
-                if rpm_max:
-                    cap = min(round(rpm_max * 1.2), 4500)
-                    old_a = W.num_plain(W.gv(m, "RPMMaxAllowed")) or 0
-                    if old_a < cap:
-                        _set(m, "RPMMaxAllowed", cap, "转限拉到上限")
-                # 过热时间：拉到 600 s 上限
-                t_node = W.first(eng, "Temperature")
-                if isinstance(t_node, dict):
-                    old_oh = W.num_plain(W.gv(t_node, "OverheatTime")) or 0
-                    if old_oh and old_oh < 600:
-                        _set(t_node, "OverheatTime", 600, "过热时间拉到上限")
-                    for tf in ("WaterMaxTemp", "OilMaxTemp", "WaterMaxRPMTemp", "OilOutMaxRPMTemp"):
-                        old_tv = W.num_plain(W.gv(t_node, tf))
-                        if old_tv:
-                            _set(t_node, tf, old_tv * 1.3, "散热上限 +30%")
+                nv = float(old) * k_mass
+                if not (1 <= nv <= 300000):
+                    raise KeyError("Mass/%s 联动后为 %.1f kg，超出安全范围" % (f, nv))
+                _set(ms, f, nv, "质量 ×%.4f（推重比 %s → %s）" % (k_mass, cur_tw, want))
+        if not rows:
+            raise KeyError("没有可调整的字段（这台飞机的推力/质量字段都不可用）")
+        self.aces.put(fm_rel, fm)
+        after_tw = cur_tw * k_thrust / k_mass
+        return {"blk": fm_rel, "rows": rows, "mode": mode,
+                "summary": {"twBefore": round(cur_tw, 4),
+                            "twAfter": round(after_tw, 4),
+                            "massBefore": round(mass0, 1),
+                            "massAfter": round(mass0 * k_mass, 1),
+                            "thrustBefore": round(thrust0, 1),
+                            "thrustAfter": round(thrust0 * k_thrust, 1),
+                            "powerBefore": round(power0, 1),
+                            "powerAfter": round(power0 * k_thrust, 1),
+                            "kThrust": round(k_thrust, 4),
+                            "kMass": round(k_mass, 4)}}
 
-            # —— 机体保护：起落架限速拉到上限（结构过载是 Float2，暂不动）
-            ms = W.first(fm, "Mass")
-            if isinstance(ms, dict):
-                for f in ("GearDestructionIndSpeed",):
-                    old = W.num_plain(W.gv(ms, f))
-                    if old:
-                        _set(ms, f, old * 1.3, "起落架限速 +30%")
-            if not rows:
-                raise KeyError("没有可调整的字段")
-            self.aces.put(fm_rel, fm)
-            return {"blk": fm_rel, "rows": rows}
+    def _kind_engine(self, ch):
+        rel, t = self._unit_tree(ch["unit"])
+        eng = W.first(W.first(t, "VehiclePhys"), "engine")
+        if not isinstance(eng, dict):
+            raise KeyError("该载具没有 VehiclePhys/engine —— 这是坦克放发动机（马力/转速）的位置；"
+                           "飞机没有这个块，它的发动机在 gamedata/flightmodels/fm/<unit>.blk 的 "
+                           "Engine0 / Engine1 里（飞机/直升机请到「动力」页签改推力与质量）")
+        before = W.num_plain(W.gv(eng, "horsePowers"))
+        if ch.get("horsePowers") not in (None, ""):
+            W.set_float(eng, "horsePowers", float(ch["horsePowers"]))
+        if ch.get("maxRPM") not in (None, ""):
+            W.set_float(eng, "maxRPM", float(ch["maxRPM"]))
+        self.aces.put(rel, t)
+        return {"blk": rel, "before": before}
 
-        if kind == "air_tw":
-            """建议 1：按**推重比**自动匹配联动（对应坦克侧已有的「按功率自动匹配联动」）。
+    def _kind_turret(self, ch):
+        rel, t = self._unit_tree(ch["unit"])
+        w = W.first(W.first(t, "commonWeapons"), "Weapon")
+        if not isinstance(w, dict):
+            raise KeyError("该载具没有 commonWeapons/Weapon")
+        for f in ("speedYaw", "speedPitch", "bullets"):
+            if ch.get(f) not in (None, ""):
+                W.set_float(w, f, float(ch[f]))
+        self.aces.put(rel, t)
+        return {"blk": rel}
 
-            自变量：ratio = 目标推重比 T/W（静态推力 N ÷ (起飞质量 kg × 9.80665)）。
-            mode：
-              engine —— 只调发动机（各发动机 ThrustMax0 / Power / Compressor 功率曲线按同一比例缩放）
-              mass   —— 只调质量（EmptyMass / Takeoff / MaxFuelMass0 / OilMass 按同一比例缩放）
-              both   —— 两边各走一半（推力 ×√k、质量 ÷√k），推重比同样达标，手感折中
-            返回逐字段 {field, before, after, note} + summary（联动前后的推重比 / 质量 / 推力），
-            前端「按推重比自动匹配联动」弹窗直接拿 rows 列表逐项标注。
-            """
-            fm_rel, fm_tried = self.air_fm_rel(ch["unit"])
-            if not fm_rel:
-                raise KeyError(f"找不到该机的气动模型（{ch['unit']}）：试过 "
-                               + "、".join(fm_tried))
-            fm = self.aces.load(fm_rel)
-            try:
-                want = float(ch.get("ratio"))
-            except (TypeError, ValueError):
-                want = 0.0
-            if not (0 < want <= 50):
-                raise KeyError("目标推重比必须在 0～50 之间（例：F-16 空战约 1.1，客机约 0.3）")
-            mode = str(ch.get("mode") or "both").lower()
-            if mode not in ("engine", "mass", "both"):
-                mode = "both"
-            box = self._air_engines(fm)
-            perf = self._air_perf(box)
-            cur_tw = perf.get("tw")
-            mass0 = perf.get("massTakeoff")
-            if not cur_tw:
-                raise KeyError("这台飞机没有可用的静态推力（Main/ThrustMax/ThrustMax0），"
-                               "无法按推重比联动；请改用「按功率自动匹配联动」")
-            if float(cur_tw) < 0.05:
-                raise KeyError("这台飞机/直升机的静态推力字段只是象征值（推重比算出来 %.4f），"
-                               "不能当推重比用；请改用「按功率自动匹配联动」" % float(cur_tw))
-            if not mass0:
-                raise KeyError("这台飞机没有 Mass/Takeoff，无法按推重比联动")
-            cur_tw = float(cur_tw)
-            mass0 = float(mass0)
-            thrust0 = float(perf.get("thrustTotal") or 0)
-            power0 = float(perf.get("powerTotal") or 0)
-            if abs(want - cur_tw) < 1e-6:
-                raise KeyError("目标推重比与当前值一致（%s），无需联动；改个目标值再执行" % cur_tw)
-            k_thrust, k_mass = 1.0, 1.0
-            if mode == "engine":
-                k_thrust = want / cur_tw
-            elif mode == "mass":
-                k_mass = cur_tw / want
-            else:
-                r = (want / cur_tw) ** 0.5
-                k_thrust, k_mass = r, 1.0 / r
-            if not (0.05 <= k_thrust <= 20) or not (0.05 <= k_mass <= 20):
-                raise KeyError("联动比例超出安全范围（推力 ×%.3f / 质量 ×%.3f）；请检查目标推重比"
-                               % (k_thrust, k_mass))
-            rows = []
+    def _kind_optics(self, ch):
+        """炮镜/望远镜放大倍率（FOV 越小倍率越高）。cockpit=炮手镜，commanderView=车长镜。"""
+        rel, t = self._unit_tree(ch["unit"])
+        wrote = []
+        for slot, block_name in (("gunner", "cockpit"), ("commander", "commanderView")):
+            zo = ch.get(slot)
+            if not isinstance(zo, dict):
+                continue
+            b = W.first(t, block_name)
+            if not isinstance(b, dict):
+                continue
+            for f, key in (("zoomOutFov", "zoomOutFov"), ("zoomInFov", "zoomInFov")):
+                if zo.get(f) not in (None, ""):
+                    W.set_float(b, key, float(zo[f]))
+                    wrote.append(f"{block_name}/{key}")
+        if not wrote:
+            raise KeyError("没有可写的炮镜倍率字段")
+        self.aces.put(rel, t)
+        return {"blk": rel, "wrote": wrote}
 
-            def _set(node, field, val, note):
-                old = W.num_plain(W.gv(node, field))
-                W.set_float(node, field, float(val))
-                rows.append({"field": field, "before": old,
-                             "after": round(float(val), 3), "note": note})
+    def _kind_transmission(self, ch):
+        """传动系统：顶层 maxFwdSpeed/maxRevSpeed/maxAngSpeed（前进/倒车极速、车体转向）
+        + 顶层 gearRatios/ratio 列表（负数=倒车档、0=空档、正数=前进档，传动比越大越低速高扭矩）。"""
+        rel, t = self._unit_tree(ch["unit"])
+        wrote = []
+        for f in ("maxFwdSpeed", "maxRevSpeed", "maxAngSpeed"):
+            if ch.get(f) not in (None, ""):
+                W.set_float(t, f, float(ch[f]))
+                wrote.append(f)
+        ratios = ch.get("gearRatios")
+        if ratios:
+            mech = W.first(W.first(t, "VehiclePhys"), "mechanics")
+            gr = W.first(mech, "gearRatios") if isinstance(mech, dict) else None
+            if not isinstance(gr, dict):
+                raise KeyError("该载具没有 VehiclePhys/mechanics/gearRatios 块")
+            cur = gr.get(Name.of("ratio"))
+            if isinstance(cur, list):
+                for i, v in enumerate(ratios):
+                    if i < len(cur) and v not in (None, ""):
+                        cur[i] = Float(float(v))
+                        wrote.append(f"ratio[{i}]")
+        if not wrote:
+            raise KeyError("没有可写的传动字段")
+        self.aces.put(rel, t)
+        return {"blk": rel, "wrote": wrote}
 
-            # —— 发动机：静态推力 + 功率 + 功率曲线按同一比例缩放（保持原有推力/功率比）
-            if k_thrust != 1.0:
-                seen_src = set()
-                for e in box.get("engines") or []:
-                    src = str(e.get("srcName") or e.get("name") or "")
-                    if not src or src in seen_src:
-                        continue
-                    seen_src.add(src)
-                    node = W.first(fm, src)
-                    m = W.first(node, "Main") if isinstance(node, dict) else None
-                    if not isinstance(m, dict):
-                        continue
-                    thr = W.first(m, "ThrustMax")
-                    old_t = W.num_plain(W.gv(thr, "ThrustMax0")) if isinstance(thr, dict) else None
-                    if isinstance(thr, dict) and old_t:
-                        nv = float(old_t) * k_thrust
-                        if not (0 < nv <= 2000000):
-                            raise KeyError("%s/ThrustMax0 联动后为 %.1f N，超出安全范围" % (src, nv))
-                        _set(thr, "ThrustMax0", nv, "推力 ×%.4f（推重比 %s → %s）"
-                             % (k_thrust, cur_tw, want))
-                    old_p = W.num_plain(W.gv(m, "Power"))
-                    if old_p:
-                        nv_p = float(old_p) * k_thrust
-                        if not (0 < nv_p <= 50000):
-                            raise KeyError("%s/Power 联动后为 %.1f，超出安全范围" % (src, nv_p))
-                        _set(m, "Power", nv_p, "功率随推力同步 ×%.4f" % k_thrust)
-                    cp = W.first(node, "Compressor")      # 功率-高度曲线（真正决定最大功率）
-                    if isinstance(cp, dict):
-                        for ck in ("Power0", "PowerConstRPM0", "PowerAtCeiling0"):
-                            ov = W.num_plain(W.gv(cp, ck))
-                            if ov:
-                                _set(cp, ck, float(ov) * k_thrust,
-                                     "功率曲线随推力同步 ×%.4f" % k_thrust)
-            # —— 质量：空重 / 满油 / 起飞重量 / 滑油按同一比例缩放
-            if k_mass != 1.0:
-                ms = W.first(fm, "Mass")
-                if not isinstance(ms, dict):
-                    raise KeyError("这台飞机没有 Mass 块，无法调整质量")
-                for f in ("EmptyMass", "Takeoff", "MaxFuelMass0", "OilMass"):
-                    old = W.num_plain(W.gv(ms, f))
-                    if not old:
-                        continue
-                    nv = float(old) * k_mass
-                    if not (1 <= nv <= 300000):
-                        raise KeyError("Mass/%s 联动后为 %.1f kg，超出安全范围" % (f, nv))
-                    _set(ms, f, nv, "质量 ×%.4f（推重比 %s → %s）" % (k_mass, cur_tw, want))
-            if not rows:
-                raise KeyError("没有可调整的字段（这台飞机的推力/质量字段都不可用）")
-            self.aces.put(fm_rel, fm)
-            after_tw = cur_tw * k_thrust / k_mass
-            return {"blk": fm_rel, "rows": rows, "mode": mode,
-                    "summary": {"twBefore": round(cur_tw, 4),
-                                "twAfter": round(after_tw, 4),
-                                "massBefore": round(mass0, 1),
-                                "massAfter": round(mass0 * k_mass, 1),
-                                "thrustBefore": round(thrust0, 1),
-                                "thrustAfter": round(thrust0 * k_thrust, 1),
-                                "powerBefore": round(power0, 1),
-                                "powerAfter": round(power0 * k_thrust, 1),
-                                "kThrust": round(k_thrust, 4),
-                                "kMass": round(k_mass, 4)}}
+    def _kind_air_part(self, ch):
+        """飞机 DamageParts 部件级：hp / genericDamageMult / fireProtectionHp。
+        只改该机自己的 blk（gamedata/flightmodels/<unit>.blk）。"""
+        rel, t = self._unit_tree(ch["unit"])
+        dmg = W.first(t, "DamageParts")
+        g = W.first(dmg, ch["group"])
+        if not isinstance(g, dict):
+            raise KeyError(f"分组不存在 {ch['group']}")
+        p = W.first(g, ch["name"])
+        if not isinstance(p, dict):
+            raise KeyError(f"部件不存在 {ch['group']}/{ch['name']}")
+        wrote = []
+        for f in W.AIR_PART_FIELDS:
+            if ch.get(f) not in (None, ""):
+                W.set_float(p, f, float(ch[f]))
+                wrote.append(f)
+        self.aces.put(rel, t)
+        return {"blk": rel, "wrote": wrote}
 
-        if kind == "engine":
-            rel, t = self._unit_tree(ch["unit"])
-            eng = W.first(W.first(t, "VehiclePhys"), "engine")
-            if not isinstance(eng, dict):
-                raise KeyError("该载具没有 VehiclePhys/engine —— 这是坦克放发动机（马力/转速）的位置；"
-                               "飞机没有这个块，它的发动机在 gamedata/flightmodels/fm/<unit>.blk 的 "
-                               "Engine0 / Engine1 里（飞机/直升机请到「动力」页签改推力与质量）")
-            before = W.num_plain(W.gv(eng, "horsePowers"))
-            if ch.get("horsePowers") not in (None, ""):
-                W.set_float(eng, "horsePowers", float(ch["horsePowers"]))
-            if ch.get("maxRPM") not in (None, ""):
-                W.set_float(eng, "maxRPM", float(ch["maxRPM"]))
-            self.aces.put(rel, t)
-            return {"blk": rel, "before": before}
+    def _kind_air_material(self, ch):
+        """改 armorclasses.blk 里某个材质类（全局库！改一处影响所有用该材质的飞机）。"""
+        ac_rel = self.aces.resolve(W.AIR_ARMORCLASS)
+        if not ac_rel:
+            raise KeyError(f"找不到 {W.AIR_ARMORCLASS}")
+        ac = self.aces.load(ac_rel)
+        fields = {f: ch.get(f) for f in W.ARMORCLASS_FIELDS if ch.get(f) not in (None, "")}
+        n = W.air_material_apply(ac, ch["material"], fields)
+        self.aces.put(ac_rel, ac)
+        return {"blk": ac_rel, "material": ch["material"], "wrote": n, "global": True}
 
-        if kind == "turret":
-            rel, t = self._unit_tree(ch["unit"])
-            w = W.first(W.first(t, "commonWeapons"), "Weapon")
-            if not isinstance(w, dict):
-                raise KeyError("该载具没有 commonWeapons/Weapon")
-            for f in ("speedYaw", "speedPitch", "bullets"):
-                if ch.get(f) not in (None, ""):
-                    W.set_float(w, f, float(ch[f]))
-            self.aces.put(rel, t)
-            return {"blk": rel}
+    def _kind_air_aero(self, ch):
+        """改 fm blk 的气动字段。两套方言共用这一个变更类型（沿用前端 data-aa 通道）：
+        旧格式 top/areas/focus/aerodynamics/stab/fin/fuselage；
+        新格式 wing/wingAreas/wingArm/fusplane*/horstab*/verstab*/ailerons/elevator/rudder。"""
+        rel, fm_tried = self.air_fm_rel(ch["unit"])
+        if not rel:
+            raise KeyError(f"找不到气动模型（{ch['unit']}）：试过 "
+                           + "、".join(fm_tried))
+        fm = self.aces.load(rel)
+        buckets = {k: ch.get(k) for k in W.air_aero_bucket_names()}
+        n = W.set_air_aero(fm, buckets)
+        self.aces.put(rel, fm)
+        return {"blk": rel, "wrote": n, "dialect": ch.get("dialect")}
 
-        if kind == "optics":
-            """炮镜/望远镜放大倍率（FOV 越小倍率越高）。cockpit=炮手镜，commanderView=车长镜。"""
-            rel, t = self._unit_tree(ch["unit"])
-            wrote = []
-            for slot, block_name in (("gunner", "cockpit"), ("commander", "commanderView")):
-                zo = ch.get(slot)
-                if not isinstance(zo, dict):
-                    continue
-                b = W.first(t, block_name)
-                if not isinstance(b, dict):
-                    continue
-                for f, key in (("zoomOutFov", "zoomOutFov"), ("zoomInFov", "zoomInFov")):
-                    if zo.get(f) not in (None, ""):
-                        W.set_float(b, key, float(zo[f]))
-                        wrote.append(f"{block_name}/{key}")
-            if not wrote:
-                raise KeyError("没有可写的炮镜倍率字段")
-            self.aces.put(rel, t)
-            return {"blk": rel, "wrote": wrote}
+    def _kind_air_fuel(self, ch):
+        """出击油量（起飞油量）：fm blk Mass 块 MaxFuelMass0 + Parts/tankN_capacity。
+        只改本机自己的气动模型 blk（fmFile 指向的那份，非全局）。"""
+        rel, fm_tried = self.air_fm_rel(ch["unit"])
+        if not rel:
+            raise KeyError(f"找不到气动模型（{ch['unit']}）：试过 "
+                           + "、".join(fm_tried))
+        fm = self.aces.load(rel)
+        n = W.set_air_fuel(fm, ch.get("fuel") or {})
+        self.aces.put(rel, fm)
+        return {"blk": rel, "wrote": n}
 
-        if kind == "transmission":
-            """传动系统：顶层 maxFwdSpeed/maxRevSpeed/maxAngSpeed（前进/倒车极速、车体转向）
-            + 顶层 gearRatios/ratio 列表（负数=倒车档、0=空档、正数=前进档，传动比越大越低速高扭矩）。"""
-            rel, t = self._unit_tree(ch["unit"])
-            wrote = []
-            for f in ("maxFwdSpeed", "maxRevSpeed", "maxAngSpeed"):
-                if ch.get(f) not in (None, ""):
-                    W.set_float(t, f, float(ch[f]))
-                    wrote.append(f)
-            ratios = ch.get("gearRatios")
-            if ratios:
-                mech = W.first(W.first(t, "VehiclePhys"), "mechanics")
-                gr = W.first(mech, "gearRatios") if isinstance(mech, dict) else None
-                if not isinstance(gr, dict):
-                    raise KeyError("该载具没有 VehiclePhys/mechanics/gearRatios 块")
-                cur = gr.get(Name.of("ratio"))
-                if isinstance(cur, list):
-                    for i, v in enumerate(ratios):
-                        if i < len(cur) and v not in (None, ""):
-                            cur[i] = Float(float(v))
-                            wrote.append(f"ratio[{i}]")
-            if not wrote:
-                raise KeyError("没有可写的传动字段")
-            self.aces.put(rel, t)
-            return {"blk": rel, "wrote": wrote}
+    def _kind_bullet(self, ch):
+        rel, gun = self._gun(ch["blk"])
+        belt = self._belt(gun, ch["belt"])
+        idx = int(ch["index"])
+        if idx >= len(belt["bullets"]):
+            raise KeyError("弹序号越界")
+        W.set_bullet(belt["bullets"][idx], fields=ch.get("fields"),
+                     shatter=ch.get("shatter"), hitpower=ch.get("hitpower"),
+                     kinetic=ch.get("kinetic"))
+        self.aces.put(rel, gun)
+        return {"blk": rel, "belt": ch["belt"], "index": idx}
 
-        if kind == "air_part":
-            """飞机 DamageParts 部件级：hp / genericDamageMult / fireProtectionHp。
-            只改该机自己的 blk（gamedata/flightmodels/<unit>.blk）。"""
-            rel, t = self._unit_tree(ch["unit"])
-            dmg = W.first(t, "DamageParts")
-            g = W.first(dmg, ch["group"])
-            if not isinstance(g, dict):
-                raise KeyError(f"分组不存在 {ch['group']}")
-            p = W.first(g, ch["name"])
-            if not isinstance(p, dict):
-                raise KeyError(f"部件不存在 {ch['group']}/{ch['name']}")
-            wrote = []
-            for f in W.AIR_PART_FIELDS:
-                if ch.get(f) not in (None, ""):
-                    W.set_float(p, f, float(ch[f]))
-                    wrote.append(f)
-            self.aces.put(rel, t)
-            return {"blk": rel, "wrote": wrote}
+    def _kind_dart_pen(self, ch):
+        """钢针（APFSDS）穿深写回：只写 Lanz-Odermatt 分支的弹，绝不补写 demarre*。
 
-        if kind == "air_material":
-            """改 armorclasses.blk 里某个材质类（全局库！改一处影响所有用该材质的飞机）。"""
-            ac_rel = self.aces.resolve(W.AIR_ARMORCLASS)
-            if not ac_rel:
-                raise KeyError(f"找不到 {W.AIR_ARMORCLASS}")
-            ac = self.aces.load(ac_rel)
-            fields = {f: ch.get(f) for f in W.ARMORCLASS_FIELDS if ch.get(f) not in (None, "")}
-            n = W.air_material_apply(ac, ch["material"], fields)
-            self.aces.put(ac_rel, ac)
-            return {"blk": ac_rel, "material": ch["material"], "wrote": n, "global": True}
-
-        if kind == "air_aero":
-            """改 fm blk 的气动字段。两套方言共用这一个变更类型（沿用前端 data-aa 通道）：
-            旧格式 top/areas/focus/aerodynamics/stab/fin/fuselage；
-            新格式 wing/wingAreas/wingArm/fusplane*/horstab*/verstab*/ailerons/elevator/rudder。"""
-            rel, fm_tried = self.air_fm_rel(ch["unit"])
-            if not rel:
-                raise KeyError(f"找不到气动模型（{ch['unit']}）：试过 "
-                               + "、".join(fm_tried))
-            fm = self.aces.load(rel)
-            buckets = {k: ch.get(k) for k in W.air_aero_bucket_names()}
-            n = W.set_air_aero(fm, buckets)
-            self.aces.put(rel, fm)
-            return {"blk": rel, "wrote": n, "dialect": ch.get("dialect")}
-
-        if kind == "air_fuel":
-            """出击油量（起飞油量）：fm blk Mass 块 MaxFuelMass0 + Parts/tankN_capacity。
-            只改本机自己的气动模型 blk（fmFile 指向的那份，非全局）。"""
-            rel, fm_tried = self.air_fm_rel(ch["unit"])
-            if not rel:
-                raise KeyError(f"找不到气动模型（{ch['unit']}）：试过 "
-                               + "、".join(fm_tried))
-            fm = self.aces.load(rel)
-            n = W.set_air_fuel(fm, ch.get("fuel") or {})
-            self.aces.put(rel, fm)
-            return {"blk": rel, "wrote": n}
-
-        if kind == "bullet":
-            rel, gun = self._gun(ch["blk"])
+        payload: {unit, blk, weight:'bullet' 或 '弹链/bullet', workingLength, density,
+                  material, speed, belt?, index?}
+        写点：bullet/damage/kinetic/{lanzOdermattWorkingLength, lanzOdermattDensity,
+        lanzOdermattMaterial} + bullet/speed（初速）。mass / caliber / damageCaliber
+        不参与 LO 公式，这里刻意不动它们。材质变了且没显式给密度 → 按标准密度同步，
+        避免「材质=钢、密度=17500」这种不自洽数据。
+        """
+        rel, gun = self._gun(ch["blk"])
+        if ch.get("belt"):
             belt = self._belt(gun, ch["belt"])
-            idx = int(ch["index"])
-            if idx >= len(belt["bullets"]):
+            idx = int(ch.get("index") or 0)
+            if idx < 0 or idx >= len(belt["bullets"]):
                 raise KeyError("弹序号越界")
-            W.set_bullet(belt["bullets"][idx], fields=ch.get("fields"),
-                         shatter=ch.get("shatter"), hitpower=ch.get("hitpower"),
-                         kinetic=ch.get("kinetic"))
-            self.aces.put(rel, gun)
-            return {"blk": rel, "belt": ch["belt"], "index": idx}
+            bn = belt["bullets"][idx]
+        else:
+            weight = str(ch.get("weight") or "bullet").strip()
+            node = gun
+            for seg in weight.split("/"):
+                seg = seg.strip()
+                if not seg:
+                    continue
+                node = W.first(node, seg)
+                if not isinstance(node, dict):
+                    raise KeyError(f"找不到 bullet 节点：{weight}")
+            bn = node
+        if not isinstance(bn, dict):
+            raise KeyError("目标不是 bullet 节点")
+        dmg = W.first(bn, "damage")
+        kin = W.first(dmg, "kinetic") if isinstance(dmg, dict) else None
+        if not isinstance(kin, dict) or W.first(kin, "lanzOdermattWorkingLength") is None:
+            raise KeyError("这一发没有 lanzOdermatt* 字段（不是钢针 / 引擎走德马尔分支），拒绝写入")
+        wrote = []
+        def _num(key, cn):
+            """取一个数值字段：空 → None；非数字 → 中文报错（别把 Python 异常直接抛给前端）。"""
+            raw = ch.get(key)
+            if raw in (None, ""):
+                return None
+            try:
+                return float(raw)
+            except (TypeError, ValueError):
+                raise ValueError(f"{cn} 不是有效数值：{raw!r}")
+        # ── 1) 先解析 + 校验全部入参（任何一项不合法就整体拒绝，绝不留下半写状态）
+        mat = str(ch.get("material") or "").strip()
+        if mat and mat not in LO_MATERIAL_DENSITY:
+            raise ValueError("材质只能是 " + " / ".join(LO_MATERIAL_DENSITY) + f"（收到 {mat}）")
+        rho = _num("density", "密度")
+        if rho is not None and not (1000.0 <= rho <= 25000.0):
+            raise ValueError(f"密度 {rho:g} 超出合理范围（1000~25000 kg/m³）")
+        L = _num("workingLength", "工作长度")
+        if L is not None and not (10.0 <= L <= LO_MAX_WORKING_LENGTH):
+            raise ValueError(f"工作长度 {L:g} 超出合理范围（10~{LO_MAX_WORKING_LENGTH:g} mm）")
+        v = _num("speed", "初速")
+        if v is not None and not (100.0 <= v <= 3000.0):
+            raise ValueError(f"初速 {v:g} 超出合理范围（100~3000 m/s）")
+        if not mat and rho is None and L is None and v is None:
+            raise KeyError("没有任何可写字段（workingLength/density/material/speed 全为空）")
+        old_mat = W.gvt(kin, "lanzOdermattMaterial") or ""
+        if mat and old_mat != mat and rho is None:
+            rho = LO_MATERIAL_DENSITY[mat]   # 材质切换 → 密度跟随标准值（保持自洽）
+        # ── 2) 落地写入
+        if mat:
+            W.set_str(kin, "lanzOdermattMaterial", mat)
+            wrote.append(f"material={mat}")
+            # 钢杆才写布氏硬度（全库 9 条 steel 全部 BHN=500；钨/铀杆不该有该字段）
+            if mat == "steel" and W.first(kin, "lanzOdermattBrinellHardnessNumber") is None:
+                W.set_float(kin, "lanzOdermattBrinellHardnessNumber", 500.0)
+                wrote.append("brinell=500")
+        if rho is not None:
+            W.set_float(kin, "lanzOdermattDensity", rho)
+            wrote.append(f"density={rho:g}")
+        if L is not None:
+            W.set_float(kin, "lanzOdermattWorkingLength", L)
+            wrote.append(f"workingLength={L:g}")
+        if v is not None:
+            W.set_float(bn, "speed", v)
+            wrote.append(f"speed={v:g}")
+        if not wrote:
+            raise KeyError("没有任何可写字段（workingLength/density/material/speed 全为空）")
+        self.aces.put(rel, gun)
+        return {"blk": rel, "wrote": wrote, "dart": self._dart_info(bn)}
 
-        if kind == "dart_pen":
-            """钢针（APFSDS）穿深写回：只写 Lanz-Odermatt 分支的弹，绝不补写 demarre*。
+    def _kind_bullet_mult(self, ch):
+        """整条弹链（或整门炮）按倍数放大：装药 / mass / 破片 countPortion。"""
+        rel, gun = self._gun(ch["blk"])
+        belts = W.gun_belts(gun)
+        if ch.get("belt") and ch["belt"] != "*":
+            belts = [self._belt(gun, ch["belt"])]
+        f_expl = float(ch.get("explosiveMassFactor") or 1)
+        f_mass = float(ch.get("massFactor") or 1)
+        f_cp = float(ch.get("countPortionFactor") or 1)
+        f_hp = float(ch.get("hitpowerFactor") or 1)
+        n = 0
+        for b in belts:
+            for bn in b["bullets"]:
+                if f_expl != 1:
+                    cur = W.gv(bn, "explosiveMass")
+                    if cur is not None:
+                        W.set_float(bn, "explosiveMass", float(cur) * f_expl)
+                        n += 1
+                if f_mass != 1:
+                    cur = W.gv(bn, "mass")
+                    if cur is not None:
+                        W.set_float(bn, "mass", float(cur) * f_mass)
+                if f_cp != 1:
+                    dmg, _p = W._damage_root(bn)
+                    sh = W.first(dmg, "shatter") if dmg is not None else None
+                    if isinstance(sh, dict):
+                        cur = W.gv(sh, "countPortion")
+                        if cur is not None:
+                            W.set_float(sh, "countPortion", float(cur) * f_cp)
+                if f_hp != 1:
+                    hp = W.first(bn, "hitpower")
+                    if isinstance(hp, dict):
+                        for k in hp.keys():
+                            v = W.first(hp, k)
+                            xy = W.vec2_list(v)
+                            if xy and len(xy) == 2:
+                                W.set_vec2(hp, str(k), xy[0] * f_hp, xy[1])
+        self.aces.put(rel, gun)
+        return {"blk": rel, "belts": len(belts), "touched": n}
 
-            payload: {unit, blk, weight:'bullet' 或 '弹链/bullet', workingLength, density,
-                      material, speed, belt?, index?}
-            写点：bullet/damage/kinetic/{lanzOdermattWorkingLength, lanzOdermattDensity,
-            lanzOdermattMaterial} + bullet/speed（初速）。mass / caliber / damageCaliber
-            不参与 LO 公式，这里刻意不动它们。材质变了且没显式给密度 → 按标准密度同步，
-            避免「材质=钢、密度=17500」这种不自洽数据。
-            """
-            rel, gun = self._gun(ch["blk"])
-            if ch.get("belt"):
-                belt = self._belt(gun, ch["belt"])
-                idx = int(ch.get("index") or 0)
-                if idx < 0 or idx >= len(belt["bullets"]):
-                    raise KeyError("弹序号越界")
-                bn = belt["bullets"][idx]
+    def _kind_belt_mag(self, ch):
+        """弹夹长度：每发 bulletCount / section 的 bulletsCartridge / 武器 bullets。"""
+        rel, gun = self._gun(ch["blk"])
+        belt = self._belt(gun, ch["belt"])
+        wrote = []
+        if ch.get("bulletCount") not in (None, ""):
+            for bn in belt["bullets"]:
+                W.set_int(bn, "bulletCount", int(float(ch["bulletCount"])))
+            wrote.append(f"bulletCount={ch['bulletCount']}×{len(belt['bullets'])}")
+        if ch.get("bulletsCartridge") not in (None, ""):
+            if belt["kind"] == "section":
+                W.set_int(belt["node"], "bulletsCartridge", int(float(ch["bulletsCartridge"])))
             else:
-                weight = str(ch.get("weight") or "bullet").strip()
-                node = gun
-                for seg in weight.split("/"):
-                    seg = seg.strip()
-                    if not seg:
-                        continue
-                    node = W.first(node, seg)
-                    if not isinstance(node, dict):
-                        raise KeyError(f"找不到 bullet 节点：{weight}")
-                bn = node
-            if not isinstance(bn, dict):
-                raise KeyError("目标不是 bullet 节点")
-            dmg = W.first(bn, "damage")
-            kin = W.first(dmg, "kinetic") if isinstance(dmg, dict) else None
-            if not isinstance(kin, dict) or W.first(kin, "lanzOdermattWorkingLength") is None:
-                raise KeyError("这一发没有 lanzOdermatt* 字段（不是钢针 / 引擎走德马尔分支），拒绝写入")
-            wrote = []
-            def _num(key, cn):
-                """取一个数值字段：空 → None；非数字 → 中文报错（别把 Python 异常直接抛给前端）。"""
-                raw = ch.get(key)
-                if raw in (None, ""):
-                    return None
-                try:
-                    return float(raw)
-                except (TypeError, ValueError):
-                    raise ValueError(f"{cn} 不是有效数值：{raw!r}")
-            # ── 1) 先解析 + 校验全部入参（任何一项不合法就整体拒绝，绝不留下半写状态）
-            mat = str(ch.get("material") or "").strip()
-            if mat and mat not in LO_MATERIAL_DENSITY:
-                raise ValueError("材质只能是 " + " / ".join(LO_MATERIAL_DENSITY) + f"（收到 {mat}）")
-            rho = _num("density", "密度")
-            if rho is not None and not (1000.0 <= rho <= 25000.0):
-                raise ValueError(f"密度 {rho:g} 超出合理范围（1000~25000 kg/m³）")
-            L = _num("workingLength", "工作长度")
-            if L is not None and not (10.0 <= L <= LO_MAX_WORKING_LENGTH):
-                raise ValueError(f"工作长度 {L:g} 超出合理范围（10~{LO_MAX_WORKING_LENGTH:g} mm）")
-            v = _num("speed", "初速")
-            if v is not None and not (100.0 <= v <= 3000.0):
-                raise ValueError(f"初速 {v:g} 超出合理范围（100~3000 m/s）")
-            if not mat and rho is None and L is None and v is None:
-                raise KeyError("没有任何可写字段（workingLength/density/material/speed 全为空）")
-            old_mat = W.gvt(kin, "lanzOdermattMaterial") or ""
-            if mat and old_mat != mat and rho is None:
-                rho = LO_MATERIAL_DENSITY[mat]   # 材质切换 → 密度跟随标准值（保持自洽）
-            # ── 2) 落地写入
-            if mat:
-                W.set_str(kin, "lanzOdermattMaterial", mat)
-                wrote.append(f"material={mat}")
-                # 钢杆才写布氏硬度（全库 9 条 steel 全部 BHN=500；钨/铀杆不该有该字段）
-                if mat == "steel" and W.first(kin, "lanzOdermattBrinellHardnessNumber") is None:
-                    W.set_float(kin, "lanzOdermattBrinellHardnessNumber", 500.0)
-                    wrote.append("brinell=500")
-            if rho is not None:
-                W.set_float(kin, "lanzOdermattDensity", rho)
-                wrote.append(f"density={rho:g}")
-            if L is not None:
-                W.set_float(kin, "lanzOdermattWorkingLength", L)
-                wrote.append(f"workingLength={L:g}")
-            if v is not None:
-                W.set_float(bn, "speed", v)
-                wrote.append(f"speed={v:g}")
-            if not wrote:
-                raise KeyError("没有任何可写字段（workingLength/density/material/speed 全为空）")
-            self.aces.put(rel, gun)
-            return {"blk": rel, "wrote": wrote, "dart": self._dart_info(bn)}
+                W.set_int(gun, "bulletsCartridge", int(float(ch["bulletsCartridge"])))
+            wrote.append(f"bulletsCartridge={ch['bulletsCartridge']}")
+        self.aces.put(rel, gun)
+        return {"blk": rel, "belt": belt["id"], "wrote": wrote}
 
-        if kind == "bullet_mult":
-            """整条弹链（或整门炮）按倍数放大：装药 / mass / 破片 countPortion。"""
-            rel, gun = self._gun(ch["blk"])
-            belts = W.gun_belts(gun)
-            if ch.get("belt") and ch["belt"] != "*":
-                belts = [self._belt(gun, ch["belt"])]
-            f_expl = float(ch.get("explosiveMassFactor") or 1)
-            f_mass = float(ch.get("massFactor") or 1)
-            f_cp = float(ch.get("countPortionFactor") or 1)
-            f_hp = float(ch.get("hitpowerFactor") or 1)
-            n = 0
-            for b in belts:
-                for bn in b["bullets"]:
-                    if f_expl != 1:
-                        cur = W.gv(bn, "explosiveMass")
-                        if cur is not None:
-                            W.set_float(bn, "explosiveMass", float(cur) * f_expl)
-                            n += 1
-                    if f_mass != 1:
-                        cur = W.gv(bn, "mass")
-                        if cur is not None:
-                            W.set_float(bn, "mass", float(cur) * f_mass)
-                    if f_cp != 1:
-                        dmg, _p = W._damage_root(bn)
-                        sh = W.first(dmg, "shatter") if dmg is not None else None
-                        if isinstance(sh, dict):
-                            cur = W.gv(sh, "countPortion")
-                            if cur is not None:
-                                W.set_float(sh, "countPortion", float(cur) * f_cp)
-                    if f_hp != 1:
-                        hp = W.first(bn, "hitpower")
-                        if isinstance(hp, dict):
-                            for k in hp.keys():
-                                v = W.first(hp, k)
-                                xy = W.vec2_list(v)
-                                if xy and len(xy) == 2:
-                                    W.set_vec2(hp, str(k), xy[0] * f_hp, xy[1])
-            self.aces.put(rel, gun)
-            return {"blk": rel, "belts": len(belts), "touched": n}
+    def _kind_custom_weapon(self, ch):
+        """自制武器：以现有武器为母体，复制出一件新武器并可改装药 / 核弹参数。
 
-        if kind == "belt_mag":
-            """弹夹长度：每发 bulletCount / section 的 bulletsCartridge / 武器 bullets。"""
-            rel, gun = self._gun(ch["blk"])
-            belt = self._belt(gun, ch["belt"])
-            wrote = []
-            if ch.get("bulletCount") not in (None, ""):
-                for bn in belt["bullets"]:
-                    W.set_int(bn, "bulletCount", int(float(ch["bulletCount"])))
-                wrote.append(f"bulletCount={ch['bulletCount']}×{len(belt['bullets'])}")
-            if ch.get("bulletsCartridge") not in (None, ""):
-                if belt["kind"] == "section":
-                    W.set_int(belt["node"], "bulletsCartridge", int(float(ch["bulletsCartridge"])))
-                else:
-                    W.set_int(gun, "bulletsCartridge", int(float(ch["bulletsCartridge"])))
-                wrote.append(f"bulletsCartridge={ch['bulletsCartridge']}")
-            self.aces.put(rel, gun)
-            return {"blk": rel, "belt": belt["id"], "wrote": wrote}
+        payload: {blk: 母体武器, newId, mode: "conv"|"nuke",
+                  fields: {explosiveType, explosiveMass, dragCx, mass, length, shatter???}}
+        常规模式：只改本体的参数；核弹模式：把 bomb 块换成真实核弹模板
+        （gamedata/weapons/bombguns/us_b28_ang45.blk 的 bomb 块：iconType=bombs_heavy_nuke、
+        pressureDamage、巨大的 nearHitPower/armorPower…），再按母体外形参数覆盖。
+        阻力系数 dragCx 两种模式共用，都能改。
+        """
+        src_rel = self.aces.resolve(ch["blk"])
+        if not src_rel:
+            raise KeyError(f"母体武器不存在：{ch.get('blk')}")
+        # 热焰弹/干扰弹/烟幕不能当母体（做成核弹不合理）
+        _bad = ("flare", "chaff", "counter", "cm_", "ir_flare", "smoke", "grenade", "dispenser")
+        if any(b in src_rel.lower() for b in _bad):
+            raise KeyError("热焰弹/干扰弹/烟幕类不能作为自制武器母体")
+        # 必须整棵树深拷贝：aces.load 返回的是缓存对象，直接改会把母体武器也改掉
+        tree = W.copy.deepcopy(self.aces.load(src_rel))
+        new_id = str(ch.get("newId") or "").strip()
+        if not new_id:
+            raise KeyError("缺 newId")
+        mode = str(ch.get("mode") or "conv")
+        fields = ch.get("fields") or {}
+        node = W.first(tree, "bomb")
+        if not isinstance(node, dict):
+            r = W.rocket_of(tree)
+            node = r if isinstance(r, dict) else None
+        if not isinstance(node, dict):
+            raise KeyError("母体武器没有 bomb/rocket 块，不能改装药参数")
 
-        if kind == "custom_weapon":
-            """自制武器：以现有武器为母体，复制出一件新武器并可改装药 / 核弹参数。
-
-            payload: {blk: 母体武器, newId, mode: "conv"|"nuke",
-                      fields: {explosiveType, explosiveMass, dragCx, mass, length, shatter???}}
-            常规模式：只改本体的参数；核弹模式：把 bomb 块换成真实核弹模板
-            （gamedata/weapons/bombguns/us_b28_ang45.blk 的 bomb 块：iconType=bombs_heavy_nuke、
-            pressureDamage、巨大的 nearHitPower/armorPower…），再按母体外形参数覆盖。
-            阻力系数 dragCx 两种模式共用，都能改。
-            """
-            src_rel = self.aces.resolve(ch["blk"])
-            if not src_rel:
-                raise KeyError(f"母体武器不存在：{ch.get('blk')}")
-            # 热焰弹/干扰弹/烟幕不能当母体（做成核弹不合理）
-            _bad = ("flare", "chaff", "counter", "cm_", "ir_flare", "smoke", "grenade", "dispenser")
-            if any(b in src_rel.lower() for b in _bad):
-                raise KeyError("热焰弹/干扰弹/烟幕类不能作为自制武器母体")
-            # 必须整棵树深拷贝：aces.load 返回的是缓存对象，直接改会把母体武器也改掉
-            tree = W.copy.deepcopy(self.aces.load(src_rel))
-            new_id = str(ch.get("newId") or "").strip()
-            if not new_id:
-                raise KeyError("缺 newId")
-            mode = str(ch.get("mode") or "conv")
-            fields = ch.get("fields") or {}
-            node = W.first(tree, "bomb")
-            if not isinstance(node, dict):
-                r = W.rocket_of(tree)
-                node = r if isinstance(r, dict) else None
-            if not isinstance(node, dict):
-                raise KeyError("母体武器没有 bomb/rocket 块，不能改装药参数")
-
-            if mode == "nuke":
-                nrel = self.aces.resolve("gamedata/weapons/bombguns/us_b28_ang45.blk")
-                if not nrel:
-                    raise KeyError("找不到核弹模板 us_b28_ang45.blk")
-                nnode = W.first(self.aces.load(nrel), "bomb")
-                if not isinstance(nnode, dict):
-                    raise KeyError("核弹模板缺少 bomb 块")
-                nnode = W.copy.deepcopy(nnode)
-                # 保留母体的外形/弹道参数（质量、口径、长度、阻力）
-                for k_src, k_dst in (("mass", "mass"), ("caliber", "caliber"),
-                                     ("length", "length"), ("dragCx", "dragCx")):
-                    v = W.gv(node, k_src)
-                    if W.num_plain(v) is not None:
-                        W.set_float(nnode, k_dst, float(W.num_plain(v)))
-                # 实测结论：火箭弹**无法**承载核弹代码——核爆强度用的是炸弹专属字段
-                # （nearHitPower/midHitPower/farHitPower/nearArmorPower），火箭块根本没有这些键，
-                # 火箭走的是 hitPower + explosiveMass + explosionPatchRadius 另一套爆炸路径。
-                # 所以原子弹模式只对「炸弹」开放。
-                is_rocket = isinstance(W.rocket_of(tree), dict) and W.first(tree, "bomb") is None
-                if is_rocket:
-                    raise KeyError("火箭弹不能核弹化：核爆字段 nearHitPower/nearArmorPower 等是炸弹专属，"
-                                   "火箭块没有这些键。请改用「常规武器」，把装药质量/爆炸半径拉高。")
-                tree[Name.of("bomb")] = [nnode]
-                node = nnode
-                if W.gv(tree, "tags") is None:
-                    pass
-
-            # 通用字段
-            if fields.get("explosiveType"):
-                W.set_str(node, "explosiveType", str(fields["explosiveType"]))
-            if fields.get("iconType"):
-                W.set_str(node, "iconType", str(fields["iconType"]))
-            for f_key in ("explosiveMass", "dragCx", "mass", "length", "caliber"):
-                if fields.get(f_key) not in (None, ""):
-                    W.set_float(node, f_key, float(fields[f_key]))
-            # 破片/杀伤参数（常规弹常用）
-            for f_key in ("hitPowerMult", "explodeTreshold"):
-                if fields.get(f_key) not in (None, ""):
-                    W.set_float(node, f_key, float(fields[f_key]))
-            if mode == "nuke":
-                W.set_str(node, "iconType", "bombs_heavy_nuke")
-
-            sub = "bombguns" if "bombguns" in src_rel else ("rocketguns" if "rocketguns" in src_rel else "bombguns")
-            new_rel = "gamedata/weapons/%s/%s.blk" % (sub, new_id)
-            self.aces.put_new(new_rel, tree)
-            # 归类标记只存在工具侧清单里，绝不写进武器文件（避免影响游戏导入）
-            try:
-                self._mark_custom_weapon(new_rel, {"rel": new_rel, "id": new_id,
-                                                   "parent": src_rel, "mode": mode,
-                                                   "fields": fields})
-            except Exception:
+        if mode == "nuke":
+            nrel = self.aces.resolve("gamedata/weapons/bombguns/us_b28_ang45.blk")
+            if not nrel:
+                raise KeyError("找不到核弹模板 us_b28_ang45.blk")
+            nnode = W.first(self.aces.load(nrel), "bomb")
+            if not isinstance(nnode, dict):
+                raise KeyError("核弹模板缺少 bomb 块")
+            nnode = W.copy.deepcopy(nnode)
+            # 保留母体的外形/弹道参数（质量、口径、长度、阻力）
+            for k_src, k_dst in (("mass", "mass"), ("caliber", "caliber"),
+                                 ("length", "length"), ("dragCx", "dragCx")):
+                v = W.gv(node, k_src)
+                if W.num_plain(v) is not None:
+                    W.set_float(nnode, k_dst, float(W.num_plain(v)))
+            # 实测结论：火箭弹**无法**承载核弹代码——核爆强度用的是炸弹专属字段
+            # （nearHitPower/midHitPower/farHitPower/nearArmorPower），火箭块根本没有这些键，
+            # 火箭走的是 hitPower + explosiveMass + explosionPatchRadius 另一套爆炸路径。
+            # 所以原子弹模式只对「炸弹」开放。
+            is_rocket = isinstance(W.rocket_of(tree), dict) and W.first(tree, "bomb") is None
+            if is_rocket:
+                raise KeyError("火箭弹不能核弹化：核爆字段 nearHitPower/nearArmorPower 等是炸弹专属，"
+                               "火箭块没有这些键。请改用「常规武器」，把装药质量/爆炸半径拉高。")
+            tree[Name.of("bomb")] = [nnode]
+            node = nnode
+            if W.gv(tree, "tags") is None:
                 pass
+
+        # 通用字段
+        if fields.get("explosiveType"):
+            W.set_str(node, "explosiveType", str(fields["explosiveType"]))
+        if fields.get("iconType"):
+            W.set_str(node, "iconType", str(fields["iconType"]))
+        for f_key in ("explosiveMass", "dragCx", "mass", "length", "caliber"):
+            if fields.get(f_key) not in (None, ""):
+                W.set_float(node, f_key, float(fields[f_key]))
+        # 破片/杀伤参数（常规弹常用）
+        for f_key in ("hitPowerMult", "explodeTreshold"):
+            if fields.get(f_key) not in (None, ""):
+                W.set_float(node, f_key, float(fields[f_key]))
+        if mode == "nuke":
+            W.set_str(node, "iconType", "bombs_heavy_nuke")
+
+        sub = "bombguns" if "bombguns" in src_rel else ("rocketguns" if "rocketguns" in src_rel else "bombguns")
+        new_rel = "gamedata/weapons/%s/%s.blk" % (sub, new_id)
+        self.aces.put_new(new_rel, tree)
+        # 归类标记只存在工具侧清单里，绝不写进武器文件（避免影响游戏导入）
+        try:
+            self._mark_custom_weapon(new_rel, {"rel": new_rel, "id": new_id,
+                                               "parent": src_rel, "mode": mode,
+                                               "fields": fields})
+        except Exception:
+            pass
+        _mounted = 0
+        try:
+            _mounted = int(self._mod_weapon_mounts().get(new_rel.lower(), 0) or 0)
+        except Exception:
             _mounted = 0
+        return {"newRel": new_rel, "newId": new_id, "mode": mode,
+                "parent": src_rel,
+                "iconType": W.gvt(node, "iconType"),
+                "hasPressure": isinstance(W.first(node, "pressureDamage"), dict),
+                # 只写进 aces 容器 ≠ 游戏里能挂：没挂载时给明确引导
+                "mounted": _mounted,
+                "mountState": (f"已挂载 {_mounted} 个挂点" if _mounted > 0
+                               else "未挂载（游戏内不可见）"),
+                "note": ("已写入容器（aces），但还没挂到任何挂点 → 游戏内看不到。"
+                         "请到「挂载」页用「＋ 弹药」把它加到某个挂点，再点「保存并安装」。"
+                         if _mounted <= 0 else
+                         "已写入容器，并且已经挂到 %d 个挂点（游戏内可见）。" % _mounted)}
+
+    def _kind_new_belt(self, ch):
+        """新建一条弹链：复制源弹链的 section，按指定顺序重建 bullet 列表。
+
+        payload: {blk, name, source?, order:[{bullet:<bulletType或bulletName>, count:N}], isBulletBelt?}
+        弹链的本质就是「按顺序发射预定的单发炮弹」，所以只需复制弹种节点、改 bulletCount。
+        """
+        rel, gun = self._gun(ch["blk"])
+        name = str(ch.get("name") or "").strip()
+        if not name:
+            raise KeyError("缺弹链名")
+        belts = W.gun_belts(gun)
+        if not belts:
+            raise KeyError("这把炮没有弹链")
+        src_belt = next((b for b in belts if b["id"] == ch.get("source")), belts[0])
+        snode = W.first(gun, src_belt["id"])
+        if not isinstance(snode, dict):
+            raise KeyError(f"找不到源弹链 {src_belt['id']}")
+        by_type = {}
+        for b in belts:
+            for bn in b["bullets"]:
+                if not isinstance(bn, dict):
+                    continue
+                for kk in (W.gvt(bn, "bulletName"), W.gvt(bn, "bulletType")):
+                    if kk:
+                        by_type.setdefault(str(kk), bn)
+        out = []
+        for item in (ch.get("order") or []):
+            key = str(item.get("bullet") or "")
+            cnt = int(item.get("count") or 1)
+            src_bullet = by_type.get(key)
+            if src_bullet is None:
+                continue
+            bn = W.copy.deepcopy(src_bullet)
+            W.set_int(bn, "bulletCount", max(1, cnt))
+            out.append(bn)
+        if not out:
+            raise KeyError("没有可用的弹种（order 里的 bullet 必须匹配已有弹种）")
+        newnode = W.copy.deepcopy(snode)
+        try:
+            newnode[Name.of("bullet")] = out
+        except Exception:
+            snode_keys = list(newnode.keys())
+            raise KeyError(f"弹链结构异常（{snode_keys}）")
+        gun[Name.of(name)] = [newnode]
+        if ch.get("isBulletBelt") is not None:
+            W.set_bool(gun, "isBulletBelt", bool(ch["isBulletBelt"]))
+        self.aces.put(rel, gun)
+        return {"blk": rel, "belt": name, "bullets": len(out),
+                "order": [str(i.get("bullet")) for i in (ch.get("order") or [])]}
+
+    def _kind_weapon_mag(self, ch):
+        rel, gun = self._gun(ch["blk"])
+        for f in ("bullets", "bulletsCartridge", "bulletsCluster"):
+            if ch.get(f) not in (None, ""):
+                W.set_int(gun, f, int(float(ch[f])))
+        # 弹夹/机炮化开关：isBulletBelt=true 表示按弹链连续供弹（88mm 也能改成"机炮弹链"）
+        if ch.get("isBulletBelt") is not None:
+            W.set_bool(gun, "isBulletBelt", bool(ch["isBulletBelt"]))
+        self.aces.put(rel, gun)
+        # 关键：飞机真正生效的「每门备弹」不在炮文件里，而在载具 blk 的
+        # commonWeapons/Weapon/bullets（实测 bf-109z: 65/门 × 4 门 = 游戏显示 260）。
+        # 只改炮文件，游戏里数字不会变。
+        vin = None
+        if ch.get("unit") and ch.get("bullets") not in (None, ""):
             try:
-                _mounted = int(self._mod_weapon_mounts().get(new_rel.lower(), 0) or 0)
+                vrel, vt = self._unit_tree(ch["unit"])
+                cw = W.first(vt, "commonWeapons")
+                want = {str(ch["blk"]).lower(), str(rel).lower()}
+                n_hit = 0
+                for w in W.all_of(cw, "Weapon"):
+                    if not isinstance(w, dict):
+                        continue
+                    wb = str(W.gvt(w, "blk") or "").lower()
+                    if wb and wb in want:
+                        # 同一门炮可能挂了多份（bf-109z 有 4 个 Weapon 条目），全部同步
+                        W.set_int(w, "bullets", int(float(ch["bullets"])))
+                        n_hit += 1
+                if n_hit:
+                    self.aces.put(vrel, vt)
+                    vin = {"blk": vrel, "bullets": int(float(ch["bullets"])), "mounts": n_hit}
             except Exception:
-                _mounted = 0
-            return {"newRel": new_rel, "newId": new_id, "mode": mode,
-                    "parent": src_rel,
-                    "iconType": W.gvt(node, "iconType"),
-                    "hasPressure": isinstance(W.first(node, "pressureDamage"), dict),
-                    # 只写进 aces 容器 ≠ 游戏里能挂：没挂载时给明确引导
-                    "mounted": _mounted,
-                    "mountState": (f"已挂载 {_mounted} 个挂点" if _mounted > 0
-                                   else "未挂载（游戏内不可见）"),
-                    "note": ("已写入容器（aces），但还没挂到任何挂点 → 游戏内看不到。"
-                             "请到「挂载」页用「＋ 弹药」把它加到某个挂点，再点「保存并安装」。"
-                             if _mounted <= 0 else
-                             "已写入容器，并且已经挂到 %d 个挂点（游戏内可见）。" % _mounted)}
+                vin = None
+        return {"blk": rel, "vehicle": vin}
 
-        if kind == "new_belt":
-            """新建一条弹链：复制源弹链的 section，按指定顺序重建 bullet 列表。
+    def _kind_ammo_count(self, ch):
+        """char:wpcost 的 ammoCount / maxCount —— 决定“带多少发”。"""
+        wkey = self.wpcost_key(ch["unit"]) or ch.get("wpcostKey")
+        if not wkey:
+            raise KeyError("wpcost 里没有这台载具")
+        wc = self.char.load(W.WPC)
+        u = W.first(wc, wkey)
+        m = W.first(u, "modifications")
+        e = W.first(m, ch["mod"]) if isinstance(m, dict) else None
+        if not isinstance(e, dict):
+            raise KeyError(f"wpcost/{wkey}/modifications 里没有 {ch['mod']}")
+        if ch.get("ammoCount") not in (None, ""):
+            W.set_int(e, "ammoCount", int(float(ch["ammoCount"])))
+        if ch.get("maxCount") not in (None, ""):
+            W.set_int(e, "maxCount", int(float(ch["maxCount"])))
+        self.char.put(W.WPC, wc)
+        return {"wpcost": wkey, "mod": ch["mod"]}
 
-            payload: {blk, name, source?, order:[{bullet:<bulletType或bulletName>, count:N}], isBulletBelt?}
-            弹链的本质就是「按顺序发射预定的单发炮弹」，所以只需复制弹种节点、改 bulletCount。
-            """
-            rel, gun = self._gun(ch["blk"])
-            name = str(ch.get("name") or "").strip()
-            if not name:
-                raise KeyError("缺弹链名")
+    def _kind_sum_weapons(self, ch):
+        wkey = self.wpcost_key(ch["unit"])
+        wc = self.char.load(W.WPC)
+        u = W.first(wc, wkey)
+        ws = W.first(u, "weapons")
+        e = W.first(ws, ch["preset"]) if isinstance(ws, dict) else None
+        if not isinstance(e, dict):
+            raise KeyError(f"wpcost/{wkey}/weapons 里没有预设 {ch['preset']}")
+        if ch.get("weaponmask") not in (None, ""):
+            W.set_int(e, "weaponmask", int(float(ch["weaponmask"])))
+        sw = W.first(e, "sum_weapons")
+        if isinstance(sw, dict) and ch.get("sum_weapons"):
+            for gun_key, val in ch["sum_weapons"].items():
+                if W.first(sw, gun_key) is not None:
+                    W.set_int(sw, gun_key, int(float(val)))
+        self.char.put(W.WPC, wc)
+        return {"wpcost": wkey, "preset": ch["preset"]}
+
+    def _kind_payload(self, ch):
+        """飞机/舰船挂载预设：char:wpcost/<unit>/weapons/<preset>。
+        改 sum_weapons（每类炸弹/火箭/机炮数量）、weaponmask、totalBombCount、
+        totalBombRocketMass、reqModification、value、maxCount。只改已有叶子。"""
+        wkey = self.wpcost_key(ch["unit"]) or ch.get("wpcostKey")
+        if not wkey:
+            raise KeyError("wpcost 里没有这台载具")
+        wc = self.char.load(W.WPC)
+        u = W.first(wc, wkey)
+        ws = W.first(u, "weapons")
+        e = W.first(ws, ch["preset"]) if isinstance(ws, dict) else None
+        if not isinstance(e, dict):
+            raise KeyError(f"wpcost/{wkey}/weapons 里没有预设 {ch['preset']}")
+        for f in ("weaponmask", "totalBombCount", "totalBombRocketMass",
+                  "totalNapalmBombMass", "value", "maxCount"):
+            if ch.get(f) not in (None, ""):
+                W.set_int(e, f, int(float(ch[f])))
+        if ch.get("mass_per_sec") not in (None, ""):
+            W.set_float(e, "mass_per_sec", float(ch["mass_per_sec"]))
+        if ch.get("reqModification") not in (None, ""):
+            W.set_str(e, "reqModification", ch["reqModification"])
+        sw = W.first(e, "sum_weapons")
+        if isinstance(sw, dict) and ch.get("sum_weapons"):
+            for gun_key, val in ch["sum_weapons"].items():
+                if W.first(sw, gun_key) is not None:
+                    W.set_int(sw, gun_key, int(float(val)))
+        self.char.put(W.WPC, wc)
+        return {"wpcost": wkey, "preset": ch["preset"]}
+
+    def _kind_new_bullet(self, ch):
+        """新增弹种：
+        A) 有具名 section 的炮（地面/舰炮）：deepcopy 一个真实 section → 改名加 _user
+           → 原地写回同一父节点 → 补 lang 键 →（可选）并进现有弹链的 bullet 列表。
+        B) 只有顶层 bullet 的炮（飞机机炮）：deepcopy 一发弹 → 改 bulletName → 追加到
+           顶层 bullet 列表（blk 里就是 list）→ 补 lang 键。
+        铁律：新块必须 deepcopy 真实节点（裸 {} 会被序列化器静默丢弃）。
+        """
+        rel, gun = self._gun(ch["blk"])
+        src_id = ch.get("source") or ""
+        new_id = ch.get("newId") or ""
+        labels = ch.get("label") or new_id
+        shorts = ch.get("short") or labels
+        from_index = ch.get("fromIndex")
+        src = W.first(gun, src_id) if src_id and src_id != "<default>" else None
+        # 给了 fromIndex = 只复制一发弹；否则 source 是 section = 复制整条弹链
+        copy_section = (from_index in (None, "")) and isinstance(src, dict) \
+            and Name.of("bullet") in src
+
+        if copy_section:
+            # ---------- A) 复制整条弹链（section）
+            if not new_id:
+                new_id = f"{src_id}_user"
+            if W.first(gun, new_id) is not None:
+                raise KeyError(f"{new_id} 已存在")
+            node = W.copy.deepcopy(src)
+            gun[Name.of(new_id)] = [node]
+            if ch.get("bulletCount") not in (None, ""):
+                for bn in W.all_of(node, "bullet"):
+                    W.set_int(bn, "bulletCount", int(float(ch["bulletCount"])))
+            added_to = None
+            tgt = ch.get("addToBelt")
+            if tgt and tgt != "*":
+                tb = self._belt(gun, tgt)
+                new_bullets = [W.copy.deepcopy(b) for b in W.all_of(node, "bullet")]
+                if tb["kind"] == "section":
+                    cur = list(tb["node"].get(Name.of("bullet")) or [])
+                    tb["node"][Name.of("bullet")] = cur + new_bullets
+                else:
+                    cur = list(gun.get(Name.of("bullet")) or [])
+                    gun[Name.of("bullet")] = cur + new_bullets
+                added_to = tgt
+            lang_src = ch.get("langSource") or src_id
+            lang_pairs_kind = "section"
+        else:
+            # ---------- B) 复制单发弹（飞机机炮的顶层 bullet 列表 / 指定 section 里的一发）
             belts = W.gun_belts(gun)
             if not belts:
-                raise KeyError("这把炮没有弹链")
-            src_belt = next((b for b in belts if b["id"] == ch.get("source")), belts[0])
-            snode = W.first(gun, src_belt["id"])
-            if not isinstance(snode, dict):
-                raise KeyError(f"找不到源弹链 {src_belt['id']}")
-            by_type = {}
-            for b in belts:
-                for bn in b["bullets"]:
-                    if not isinstance(bn, dict):
-                        continue
-                    for kk in (W.gvt(bn, "bulletName"), W.gvt(bn, "bulletType")):
-                        if kk:
-                            by_type.setdefault(str(kk), bn)
-            out = []
-            for item in (ch.get("order") or []):
-                key = str(item.get("bullet") or "")
-                cnt = int(item.get("count") or 1)
-                src_bullet = by_type.get(key)
-                if src_bullet is None:
-                    continue
-                bn = W.copy.deepcopy(src_bullet)
-                W.set_int(bn, "bulletCount", max(1, cnt))
-                out.append(bn)
-            if not out:
-                raise KeyError("没有可用的弹种（order 里的 bullet 必须匹配已有弹种）")
-            newnode = W.copy.deepcopy(snode)
-            try:
-                newnode[Name.of("bullet")] = out
-            except Exception:
-                snode_keys = list(newnode.keys())
-                raise KeyError(f"弹链结构异常（{snode_keys}）")
-            gun[Name.of(name)] = [newnode]
-            if ch.get("isBulletBelt") is not None:
-                W.set_bool(gun, "isBulletBelt", bool(ch["isBulletBelt"]))
-            self.aces.put(rel, gun)
-            return {"blk": rel, "belt": name, "bullets": len(out),
-                    "order": [str(i.get("bullet")) for i in (ch.get("order") or [])]}
-
-        if kind == "weapon_mag":
-            rel, gun = self._gun(ch["blk"])
-            for f in ("bullets", "bulletsCartridge", "bulletsCluster"):
-                if ch.get(f) not in (None, ""):
-                    W.set_int(gun, f, int(float(ch[f])))
-            # 弹夹/机炮化开关：isBulletBelt=true 表示按弹链连续供弹（88mm 也能改成"机炮弹链"）
-            if ch.get("isBulletBelt") is not None:
-                W.set_bool(gun, "isBulletBelt", bool(ch["isBulletBelt"]))
-            self.aces.put(rel, gun)
-            # 关键：飞机真正生效的「每门备弹」不在炮文件里，而在载具 blk 的
-            # commonWeapons/Weapon/bullets（实测 bf-109z: 65/门 × 4 门 = 游戏显示 260）。
-            # 只改炮文件，游戏里数字不会变。
-            vin = None
-            if ch.get("unit") and ch.get("bullets") not in (None, ""):
-                try:
-                    vrel, vt = self._unit_tree(ch["unit"])
-                    cw = W.first(vt, "commonWeapons")
-                    want = {str(ch["blk"]).lower(), str(rel).lower()}
-                    n_hit = 0
-                    for w in W.all_of(cw, "Weapon"):
-                        if not isinstance(w, dict):
-                            continue
-                        wb = str(W.gvt(w, "blk") or "").lower()
-                        if wb and wb in want:
-                            # 同一门炮可能挂了多份（bf-109z 有 4 个 Weapon 条目），全部同步
-                            W.set_int(w, "bullets", int(float(ch["bullets"])))
-                            n_hit += 1
-                    if n_hit:
-                        self.aces.put(vrel, vt)
-                        vin = {"blk": vrel, "bullets": int(float(ch["bullets"])), "mounts": n_hit}
-                except Exception:
-                    vin = None
-            return {"blk": rel, "vehicle": vin}
-
-        if kind == "ammo_count":
-            """char:wpcost 的 ammoCount / maxCount —— 决定“带多少发”。"""
-            wkey = self.wpcost_key(ch["unit"]) or ch.get("wpcostKey")
-            if not wkey:
-                raise KeyError("wpcost 里没有这台载具")
-            wc = self.char.load(W.WPC)
-            u = W.first(wc, wkey)
-            m = W.first(u, "modifications")
-            e = W.first(m, ch["mod"]) if isinstance(m, dict) else None
-            if not isinstance(e, dict):
-                raise KeyError(f"wpcost/{wkey}/modifications 里没有 {ch['mod']}")
-            if ch.get("ammoCount") not in (None, ""):
-                W.set_int(e, "ammoCount", int(float(ch["ammoCount"])))
-            if ch.get("maxCount") not in (None, ""):
-                W.set_int(e, "maxCount", int(float(ch["maxCount"])))
-            self.char.put(W.WPC, wc)
-            return {"wpcost": wkey, "mod": ch["mod"]}
-
-        if kind == "sum_weapons":
-            wkey = self.wpcost_key(ch["unit"])
-            wc = self.char.load(W.WPC)
-            u = W.first(wc, wkey)
-            ws = W.first(u, "weapons")
-            e = W.first(ws, ch["preset"]) if isinstance(ws, dict) else None
-            if not isinstance(e, dict):
-                raise KeyError(f"wpcost/{wkey}/weapons 里没有预设 {ch['preset']}")
-            if ch.get("weaponmask") not in (None, ""):
-                W.set_int(e, "weaponmask", int(float(ch["weaponmask"])))
-            sw = W.first(e, "sum_weapons")
-            if isinstance(sw, dict) and ch.get("sum_weapons"):
-                for gun_key, val in ch["sum_weapons"].items():
-                    if W.first(sw, gun_key) is not None:
-                        W.set_int(sw, gun_key, int(float(val)))
-            self.char.put(W.WPC, wc)
-            return {"wpcost": wkey, "preset": ch["preset"]}
-
-        if kind == "payload":
-            """飞机/舰船挂载预设：char:wpcost/<unit>/weapons/<preset>。
-            改 sum_weapons（每类炸弹/火箭/机炮数量）、weaponmask、totalBombCount、
-            totalBombRocketMass、reqModification、value、maxCount。只改已有叶子。"""
-            wkey = self.wpcost_key(ch["unit"]) or ch.get("wpcostKey")
-            if not wkey:
-                raise KeyError("wpcost 里没有这台载具")
-            wc = self.char.load(W.WPC)
-            u = W.first(wc, wkey)
-            ws = W.first(u, "weapons")
-            e = W.first(ws, ch["preset"]) if isinstance(ws, dict) else None
-            if not isinstance(e, dict):
-                raise KeyError(f"wpcost/{wkey}/weapons 里没有预设 {ch['preset']}")
-            for f in ("weaponmask", "totalBombCount", "totalBombRocketMass",
-                      "totalNapalmBombMass", "value", "maxCount"):
-                if ch.get(f) not in (None, ""):
-                    W.set_int(e, f, int(float(ch[f])))
-            if ch.get("mass_per_sec") not in (None, ""):
-                W.set_float(e, "mass_per_sec", float(ch["mass_per_sec"]))
-            if ch.get("reqModification") not in (None, ""):
-                W.set_str(e, "reqModification", ch["reqModification"])
-            sw = W.first(e, "sum_weapons")
-            if isinstance(sw, dict) and ch.get("sum_weapons"):
-                for gun_key, val in ch["sum_weapons"].items():
-                    if W.first(sw, gun_key) is not None:
-                        W.set_int(sw, gun_key, int(float(val)))
-            self.char.put(W.WPC, wc)
-            return {"wpcost": wkey, "preset": ch["preset"]}
-
-        if kind == "new_bullet":
-            """新增弹种：
-            A) 有具名 section 的炮（地面/舰炮）：deepcopy 一个真实 section → 改名加 _user
-               → 原地写回同一父节点 → 补 lang 键 →（可选）并进现有弹链的 bullet 列表。
-            B) 只有顶层 bullet 的炮（飞机机炮）：deepcopy 一发弹 → 改 bulletName → 追加到
-               顶层 bullet 列表（blk 里就是 list）→ 补 lang 键。
-            铁律：新块必须 deepcopy 真实节点（裸 {} 会被序列化器静默丢弃）。
-            """
-            rel, gun = self._gun(ch["blk"])
-            src_id = ch.get("source") or ""
-            new_id = ch.get("newId") or ""
-            labels = ch.get("label") or new_id
-            shorts = ch.get("short") or labels
-            from_index = ch.get("fromIndex")
-            src = W.first(gun, src_id) if src_id and src_id != "<default>" else None
-            # 给了 fromIndex = 只复制一发弹；否则 source 是 section = 复制整条弹链
-            copy_section = (from_index in (None, "")) and isinstance(src, dict) \
-                and Name.of("bullet") in src
-
-            if copy_section:
-                # ---------- A) 复制整条弹链（section）
-                if not new_id:
-                    new_id = f"{src_id}_user"
-                if W.first(gun, new_id) is not None:
-                    raise KeyError(f"{new_id} 已存在")
-                node = W.copy.deepcopy(src)
-                gun[Name.of(new_id)] = [node]
-                if ch.get("bulletCount") not in (None, ""):
-                    for bn in W.all_of(node, "bullet"):
-                        W.set_int(bn, "bulletCount", int(float(ch["bulletCount"])))
-                added_to = None
-                tgt = ch.get("addToBelt")
-                if tgt and tgt != "*":
-                    tb = self._belt(gun, tgt)
-                    new_bullets = [W.copy.deepcopy(b) for b in W.all_of(node, "bullet")]
-                    if tb["kind"] == "section":
-                        cur = list(tb["node"].get(Name.of("bullet")) or [])
-                        tb["node"][Name.of("bullet")] = cur + new_bullets
-                    else:
-                        cur = list(gun.get(Name.of("bullet")) or [])
-                        gun[Name.of("bullet")] = cur + new_bullets
-                    added_to = tgt
-                lang_src = ch.get("langSource") or src_id
-                lang_pairs_kind = "section"
+                raise KeyError("这门炮既没有具名 section 也没有顶层 bullet，无从复制")
+            want = src_id if src_id not in ("", "<default>") else None
+            belt = next((b for b in belts if b["id"] == want), None) \
+                or next((b for b in belts if b["kind"] == "default"), belts[0])
+            idx = int(from_index or 0)
+            if idx >= len(belt["bullets"]):
+                raise KeyError("源弹序号越界")
+            srcb = belt["bullets"][idx]
+            base = W.gvt(srcb, "bulletName") or ""
+            if not new_id:
+                stem = base or (src_id if src_id not in ("", "<default>") else "bullet")
+                new_id = f"{stem}_user"
+            nb = W.copy.deepcopy(srcb)
+            W.set_str(nb, "bulletName", new_id)
+            if ch.get("bulletCount") not in (None, ""):
+                W.set_int(nb, "bulletCount", int(float(ch["bulletCount"])))
+            tgt_id = ch.get("addToBelt") or belt["id"]
+            tgt = next((b for b in belts if b["id"] == tgt_id), belt)
+            if tgt["kind"] == "default":
+                cur = list(gun.get(Name.of("bullet")) or [])
+                gun[Name.of("bullet")] = cur + [nb]
             else:
-                # ---------- B) 复制单发弹（飞机机炮的顶层 bullet 列表 / 指定 section 里的一发）
-                belts = W.gun_belts(gun)
-                if not belts:
-                    raise KeyError("这门炮既没有具名 section 也没有顶层 bullet，无从复制")
-                want = src_id if src_id not in ("", "<default>") else None
-                belt = next((b for b in belts if b["id"] == want), None) \
-                    or next((b for b in belts if b["kind"] == "default"), belts[0])
-                idx = int(from_index or 0)
-                if idx >= len(belt["bullets"]):
-                    raise KeyError("源弹序号越界")
-                srcb = belt["bullets"][idx]
-                base = W.gvt(srcb, "bulletName") or ""
-                if not new_id:
-                    stem = base or (src_id if src_id not in ("", "<default>") else "bullet")
-                    new_id = f"{stem}_user"
-                nb = W.copy.deepcopy(srcb)
-                W.set_str(nb, "bulletName", new_id)
-                if ch.get("bulletCount") not in (None, ""):
-                    W.set_int(nb, "bulletCount", int(float(ch["bulletCount"])))
-                tgt_id = ch.get("addToBelt") or belt["id"]
-                tgt = next((b for b in belts if b["id"] == tgt_id), belt)
-                if tgt["kind"] == "default":
-                    cur = list(gun.get(Name.of("bullet")) or [])
-                    gun[Name.of("bullet")] = cur + [nb]
-                else:
-                    cur = list(tgt["node"].get(Name.of("bullet")) or [])
-                    tgt["node"][Name.of("bullet")] = cur + [nb]
-                added_to = tgt["id"]
-                lang_src = base or src_id or "bullet"
-                lang_pairs_kind = "bullet"
+                cur = list(tgt["node"].get(Name.of("bullet")) or [])
+                tgt["node"][Name.of("bullet")] = cur + [nb]
+            added_to = tgt["id"]
+            lang_src = base or src_id or "bullet"
+            lang_pairs_kind = "bullet"
 
-            self.aces.put(rel, gun)
-            # lang：复制一条真实条目 → 改 ID 与中文译文（rule：新增键必须复制真实行）
-            if lang_pairs_kind == "section":
-                langr = W.lang_add_key(self.lang, lang_src, new_id,
-                                       label_cn=labels, short_cn=shorts,
-                                       prefer="modification/")
-            else:
-                langr = W.lang_add_key(self.lang, lang_src, new_id,
-                                       label_cn=labels, short_cn=shorts,
-                                       prefer="weaponry")
-            # 可选：注册到弹药列表（wpcost + modifications.blk），否则游戏里不会出现新弹
-            reg = None
-            if ch.get("register"):
-                reg = self._register_ammo(ch["unit"], src_id, new_id, labels)
-            return {"blk": rel, "newId": new_id, "addToBelt": added_to,
-                    "lang": langr, "register": reg, "mode": lang_pairs_kind}
+        self.aces.put(rel, gun)
+        # lang：复制一条真实条目 → 改 ID 与中文译文（rule：新增键必须复制真实行）
+        if lang_pairs_kind == "section":
+            langr = W.lang_add_key(self.lang, lang_src, new_id,
+                                   label_cn=labels, short_cn=shorts,
+                                   prefer="modification/")
+        else:
+            langr = W.lang_add_key(self.lang, lang_src, new_id,
+                                   label_cn=labels, short_cn=shorts,
+                                   prefer="weaponry")
+        # 可选：注册到弹药列表（wpcost + modifications.blk），否则游戏里不会出现新弹
+        reg = None
+        if ch.get("register"):
+            reg = self._register_ammo(ch["unit"], src_id, new_id, labels)
+        return {"blk": rel, "newId": new_id, "addToBelt": added_to,
+                "lang": langr, "register": reg, "mode": lang_pairs_kind}
 
-        if kind == "rocket":
-            """导弹/火箭专属参数：loadFactorMax(可承受过载) / timeFire(动力段时长) /
-            dragCx / CxK(阻力系数) / force(推力) / mass / massEnd / endSpeed / machMax 等。
-            只改 rocket 块的可编辑标量叶子（白名单 ROCKET_EDIT_FIELDS）。"""
-            rel, gun = self._gun(ch["blk"])
-            rnode = W.rocket_of(gun)
-            if rnode is None:
-                raise KeyError(f"{ch['blk']} 没有 rocket 块（不是导弹/火箭）")
-            wrote = W.set_rocket(rnode, ch.get("fields"))
-            self.aces.put(rel, gun)
-            return {"blk": rel, "wrote": wrote}
+    def _kind_rocket(self, ch):
+        """导弹/火箭专属参数：loadFactorMax(可承受过载) / timeFire(动力段时长) /
+        dragCx / CxK(阻力系数) / force(推力) / mass / massEnd / endSpeed / machMax 等。
+        只改 rocket 块的可编辑标量叶子（白名单 ROCKET_EDIT_FIELDS）。
+        **同一份弹的 <name>_default.blk 副本（与母体字节相同）一起改**：
+        游戏按挂载各挑一个用，只改一个正好是「改了不生效」的经典原因。"""
+        rel, gun = self._gun(ch["blk"])
+        twins = self._twin_weapon_rels(rel)
+        rnode = W.rocket_of(gun)
+        if rnode is None:
+            raise KeyError(f"{ch['blk']} 没有 rocket 块（不是导弹/火箭）")
+        wrote = W.set_rocket(rnode, ch.get("fields"))
+        self.aces.put(rel, gun)
+        tw = self._mirror_weapon_edit(
+            twins,
+            lambda t, f: W.set_rocket(W.rocket_of(t), f) if W.rocket_of(t) is not None else None,
+            ch.get("fields"), "rocket")
+        out = {"blk": rel, "wrote": wrote}
+        if tw:
+            out["twins"] = tw
+        return out
 
-        if kind == "bomb":
-            """炸弹装药/弹型：explosiveType / explosiveMass / mass / caliber / dragCx /
-            bulletType 等（bomb 块，不是炮的 bullet 列表）。改的是整份炸弹文件，同型号共享。"""
-            rel, gun = self._gun(ch["blk"])
-            bnode = W.bomb_of(gun)
-            if bnode is None:
-                raise KeyError(f"{ch['blk']} 没有 bomb 块（不是炸弹）")
-            wrote = W.set_bomb(bnode, ch.get("fields"))
-            self.aces.put(rel, gun)
-            return {"blk": rel, "wrote": wrote}
+    def _kind_bomb(self, ch):
+        """炸弹装药/弹型：explosiveType / explosiveMass / mass / caliber / dragCx /
+        bulletType 等（bomb 块，不是炮的 bullet 列表）。改的是整份炸弹文件，同型号共享。
+        同样带上字节相同的 _default 副本（见 _twin_weapon_rels）。"""
+        rel, gun = self._gun(ch["blk"])
+        twins = self._twin_weapon_rels(rel)
+        bnode = W.bomb_of(gun)
+        if bnode is None:
+            raise KeyError(f"{ch['blk']} 没有 bomb 块（不是炸弹）")
+        wrote = W.set_bomb(bnode, ch.get("fields"))
+        self.aces.put(rel, gun)
+        tw = self._mirror_weapon_edit(
+            twins,
+            lambda t, f: W.set_bomb(W.bomb_of(t), f) if W.bomb_of(t) is not None else None,
+            ch.get("fields"), "bomb")
+        out = {"blk": rel, "wrote": wrote}
+        if tw:
+            out["twins"] = tw
+        return out
 
-        if kind == "seeker":
-            """导引头参数：guidance 块里的 radarSeeker/opticalSeeker/laserSeeker 标量 +
-            guidance 顶层 breakLockMaxTime/warmUpTime/workTime/lockTimeOut。"""
-            rel, gun = self._gun(ch["blk"])
-            rnode = W.rocket_of(gun) or W.bomb_of(gun)
-            if rnode is None:
-                raise KeyError(f"{ch['blk']} 没有 rocket/bomb 块，无法改导引头")
-            wrote = W.set_seeker(rnode, ch.get("fields"))
-            self.aces.put(rel, gun)
-            return {"blk": rel, "wrote": wrote}
+    def _kind_seeker(self, ch):
+        """导引头参数：guidance 块里的 radarSeeker/opticalSeeker/laserSeeker 标量 +
+        guidance 顶层 breakLockMaxTime/warmUpTime/workTime/lockTimeOut。"""
+        rel, gun = self._gun(ch["blk"])
+        twins = self._twin_weapon_rels(rel)
+        rnode = W.rocket_of(gun) or W.bomb_of(gun)
+        if rnode is None:
+            raise KeyError(f"{ch['blk']} 没有 rocket/bomb 块，无法改导引头")
+        wrote = W.set_seeker(rnode, ch.get("fields"))
+        self.aces.put(rel, gun)
+        tw = self._mirror_weapon_edit(
+            twins,
+            lambda t, f: W.set_seeker(W.rocket_of(t) or W.bomb_of(t), f)
+            if (W.rocket_of(t) or W.bomb_of(t)) is not None else None,
+            ch.get("fields"), "seeker")
+        out = {"blk": rel, "wrote": wrote}
+        if tw:
+            out["twins"] = tw
+        return out
 
-        if kind == "container_dragcx":
-            """挂架自己的阻力系数：containers/*.blk 顶层 dragCx（没有就新建标量叶子，安全）。
-            注意：挂架阻力 = container 顶层 dragCx（若有）+ 引用武器 dragCx，两者是独立字段。"""
-            rel, gun = self._gun(ch["blk"])
-            if not rel.lower().startswith("gamedata/weapons/containers/"):
-                raise KeyError(f"{ch['blk']} 不是 containers 挂架（顶层 dragCx 只对挂架有效）")
-            before = W.num_plain(W.gv(gun, "dragCx"))
-            W.set_float(gun, "dragCx", float(ch["value"]))
-            self.aces.put(rel, gun)
-            return {"blk": rel, "before": before, "after": float(ch["value"])}
+    def _kind_container_dragcx(self, ch):
+        """挂架自己的阻力系数：containers/*.blk 顶层 dragCx（没有就新建标量叶子，安全）。
+        注意：挂架阻力 = container 顶层 dragCx（若有）+ 引用武器 dragCx，两者是独立字段。"""
+        rel, gun = self._gun(ch["blk"])
+        if not rel.lower().startswith("gamedata/weapons/containers/"):
+            raise KeyError(f"{ch['blk']} 不是 containers 挂架（顶层 dragCx 只对挂架有效）")
+        before = W.num_plain(W.gv(gun, "dragCx"))
+        W.set_float(gun, "dragCx", float(ch["value"]))
+        self.aces.put(rel, gun)
+        return {"blk": rel, "before": before, "after": float(ch["value"])}
 
-        if kind == "ref_weapon_dragcx":
-            """引用武器的阻力系数：container 的 blk 指向的原版炸弹/导弹/火箭/干扰物。
-            炸弹 → bomb/dragCx、导弹/火箭 → rocket/dragCx、其它 → 顶层 dragCx。
-            改的是整份原版武器文件（全局，同型号共享）。"""
-            rel, gun = self._gun(ch["blk"])
-            before = W.weapon_dragcx(gun)
-            key = W.set_weapon_dragcx(gun, ch["value"])
-            self.aces.put(rel, gun)
-            return {"blk": rel, "path": key, "before": before, "after": float(ch["value"]),
-                    "global": True}
+    def _kind_ref_weapon_dragcx(self, ch):
+        """引用武器的阻力系数：container 的 blk 指向的原版炸弹/导弹/火箭/干扰物。
+        炸弹 → bomb/dragCx、导弹/火箭 → rocket/dragCx、其它 → 顶层 dragCx。
+        改的是整份原版武器文件（全局，同型号共享）；字节相同的 _default 副本一起改。"""
+        rel, gun = self._gun(ch["blk"])
+        twins = self._twin_weapon_rels(rel)
+        before = W.weapon_dragcx(gun)
+        key = W.set_weapon_dragcx(gun, ch["value"])
+        self.aces.put(rel, gun)
+        tw = self._mirror_weapon_edit(
+            twins, lambda t, v: W.set_weapon_dragcx(t, v), ch["value"], "ref_weapon_dragcx")
+        out = {"blk": rel, "path": key, "before": before, "after": float(ch["value"]),
+               "global": True}
+        if tw:
+            out["twins"] = tw
+        return out
 
-        if kind == "countermeasure":
-            """干扰物发射器：改 countermeasure_*.blk 标量。
-            顶层：bullets = 热焰弹+箔条总数（Int）；bulletsCluster 每簇数量（Int）；
-            shotFreq/dragCx/mass/reloadTime 是 Float。
-            bullet[0]/rocket 子块：caliber 口径（Float，m）、length 长度（Float，m）。
-            改的是整份发射器文件，同型号共享。"""
-            rel, gun = self._gun(ch["blk"])
-            if not W.is_countermeasure_blk(ch["blk"]):
-                raise KeyError(f"{ch['blk']} 不是 countermeasure_*.blk 干扰物发射器")
-            wrote = W.set_countermeasure(gun, ch.get("fields") or {})
-            self.aces.put(rel, gun)
-            return {"blk": rel, "wrote": wrote, "global": True}
+    def _kind_countermeasure(self, ch):
+        """干扰物发射器：改 countermeasure_*.blk 标量。
+        顶层：bullets = 热焰弹+箔条总数（Int）；bulletsCluster 每簇数量（Int）；
+        shotFreq/dragCx/mass/reloadTime 是 Float。
+        bullet[0]/rocket 子块：caliber 口径（Float，m）、length 长度（Float，m）。
+        改的是整份发射器文件，同型号共享。"""
+        rel, gun = self._gun(ch["blk"])
+        if not W.is_countermeasure_blk(ch["blk"]):
+            raise KeyError(f"{ch['blk']} 不是 countermeasure_*.blk 干扰物发射器")
+        wrote = W.set_countermeasure(gun, ch.get("fields") or {})
+        self.aces.put(rel, gun)
+        return {"blk": rel, "wrote": wrote, "global": True}
 
-        if kind == "vehicle_economy":
-            """改载具经济：value(银狮价) / reqExp(研发点) / trainCost / costGold(金币，
-            None 或 0 = 非金币机)。传 delFields 可删字段（如 ['costGold']）。"""
-            unit = ch["unit"]
-            wc = self.char.load(W.WPC)
-            ent = W.first(wc, unit)
-            if not isinstance(ent, dict):
-                raise KeyError(f"wpcost 里没有 {unit}")
-            wrote = []
-            for f in ("value", "reqExp", "trainCost", "train2Cost", "train3Cost_exp", "costGold"):
-                if ch.get(f) not in (None, ""):
-                    W.set_int(ent, f, int(float(ch[f])))
-                    wrote.append(f)
-            for f in (ch.get("delFields") or []):
-                try:
-                    ent.pop(Name.of(f), None)
-                    wrote.append("-" + f)
-                except Exception:
-                    pass
-            self.char.put(W.WPC, wc)
-            return {"unit": unit, "wrote": wrote}
-
-        if kind == "tech_tree_add":
-            """把已有载具 id 加进某国科技树的 range（不改文件、不复制载具）。"""
-            unit = ch["unit"]
-            country = str(ch.get("country") or "").strip()
-            if not country.startswith("country_"):
-                country = "country_" + country
-            wc = self.char.load(W.WPC)
-            src = W.first(wc, unit)
-            if not isinstance(src, dict):
-                raise KeyError(f"wpcost 里没有 {unit}")
-            branch = ch.get("branch") or BRANCH_BY_CLASS.get(W.gvt(src, "unitClass") or "", "aviation")
-            rank = ch.get("rank")
-            shop = self.char.load("config/shop.blk")
-            _r = self._add_to_range(shop, country, branch, unit,
-                                    rank=rank, premium=bool(ch.get("premium")))
-            self.char.put("config/shop.blk", shop)
-            self._shop_tree = None
-            _cache_drop("techtree")   # 内存里改了 shop.blk → 科技树磁盘缓存必须失效
-            return {"added": unit, "country": country, "branch": branch, "block": _r["block"]}
-
-        if kind == "tech_tree_remove":
-            """把载具 id 从某国科技树 range 里删掉（不删载具文件）。"""
-            unit = ch["unit"]
-            shop = self.char.load("config/shop.blk")
-            hit = 0
-            for cname in list(shop.keys()):
-                cnode = W.first(shop, cname)
-                if not isinstance(cnode, dict):
-                    continue
-                for br in list(cnode.keys()):
-                    bnode = W.first(cnode, br)
-                    rng = W.first(bnode, "range") if isinstance(bnode, dict) else None
-                    if isinstance(rng, dict) and W.first(rng, unit) is not None:
-                        rng.pop(Name.of(unit), None)
-                        hit += 1
-            if not hit:
-                raise KeyError(f"科技树里没有 {unit}")
-            self.char.put("config/shop.blk", shop)
-            self._shop_tree = None
-            _cache_drop("techtree")   # 内存里改了 shop.blk → 科技树磁盘缓存必须失效
-            return {"removed": unit, "count": hit}
-
-        if kind == "cross_nation_fix_tree":
-            """把 _cross_nation.json 里已有副本补写进目标国高级载具块（幂等）。
-
-            旧版本复制只写了 wpcost、没写 shop，导致副本存在但树上/游戏里看不到。
-            """
-            shop = self.char.load("config/shop.blk")
-            wc = self.char.load(W.WPC)
-
-            fixed = []
-            for it in self._cross_load():
-                cid = it.get("id")
-                if not cid:
-                    continue
-                ent = W.first(wc, cid)
-                if not isinstance(ent, dict):
-                    continue
-                rank = W.gv(ent, "rank")
-                rank = int(float(rank)) if rank is not None else 1
-                target_range = None
-                for _nk, _cat in shop.items():
-                    if str(_nk) != it["country"]:
-                        continue
-                    _cats = _cat[0] if isinstance(_cat, list) else _cat
-                    _kv = _cats.get(Name.of(it["branch"]))
-                    if _kv is None:
-                        continue
-                    _kv = _kv[0] if isinstance(_kv, list) else _kv
-                    _ranges = _kv.get(Name.of("range"))
-                    if not _ranges:
-                        continue
-                    _ranges = list(_ranges) if isinstance(_ranges, (list, tuple)) else [_ranges]
-                    if _ranges:
-                        target_range = _ranges[-1]
-                    break
-                if target_range is None:
-                    continue
-                if any(str(k) == cid for k in target_range.keys()):
-                    continue
-                _tmpl = None
-                for _k in target_range.keys():
-                    _tmpl = target_range[_k][0] if isinstance(target_range[_k], list) else target_range[_k]
-                    break
-                _entry = W.copy.deepcopy(_tmpl) if _tmpl is not None else {}
-                W.set_int(_entry, "rank", rank)
-                W.set_str(_entry, "reqAir", "")
-                target_range[Name.of(cid)] = [_entry]
-                # 同步写 data/unit-catalog.json（离线游戏商店数据源）
-                try:
-                    _write_catalog_copy(it.get("unit"), cid, it.get("country"), rank)
-                except Exception:
-                    pass
-                fixed.append(cid)
-            self.char.put("config/shop.blk", shop)
-            self._shop_tree = None
-            _cache_drop("techtree")   # 内存里改了 shop.blk → 科技树磁盘缓存必须失效
-            return {"fixed": fixed}
-
-        if kind == "change_country":
-            """改国籍：只改 wpcost.country（不碰 shop.blk，载具留在原科技树位置，树不会崩）。"""
-            unit = ch["unit"]
-            country = str(ch.get("country") or "").strip()
-            if not country:
-                raise KeyError("缺 country")
-            if not country.startswith("country_"):
-                country = "country_" + country
-            wc = self.char.load(W.WPC)
-            ent = W.first(wc, unit)
-            if not isinstance(ent, dict):
-                raise KeyError(f"wpcost 里没有 {unit}")
-            old = W.gvt(ent, "country") or ""
-            if old == country:
-                raise KeyError(f"{unit} 已经是 {country}")
-            W.set_str(ent, "country", country)
-            self.char.put(W.WPC, wc)
-            items = []
+    def _kind_vehicle_economy(self, ch):
+        """改载具经济：value(银狮价) / reqExp(研发点) / trainCost / costGold(金币，
+        None 或 0 = 非金币机)。传 delFields 可删字段（如 ['costGold']）。"""
+        unit = ch["unit"]
+        wc = self.char.load(W.WPC)
+        ent = W.first(wc, unit)
+        if not isinstance(ent, dict):
+            raise KeyError(f"wpcost 里没有 {unit}")
+        wrote = []
+        for f in ("value", "reqExp", "trainCost", "train2Cost", "train3Cost_exp", "costGold"):
+            if ch.get(f) not in (None, ""):
+                W.set_int(ent, f, int(float(ch[f])))
+                wrote.append(f)
+        for f in (ch.get("delFields") or []):
             try:
-                items = json.loads(COUNTRY_MANIFEST.read_text(encoding="utf-8"))
+                ent.pop(Name.of(f), None)
+                wrote.append("-" + f)
             except Exception:
-                items = []
-            items = [x for x in items if x.get("unit") != unit]
-            items.append({"unit": unit, "from": old, "to": country})
-            COUNTRY_MANIFEST.write_text(json.dumps(items, ensure_ascii=False, indent=1), encoding="utf-8")
-            return {"unit": unit, "from": old, "to": country}
+                pass
+        self.char.put(W.WPC, wc)
+        return {"unit": unit, "wrote": wrote}
 
-        if kind == "change_country_restore":
-            """把某载具的国籍恢复成改之前。"""
-            unit = ch["unit"]
-            wc = self.char.load(W.WPC)
-            ent = W.first(wc, unit)
+    def _kind_tech_tree_add(self, ch):
+        """把已有载具 id 加进某国科技树的 range（不改文件、不复制载具）。"""
+        unit = ch["unit"]
+        country = str(ch.get("country") or "").strip()
+        if not country.startswith("country_"):
+            country = "country_" + country
+        wc = self.char.load(W.WPC)
+        src = W.first(wc, unit)
+        if not isinstance(src, dict):
+            raise KeyError(f"wpcost 里没有 {unit}")
+        branch = ch.get("branch") or BRANCH_BY_CLASS.get(W.gvt(src, "unitClass") or "", "aviation")
+        rank = ch.get("rank")
+        shop = self.char.load("config/shop.blk")
+        _r = self._add_to_range(shop, country, branch, unit,
+                                rank=rank, premium=bool(ch.get("premium")))
+        self.char.put("config/shop.blk", shop)
+        self._shop_tree = None
+        _cache_drop("techtree")   # 内存里改了 shop.blk → 科技树磁盘缓存必须失效
+        return {"added": unit, "country": country, "branch": branch, "block": _r["block"]}
+
+    def _kind_tech_tree_remove(self, ch):
+        """把载具 id 从某国科技树 range 里删掉（不删载具文件）。"""
+        unit = ch["unit"]
+        shop = self.char.load("config/shop.blk")
+        hit = 0
+        for cname in list(shop.keys()):
+            cnode = W.first(shop, cname)
+            if not isinstance(cnode, dict):
+                continue
+            for br in list(cnode.keys()):
+                bnode = W.first(cnode, br)
+                rng = W.first(bnode, "range") if isinstance(bnode, dict) else None
+                if isinstance(rng, dict) and W.first(rng, unit) is not None:
+                    rng.pop(Name.of(unit), None)
+                    hit += 1
+        if not hit:
+            raise KeyError(f"科技树里没有 {unit}")
+        self.char.put("config/shop.blk", shop)
+        self._shop_tree = None
+        _cache_drop("techtree")   # 内存里改了 shop.blk → 科技树磁盘缓存必须失效
+        return {"removed": unit, "count": hit}
+
+    def _kind_cross_nation_fix_tree(self, ch):
+        """把 _cross_nation.json 里已有副本补写进目标国高级载具块（幂等）。
+
+        旧版本复制只写了 wpcost、没写 shop，导致副本存在但树上/游戏里看不到。
+        """
+        shop = self.char.load("config/shop.blk")
+        wc = self.char.load(W.WPC)
+
+        fixed = []
+        for it in self._cross_load():
+            cid = it.get("id")
+            if not cid:
+                continue
+            ent = W.first(wc, cid)
             if not isinstance(ent, dict):
-                raise KeyError(f"wpcost 里没有 {unit}")
-            items = []
-            try:
-                items = json.loads(COUNTRY_MANIFEST.read_text(encoding="utf-8"))
-            except Exception:
-                items = []
-            rec = next((x for x in items if x.get("unit") == unit), None)
-            old = rec["from"] if rec else (ch.get("from") or "")
-            if not old:
-                raise KeyError(f"没有 {unit} 的原国籍记录")
-            W.set_str(ent, "country", old)
-            self.char.put(W.WPC, wc)
-            items = [x for x in items if x.get("unit") != unit]
-            COUNTRY_MANIFEST.write_text(json.dumps(items, ensure_ascii=False, indent=1), encoding="utf-8")
-            return {"unit": unit, "restored": old}
-
-        if kind == "cross_nation_copy":
-            """跨国复制：把载具复制成新 id 放进指定国家的科技树（改国籍/跨国编队）。
-
-            步骤：① aces 复制机体 blk + fm blk（+performance）→ 新 id；
-                  ② char wpcost 复制条目并改 country；
-                  ③ char shop.blk 在目标国家分支的 range 里加一条（带 rank）；
-                  ④ 记进 _cross_nation.json，便于一键移除。
-            """
-            unit = ch["unit"]
-            country = str(ch.get("country") or "").strip()
-            if not country:
-                raise KeyError("缺 country")
-            if not country.startswith("country_"):
-                country = "country_" + country
-            wc = self.char.load(W.WPC)
-            src = W.first(wc, unit)
-            if not isinstance(src, dict):
-                raise KeyError(f"wpcost 里没有 {unit}")
-            branch = ch.get("branch") or BRANCH_BY_CLASS.get(W.gvt(src, "unitClass") or "", "aviation")
-            new_id = str(ch.get("newId") or "").strip().lower() or (
-                unit + "_" + country.replace("country_", ""))
-            if W.first(wc, new_id) is not None:
-                raise KeyError(f"{new_id} 已存在")
-            rank = ch.get("rank")
-            # ① aces：复制载具机体文件（飞机在 flightmodels，坦克/舰船在 units/*/）
-            copied = []
-            src_blk = None
-            for u in (self.units or []):
-                if str(u.get("id") or "") == unit:
-                    src_blk = u.get("blk")
-                    break
-            if not src_blk:
-                for q in self.aces.paths():
-                    if q.endswith("/%s.blk" % unit):
-                        src_blk = q
-                        break
-            if not src_blk:
-                raise KeyError(f"找不到 {unit} 的机体文件")
-            src_blk = self.aces.resolve(src_blk) or src_blk
-            dname = src_blk.rsplit("/", 1)[0]
-            main_dst = dname + "/" + new_id + ".blk"
-            self.aces.put_new(main_dst, W.copy.deepcopy(self.aces.load(src_blk)))
-            copied.append(main_dst)
-            # 飞机额外复制 fm + performance（与主 blk 同父目录下 fm/、performance/ 子目录）
-            if src_blk.startswith("gamedata/flightmodels/"):
-                for sub in ("fm", "performance"):
-                    r2 = self.aces.resolve("gamedata/flightmodels/%s/%s.blk" % (sub, unit))
-                    if r2:
-                        dst2 = "gamedata/flightmodels/%s/%s.blk" % (sub, new_id)
-                        self.aces.put_new(dst2, W.copy.deepcopy(self.aces.load(r2)))
-                        copied.append(dst2)
-            if not copied:
-                raise KeyError(f"找不到 {unit} 的机体文件")
-            # ② wpcost：复制条目 + 改国籍
-            ent = W.copy.deepcopy(src)
-            W.set_str(ent, "country", country)
-            if rank not in (None, ""):
-                W.set_int(ent, "rank", int(float(rank)))
-            # 删研发限制：reqAir 前置、研发点、训练费、解锁层级都去掉，
-            # 否则它会带着原版的研发链（还会指向原国家的机），进不了高级栏。
-            for _f in ("reqAir", "reqExp", "trainCost", "train2Cost", "train3Cost_gold",
-                       "train3Cost_exp", "needBuyToOpenNextInTier1", "needBuyToOpenNextInTier2",
-                       "needBuyToOpenNextInTier3", "needBuyToOpenNextInTier4"):
-                try:
-                    ent.pop(Name.of(_f), None)
-                except Exception:
-                    pass
-            # 高级载具标记：离线游戏看 unit-catalog 的 normalResearch/gift/gold，
-            # wpcost 里不再加 gift（否则 isStandardResearchUnit 会判成非研发车而隐藏）
-            wc[Name.of(new_id)] = [ent]
-            self.char.put(W.WPC, wc)
-            # ②.5 data/unit-catalog.json（离线游戏商店/科技树数据源）
-            _cat_res = _write_catalog_copy(unit, new_id, country, rank)
-            try:
-                _pack_res = _write_store_pack(new_id, country, rank,
-                                               W.gv(src, "value"), W.gv(src, "battleRating"), N.display(unit))
-            except Exception:
-                _pack_res = {}
-            # ③ shop.blk：写进目标国该分支的「高级载具」块（range 列表最后一块）。
-            #    访问方式照搬 clone_vehicle.py（Name.of 键 + cat[0]/kv[0] 解包 + deepcopy 模板），
-            #    手搓 {rank,reqAir} 节点会在序列化时丢失，deepcopy 现有条目才可靠。
-            shop = self.char.load("config/shop.blk")
+                continue
+            rank = W.gv(ent, "rank")
+            rank = int(float(rank)) if rank is not None else 1
             target_range = None
             for _nk, _cat in shop.items():
-                if str(_nk) != country:
+                if str(_nk) != it["country"]:
                     continue
                 _cats = _cat[0] if isinstance(_cat, list) else _cat
-                _kv = _cats.get(Name.of(branch))
+                _kv = _cats.get(Name.of(it["branch"]))
                 if _kv is None:
                     continue
                 _kv = _kv[0] if isinstance(_kv, list) else _kv
@@ -7857,1122 +8080,1290 @@ class Store:
                     continue
                 _ranges = list(_ranges) if isinstance(_ranges, (list, tuple)) else [_ranges]
                 if _ranges:
-                    target_range = _ranges[0]   # 主研发线（块0），不是高级块
+                    target_range = _ranges[-1]
                 break
             if target_range is None:
-                raise KeyError(f"shop 里找不到 {country}/{branch}")
+                continue
+            if any(str(k) == cid for k in target_range.keys()):
+                continue
             _tmpl = None
             for _k in target_range.keys():
                 _tmpl = target_range[_k][0] if isinstance(target_range[_k], list) else target_range[_k]
                 break
             _entry = W.copy.deepcopy(_tmpl) if _tmpl is not None else {}
-            W.set_int(_entry, "rank", int(float(rank)) if rank not in (None, "") else 1)
-            target_range[Name.of(new_id)] = [_entry]
+            W.set_int(_entry, "rank", rank)
+            W.set_str(_entry, "reqAir", "")
+            target_range[Name.of(cid)] = [_entry]
+            # 同步写 data/unit-catalog.json（离线游戏商店数据源）
+            try:
+                _write_catalog_copy(it.get("unit"), cid, it.get("country"), rank)
+            except Exception:
+                pass
+            fixed.append(cid)
+        self.char.put("config/shop.blk", shop)
+        self._shop_tree = None
+        _cache_drop("techtree")   # 内存里改了 shop.blk → 科技树磁盘缓存必须失效
+        return {"fixed": fixed}
+
+    def _kind_change_country(self, ch):
+        """改国籍：只改 wpcost.country（不碰 shop.blk，载具留在原科技树位置，树不会崩）。"""
+        unit = ch["unit"]
+        country = str(ch.get("country") or "").strip()
+        if not country:
+            raise KeyError("缺 country")
+        if not country.startswith("country_"):
+            country = "country_" + country
+        wc = self.char.load(W.WPC)
+        ent = W.first(wc, unit)
+        if not isinstance(ent, dict):
+            raise KeyError(f"wpcost 里没有 {unit}")
+        old = W.gvt(ent, "country") or ""
+        if old == country:
+            raise KeyError(f"{unit} 已经是 {country}")
+        W.set_str(ent, "country", country)
+        self.char.put(W.WPC, wc)
+        items = []
+        try:
+            items = json.loads(COUNTRY_MANIFEST.read_text(encoding="utf-8"))
+        except Exception:
+            items = []
+        items = [x for x in items if x.get("unit") != unit]
+        items.append({"unit": unit, "from": old, "to": country})
+        COUNTRY_MANIFEST.write_text(json.dumps(items, ensure_ascii=False, indent=1), encoding="utf-8")
+        return {"unit": unit, "from": old, "to": country}
+
+    def _kind_change_country_restore(self, ch):
+        """把某载具的国籍恢复成改之前。"""
+        unit = ch["unit"]
+        wc = self.char.load(W.WPC)
+        ent = W.first(wc, unit)
+        if not isinstance(ent, dict):
+            raise KeyError(f"wpcost 里没有 {unit}")
+        items = []
+        try:
+            items = json.loads(COUNTRY_MANIFEST.read_text(encoding="utf-8"))
+        except Exception:
+            items = []
+        rec = next((x for x in items if x.get("unit") == unit), None)
+        old = rec["from"] if rec else (ch.get("from") or "")
+        if not old:
+            raise KeyError(f"没有 {unit} 的原国籍记录")
+        W.set_str(ent, "country", old)
+        self.char.put(W.WPC, wc)
+        items = [x for x in items if x.get("unit") != unit]
+        COUNTRY_MANIFEST.write_text(json.dumps(items, ensure_ascii=False, indent=1), encoding="utf-8")
+        return {"unit": unit, "restored": old}
+
+    def _kind_cross_nation_copy(self, ch):
+        """跨国复制：把载具复制成新 id 放进指定国家的科技树（改国籍/跨国编队）。
+
+        步骤：① aces 复制机体 blk + fm blk（+performance）→ 新 id；
+              ② char wpcost 复制条目并改 country；
+              ③ char shop.blk 在目标国家分支的 range 里加一条（带 rank）；
+              ④ 记进 _cross_nation.json，便于一键移除。
+        """
+        unit = ch["unit"]
+        country = str(ch.get("country") or "").strip()
+        if not country:
+            raise KeyError("缺 country")
+        if not country.startswith("country_"):
+            country = "country_" + country
+        wc = self.char.load(W.WPC)
+        src = W.first(wc, unit)
+        if not isinstance(src, dict):
+            raise KeyError(f"wpcost 里没有 {unit}")
+        branch = ch.get("branch") or BRANCH_BY_CLASS.get(W.gvt(src, "unitClass") or "", "aviation")
+        new_id = str(ch.get("newId") or "").strip().lower() or (
+            unit + "_" + country.replace("country_", ""))
+        if W.first(wc, new_id) is not None:
+            raise KeyError(f"{new_id} 已存在")
+        rank = ch.get("rank")
+        # ① aces：复制载具机体文件（飞机在 flightmodels，坦克/舰船在 units/*/）
+        copied = []
+        src_blk = None
+        for u in (self.units or []):
+            if str(u.get("id") or "") == unit:
+                src_blk = u.get("blk")
+                break
+        if not src_blk:
+            for q in self.aces.paths():
+                if q.endswith("/%s.blk" % unit):
+                    src_blk = q
+                    break
+        if not src_blk:
+            raise KeyError(f"找不到 {unit} 的机体文件")
+        src_blk = self.aces.resolve(src_blk) or src_blk
+        dname = src_blk.rsplit("/", 1)[0]
+        main_dst = dname + "/" + new_id + ".blk"
+        self.aces.put_new(main_dst, W.copy.deepcopy(self.aces.load(src_blk)))
+        copied.append(main_dst)
+        # 飞机额外复制 fm + performance（与主 blk 同父目录下 fm/、performance/ 子目录）
+        if src_blk.startswith("gamedata/flightmodels/"):
+            for sub in ("fm", "performance"):
+                r2 = self.aces.resolve("gamedata/flightmodels/%s/%s.blk" % (sub, unit))
+                if r2:
+                    dst2 = "gamedata/flightmodels/%s/%s.blk" % (sub, new_id)
+                    self.aces.put_new(dst2, W.copy.deepcopy(self.aces.load(r2)))
+                    copied.append(dst2)
+        if not copied:
+            raise KeyError(f"找不到 {unit} 的机体文件")
+        # ② wpcost：复制条目 + 改国籍
+        ent = W.copy.deepcopy(src)
+        W.set_str(ent, "country", country)
+        if rank not in (None, ""):
+            W.set_int(ent, "rank", int(float(rank)))
+        # 删研发限制：reqAir 前置、研发点、训练费、解锁层级都去掉，
+        # 否则它会带着原版的研发链（还会指向原国家的机），进不了高级栏。
+        for _f in ("reqAir", "reqExp", "trainCost", "train2Cost", "train3Cost_gold",
+                   "train3Cost_exp", "needBuyToOpenNextInTier1", "needBuyToOpenNextInTier2",
+                   "needBuyToOpenNextInTier3", "needBuyToOpenNextInTier4"):
+            try:
+                ent.pop(Name.of(_f), None)
+            except Exception:
+                pass
+        # 高级载具标记：离线游戏看 unit-catalog 的 normalResearch/gift/gold，
+        # wpcost 里不再加 gift（否则 isStandardResearchUnit 会判成非研发车而隐藏）
+        wc[Name.of(new_id)] = [ent]
+        self.char.put(W.WPC, wc)
+        # ②.5 data/unit-catalog.json（离线游戏商店/科技树数据源）
+        _cat_res = _write_catalog_copy(unit, new_id, country, rank)
+        try:
+            _pack_res = _write_store_pack(new_id, country, rank,
+                                           W.gv(src, "value"), W.gv(src, "battleRating"), N.display(unit))
+        except Exception:
+            _pack_res = {}
+        # ③ shop.blk：写进目标国该分支的「高级载具」块（range 列表最后一块）。
+        #    访问方式照搬 clone_vehicle.py（Name.of 键 + cat[0]/kv[0] 解包 + deepcopy 模板），
+        #    手搓 {rank,reqAir} 节点会在序列化时丢失，deepcopy 现有条目才可靠。
+        shop = self.char.load("config/shop.blk")
+        target_range = None
+        for _nk, _cat in shop.items():
+            if str(_nk) != country:
+                continue
+            _cats = _cat[0] if isinstance(_cat, list) else _cat
+            _kv = _cats.get(Name.of(branch))
+            if _kv is None:
+                continue
+            _kv = _kv[0] if isinstance(_kv, list) else _kv
+            _ranges = _kv.get(Name.of("range"))
+            if not _ranges:
+                continue
+            _ranges = list(_ranges) if isinstance(_ranges, (list, tuple)) else [_ranges]
+            if _ranges:
+                target_range = _ranges[0]   # 主研发线（块0），不是高级块
+            break
+        if target_range is None:
+            raise KeyError(f"shop 里找不到 {country}/{branch}")
+        _tmpl = None
+        for _k in target_range.keys():
+            _tmpl = target_range[_k][0] if isinstance(target_range[_k], list) else target_range[_k]
+            break
+        _entry = W.copy.deepcopy(_tmpl) if _tmpl is not None else {}
+        W.set_int(_entry, "rank", int(float(rank)) if rank not in (None, "") else 1)
+        target_range[Name.of(new_id)] = [_entry]
+        self.char.put("config/shop.blk", shop)
+        self._shop_tree = None
+        _cache_drop("techtree")   # 内存里改了 shop.blk → 科技树磁盘缓存必须失效
+        # ④ 清单
+        items = self._cross_load()
+        items.append({"id": new_id, "unit": unit, "country": country,
+                      "branch": branch, "rank": rank, "files": copied})
+        self._cross_save(items)
+        return {"crossId": new_id, "country": country, "branch": branch,
+                "files": copied}
+
+    def _kind_cross_nation_remove(self, ch):
+        """撤销一次跨国复制（从科技树/账本/机体文件里删掉）。"""
+        cid = str(ch.get("id") or ch.get("crossId") or "").strip().lower()
+        rec = self._cross_find(cid)
+        if not rec:
+            raise KeyError(f"清单里没有 {cid}")
+        shop = self.char.load("config/shop.blk")
+        cnode = W.first(shop, rec["country"])
+        bnode = W.first(cnode, rec["branch"]) if isinstance(cnode, dict) else None
+        rng = W.first(bnode, "range") if isinstance(bnode, dict) else None
+        if isinstance(rng, dict):
+            rng.pop(Name.of(cid), None)
             self.char.put("config/shop.blk", shop)
             self._shop_tree = None
             _cache_drop("techtree")   # 内存里改了 shop.blk → 科技树磁盘缓存必须失效
-            # ④ 清单
-            items = self._cross_load()
-            items.append({"id": new_id, "unit": unit, "country": country,
-                          "branch": branch, "rank": rank, "files": copied})
-            self._cross_save(items)
-            return {"crossId": new_id, "country": country, "branch": branch,
-                    "files": copied}
+        wc = self.char.load(W.WPC)
+        wc.pop(Name.of(cid), None)
+        self.char.put(W.WPC, wc)
+        for f in rec.get("files") or []:
+            try:
+                self.aces.remove_new(f)
+            except Exception:
+                pass
+        items = [x for x in self._cross_load() if x.get("id") != cid]
+        self._cross_save(items)
+        return {"removed": cid}
 
-        if kind == "cross_nation_remove":
-            """撤销一次跨国复制（从科技树/账本/机体文件里删掉）。"""
-            cid = str(ch.get("id") or ch.get("crossId") or "").strip().lower()
-            rec = self._cross_find(cid)
-            if not rec:
-                raise KeyError(f"清单里没有 {cid}")
-            shop = self.char.load("config/shop.blk")
-            cnode = W.first(shop, rec["country"])
-            bnode = W.first(cnode, rec["branch"]) if isinstance(cnode, dict) else None
-            rng = W.first(bnode, "range") if isinstance(bnode, dict) else None
-            if isinstance(rng, dict):
-                rng.pop(Name.of(cid), None)
-                self.char.put("config/shop.blk", shop)
-                self._shop_tree = None
-                _cache_drop("techtree")   # 内存里改了 shop.blk → 科技树磁盘缓存必须失效
-            wc = self.char.load(W.WPC)
-            wc.pop(Name.of(cid), None)
-            self.char.put(W.WPC, wc)
-            for f in rec.get("files") or []:
+    def _kind_hardpoint_add_ammo(self, ch):
+        """给挂点新增可挂弹药：复制已有武器 blk → 改名 → 挂到挂点。
+
+        三步（全部只进内存，装机才落盘；rule：新块必须 deepcopy 真实节点）：
+          a) aces：deepcopy 源武器文件整棵 blk 树 → rocket 块 bulletName 改名 → 存成
+             新成员 <同目录>/<newId>.blk。
+          b) aces：机体 blk 的挂点追加新预设（deepcopy 该 slot 现有 WeaponPreset，
+             把其中 Weapon.blk 换成新文件、改预设名）。WeaponSlots 格式按 slotIndex，
+             旧格式 weapon_presets 按 preset。
+          c) char：wpcost/<unit>/weapons 加 <newId> 条目（deepcopy 源武器的
+             isWeaponForCustomSlot 条目）+ custom_presets/slot[index] 追加新预设映射。
+        """
+        unit = ch["unit"]
+        src_blk = ch["blk"]
+        new_id = ch["newId"]
+        slot_index = ch.get("slotIndex")
+        if not src_blk or not new_id:
+            raise KeyError("缺 blk / newId")
+        src_rel = self.aces.resolve(src_blk)
+        if not src_rel:
+            raise KeyError(f"源武器不存在：{src_blk}")
+        # ---- a) 复制武器文件（只建树；校验通过才登记 → 失败不留半成品）
+        src_tree = self.aces.load(src_rel)
+        base_rel = src_rel.rsplit("/", 1)[0]
+        new_rel = base_rel + "/" + new_id + ".blk"
+        if self.aces.resolve(new_rel):
+            # 同一种弹药加多次时自动换名（_user → _user2 → _user3…），别报错打断操作
+            _base = new_id
+            _n = 2
+            while self.aces.resolve(base_rel + "/" + f"{_base}{_n}" + ".blk"):
+                _n += 1
+            new_id = f"{_base}{_n}"
+            new_rel = base_rel + "/" + new_id + ".blk"
+        nt = W.copy.deepcopy(src_tree)
+        rn = W.rocket_of(nt)
+        if rn is not None:
+            W.set_str(rn, "bulletName", new_id)
+        # 源武器的挂载 trigger（导弹 aam / 空地 atgm / 火箭 rockets / 炸弹 bombs …）
+        # 容器按它引用的弹药递归。挂载 Weapon 块的 trigger 必须匹配，否则游戏不识别。
+        trig = W.weapon_trigger(src_tree, src_rel)
+        if W.weapon_category(src_tree, src_rel) == "container":
+            cref = W.gvt(src_tree, "blk") or ""
+            if cref:
                 try:
-                    self.aces.remove_new(f)
+                    cref_tree = self.aces.load(self.aces.resolve(cref))
+                    trig = W.weapon_trigger(cref_tree, cref)
                 except Exception:
                     pass
-            items = [x for x in self._cross_load() if x.get("id") != cid]
-            self._cross_save(items)
-            return {"removed": cid}
-
-        if kind == "hardpoint_add_ammo":
-            """给挂点新增可挂弹药：复制已有武器 blk → 改名 → 挂到挂点。
-
-            三步（全部只进内存，装机才落盘；rule：新块必须 deepcopy 真实节点）：
-              a) aces：deepcopy 源武器文件整棵 blk 树 → rocket 块 bulletName 改名 → 存成
-                 新成员 <同目录>/<newId>.blk。
-              b) aces：机体 blk 的挂点追加新预设（deepcopy 该 slot 现有 WeaponPreset，
-                 把其中 Weapon.blk 换成新文件、改预设名）。WeaponSlots 格式按 slotIndex，
-                 旧格式 weapon_presets 按 preset。
-              c) char：wpcost/<unit>/weapons 加 <newId> 条目（deepcopy 源武器的
-                 isWeaponForCustomSlot 条目）+ custom_presets/slot[index] 追加新预设映射。
-            """
-            unit = ch["unit"]
-            src_blk = ch["blk"]
-            new_id = ch["newId"]
-            slot_index = ch.get("slotIndex")
-            if not src_blk or not new_id:
-                raise KeyError("缺 blk / newId")
-            src_rel = self.aces.resolve(src_blk)
-            if not src_rel:
-                raise KeyError(f"源武器不存在：{src_blk}")
-            # ---- a) 复制武器文件（只建树；校验通过才登记 → 失败不留半成品）
-            src_tree = self.aces.load(src_rel)
-            base_rel = src_rel.rsplit("/", 1)[0]
-            new_rel = base_rel + "/" + new_id + ".blk"
-            if self.aces.resolve(new_rel):
-                # 同一种弹药加多次时自动换名（_user → _user2 → _user3…），别报错打断操作
-                _base = new_id
-                _n = 2
-                while self.aces.resolve(base_rel + "/" + f"{_base}{_n}" + ".blk"):
-                    _n += 1
-                new_id = f"{_base}{_n}"
-                new_rel = base_rel + "/" + new_id + ".blk"
-            nt = W.copy.deepcopy(src_tree)
-            rn = W.rocket_of(nt)
-            if rn is not None:
-                W.set_str(rn, "bulletName", new_id)
-            # 源武器的挂载 trigger（导弹 aam / 空地 atgm / 火箭 rockets / 炸弹 bombs …）
-            # 容器按它引用的弹药递归。挂载 Weapon 块的 trigger 必须匹配，否则游戏不识别。
-            trig = W.weapon_trigger(src_tree, src_rel)
-            if W.weapon_category(src_tree, src_rel) == "container":
-                cref = W.gvt(src_tree, "blk") or ""
-                if cref:
-                    try:
-                        cref_tree = self.aces.load(self.aces.resolve(cref))
-                        trig = W.weapon_trigger(cref_tree, cref)
-                    except Exception:
-                        pass
-            # ---- b) 挂到机体挂点（在 unit 树的深拷贝上改；全部自检通过才 put）
-            urel, _utree = self._unit_tree(unit)   # 找不到机体 blk 就明确报错（别让 load(None) 抛文件错误）
-            tree = W.copy.deepcopy(_utree)
-            attached = None
-            mount_count = 1                  # 该预设里新弹药挂几发（旧格式分支按 Weapon 节点数覆盖）
-            preset_rel = None                # 旧格式：新建的 preset 文件（weaponPresets/<id>.blk）
-            new_preset_tree = None
-            weapon_holders = []              # 待写前自检的「含 Weapon 列表」节点
-            ws = W.first(tree, "WeaponSlots")
-            if slot_index is not None and isinstance(ws, dict):
-                for slot in W.all_of(ws, "WeaponSlot"):
-                    if not isinstance(slot, dict):
+        # ---- b) 挂到机体挂点（在 unit 树的深拷贝上改；全部自检通过才 put）
+        urel, _utree = self._unit_tree(unit)   # 找不到机体 blk 就明确报错（别让 load(None) 抛文件错误）
+        tree = W.copy.deepcopy(_utree)
+        attached = None
+        mount_count = 1                  # 该预设里新弹药挂几发（旧格式分支按 Weapon 节点数覆盖）
+        preset_rel = None                # 旧格式：新建的 preset 文件（weaponPresets/<id>.blk）
+        new_preset_tree = None
+        weapon_holders = []              # 待写前自检的「含 Weapon 列表」节点
+        ws = W.first(tree, "WeaponSlots")
+        if slot_index is not None and isinstance(ws, dict):
+            for slot in W.all_of(ws, "WeaponSlot"):
+                if not isinstance(slot, dict):
+                    continue
+                if W.num_plain(W.gv(slot, "index")) != slot_index:
+                    continue
+                presets = W.all_of(slot, "WeaponPreset")
+                if not presets or not isinstance(presets[0], dict):
+                    continue
+                # 模板优先取「当前就装着源弹药的那个预设」（图标/改装件/挂点数量才对得上），
+                # 取不到才退回第一个预设。
+                tmpl = None
+                for pr in presets:
+                    if not isinstance(pr, dict):
                         continue
-                    if W.num_plain(W.gv(slot, "index")) != slot_index:
-                        continue
-                    presets = W.all_of(slot, "WeaponPreset")
-                    if not presets or not isinstance(presets[0], dict):
-                        continue
-                    # 模板优先取「当前就装着源弹药的那个预设」（图标/改装件/挂点数量才对得上），
-                    # 取不到才退回第一个预设。
-                    tmpl = None
-                    for pr in presets:
-                        if not isinstance(pr, dict):
-                            continue
-                        for w in W.all_of(pr, "Weapon"):
-                            if isinstance(w, dict) and W.gvt(w, "blk") == src_blk:
-                                tmpl = pr
-                                break
-                        if tmpl is not None:
+                    for w in W.all_of(pr, "Weapon"):
+                        if isinstance(w, dict) and W.gvt(w, "blk") == src_blk:
+                            tmpl = pr
                             break
-                    if tmpl is None:
-                        tmpl = presets[0]
-                    new_preset = W.copy.deepcopy(tmpl)
-                    W.set_str(new_preset, "name", new_id)
-                    # 新挂载不能被改装件门槛挡住：模板可能带 reqModification（未研发→游戏里不显示）
+                    if tmpl is not None:
+                        break
+                if tmpl is None:
+                    tmpl = presets[0]
+                new_preset = W.copy.deepcopy(tmpl)
+                W.set_str(new_preset, "name", new_id)
+                # 新挂载不能被改装件门槛挡住：模板可能带 reqModification（未研发→游戏里不显示）
+                try:
+                    new_preset.pop(Name.of("reqModification"), None)
+                except Exception:
+                    pass
+                # 「＋弹药」= 挂 1 发新弹药到 1 个挂点。不能照抄模板的全部 Weapon
+                # （否则把模板 4 枚炸弹全换成 4 发导弹）。只保留第一个 Weapon 作骨架。
+                wnodes = [w for w in W.all_of(new_preset, "Weapon") if isinstance(w, dict)]
+                if not wnodes:
+                    raise KeyError(f"模板预设 {W.gvt(tmpl,'name')} 没有 Weapon 节点")
+                one = W.copy.deepcopy(wnodes[0])
+                for _bad in ("slot", "preset"):
                     try:
-                        new_preset.pop(Name.of("reqModification"), None)
+                        one.pop(Name.of(_bad), None)
                     except Exception:
                         pass
-                    # 「＋弹药」= 挂 1 发新弹药到 1 个挂点。不能照抄模板的全部 Weapon
-                    # （否则把模板 4 枚炸弹全换成 4 发导弹）。只保留第一个 Weapon 作骨架。
-                    wnodes = [w for w in W.all_of(new_preset, "Weapon") if isinstance(w, dict)]
-                    if not wnodes:
-                        raise KeyError(f"模板预设 {W.gvt(tmpl,'name')} 没有 Weapon 节点")
-                    one = W.copy.deepcopy(wnodes[0])
-                    for _bad in ("slot", "preset"):
-                        try:
-                            one.pop(Name.of(_bad), None)
-                        except Exception:
-                            pass
-                    # 骨架必须带 emitter（模型上的挂点节点名）。模板若是 slot/preset 交叉引用，
-                    # 照抄会得到「有槽位、挂不上」的空挂载 → 换一个真挂点骨架；找不到就报错。
-                    if not (W.gvt(one, "emitter") or "").strip():
-                        alt = self._slot_mount_weapon(slot, skip_blk=src_blk)
-                        if alt is not None:
-                            one = alt
-                    W.set_str(one, "blk", new_rel)
-                    W.set_str(one, "trigger", trig)
-                    new_preset[Name.of("Weapon")] = [one]
-                    weapon_holders.append(new_preset)
-                    mount_count = 1
-                    cur = list(slot.get(Name.of("WeaponPreset")) or [])
-                    slot[Name.of("WeaponPreset")] = cur + [new_preset]
-                    attached = f"WeaponSlots[{slot_index}]"
-                    break
-            if attached is None:
-                wps = W.first(tree, "weapon_presets")
-                if isinstance(wps, dict):
-                    # 旧格式：新建「挂载配置文件」weaponPresets/<newId>.blk（含 Weapon 块），
-                    # preset.blk 指向它。不能把 preset.blk 直接指向武器文件——
-                    # 武器文件（container/弹药）没有 Weapon 块，游戏会读成「无挂载」。
-                    tmpl_preset = None
-                    tmpl_weapon = None
-                    for p in W.all_of(wps, "preset"):
-                        if not isinstance(p, dict):
-                            continue
-                        pb = W.gvt(p, "blk")
-                        if not pb:
-                            continue
-                        try:
-                            prel2 = self.aces.resolve(pb)
-                            if not prel2:
-                                continue
-                            ptree2 = self.aces.load(prel2)
-                            ws2 = W.all_of(ptree2, "Weapon")
-                            if ws2 and isinstance(ws2[0], dict):
-                                tmpl_preset = p
-                                tmpl_weapon = W.copy.deepcopy(ws2[0])
-                                break
-                        except Exception:
-                            continue
-                    if tmpl_weapon is None:
-                        raise KeyError(f"{unit} 找不到可复制的 Weapon 模板 preset"
-                                       "（该机没有可挂载的预设结构，不能挂弹药）")
-                    mount_count = 1
-                    # 旧格式（weapon_presets）的 Weapon 不能带 slot/preset（那是 WeaponSlots 专用），
-                    # 残留会让游戏解析成「无挂载」。
-                    for _bad in ("slot", "preset"):
-                        try:
-                            tmpl_weapon.pop(Name.of(_bad), None)
-                        except Exception:
-                            pass
-                    # 骨架必须是「真挂点」：带 emitter。像 il-2 这类单位的第一条预设是
-                    # Weapon{slot, preset} 交叉引用（没有 emitter），照抄 = 空挂载 → 换骨架。
-                    if not (W.gvt(tmpl_weapon, "emitter") or "").strip():
-                        alt = self._old_mount_weapon(tree, src_blk)
-                        if alt is not None:
-                            tmpl_weapon = alt
-                    # 改 Weapon：blk = 新武器文件、trigger = 源武器类别对应值；容器则 emitter = 容器第一个 emitter
-                    W.set_str(tmpl_weapon, "blk", new_rel)
-                    W.set_str(tmpl_weapon, "trigger", trig)
-                    # 旧格式 AAM/ATGM 预设的标准形态（external + separate）；缺了列表能显示但很难挂上
-                    if trig in ("aam", "atgm"):
-                        W.set_bool(tmpl_weapon, "external", True)
-                        W.set_bool(tmpl_weapon, "separate", True)
+                # 骨架必须带 emitter（模型上的挂点节点名）。模板若是 slot/preset 交叉引用，
+                # 照抄会得到「有槽位、挂不上」的空挂载 → 换一个真挂点骨架；找不到就报错。
+                if not (W.gvt(one, "emitter") or "").strip():
+                    alt = self._slot_mount_weapon(slot, skip_blk=src_blk)
+                    if alt is not None:
+                        one = alt
+                W.set_str(one, "blk", new_rel)
+                W.set_str(one, "trigger", trig)
+                new_preset[Name.of("Weapon")] = [one]
+                weapon_holders.append(new_preset)
+                mount_count = 1
+                cur = list(slot.get(Name.of("WeaponPreset")) or [])
+                slot[Name.of("WeaponPreset")] = cur + [new_preset]
+                attached = f"WeaponSlots[{slot_index}]"
+                break
+        if attached is None:
+            wps = W.first(tree, "weapon_presets")
+            if isinstance(wps, dict):
+                # 旧格式：新建「挂载配置文件」weaponPresets/<newId>.blk（含 Weapon 块），
+                # preset.blk 指向它。不能把 preset.blk 直接指向武器文件——
+                # 武器文件（container/弹药）没有 Weapon 块，游戏会读成「无挂载」。
+                tmpl_preset = None
+                tmpl_weapon = None
+                for p in W.all_of(wps, "preset"):
+                    if not isinstance(p, dict):
+                        continue
+                    pb = W.gvt(p, "blk")
+                    if not pb:
+                        continue
                     try:
-                        nems = [W.gvt(e) for e in W.all_of(nt, "emitter")]
-                        if nems:
-                            W.set_str(tmpl_weapon, "emitter", nems[0])
+                        prel2 = self.aces.resolve(pb)
+                        if not prel2:
+                            continue
+                        ptree2 = self.aces.load(prel2)
+                        ws2 = W.all_of(ptree2, "Weapon")
+                        if ws2 and isinstance(ws2[0], dict):
+                            tmpl_preset = p
+                            tmpl_weapon = W.copy.deepcopy(ws2[0])
+                            break
+                    except Exception:
+                        continue
+                if tmpl_weapon is None:
+                    raise KeyError(f"{unit} 找不到可复制的 Weapon 模板 preset"
+                                   "（该机没有可挂载的预设结构，不能挂弹药）")
+                mount_count = 1
+                # 旧格式（weapon_presets）的 Weapon 不能带 slot/preset（那是 WeaponSlots 专用），
+                # 残留会让游戏解析成「无挂载」。
+                for _bad in ("slot", "preset"):
+                    try:
+                        tmpl_weapon.pop(Name.of(_bad), None)
                     except Exception:
                         pass
-                    # 新配置文件只保留 Weapon（模板预设文件里的其它顶层键不能带过来，
-                    # 否则会把模板整机挂载也复制一份）
-                    preset_rel = "gamedata/flightmodels/weaponpresets/%s.blk" % new_id
-                    new_preset_tree = W.DictSection()
-                    new_preset_tree[Name.of("Weapon")] = [tmpl_weapon]
-                    weapon_holders.append(new_preset_tree)
-                    # 新 preset 条目**不能整条照抄模板**：模板的 weaponConfig 描述的是模板弹药
-                    # （工具/游戏两边都会按旧弹药解析 → 图标/数量错，严重时整条预设解析不出武器），
-                    # reqModification 还会把新挂载锁在无关改装件后面。这里重建 weaponConfig。
-                    preset_entry = W.copy.deepcopy(tmpl_preset)
-                    W.set_str(preset_entry, "name", new_id)
-                    W.set_str(preset_entry, "blk", preset_rel)
+                # 骨架必须是「真挂点」：带 emitter。像 il-2 这类单位的第一条预设是
+                # Weapon{slot, preset} 交叉引用（没有 emitter），照抄 = 空挂载 → 换骨架。
+                if not (W.gvt(tmpl_weapon, "emitter") or "").strip():
+                    alt = self._old_mount_weapon(tree, src_blk)
+                    if alt is not None:
+                        tmpl_weapon = alt
+                # 改 Weapon：blk = 新武器文件、trigger = 源武器类别对应值；容器则 emitter = 容器第一个 emitter
+                W.set_str(tmpl_weapon, "blk", new_rel)
+                W.set_str(tmpl_weapon, "trigger", trig)
+                # 旧格式 AAM/ATGM 预设的标准形态（external + separate）；缺了列表能显示但很难挂上
+                if trig in ("aam", "atgm"):
+                    W.set_bool(tmpl_weapon, "external", True)
+                    W.set_bool(tmpl_weapon, "separate", True)
+                try:
+                    nems = [W.gvt(e) for e in W.all_of(nt, "emitter")]
+                    if nems:
+                        W.set_str(tmpl_weapon, "emitter", nems[0])
+                except Exception:
+                    pass
+                # 新配置文件只保留 Weapon（模板预设文件里的其它顶层键不能带过来，
+                # 否则会把模板整机挂载也复制一份）
+                preset_rel = "gamedata/flightmodels/weaponpresets/%s.blk" % new_id
+                new_preset_tree = W.DictSection()
+                new_preset_tree[Name.of("Weapon")] = [tmpl_weapon]
+                weapon_holders.append(new_preset_tree)
+                # 新 preset 条目**不能整条照抄模板**：模板的 weaponConfig 描述的是模板弹药
+                # （工具/游戏两边都会按旧弹药解析 → 图标/数量错，严重时整条预设解析不出武器），
+                # reqModification 还会把新挂载锁在无关改装件后面。这里重建 weaponConfig。
+                preset_entry = W.copy.deepcopy(tmpl_preset)
+                W.set_str(preset_entry, "name", new_id)
+                W.set_str(preset_entry, "blk", preset_rel)
+                try:
+                    preset_entry.pop(Name.of("reqModification"), None)
+                except Exception:
+                    pass
+                wc_node = W.first(preset_entry, "weaponConfig")
+                if isinstance(wc_node, dict):
+                    for _k2 in list(wc_node.keys()):
+                        del wc_node[_k2]
+                    cfg_w = W.DictSection()
+                    W.set_str(cfg_w, "blk", new_rel)
+                    W.set_float(cfg_w, "amountPerTier", 1.0)
+                    _icon = ""
                     try:
-                        preset_entry.pop(Name.of("reqModification"), None)
+                        _nnode = W.first(nt, "bomb")
+                        if not isinstance(_nnode, dict):
+                            _nnode = W.rocket_of(nt)
+                        if isinstance(_nnode, dict):
+                            _icon = str(W.gvt(_nnode, "iconType") or "")
                     except Exception:
-                        pass
-                    wc_node = W.first(preset_entry, "weaponConfig")
-                    if isinstance(wc_node, dict):
-                        for _k2 in list(wc_node.keys()):
-                            del wc_node[_k2]
-                        cfg_w = W.DictSection()
-                        W.set_str(cfg_w, "blk", new_rel)
-                        W.set_float(cfg_w, "amountPerTier", 1.0)
                         _icon = ""
+                    if _icon:
+                        W.set_str(cfg_w, "iconType", _icon)
+                    wc_node[Name.of("Weapon")] = [cfg_w]
+                cur = list(wps.get(Name.of("preset")) or [])
+                wps[Name.of("preset")] = cur + [preset_entry]
+                attached = "weapon_presets/%s" % new_id
+        if attached is None:
+            raise KeyError(f"{unit} 没有可追加的挂点结构（WeaponSlots / weapon_presets 都没有）")
+        # ---- b2) 写前自检（引擎口径）：预设里必须有「blk 能解析 + 有挂点 emitter」的 Weapon。
+        # 造出空预设 = 游戏里多一个空挂载；宁可明确报错也不写。
+        self._mount_selftest(weapon_holders, new_rel, unit)
+        # 自检通过才登记进内存（此后不再有会失败的步骤）
+        self.aces.put_new(new_rel, nt)
+        if preset_rel:
+            self.aces.put_new(preset_rel, new_preset_tree)
+        for _rel in ([new_rel] + ([preset_rel] if preset_rel else [])):
+            if _rel not in self.aces.paths():
+                raise KeyError(f"挂载失败：新文件 {_rel} 未登记进归档成员表（引擎会读不到 → 空挂载）")
+        self.aces.put(urel, tree)
+        # ---- c) wpcost
+        wkey = self.wpcost_key(unit)
+        if wkey:
+            wc = self.char.load(W.WPC)
+            u = W.first(wc, wkey)
+            ws2 = W.first(u, "weapons")
+            if isinstance(ws2, dict):
+                new_key = wpcost_weapon_key(new_rel)      # <目录>_<文件名>，游戏按它反查
+                src_key = wpcost_weapon_key(src_rel)
+                # 优先深拷贝「源弹药自己的」wpcost 条目（质量/伤害/mask/改装件才对得上）
+                src_entry = W.first(ws2, src_key) if src_key != new_key else None
+                if not isinstance(src_entry, dict):
+                    for k in ws2.keys():
+                        e = W.first(ws2, k)
+                        if isinstance(e, dict) and bool(W.gv(e, "isWeaponForCustomSlot")):
+                            src_entry = e
+                            break
+                if not isinstance(src_entry, dict) and attached \
+                        and str(attached).startswith("weapon_presets/"):
+                    # 旧格式单位找不到可抄的 isWeaponForCustomSlot 弹药条目时，补一个最小条目：
+                    # 这类条目会被 buildWeaponsList 跳过（不占挂载列表一行），只给整机预设的
+                    # sum_weapons 记账用；否则整机预设「有行无账目」，旧版工具的自检也要求它。
+                    _node, _ = self._mount_ammo_node(new_rel)
+                    _mask, _bt = self._weapon_kind_of(_node)
+                    src_entry = W.DictSection()
+                    W.set_bool(src_entry, "isWeaponForCustomSlot", True)
+                    W.set_int(src_entry, "weaponmask", int(_mask or 0))
+                    _mm = W.num_plain(W.gv(_node, "mass")) if isinstance(_node, dict) else None
+                    if _mm:
+                        W.set_float(src_entry, "totalBombRocketMass", float(_mm))
+                        W.set_int(src_entry, "totalBombCount", 1)
+                    _yy = W.num_plain(W.gv(_node, "explosiveMass")) if isinstance(_node, dict) else None
+                    if _yy:
+                        W.set_int(src_entry, "weaponDamage", int(round(float(_yy) * 100)))
+                    if "aam" in _bt:
+                        W.set_str(src_entry, "aamGuidanceType", "default")
+                if isinstance(src_entry, dict) and W.first(ws2, new_key) is None:
+                    ws2[Name.of(new_key)] = [W.copy.deepcopy(src_entry)]
+                # 关键修复：新条目的 weaponmask/引导类型必须按「新弹药」的真实类别重算，
+                # 不能照抄源条目（源条目可能是炸弹 mask=8，会把导弹也标成炸弹）。
+                ent = W.first(ws2, new_key)
+                if isinstance(ent, dict):
+                    try:
+                        node, _ = self._mount_ammo_node(new_rel)   # 容器按引用解出真实弹药
+                        mask, bt = self._weapon_kind_of(node)
+                        if mask:
+                            W.set_int(ent, "weaponmask", int(mask))
+                            if "aam" in bt and W.gvt(ent, "aamGuidanceType") is None:
+                                W.set_str(ent, "aamGuidanceType", "default")
+                        one_mass = W.num_plain(W.gv(node, "mass")) if isinstance(node, dict) else None
+                        one_yield = W.num_plain(W.gv(node, "explosiveMass")) if isinstance(node, dict) else None
+                        if one_mass:
+                            W.set_float(ent, "totalBombRocketMass", float(one_mass) * max(1, mount_count))
+                        if one_yield:
+                            W.set_int(ent, "weaponDamage", int(round(float(one_yield) * 100)))
+                        # 新条目也别带改装件门槛；免费行不得带 maxCount/validIfBought
                         try:
-                            _nnode = W.first(nt, "bomb")
-                            if not isinstance(_nnode, dict):
-                                _nnode = W.rocket_of(nt)
-                            if isinstance(_nnode, dict):
-                                _icon = str(W.gvt(_nnode, "iconType") or "")
+                            ent.pop(Name.of("reqModification"), None)
                         except Exception:
-                            _icon = ""
-                        if _icon:
-                            W.set_str(cfg_w, "iconType", _icon)
-                        wc_node[Name.of("Weapon")] = [cfg_w]
+                            pass
+                        if (W.num_plain(W.gv(ent, "value")) or 0) <= 0:
+                            for _bad in ("maxCount", "validIfBought"):
+                                try:
+                                    ent.pop(Name.of(_bad), None)
+                                except Exception:
+                                    pass
+                    except Exception:
+                        pass
+                cp = W.first(ws2, "custom_presets")
+                if isinstance(cp, dict) and slot_index is not None:
+                    for slot in W.all_of(cp, "slot"):
+                        if not isinstance(slot, dict):
+                            continue
+                        if W.num_plain(W.gv(slot, "index")) != slot_index:
+                            continue
+                        subname = None
+                        for k in slot.keys():
+                            if str(k) != "index" and isinstance(W.first(slot, k), dict):
+                                subname = str(k)
+                                break
+                        if subname:
+                            nsub = W.copy.deepcopy(W.first(slot, subname))
+                            for kk in list(nsub.keys()):
+                                del nsub[kk]
+                            # 数量 = 该预设里这个 ammoKey 的份数（= 挂了几发）
+                            nsub[Name.of(new_key)] = [Int(max(1, mount_count))]
+                            slot[Name.of(new_id)] = [nsub]
+                        break
+                # 旧格式单位（无 custom_presets）：游戏挂载列表来自 wpcost 的「整机预设」条目。
+                # 注意：bf-109z 这类单位的整机预设**没有 sum_weapons 也有**，所以模板不能按
+                # sum_weapons 找——取任意一个「非 custom」条目做骨架即可。
+                if attached and str(attached).startswith("weapon_presets/") \
+                        and W.first(ws2, new_id) is None:
+                    tmpl = None
+                    for k in ws2.keys():
+                        e = W.first(ws2, k)
+                        if not isinstance(e, dict):
+                            continue
+                        if bool(W.gv(e, "isWeaponForCustomSlot")):
+                            continue
+                        tmpl = e
+                        break
+                    if isinstance(tmpl, dict):
+                        np = W.copy.deepcopy(tmpl)
+                        # 统计字段必须按「新弹药的真实值」重算：容器（LAU-115×AIM-120 这类）
+                        # 本身没有 bomb/rocket 块，要按 blk 引用递归解出里面的弹药；否则会沿用
+                        # 模板的炸弹 mask/质量/伤害（实测容器 AAM 被写成 weaponmask=12 或 2）。
+                        node_d, _ = self._mount_ammo_node(new_rel)
+                        mask, bt = self._weapon_kind_of(node_d)
+                        if mask:
+                            W.set_int(np, "weaponmask", int(mask))
+                        if "aam" in bt:
+                            W.set_str(np, "aamGuidanceType", "default")
+                        one_mass = W.num_plain(W.gv(node_d, "mass")) if isinstance(node_d, dict) else None
+                        one_yield = W.num_plain(W.gv(node_d, "explosiveMass")) if isinstance(node_d, dict) else None
+                        W.set_int(np, "totalBombCount", int(max(1, mount_count)))
+                        if one_mass:
+                            W.set_float(np, "totalBombRocketMass",
+                                        float(one_mass) * max(1, mount_count))
+                        if one_yield:
+                            W.set_int(np, "weaponDamage", int(round(float(one_yield) * 100)))
+                        # 自定义预设不该被改装件门槛挡掉
+                        try:
+                            np.pop(Name.of("reqModification"), None)
+                        except Exception:
+                            pass
+                        # 普通整机预设行是「免费行」：原版 13353 条全是 value=0、且**不带**
+                        # maxCount/validIfBought。maxCount 会被 wp_get_weapon_max_count 读走，
+                        # 对局按「0/30」判弹药不足 → respawn.nut 弹 zero_ammo_warning 拒绝出击。
+                        # 只有 value>0 的可购买挂载才允许带这两个字段。
+                        W.set_int(np, "value", 0)
+                        for _bad in ("maxCount", "validIfBought"):
+                            try:
+                                np.pop(Name.of(_bad), None)
+                            except Exception:
+                                pass
+                        sw = W.first(np, "sum_weapons")
+                        if isinstance(sw, dict):
+                            for kk in list(sw.keys()):
+                                del sw[kk]
+                            sw[Name.of(new_key)] = [Int(max(1, mount_count))]
+                        elif W.first(ws2, new_key) is not None:
+                            # 模板没有 sum_weapons（如 me-262 的默认预设），但这次确实新建了
+                            # 该弹药的 wpcost 条目 → 补一条账目，和带 sum_weapons 的原版整机预设
+                            # 保持一致（旧格式整机预设的弹药统计就靠它）。
+                            sw = W.DictSection()
+                            sw[Name.of(new_key)] = [Int(max(1, mount_count))]
+                            np[Name.of("sum_weapons")] = [sw]
+                        self._mount_row_selftest(unit, new_id, np, tree)
+                        ws2[Name.of(new_id)] = [np]
+            self.char.put(W.WPC, wc)
+        return {"blk": src_rel, "newRel": new_rel, "newId": new_id,
+                "attached": attached, "wpcost": wkey,
+                # 这次挂载写进了游戏挂载列表（aces 预设 + char wpcost）
+                "mountedPoints": max(1, mount_count),
+                "mountState": "已挂载 %d 个挂点（游戏内可见）" % max(1, mount_count),
+                "containerState": "已写入容器"}
+
+    def _kind_hardpoint_remove_ammo(self, ch):
+        """从挂点删除弹药/预设：从机体 blk 的 WeaponSlots/WeaponPreset 或
+        weapon_presets 里删掉匹配 blk 的 Weapon（预设空了就删整个 preset）；
+        wpcost custom 条目同步删。"""
+        unit = ch["unit"]
+        blk = ch.get("blk") or ""
+        slot_index = ch.get("slotIndex")
+        preset_name = ch.get("presetName")
+        _k, urel = self.unit_rel(unit)
+        tree = self.aces.load(urel)
+        removed = []
+
+        def _strip_weapon(node):
+            """从 node 的 Weapon 列表里删匹配 blk 的；返回删了几个。"""
+            if not isinstance(node, dict):
+                return 0
+            wnodes = list(W.all_of(node, "Weapon"))
+            nw = [w for w in wnodes if not isinstance(w, dict) or W.gvt(w, "blk") != blk]
+            if len(nw) == len(wnodes):
+                return 0
+            node[Name.of("Weapon")] = nw
+            return len(wnodes) - len(nw)
+
+        sn = 0
+        ws = W.first(tree, "WeaponSlots")
+        if slot_index is not None and isinstance(ws, dict):
+            for slot in W.all_of(ws, "WeaponSlot"):
+                if not isinstance(slot, dict):
+                    continue
+                if W.num_plain(W.gv(slot, "index")) != slot_index:
+                    continue
+                cur = list(slot.get(Name.of("WeaponPreset")) or [])
+                keep = []
+                for pr in cur:
+                    if not isinstance(pr, dict):
+                        keep.append(pr)
+                        continue
+                    if preset_name and W.gvt(pr, "name") == preset_name:
+                        removed.append(W.gvt(pr, "name"))
+                        continue
+                    if _strip_weapon(pr):
+                        sn += 1
+                        if not W.all_of(pr, "Weapon"):
+                            removed.append(W.gvt(pr, "name"))
+                            continue
+                    keep.append(pr)
+                slot[Name.of("WeaponPreset")] = keep
+                break
+        if sn == 0 and not removed:
+            wps = W.first(tree, "weapon_presets")
+            if isinstance(wps, dict):
+                for pr in W.all_of(wps, "preset"):
+                    if not isinstance(pr, dict):
+                        continue
+                    if preset_name and W.gvt(pr, "name") == preset_name:
+                        removed.append(W.gvt(pr, "name"))
+                        _pblk = W.gvt(pr, "blk")
+                        _prel = self.aces.resolve(_pblk) if _pblk else None
+                        if _prel and self._is_new_member(self.aces, _prel):
+                            self.aces.remove_new(_prel)   # 预设文件一起删，否则又成孤儿
+                        continue
+                    pblk = W.gvt(pr, "blk")
+                    prel = self.aces.resolve(pblk) if pblk else None
+                    if prel:
+                        try:
+                            ptree = self.aces.load(prel)
+                            if _strip_weapon(ptree):
+                                sn += 1
+                                if W.all_of(ptree, "Weapon"):
+                                    self.aces.put(prel, ptree)
+                                else:
+                                    removed.append(W.gvt(pr, "name"))
+                        except Exception:
+                            pass
+                if removed:
                     cur = list(wps.get(Name.of("preset")) or [])
-                    wps[Name.of("preset")] = cur + [preset_entry]
-                    attached = "weapon_presets/%s" % new_id
-            if attached is None:
-                raise KeyError(f"{unit} 没有可追加的挂点结构（WeaponSlots / weapon_presets 都没有）")
-            # ---- b2) 写前自检（引擎口径）：预设里必须有「blk 能解析 + 有挂点 emitter」的 Weapon。
-            # 造出空预设 = 游戏里多一个空挂载；宁可明确报错也不写。
-            self._mount_selftest(weapon_holders, new_rel, unit)
-            # 自检通过才登记进内存（此后不再有会失败的步骤）
-            self.aces.put_new(new_rel, nt)
-            if preset_rel:
-                self.aces.put_new(preset_rel, new_preset_tree)
-            for _rel in ([new_rel] + ([preset_rel] if preset_rel else [])):
-                if _rel not in self.aces.paths():
-                    raise KeyError(f"挂载失败：新文件 {_rel} 未登记进归档成员表（引擎会读不到 → 空挂载）")
-            self.aces.put(urel, tree)
-            # ---- c) wpcost
+                    wps[Name.of("preset")] = [p for p in cur
+                                               if not (isinstance(p, dict) and W.gvt(p, "name") in removed)]
+        self.aces.put(urel, tree)
+        # wpcost 同步：删预设条目 + 删该预设里的弹药引用 + 无人引用时删弹药条目
+        if removed or blk:
             wkey = self.wpcost_key(unit)
             if wkey:
                 wc = self.char.load(W.WPC)
                 u = W.first(wc, wkey)
                 ws2 = W.first(u, "weapons")
                 if isinstance(ws2, dict):
-                    new_key = wpcost_weapon_key(new_rel)      # <目录>_<文件名>，游戏按它反查
-                    src_key = wpcost_weapon_key(src_rel)
-                    # 优先深拷贝「源弹药自己的」wpcost 条目（质量/伤害/mask/改装件才对得上）
-                    src_entry = W.first(ws2, src_key) if src_key != new_key else None
-                    if not isinstance(src_entry, dict):
-                        for k in ws2.keys():
-                            e = W.first(ws2, k)
-                            if isinstance(e, dict) and bool(W.gv(e, "isWeaponForCustomSlot")):
-                                src_entry = e
-                                break
-                    if not isinstance(src_entry, dict) and attached \
-                            and str(attached).startswith("weapon_presets/"):
-                        # 旧格式单位找不到可抄的 isWeaponForCustomSlot 弹药条目时，补一个最小条目：
-                        # 这类条目会被 buildWeaponsList 跳过（不占挂载列表一行），只给整机预设的
-                        # sum_weapons 记账用；否则整机预设「有行无账目」，旧版工具的自检也要求它。
-                        _node, _ = self._mount_ammo_node(new_rel)
-                        _mask, _bt = self._weapon_kind_of(_node)
-                        src_entry = W.DictSection()
-                        W.set_bool(src_entry, "isWeaponForCustomSlot", True)
-                        W.set_int(src_entry, "weaponmask", int(_mask or 0))
-                        _mm = W.num_plain(W.gv(_node, "mass")) if isinstance(_node, dict) else None
-                        if _mm:
-                            W.set_float(src_entry, "totalBombRocketMass", float(_mm))
-                            W.set_int(src_entry, "totalBombCount", 1)
-                        _yy = W.num_plain(W.gv(_node, "explosiveMass")) if isinstance(_node, dict) else None
-                        if _yy:
-                            W.set_int(src_entry, "weaponDamage", int(round(float(_yy) * 100)))
-                        if "aam" in _bt:
-                            W.set_str(src_entry, "aamGuidanceType", "default")
-                    if isinstance(src_entry, dict) and W.first(ws2, new_key) is None:
-                        ws2[Name.of(new_key)] = [W.copy.deepcopy(src_entry)]
-                    # 关键修复：新条目的 weaponmask/引导类型必须按「新弹药」的真实类别重算，
-                    # 不能照抄源条目（源条目可能是炸弹 mask=8，会把导弹也标成炸弹）。
-                    ent = W.first(ws2, new_key)
-                    if isinstance(ent, dict):
-                        try:
-                            node, _ = self._mount_ammo_node(new_rel)   # 容器按引用解出真实弹药
-                            mask, bt = self._weapon_kind_of(node)
-                            if mask:
-                                W.set_int(ent, "weaponmask", int(mask))
-                                if "aam" in bt and W.gvt(ent, "aamGuidanceType") is None:
-                                    W.set_str(ent, "aamGuidanceType", "default")
-                            one_mass = W.num_plain(W.gv(node, "mass")) if isinstance(node, dict) else None
-                            one_yield = W.num_plain(W.gv(node, "explosiveMass")) if isinstance(node, dict) else None
-                            if one_mass:
-                                W.set_float(ent, "totalBombRocketMass", float(one_mass) * max(1, mount_count))
-                            if one_yield:
-                                W.set_int(ent, "weaponDamage", int(round(float(one_yield) * 100)))
-                            # 新条目也别带改装件门槛；免费行不得带 maxCount/validIfBought
-                            try:
-                                ent.pop(Name.of("reqModification"), None)
-                            except Exception:
-                                pass
-                            if (W.num_plain(W.gv(ent, "value")) or 0) <= 0:
-                                for _bad in ("maxCount", "validIfBought"):
-                                    try:
-                                        ent.pop(Name.of(_bad), None)
-                                    except Exception:
-                                        pass
-                        except Exception:
-                            pass
+                    names = {str(x) for x in removed}
+                    if preset_name:
+                        names.add(str(preset_name))
+                    # 旧格式的 wpcost「整机预设行」必须一起删，否则游戏挂载列表里会留下
+                    # 一行找不到同名预设的「孤儿行」（选中=空挂载/不可用）。
+                    for _nm in list(names):
+                        if _nm and _nm != "index" and W.first(ws2, _nm) is not None:
+                            ws2.pop(Name.of(_nm), None)
+                    akey = wpcost_weapon_key(blk) if blk else ""
                     cp = W.first(ws2, "custom_presets")
-                    if isinstance(cp, dict) and slot_index is not None:
+                    if isinstance(cp, dict):
                         for slot in W.all_of(cp, "slot"):
                             if not isinstance(slot, dict):
                                 continue
-                            if W.num_plain(W.gv(slot, "index")) != slot_index:
-                                continue
-                            subname = None
-                            for k in slot.keys():
-                                if str(k) != "index" and isinstance(W.first(slot, k), dict):
-                                    subname = str(k)
-                                    break
-                            if subname:
-                                nsub = W.copy.deepcopy(W.first(slot, subname))
-                                for kk in list(nsub.keys()):
-                                    del nsub[kk]
-                                # 数量 = 该预设里这个 ammoKey 的份数（= 挂了几发）
-                                nsub[Name.of(new_key)] = [Int(max(1, mount_count))]
-                                slot[Name.of(new_id)] = [nsub]
-                            break
-                    # 旧格式单位（无 custom_presets）：游戏挂载列表来自 wpcost 的「整机预设」条目。
-                    # 注意：bf-109z 这类单位的整机预设**没有 sum_weapons 也有**，所以模板不能按
-                    # sum_weapons 找——取任意一个「非 custom」条目做骨架即可。
-                    if attached and str(attached).startswith("weapon_presets/") \
-                            and W.first(ws2, new_id) is None:
-                        tmpl = None
-                        for k in ws2.keys():
-                            e = W.first(ws2, k)
-                            if not isinstance(e, dict):
-                                continue
-                            if bool(W.gv(e, "isWeaponForCustomSlot")):
-                                continue
-                            tmpl = e
-                            break
-                        if isinstance(tmpl, dict):
-                            np = W.copy.deepcopy(tmpl)
-                            # 统计字段必须按「新弹药的真实值」重算：容器（LAU-115×AIM-120 这类）
-                            # 本身没有 bomb/rocket 块，要按 blk 引用递归解出里面的弹药；否则会沿用
-                            # 模板的炸弹 mask/质量/伤害（实测容器 AAM 被写成 weaponmask=12 或 2）。
-                            node_d, _ = self._mount_ammo_node(new_rel)
-                            mask, bt = self._weapon_kind_of(node_d)
-                            if mask:
-                                W.set_int(np, "weaponmask", int(mask))
-                            if "aam" in bt:
-                                W.set_str(np, "aamGuidanceType", "default")
-                            one_mass = W.num_plain(W.gv(node_d, "mass")) if isinstance(node_d, dict) else None
-                            one_yield = W.num_plain(W.gv(node_d, "explosiveMass")) if isinstance(node_d, dict) else None
-                            W.set_int(np, "totalBombCount", int(max(1, mount_count)))
-                            if one_mass:
-                                W.set_float(np, "totalBombRocketMass",
-                                            float(one_mass) * max(1, mount_count))
-                            if one_yield:
-                                W.set_int(np, "weaponDamage", int(round(float(one_yield) * 100)))
-                            # 自定义预设不该被改装件门槛挡掉
-                            try:
-                                np.pop(Name.of("reqModification"), None)
-                            except Exception:
-                                pass
-                            # 普通整机预设行是「免费行」：原版 13353 条全是 value=0、且**不带**
-                            # maxCount/validIfBought。maxCount 会被 wp_get_weapon_max_count 读走，
-                            # 对局按「0/30」判弹药不足 → respawn.nut 弹 zero_ammo_warning 拒绝出击。
-                            # 只有 value>0 的可购买挂载才允许带这两个字段。
-                            W.set_int(np, "value", 0)
-                            for _bad in ("maxCount", "validIfBought"):
-                                try:
-                                    np.pop(Name.of(_bad), None)
-                                except Exception:
-                                    pass
-                            sw = W.first(np, "sum_weapons")
-                            if isinstance(sw, dict):
-                                for kk in list(sw.keys()):
-                                    del sw[kk]
-                                sw[Name.of(new_key)] = [Int(max(1, mount_count))]
-                            elif W.first(ws2, new_key) is not None:
-                                # 模板没有 sum_weapons（如 me-262 的默认预设），但这次确实新建了
-                                # 该弹药的 wpcost 条目 → 补一条账目，和带 sum_weapons 的原版整机预设
-                                # 保持一致（旧格式整机预设的弹药统计就靠它）。
-                                sw = W.DictSection()
-                                sw[Name.of(new_key)] = [Int(max(1, mount_count))]
-                                np[Name.of("sum_weapons")] = [sw]
-                            self._mount_row_selftest(unit, new_id, np, tree)
-                            ws2[Name.of(new_id)] = [np]
-                self.char.put(W.WPC, wc)
-            return {"blk": src_rel, "newRel": new_rel, "newId": new_id,
-                    "attached": attached, "wpcost": wkey,
-                    # 这次挂载写进了游戏挂载列表（aces 预设 + char wpcost）
-                    "mountedPoints": max(1, mount_count),
-                    "mountState": "已挂载 %d 个挂点（游戏内可见）" % max(1, mount_count),
-                    "containerState": "已写入容器"}
-
-        if kind == "hardpoint_remove_ammo":
-            """从挂点删除弹药/预设：从机体 blk 的 WeaponSlots/WeaponPreset 或
-            weapon_presets 里删掉匹配 blk 的 Weapon（预设空了就删整个 preset）；
-            wpcost custom 条目同步删。"""
-            unit = ch["unit"]
-            blk = ch.get("blk") or ""
-            slot_index = ch.get("slotIndex")
-            preset_name = ch.get("presetName")
-            _k, urel = self.unit_rel(unit)
-            tree = self.aces.load(urel)
-            removed = []
-
-            def _strip_weapon(node):
-                """从 node 的 Weapon 列表里删匹配 blk 的；返回删了几个。"""
-                if not isinstance(node, dict):
-                    return 0
-                wnodes = list(W.all_of(node, "Weapon"))
-                nw = [w for w in wnodes if not isinstance(w, dict) or W.gvt(w, "blk") != blk]
-                if len(nw) == len(wnodes):
-                    return 0
-                node[Name.of("Weapon")] = nw
-                return len(wnodes) - len(nw)
-
-            sn = 0
-            ws = W.first(tree, "WeaponSlots")
-            if slot_index is not None and isinstance(ws, dict):
-                for slot in W.all_of(ws, "WeaponSlot"):
-                    if not isinstance(slot, dict):
-                        continue
-                    if W.num_plain(W.gv(slot, "index")) != slot_index:
-                        continue
-                    cur = list(slot.get(Name.of("WeaponPreset")) or [])
-                    keep = []
-                    for pr in cur:
-                        if not isinstance(pr, dict):
-                            keep.append(pr)
-                            continue
-                        if preset_name and W.gvt(pr, "name") == preset_name:
-                            removed.append(W.gvt(pr, "name"))
-                            continue
-                        if _strip_weapon(pr):
-                            sn += 1
-                            if not W.all_of(pr, "Weapon"):
-                                removed.append(W.gvt(pr, "name"))
-                                continue
-                        keep.append(pr)
-                    slot[Name.of("WeaponPreset")] = keep
-                    break
-            if sn == 0 and not removed:
-                wps = W.first(tree, "weapon_presets")
-                if isinstance(wps, dict):
-                    for pr in W.all_of(wps, "preset"):
-                        if not isinstance(pr, dict):
-                            continue
-                        if preset_name and W.gvt(pr, "name") == preset_name:
-                            removed.append(W.gvt(pr, "name"))
-                            _pblk = W.gvt(pr, "blk")
-                            _prel = self.aces.resolve(_pblk) if _pblk else None
-                            if _prel and self._is_new_member(self.aces, _prel):
-                                self.aces.remove_new(_prel)   # 预设文件一起删，否则又成孤儿
-                            continue
-                        pblk = W.gvt(pr, "blk")
-                        prel = self.aces.resolve(pblk) if pblk else None
-                        if prel:
-                            try:
-                                ptree = self.aces.load(prel)
-                                if _strip_weapon(ptree):
-                                    sn += 1
-                                    if W.all_of(ptree, "Weapon"):
-                                        self.aces.put(prel, ptree)
-                                    else:
-                                        removed.append(W.gvt(pr, "name"))
-                            except Exception:
-                                pass
-                    if removed:
-                        cur = list(wps.get(Name.of("preset")) or [])
-                        wps[Name.of("preset")] = [p for p in cur
-                                                   if not (isinstance(p, dict) and W.gvt(p, "name") in removed)]
-            self.aces.put(urel, tree)
-            # wpcost 同步：删预设条目 + 删该预设里的弹药引用 + 无人引用时删弹药条目
-            if removed or blk:
-                wkey = self.wpcost_key(unit)
-                if wkey:
-                    wc = self.char.load(W.WPC)
-                    u = W.first(wc, wkey)
-                    ws2 = W.first(u, "weapons")
-                    if isinstance(ws2, dict):
-                        names = {str(x) for x in removed}
-                        if preset_name:
-                            names.add(str(preset_name))
-                        # 旧格式的 wpcost「整机预设行」必须一起删，否则游戏挂载列表里会留下
-                        # 一行找不到同名预设的「孤儿行」（选中=空挂载/不可用）。
-                        for _nm in list(names):
-                            if _nm and _nm != "index" and W.first(ws2, _nm) is not None:
-                                ws2.pop(Name.of(_nm), None)
-                        akey = wpcost_weapon_key(blk) if blk else ""
-                        cp = W.first(ws2, "custom_presets")
-                        if isinstance(cp, dict):
-                            for slot in W.all_of(cp, "slot"):
-                                if not isinstance(slot, dict):
+                            for nm in list(names):          # 整条预设删掉
+                                if nm and nm != "index" and W.first(slot, nm) is not None:
+                                    slot.pop(Name.of(nm), None)
+                            for k in list(slot.keys()):     # 预设里的弹药引用（派生键）
+                                if str(k) == "index":
                                     continue
-                                for nm in list(names):          # 整条预设删掉
-                                    if nm and nm != "index" and W.first(slot, nm) is not None:
-                                        slot.pop(Name.of(nm), None)
-                                for k in list(slot.keys()):     # 预设里的弹药引用（派生键）
-                                    if str(k) == "index":
-                                        continue
-                                    sub = W.first(slot, k)
-                                    if isinstance(sub, dict) and akey and W.first(sub, akey) is not None:
-                                        del sub[Name.of(akey)]
-                            used = False                        # 还有别的预设引用它吗
-                            for slot in W.all_of(cp, "slot"):
-                                for k in slot.keys():
-                                    if str(k) == "index":
-                                        continue
-                                    sub = W.first(slot, k)
-                                    if isinstance(sub, dict) and akey and W.first(sub, akey) is not None:
-                                        used = True
-                            if akey and not used:
-                                ws2.pop(Name.of(akey), None)
-                    self.char.put(W.WPC, wc)
-            return {"blk": urel, "removed": removed,
-                    "removedWeapons": sn}
+                                sub = W.first(slot, k)
+                                if isinstance(sub, dict) and akey and W.first(sub, akey) is not None:
+                                    del sub[Name.of(akey)]
+                        used = False                        # 还有别的预设引用它吗
+                        for slot in W.all_of(cp, "slot"):
+                            for k in slot.keys():
+                                if str(k) == "index":
+                                    continue
+                                sub = W.first(slot, k)
+                                if isinstance(sub, dict) and akey and W.first(sub, akey) is not None:
+                                    used = True
+                        if akey and not used:
+                            ws2.pop(Name.of(akey), None)
+                self.char.put(W.WPC, wc)
+        return {"blk": urel, "removed": removed,
+                "removedWeapons": sn}
 
-        if kind == "hardpoint_replace":
-            """替换挂点上的弹药/挂架：把 Weapon.blk 从 oldBlk 改成 newBlk（新块用 put_new
-            登记的新武器文件，或原版已有 blk）。支持 WeaponSlots 与 weapon_presets 两种格式。"""
-            unit = ch["unit"]
-            old_blk = ch.get("oldBlk") or ""
-            new_blk = ch.get("newBlk") or ""
-            slot_index = ch.get("slotIndex")
-            preset_name = ch.get("presetName")
-            if not old_blk or not new_blk:
-                raise KeyError("缺 oldBlk / newBlk")
-            _k, urel = self.unit_rel(unit)
-            tree = self.aces.load(urel)
-            replaced = 0
+    def _kind_hardpoint_replace(self, ch):
+        """替换挂点上的弹药/挂架：把 Weapon.blk 从 oldBlk 改成 newBlk（新块用 put_new
+        登记的新武器文件，或原版已有 blk）。支持 WeaponSlots 与 weapon_presets 两种格式。"""
+        unit = ch["unit"]
+        old_blk = ch.get("oldBlk") or ""
+        new_blk = ch.get("newBlk") or ""
+        slot_index = ch.get("slotIndex")
+        preset_name = ch.get("presetName")
+        if not old_blk or not new_blk:
+            raise KeyError("缺 oldBlk / newBlk")
+        _k, urel = self.unit_rel(unit)
+        tree = self.aces.load(urel)
+        replaced = 0
 
-            def _swap(node):
-                nonlocal replaced
-                if not isinstance(node, dict):
-                    return
-                for wnode in W.all_of(node, "Weapon"):
-                    if isinstance(wnode, dict) and W.gvt(wnode, "blk") == old_blk:
-                        W.set_str(wnode, "blk", new_blk)
-                        replaced += 1
+        def _swap(node):
+            nonlocal replaced
+            if not isinstance(node, dict):
+                return
+            for wnode in W.all_of(node, "Weapon"):
+                if isinstance(wnode, dict) and W.gvt(wnode, "blk") == old_blk:
+                    W.set_str(wnode, "blk", new_blk)
+                    replaced += 1
 
-            ws = W.first(tree, "WeaponSlots")
-            if slot_index is not None and isinstance(ws, dict):
-                for slot in W.all_of(ws, "WeaponSlot"):
-                    if not isinstance(slot, dict):
+        ws = W.first(tree, "WeaponSlots")
+        if slot_index is not None and isinstance(ws, dict):
+            for slot in W.all_of(ws, "WeaponSlot"):
+                if not isinstance(slot, dict):
+                    continue
+                if W.num_plain(W.gv(slot, "index")) != slot_index:
+                    continue
+                for pr in W.all_of(slot, "WeaponPreset"):
+                    if not isinstance(pr, dict):
                         continue
-                    if W.num_plain(W.gv(slot, "index")) != slot_index:
+                    if preset_name and W.gvt(pr, "name") != preset_name:
                         continue
-                    for pr in W.all_of(slot, "WeaponPreset"):
-                        if not isinstance(pr, dict):
+                    _swap(pr)
+                break
+        if replaced == 0:
+            wps = W.first(tree, "weapon_presets")
+            if isinstance(wps, dict):
+                for pr in W.all_of(wps, "preset"):
+                    if not isinstance(pr, dict):
+                        continue
+                    if preset_name and W.gvt(pr, "name") != preset_name:
+                        continue
+                    pblk = W.gvt(pr, "blk")
+                    prel = self.aces.resolve(pblk) if pblk else None
+                    if prel:
+                        try:
+                            ptree = self.aces.load(prel)
+                            _swap(ptree)
+                            if replaced:
+                                self.aces.put(prel, ptree)
+                        except Exception:
+                            pass
+        if replaced == 0:
+            raise KeyError(f"没找到 oldBlk={old_blk}")
+        self.aces.put(urel, tree)
+        # ---- 同步 wpcost：ammoKey 改名 + 补新弹药条目
+        # 否则游戏仍按旧 ammoKey 解析 → 改了等于没改。
+        old_key = wpcost_weapon_key(old_blk)
+        new_key = wpcost_weapon_key(new_blk)
+        wkey = self.wpcost_key(unit)
+        if wkey and old_key != new_key:
+            wc = self.char.load(W.WPC)
+            u = W.first(wc, wkey)
+            ws2 = W.first(u, "weapons") if isinstance(u, dict) else None
+            if isinstance(ws2, dict):
+                base = W.first(ws2, old_key)
+                if not isinstance(base, dict):
+                    base = W.first(ws2, new_key)
+                if isinstance(base, dict) and W.first(ws2, new_key) is None:
+                    ws2[Name.of(new_key)] = [W.copy.deepcopy(base)]
+                cp = W.first(ws2, "custom_presets")
+                if isinstance(cp, dict) and slot_index is not None:
+                    for slot in W.all_of(cp, "slot"):
+                        if not isinstance(slot, dict):
                             continue
-                        if preset_name and W.gvt(pr, "name") != preset_name:
+                        if W.num_plain(W.gv(slot, "index")) != slot_index:
                             continue
-                        _swap(pr)
-                    break
-            if replaced == 0:
-                wps = W.first(tree, "weapon_presets")
-                if isinstance(wps, dict):
-                    for pr in W.all_of(wps, "preset"):
-                        if not isinstance(pr, dict):
-                            continue
-                        if preset_name and W.gvt(pr, "name") != preset_name:
-                            continue
-                        pblk = W.gvt(pr, "blk")
-                        prel = self.aces.resolve(pblk) if pblk else None
-                        if prel:
-                            try:
-                                ptree = self.aces.load(prel)
-                                _swap(ptree)
-                                if replaced:
-                                    self.aces.put(prel, ptree)
-                            except Exception:
-                                pass
-            if replaced == 0:
-                raise KeyError(f"没找到 oldBlk={old_blk}")
-            self.aces.put(urel, tree)
-            # ---- 同步 wpcost：ammoKey 改名 + 补新弹药条目
-            # 否则游戏仍按旧 ammoKey 解析 → 改了等于没改。
-            old_key = wpcost_weapon_key(old_blk)
-            new_key = wpcost_weapon_key(new_blk)
-            wkey = self.wpcost_key(unit)
-            if wkey and old_key != new_key:
+                        for pname in list(slot.keys()):
+                            if str(pname) == "index":
+                                continue
+                            sub = W.first(slot, pname)
+                            if not isinstance(sub, dict):
+                                continue
+                            if preset_name and str(pname) != preset_name:
+                                continue
+                            cnt = W.num_plain(W.gv(sub, old_key))
+                            if cnt is not None:
+                                sub[Name.of(new_key)] = [Int(int(cnt))]
+                                sub.pop(Name.of(old_key), None)   # 旧的 ammoKey 清掉，避免被算成两份
+                        break
+                # 旧格式/整机预设：把 sum_weapons 里的旧弹药键改名（否则整机预设还指向旧弹）
+                for k in ws2.keys():
+                    e = W.first(ws2, k)
+                    if not isinstance(e, dict) or bool(W.gv(e, "isWeaponForCustomSlot")):
+                        continue
+                    sw = W.first(e, "sum_weapons")
+                    if not isinstance(sw, dict) or W.first(sw, old_key) is None:
+                        continue
+                    sw[Name.of(new_key)] = list(sw.get(Name.of(old_key)) or [])
+                    sw.pop(Name.of(old_key), None)
+            self.char.put(W.WPC, wc)
+        return {"blk": urel, "old": old_blk, "new": new_blk, "replaced": replaced,
+                "oldKey": old_key, "newKey": new_key}
+
+    def _kind_rack_set_ammo(self, ch):
+        """改复合挂架（container）引用的弹药 = 改 container blk 的 blk 字段。
+        这是「修改」挂架的子集弹药（挂架的 children），不是新建预设。"""
+        rack_blk = ch["rackBlk"]
+        ammo_blk = ch["ammoBlk"]
+        rel = self.aces.resolve(rack_blk)
+        if not rel:
+            raise KeyError(f"挂架不存在：{rack_blk}")
+        tree = self.aces.load(rel)
+        if not bool(W.gv(tree, "container")):
+            raise KeyError(f"{rack_blk} 不是 container 复合挂架")
+        ar = self.aces.resolve(ammo_blk)
+        if not ar:
+            raise KeyError(f"弹药不存在：{ammo_blk}")
+        old = W.gvt(tree, "blk")
+        W.set_str(tree, "blk", ar)
+        self.aces.put(rel, tree)
+        # ---- 同步该挂架在 wpcost 里的账目（数量/质量/类别位），否则统计全是旧的
+        synced = None
+        unit = ch.get("unit")
+        wkey = self.wpcost_key(unit) if unit else None
+        if wkey:
+            try:
+                key = wpcost_weapon_key(rack_blk)   # 要更新的是「挂架容器」的账目，不是弹药自己的
                 wc = self.char.load(W.WPC)
                 u = W.first(wc, wkey)
                 ws2 = W.first(u, "weapons") if isinstance(u, dict) else None
-                if isinstance(ws2, dict):
-                    base = W.first(ws2, old_key)
-                    if not isinstance(base, dict):
-                        base = W.first(ws2, new_key)
-                    if isinstance(base, dict) and W.first(ws2, new_key) is None:
-                        ws2[Name.of(new_key)] = [W.copy.deepcopy(base)]
-                    cp = W.first(ws2, "custom_presets")
-                    if isinstance(cp, dict) and slot_index is not None:
-                        for slot in W.all_of(cp, "slot"):
-                            if not isinstance(slot, dict):
-                                continue
-                            if W.num_plain(W.gv(slot, "index")) != slot_index:
-                                continue
-                            for pname in list(slot.keys()):
-                                if str(pname) == "index":
-                                    continue
-                                sub = W.first(slot, pname)
-                                if not isinstance(sub, dict):
-                                    continue
-                                if preset_name and str(pname) != preset_name:
-                                    continue
-                                cnt = W.num_plain(W.gv(sub, old_key))
-                                if cnt is not None:
-                                    sub[Name.of(new_key)] = [Int(int(cnt))]
-                                    sub.pop(Name.of(old_key), None)   # 旧的 ammoKey 清掉，避免被算成两份
-                            break
-                    # 旧格式/整机预设：把 sum_weapons 里的旧弹药键改名（否则整机预设还指向旧弹）
-                    for k in ws2.keys():
-                        e = W.first(ws2, k)
-                        if not isinstance(e, dict) or bool(W.gv(e, "isWeaponForCustomSlot")):
-                            continue
-                        sw = W.first(e, "sum_weapons")
-                        if not isinstance(sw, dict) or W.first(sw, old_key) is None:
-                            continue
-                        sw[Name.of(new_key)] = list(sw.get(Name.of(old_key)) or [])
-                        sw.pop(Name.of(old_key), None)
-                self.char.put(W.WPC, wc)
-            return {"blk": urel, "old": old_blk, "new": new_blk, "replaced": replaced,
-                    "oldKey": old_key, "newKey": new_key}
+                entry = W.first(ws2, key) if isinstance(ws2, dict) else None
+                if isinstance(entry, dict):
+                    d = self._weapon_detail(ar)
+                    node = d.get("bomb") or d.get("rocket") or {}
+                    one_mass = node.get("mass") if isinstance(node, dict) else None
+                    n = W.num_plain(W.gv(tree, "bullets")) or 1
+                    mask = {"bomb": 8, "rocket": 32, "atgm": 64, "aam": 128,
+                            "guided_bomb": 512, "gunpod": 1024}.get(d.get("category"))
+                    W.set_int(entry, "totalBombCount", int(n))
+                    if one_mass:
+                        W.set_float(entry, "totalBombRocketMass", float(one_mass) * n)
+                    if mask:
+                        W.set_int(entry, "weaponmask", mask)
+                    self.char.put(W.WPC, wc)
+                    synced = {"key": key, "count": int(n), "mask": mask}
+            except Exception as _e:
+                synced = {"error": repr(_e)}
+        return {"rack": rel, "old": old, "ammo": ar, "wpcost": synced}
 
-        if kind == "rack_set_ammo":
-            """改复合挂架（container）引用的弹药 = 改 container blk 的 blk 字段。
-            这是「修改」挂架的子集弹药（挂架的 children），不是新建预设。"""
-            rack_blk = ch["rackBlk"]
-            ammo_blk = ch["ammoBlk"]
-            rel = self.aces.resolve(rack_blk)
-            if not rel:
-                raise KeyError(f"挂架不存在：{rack_blk}")
-            tree = self.aces.load(rel)
-            if not bool(W.gv(tree, "container")):
-                raise KeyError(f"{rack_blk} 不是 container 复合挂架")
-            ar = self.aces.resolve(ammo_blk)
-            if not ar:
-                raise KeyError(f"弹药不存在：{ammo_blk}")
-            old = W.gvt(tree, "blk")
-            W.set_str(tree, "blk", ar)
-            self.aces.put(rel, tree)
-            # ---- 同步该挂架在 wpcost 里的账目（数量/质量/类别位），否则统计全是旧的
-            synced = None
-            unit = ch.get("unit")
-            wkey = self.wpcost_key(unit) if unit else None
-            if wkey:
-                try:
-                    key = wpcost_weapon_key(rack_blk)   # 要更新的是「挂架容器」的账目，不是弹药自己的
-                    wc = self.char.load(W.WPC)
-                    u = W.first(wc, wkey)
-                    ws2 = W.first(u, "weapons") if isinstance(u, dict) else None
-                    entry = W.first(ws2, key) if isinstance(ws2, dict) else None
-                    if isinstance(entry, dict):
-                        d = self._weapon_detail(ar)
-                        node = d.get("bomb") or d.get("rocket") or {}
-                        one_mass = node.get("mass") if isinstance(node, dict) else None
-                        n = W.num_plain(W.gv(tree, "bullets")) or 1
-                        mask = {"bomb": 8, "rocket": 32, "atgm": 64, "aam": 128,
-                                "guided_bomb": 512, "gunpod": 1024}.get(d.get("category"))
-                        W.set_int(entry, "totalBombCount", int(n))
-                        if one_mass:
-                            W.set_float(entry, "totalBombRocketMass", float(one_mass) * n)
-                        if mask:
-                            W.set_int(entry, "weaponmask", mask)
-                        self.char.put(W.WPC, wc)
-                        synced = {"key": key, "count": int(n), "mask": mask}
-                except Exception as _e:
-                    synced = {"error": repr(_e)}
-            return {"rack": rel, "old": old, "ammo": ar, "wpcost": synced}
+    def _kind_bullet_add(self, ch):
+        """按弹种分类添加弹药：把全局弹药库里的任意一发原版弹复制进当前载具的
+        某门炮某条弹链（源 = sourceBlk/sourceBelt/sourceIndex，来自 /api/ammo-library；
+        目标 = blk/belt）。deepcopy 源弹 → 改 bulletName →（可选）覆盖 fields →
+        追加到目标弹链 → 补 lang。新块必须 deepcopy 真实节点（裸 {} 会被静默丢弃）。"""
+        target_rel, tgun = self._gun(ch["blk"])
+        tbelt = self._belt(tgun, ch["belt"])
+        src_blk = ch.get("sourceBlk")
+        if not src_blk:
+            raise KeyError("缺 sourceBlk（弹药库来源炮文件）")
+        src_rel = self.aces.resolve(src_blk)
+        if not src_rel:
+            raise KeyError(f"来源炮文件不存在：{src_blk}")
+        sgun = self.aces.load(src_rel)
+        sbelts = W.gun_belts(sgun)
+        want = ch.get("sourceBelt")
+        sbelt = next((b for b in sbelts if b["id"] == want), None) \
+            or (sbelts[0] if sbelts else None)
+        if not sbelt:
+            raise KeyError("来源炮没有弹链")
+        idx = int(ch.get("sourceIndex") or 0)
+        if idx >= len(sbelt["bullets"]) or not isinstance(sbelt["bullets"][idx], dict):
+            raise KeyError("来源弹序号越界")
+        srcb = sbelt["bullets"][idx]
+        base = W.gvt(srcb, "bulletName") or W.gvt(srcb, "bulletType") or "shell"
+        new_id = ch.get("newId") or f"{base}_user"
+        nb = W.copy.deepcopy(srcb)
+        W.set_str(nb, "bulletName", new_id)
+        if ch.get("bulletType"):
+            W.set_str(nb, "bulletType", ch["bulletType"])
+        fields = {k: v for k, v in (ch.get("fields") or {}).items() if v not in (None, "")}
+        if fields:
+            W.set_bullet(nb, fields=fields)
+        if ch.get("bulletCount") not in (None, ""):
+            W.set_int(nb, "bulletCount", int(float(ch["bulletCount"])))
+        shat = ch.get("shatter") or {}
+        if shat.get("countPortion") not in (None, "") or shat.get("useRealShatters") is not None:
+            dmg, _p = W._damage_root(nb)
+            sh = W.first(dmg, "shatter") if dmg is not None else None
+            if isinstance(sh, dict):
+                if shat.get("countPortion") not in (None, ""):
+                    W.set_float(sh, "countPortion", float(shat["countPortion"]))
+                if shat.get("useRealShatters") is not None:
+                    W.set_bool(sh, "useRealShatters", bool(shat["useRealShatters"]))
+        if tbelt["kind"] == "default":
+            cur = list(tgun.get(Name.of("bullet")) or [])
+            tgun[Name.of("bullet")] = cur + [nb]
+        else:
+            cur = list(tbelt["node"].get(Name.of("bullet")) or [])
+            tbelt["node"][Name.of("bullet")] = cur + [nb]
+        self.aces.put(target_rel, tgun)
+        labels = ch.get("label") or new_id
+        shorts = ch.get("short") or labels
+        langr = W.lang_add_key(self.lang, base, new_id, label_cn=labels,
+                               short_cn=shorts, prefer="weaponry")
+        return {"blk": target_rel, "belt": tbelt["id"], "newId": new_id,
+                "sourceBlk": src_rel, "lang": langr}
 
-        if kind == "bullet_add":
-            """按弹种分类添加弹药：把全局弹药库里的任意一发原版弹复制进当前载具的
-            某门炮某条弹链（源 = sourceBlk/sourceBelt/sourceIndex，来自 /api/ammo-library；
-            目标 = blk/belt）。deepcopy 源弹 → 改 bulletName →（可选）覆盖 fields →
-            追加到目标弹链 → 补 lang。新块必须 deepcopy 真实节点（裸 {} 会被静默丢弃）。"""
-            target_rel, tgun = self._gun(ch["blk"])
-            tbelt = self._belt(tgun, ch["belt"])
-            src_blk = ch.get("sourceBlk")
-            if not src_blk:
-                raise KeyError("缺 sourceBlk（弹药库来源炮文件）")
-            src_rel = self.aces.resolve(src_blk)
-            if not src_rel:
-                raise KeyError(f"来源炮文件不存在：{src_blk}")
-            sgun = self.aces.load(src_rel)
-            sbelts = W.gun_belts(sgun)
-            want = ch.get("sourceBelt")
-            sbelt = next((b for b in sbelts if b["id"] == want), None) \
-                or (sbelts[0] if sbelts else None)
-            if not sbelt:
-                raise KeyError("来源炮没有弹链")
-            idx = int(ch.get("sourceIndex") or 0)
-            if idx >= len(sbelt["bullets"]) or not isinstance(sbelt["bullets"][idx], dict):
-                raise KeyError("来源弹序号越界")
-            srcb = sbelt["bullets"][idx]
-            base = W.gvt(srcb, "bulletName") or W.gvt(srcb, "bulletType") or "shell"
-            new_id = ch.get("newId") or f"{base}_user"
-            nb = W.copy.deepcopy(srcb)
-            W.set_str(nb, "bulletName", new_id)
-            if ch.get("bulletType"):
-                W.set_str(nb, "bulletType", ch["bulletType"])
-            fields = {k: v for k, v in (ch.get("fields") or {}).items() if v not in (None, "")}
-            if fields:
-                W.set_bullet(nb, fields=fields)
-            if ch.get("bulletCount") not in (None, ""):
-                W.set_int(nb, "bulletCount", int(float(ch["bulletCount"])))
-            shat = ch.get("shatter") or {}
-            if shat.get("countPortion") not in (None, "") or shat.get("useRealShatters") is not None:
-                dmg, _p = W._damage_root(nb)
-                sh = W.first(dmg, "shatter") if dmg is not None else None
-                if isinstance(sh, dict):
-                    if shat.get("countPortion") not in (None, ""):
-                        W.set_float(sh, "countPortion", float(shat["countPortion"]))
-                    if shat.get("useRealShatters") is not None:
-                        W.set_bool(sh, "useRealShatters", bool(shat["useRealShatters"]))
-            if tbelt["kind"] == "default":
-                cur = list(tgun.get(Name.of("bullet")) or [])
-                tgun[Name.of("bullet")] = cur + [nb]
-            else:
-                cur = list(tbelt["node"].get(Name.of("bullet")) or [])
-                tbelt["node"][Name.of("bullet")] = cur + [nb]
-            self.aces.put(target_rel, tgun)
-            labels = ch.get("label") or new_id
-            shorts = ch.get("short") or labels
-            langr = W.lang_add_key(self.lang, base, new_id, label_cn=labels,
-                                   short_cn=shorts, prefer="weaponry")
-            return {"blk": target_rel, "belt": tbelt["id"], "newId": new_id,
-                    "sourceBlk": src_rel, "lang": langr}
+    def _kind_bullet_remove(self, ch):
+        """从某门炮某条弹链删除子弹药（bulletName 匹配，通常删的是 bullet_add 加的 _user 弹）。"""
+        target_rel, tgun = self._gun(ch["blk"])
+        tbelt = self._belt(tgun, ch["belt"])
+        bullet_name = ch.get("bulletName")
+        if not bullet_name:
+            raise KeyError("缺 bulletName")
+        if tbelt["kind"] == "default":
+            cur = list(tgun.get(Name.of("bullet")) or [])
+            keep = [b for b in cur
+                    if not (isinstance(b, dict) and W.gvt(b, "bulletName") == bullet_name)]
+            if len(keep) == len(cur):
+                raise KeyError(f"弹链里没有 {bullet_name}")
+            tgun[Name.of("bullet")] = keep
+        else:
+            cur = list(tbelt["node"].get(Name.of("bullet")) or [])
+            keep = [b for b in cur
+                    if not (isinstance(b, dict) and W.gvt(b, "bulletName") == bullet_name)]
+            if len(keep) == len(cur):
+                raise KeyError(f"弹链里没有 {bullet_name}")
+            tbelt["node"][Name.of("bullet")] = keep
+        self.aces.put(target_rel, tgun)
+        return {"blk": target_rel, "belt": tbelt["id"], "removed": bullet_name}
 
-        if kind == "bullet_remove":
-            """从某门炮某条弹链删除子弹药（bulletName 匹配，通常删的是 bullet_add 加的 _user 弹）。"""
-            target_rel, tgun = self._gun(ch["blk"])
-            tbelt = self._belt(tgun, ch["belt"])
-            bullet_name = ch.get("bulletName")
-            if not bullet_name:
-                raise KeyError("缺 bulletName")
-            if tbelt["kind"] == "default":
-                cur = list(tgun.get(Name.of("bullet")) or [])
-                keep = [b for b in cur
-                        if not (isinstance(b, dict) and W.gvt(b, "bulletName") == bullet_name)]
-                if len(keep) == len(cur):
-                    raise KeyError(f"弹链里没有 {bullet_name}")
-                tgun[Name.of("bullet")] = keep
-            else:
-                cur = list(tbelt["node"].get(Name.of("bullet")) or [])
-                keep = [b for b in cur
-                        if not (isinstance(b, dict) and W.gvt(b, "bulletName") == bullet_name)]
-                if len(keep) == len(cur):
-                    raise KeyError(f"弹链里没有 {bullet_name}")
-                tbelt["node"][Name.of("bullet")] = keep
-            self.aces.put(target_rel, tgun)
-            return {"blk": target_rel, "belt": tbelt["id"], "removed": bullet_name}
-
-        if kind == "ammo_variant_add":
-            """全局弹药视图：给父弹药加子弹药变体。deepcopy 父弹药整棵 blk → 改
-            rocket 块 bulletName（炸弹/鱼雷无 bulletName 则只复制文件改名）→ 存成
-            同目录新成员 <同目录>/<newId>.blk。只进内存，装机才落盘；变体关系记在
-            Store._ammo_variants，目录里折叠显示在父弹药下。"""
-            src_blk = ch["blk"]
-            new_id = str(ch.get("newId") or "").strip()
-            if not src_blk or not new_id:
-                raise KeyError("缺 blk / newId")
-            if not re.match(r"^[A-Za-z0-9_.\-]+$", new_id) or new_id.lower().endswith(".blk"):
-                raise KeyError("newId 只能含字母/数字/下划线/点/连字符，且不带 .blk")
-            src_rel = self.aces.resolve(src_blk)
-            if not src_rel:
-                raise KeyError(f"源弹药不存在：{src_blk}")
-            src_tree = self.aces.load(src_rel)
+    def _kind_ammo_variant_add(self, ch):
+        """全局弹药视图：给父弹药加子弹药变体。deepcopy 父弹药整棵 blk → 改
+        rocket 块 bulletName（炸弹/鱼雷无 bulletName 则只复制文件改名）→ 存成
+        同目录新成员 <同目录>/<newId>.blk。只进内存，装机才落盘；变体关系记在
+        Store._ammo_variants，目录里折叠显示在父弹药下。"""
+        src_blk = ch["blk"]
+        new_id = str(ch.get("newId") or "").strip()
+        if not src_blk or not new_id:
+            raise KeyError("缺 blk / newId")
+        if not re.match(r"^[A-Za-z0-9_.\-]+$", new_id) or new_id.lower().endswith(".blk"):
+            raise KeyError("newId 只能含字母/数字/下划线/点/连字符，且不带 .blk")
+        src_rel = self.aces.resolve(src_blk)
+        if not src_rel:
+            raise KeyError(f"源弹药不存在：{src_blk}")
+        src_tree = self.aces.load(src_rel)
+        new_rel = src_rel.rsplit("/", 1)[0] + "/" + new_id + ".blk"
+        if self.aces.resolve(new_rel):
+            # 同一种弹药加多次时自动换名（_user → _user2 → _user3…），别报错打断操作
+            _base = new_id
+            _n = 2
+            while self.aces.resolve(src_rel.rsplit("/", 1)[0] + "/" + f"{_base}{_n}" + ".blk"):
+                _n += 1
+            new_id = f"{_base}{_n}"
             new_rel = src_rel.rsplit("/", 1)[0] + "/" + new_id + ".blk"
-            if self.aces.resolve(new_rel):
-                # 同一种弹药加多次时自动换名（_user → _user2 → _user3…），别报错打断操作
-                _base = new_id
-                _n = 2
-                while self.aces.resolve(src_rel.rsplit("/", 1)[0] + "/" + f"{_base}{_n}" + ".blk"):
-                    _n += 1
-                new_id = f"{_base}{_n}"
-                new_rel = src_rel.rsplit("/", 1)[0] + "/" + new_id + ".blk"
-            nt = W.copy.deepcopy(src_tree)
-            rn = W.rocket_of(nt)
-            if rn is not None:
-                W.set_str(rn, "bulletName", new_id)
-            self.aces.put_new(new_rel, nt)
-            self._ammo_variants.setdefault(src_rel.lower(), [])
-            if new_rel.lower() not in [v.lower() for v in self._ammo_variants[src_rel.lower()]]:
-                self._ammo_variants[src_rel.lower()].append(new_rel)
-            self._ammo_cat = None
-            _cache_drop("ammo_catalog")   # 变体关系在内存里变了，磁盘缓存必须失效
-            return {"blk": src_rel, "newRel": new_rel, "newId": new_id}
+        nt = W.copy.deepcopy(src_tree)
+        rn = W.rocket_of(nt)
+        if rn is not None:
+            W.set_str(rn, "bulletName", new_id)
+        self.aces.put_new(new_rel, nt)
+        self._ammo_variants.setdefault(src_rel.lower(), [])
+        if new_rel.lower() not in [v.lower() for v in self._ammo_variants[src_rel.lower()]]:
+            self._ammo_variants[src_rel.lower()].append(new_rel)
+        self._ammo_cat = None
+        _cache_drop("ammo_catalog")   # 变体关系在内存里变了，磁盘缓存必须失效
+        return {"blk": src_rel, "newRel": new_rel, "newId": new_id}
 
-        if kind == "ammo_variant_remove":
-            """删除子弹药变体（撤销 ammo_variant_add 新加的成员）：移除新成员 + 清变体关系。"""
-            blk = ch.get("blk")
-            if not blk:
-                raise KeyError("缺 blk")
-            rel = self.aces.resolve(blk)
-            if not rel:
-                raise KeyError(f"变体不存在：{blk}")
-            self.aces.remove_new(rel)
-            for k in list(self._ammo_variants.keys()):
-                lst = [v for v in self._ammo_variants.get(k, []) if v.lower() != rel.lower()]
-                if lst:
-                    self._ammo_variants[k] = lst
-                else:
-                    self._ammo_variants.pop(k, None)
-            self._ammo_cat = None
-            _cache_drop("ammo_catalog")
-            return {"removed": rel}
+    def _kind_ammo_variant_remove(self, ch):
+        """删除子弹药变体（撤销 ammo_variant_add 新加的成员）：移除新成员 + 清变体关系。"""
+        blk = ch.get("blk")
+        if not blk:
+            raise KeyError("缺 blk")
+        rel = self.aces.resolve(blk)
+        if not rel:
+            raise KeyError(f"变体不存在：{blk}")
+        self.aces.remove_new(rel)
+        for k in list(self._ammo_variants.keys()):
+            lst = [v for v in self._ammo_variants.get(k, []) if v.lower() != rel.lower()]
+            if lst:
+                self._ammo_variants[k] = lst
+            else:
+                self._ammo_variants.pop(k, None)
+        self._ammo_cat = None
+        _cache_drop("ammo_catalog")
+        return {"removed": rel}
 
-        if kind == "explosive_type":
-            """装药类型能量密度（相对 TNT）：gamedata/damage_model/explosive.blk →
-            explosiveTypes/<name>/strengthEquivalent + brisanceEquivalent（+水下 strengthEquivalentUnderwater）。
-            全局表，改一处影响所有用该装药类型的弹药。"""
-            rel = self.aces.resolve(W.EXPLOSIVE_BLK)
-            if not rel:
-                raise KeyError(f"找不到 {W.EXPLOSIVE_BLK}")
-            tree = self.aces.load(rel)
-            wrote = W.set_explosive_type(tree, ch["name"], ch.get("fields") or {})
-            self.aces.put(rel, tree)
-            return {"blk": rel, "name": ch["name"], "wrote": wrote, "global": True}
+    def _kind_explosive_type(self, ch):
+        """装药类型能量密度（相对 TNT）：gamedata/damage_model/explosive.blk →
+        explosiveTypes/<name>/strengthEquivalent + brisanceEquivalent（+水下 strengthEquivalentUnderwater）。
+        全局表，改一处影响所有用该装药类型的弹药。"""
+        rel = self.aces.resolve(W.EXPLOSIVE_BLK)
+        if not rel:
+            raise KeyError(f"找不到 {W.EXPLOSIVE_BLK}")
+        tree = self.aces.load(rel)
+        wrote = W.set_explosive_type(tree, ch["name"], ch.get("fields") or {})
+        self.aces.put(rel, tree)
+        return {"blk": rel, "name": ch["name"], "wrote": wrote, "global": True}
 
-        if kind == "overheat":
-            """炮管过热表（全局）：overheat.blk 的 arcade/realistic/hardcore 三模式炮管过热参数。
-            全局表，改一处影响所有载具。"""
-            rel = self.aces.resolve(W.OVERHEAT_BLK)
-            if not rel:
-                raise KeyError(f"找不到 {W.OVERHEAT_BLK}")
-            tree = self.aces.load(rel)
-            wrote = []
-            for mname, fields in (ch.get("modes") or {}).items():
-                m = W.first(tree, mname)
-                if not isinstance(m, dict):
-                    continue
-                for f in ("gunOverheatTime", "gunOverheatCooldownTime",
-                          "gunCooldownTime", "gunTempAfterOverheat"):
-                    if fields.get(f) not in (None, ""):
-                        W.set_float(m, f, float(fields[f]))
-                        wrote.append(f"{mname}/{f}")
-            if not wrote:
-                raise KeyError("没有可写的过热字段")
-            self.aces.put(rel, tree)
-            return {"blk": rel, "wrote": wrote, "global": True}
-
-        if kind == "weapon_reload":
-            """炮/机枪射速与换弹：炮的装填间隔 = 1/shotFreq（发/秒），机枪另有 reloadTime（换弹秒）。
-            实测 88mm_Kwk43 shotFreq=0.117（≈8.5 秒/发）；7_92mm_MG34 shotFreq=15 + reloadTime=8。"""
-            rel, gun = self._gun(ch["blk"])
-            wrote = []
-            for f in ("shotFreq", "reloadTime"):
-                if ch.get(f) not in (None, ""):
-                    W.set_float(gun, f, float(ch[f]))
-                    wrote.append(f)
-            self.aces.put(rel, gun)
-            return {"blk": rel, "wrote": wrote}
-
-        if kind == "ammo_unlock":
-            """把「本车没有」的弹种加进本车（on）或移除（off）。
-
-            只写 char:wpcost/<本车>/modifications/<modKey>（+ 本车 blk 的同键空块占位），
-            **绝不改炮文件**（共享炮文件被多车共用，改了会影响所有用这门炮的车）。
-
-            modKey 靠 config/modifications.blk 的 effects/additiveBulletMod 从 belt id 反查。
-            on：深拷贝母车条目（没母车就用同车已有弹种条目/空模板）→ 删 reqModification
-                + 清经济 + tier=0（方案 A：免费无前置）。
-            off：只删本工具加过的（work/_ammo_unlocks.json 记账），原厂弹种不提供移除。
-            """
-            unit = ch["unit"]
-            belt_id = str(ch.get("belt") or "")
-            on = bool(ch.get("on"))
-            if not belt_id:
-                raise ValueError("缺 belt")
-            dmap = self._ammo_def_map()
-            key2def = dmap["key2def"]
-            keys = dmap["belt2keys"].get(belt_id) or []
-            if not keys:
-                raise ValueError("这个弹种在游戏的改装体系里没有定义（只存在于炮文件），不能加入/移除")
-            wkey = self.wpcost_key(unit) or ch.get("wpcostKey")
-            if not wkey:
-                raise KeyError("wpcost 里没有这台载具")
-            wc = self.char.load(W.WPC)
-            u = W.first(wc, wkey)
-            m = W.first(u, "modifications")
+    def _kind_overheat(self, ch):
+        """炮管过热表（全局）：overheat.blk 的 arcade/realistic/hardcore 三模式炮管过热参数。
+        全局表，改一处影响所有载具。"""
+        rel = self.aces.resolve(W.OVERHEAT_BLK)
+        if not rel:
+            raise KeyError(f"找不到 {W.OVERHEAT_BLK}")
+        tree = self.aces.load(rel)
+        wrote = []
+        for mname, fields in (ch.get("modes") or {}).items():
+            m = W.first(tree, mname)
             if not isinstance(m, dict):
-                raise KeyError(f"wpcost/{wkey} 没有 modifications 块")
-            have = [k for k in keys if W.first(m, k) is not None]
-            modKey = have[0] if have else keys[0]
-            unlocks = self._load_ammo_unlocks()
-            mine = unlocks.get(str(unit), [])
-            if on:
-                if have:
-                    return {"wpcost": wkey, "modKey": have[0], "state": "already_on"}
-                donors = self._ammo_donor_map()
-                donor = donors.get(modKey)
-                node = None
-                if donor:
-                    src = W.first(W.first(wc, donor), "modifications")
-                    entry = W.first(src, modKey) if isinstance(src, dict) else None
-                    if isinstance(entry, dict):
-                        node = W.copy.deepcopy(entry)
-                if node is None:      # 没母车：用同车已有弹种条目当模板，再不行用空块
-                    fallback = self._ammo_fallback_max(m, key2def)
-                    tmpl = None
-                    for k in m.keys():
-                        if str(k) in key2def:
-                            e = W.first(m, k)
-                            if isinstance(e, dict):
-                                tmpl = e
-                                break
-                    node = W.copy.deepcopy(tmpl) if isinstance(tmpl, dict) else W.DictSection()
-                _normalize_ammo_mod_entry(node, self._ammo_fallback_max(m, key2def))
-                m[Name.of(modKey)] = [node]
-                self.char.put(W.WPC, wc)
-                # 载具 blk 的同键空块占位（真实数据里每条弹种都有一份；写失败不影响 wpcost 生效）
-                wrote_blk = False
-                try:
-                    rel, t = self._unit_tree(unit)
-                    mb = W.first(t, "modifications")
-                    if isinstance(mb, dict) and W.first(mb, modKey) is None:
-                        mb[Name.of(modKey)] = [W.DictSection()]
-                        self.aces.put(rel, t)
-                        wrote_blk = True
-                except Exception as e:
-                    note(f"载具 blk 占位块写入失败（wpcost 已写，可忽略）: {e!r}")
-                if modKey not in mine:
-                    mine.append(modKey)
-                unlocks[str(unit)] = mine
-                self._save_ammo_unlocks(unlocks)
-                return {"wpcost": wkey, "modKey": modKey, "state": "on",
-                        "donor": donor, "blk": wrote_blk}
-            # ---- off
-            if not have:
-                return {"wpcost": wkey, "modKey": modKey, "state": "already_off"}
-            target = have[0]
-            if target not in mine and modKey not in mine:
-                raise ValueError("这条弹种不是本工具加的，不提供移除（原厂弹种可用「备份/回滚」恢复）")
-            del m[Name.of(target)]
+                continue
+            for f in ("gunOverheatTime", "gunOverheatCooldownTime",
+                      "gunCooldownTime", "gunTempAfterOverheat"):
+                if fields.get(f) not in (None, ""):
+                    W.set_float(m, f, float(fields[f]))
+                    wrote.append(f"{mname}/{f}")
+        if not wrote:
+            raise KeyError("没有可写的过热字段")
+        self.aces.put(rel, tree)
+        return {"blk": rel, "wrote": wrote, "global": True}
+
+    def _kind_weapon_reload(self, ch):
+        """炮/机枪射速与换弹：炮的装填间隔 = 1/shotFreq（发/秒），机枪另有 reloadTime（换弹秒）。
+        实测 88mm_Kwk43 shotFreq=0.117（≈8.5 秒/发）；7_92mm_MG34 shotFreq=15 + reloadTime=8。"""
+        rel, gun = self._gun(ch["blk"])
+        wrote = []
+        for f in ("shotFreq", "reloadTime"):
+            if ch.get(f) not in (None, ""):
+                W.set_float(gun, f, float(ch[f]))
+                wrote.append(f)
+        self.aces.put(rel, gun)
+        return {"blk": rel, "wrote": wrote}
+
+    def _kind_ammo_unlock(self, ch):
+        """把「本车没有」的弹种加进本车（on）或移除（off）。
+
+        只写 char:wpcost/<本车>/modifications/<modKey>（+ 本车 blk 的同键空块占位），
+        **绝不改炮文件**（共享炮文件被多车共用，改了会影响所有用这门炮的车）。
+
+        modKey 靠 config/modifications.blk 的 effects/additiveBulletMod 从 belt id 反查。
+        on：深拷贝母车条目（没母车就用同车已有弹种条目/空模板）→ 删 reqModification
+            + 清经济 + tier=0（方案 A：免费无前置）。
+        off：只删本工具加过的（work/_ammo_unlocks.json 记账），原厂弹种不提供移除。
+        """
+        unit = ch["unit"]
+        belt_id = str(ch.get("belt") or "")
+        on = bool(ch.get("on"))
+        if not belt_id:
+            raise ValueError("缺 belt")
+        dmap = self._ammo_def_map()
+        key2def = dmap["key2def"]
+        keys = dmap["belt2keys"].get(belt_id) or []
+        if not keys:
+            raise ValueError("这个弹种在游戏的改装体系里没有定义（只存在于炮文件），不能加入/移除")
+        wkey = self.wpcost_key(unit) or ch.get("wpcostKey")
+        if not wkey:
+            raise KeyError("wpcost 里没有这台载具")
+        wc = self.char.load(W.WPC)
+        u = W.first(wc, wkey)
+        m = W.first(u, "modifications")
+        if not isinstance(m, dict):
+            raise KeyError(f"wpcost/{wkey} 没有 modifications 块")
+        have = [k for k in keys if W.first(m, k) is not None]
+        modKey = have[0] if have else keys[0]
+        unlocks = self._load_ammo_unlocks()
+        mine = unlocks.get(str(unit), [])
+        if on:
+            if have:
+                return {"wpcost": wkey, "modKey": have[0], "state": "already_on"}
+            donors = self._ammo_donor_map()
+            donor = donors.get(modKey)
+            node = None
+            if donor:
+                src = W.first(W.first(wc, donor), "modifications")
+                entry = W.first(src, modKey) if isinstance(src, dict) else None
+                if isinstance(entry, dict):
+                    node = W.copy.deepcopy(entry)
+            if node is None:      # 没母车：用同车已有弹种条目当模板，再不行用空块
+                fallback = self._ammo_fallback_max(m, key2def)
+                tmpl = None
+                for k in m.keys():
+                    if str(k) in key2def:
+                        e = W.first(m, k)
+                        if isinstance(e, dict):
+                            tmpl = e
+                            break
+                node = W.copy.deepcopy(tmpl) if isinstance(tmpl, dict) else W.DictSection()
+            _normalize_ammo_mod_entry(node, self._ammo_fallback_max(m, key2def))
+            m[Name.of(modKey)] = [node]
             self.char.put(W.WPC, wc)
+            # 载具 blk 的同键空块占位（真实数据里每条弹种都有一份；写失败不影响 wpcost 生效）
+            wrote_blk = False
             try:
                 rel, t = self._unit_tree(unit)
                 mb = W.first(t, "modifications")
-                if isinstance(mb, dict) and W.first(mb, target) is not None:
-                    del mb[Name.of(target)]
+                if isinstance(mb, dict) and W.first(mb, modKey) is None:
+                    mb[Name.of(modKey)] = [W.DictSection()]
                     self.aces.put(rel, t)
+                    wrote_blk = True
             except Exception as e:
-                note(f"载具 blk 占位块删除失败: {e!r}")
-            mine = [k for k in mine if k != target]
+                note(f"载具 blk 占位块写入失败（wpcost 已写，可忽略）: {e!r}")
+            if modKey not in mine:
+                mine.append(modKey)
             unlocks[str(unit)] = mine
             self._save_ammo_unlocks(unlocks)
-            return {"wpcost": wkey, "modKey": target, "state": "off"}
+            return {"wpcost": wkey, "modKey": modKey, "state": "on",
+                    "donor": donor, "blk": wrote_blk}
+        # ---- off
+        if not have:
+            return {"wpcost": wkey, "modKey": modKey, "state": "already_off"}
+        target = have[0]
+        if target not in mine and modKey not in mine:
+            raise ValueError("这条弹种不是本工具加的，不提供移除（原厂弹种可用「备份/回滚」恢复）")
+        del m[Name.of(target)]
+        self.char.put(W.WPC, wc)
+        try:
+            rel, t = self._unit_tree(unit)
+            mb = W.first(t, "modifications")
+            if isinstance(mb, dict) and W.first(mb, target) is not None:
+                del mb[Name.of(target)]
+                self.aces.put(rel, t)
+        except Exception as e:
+            note(f"载具 blk 占位块删除失败: {e!r}")
+        mine = [k for k in mine if k != target]
+        unlocks[str(unit)] = mine
+        self._save_ammo_unlocks(unlocks)
+        return {"wpcost": wkey, "modKey": target, "state": "off"}
 
-        if kind == "electronics":
-            """电子模块勾选：勾 = 给 char:wpcost/<unit>/modifications 加该改装件条目
-            （deepcopy 真实条目 + 经济清零成免费开关）；取消 = 删除该键。
-            只改 wpcost（每车「能不能装」+ 经济字段）；效果定义在 config/modifications.blk
-            （全局、已存在），游戏靠它认效果。"""
-            key = ch["key"]
-            on = bool(ch.get("on"))
-            if key not in _ELEC_KEYS:
-                raise KeyError(f"{key} 不在电子设备清单里")
-            wkey = self.wpcost_key(ch["unit"]) or ch.get("wpcostKey")
-            if not wkey:
-                raise KeyError("wpcost 里没有这台载具")
-            wc = self.char.load(W.WPC)
-            u = W.first(wc, wkey)
-            m = W.first(u, "modifications")
-            if not isinstance(m, dict):
-                raise KeyError(f"wpcost/{wkey} 没有 modifications 块")
-            exists = W.first(m, key) is not None
-            if on:
-                if exists:
-                    return {"wpcost": wkey, "key": key, "state": "already_on"}
-                self._ensure_elec_sources()
-                src_unit = self._elec_sources.get(key)
-                if src_unit:
-                    src_mods = W.first(W.first(wc, src_unit), "modifications")
-                    node = W.copy.deepcopy(W.first(src_mods, key))
-                else:
-                    node = W.copy.deepcopy(self._elec_template)
-                _normalize_elec_entry(node)
-                m[Name.of(key)] = [node]
+    def _kind_electronics(self, ch):
+        """电子模块勾选：勾 = 给 char:wpcost/<unit>/modifications 加该改装件条目
+        （deepcopy 真实条目 + 经济清零成免费开关）；取消 = 删除该键。
+        只改 wpcost（每车「能不能装」+ 经济字段）；效果定义在 config/modifications.blk
+        （全局、已存在），游戏靠它认效果。"""
+        key = ch["key"]
+        on = bool(ch.get("on"))
+        if key not in _ELEC_KEYS:
+            raise KeyError(f"{key} 不在电子设备清单里")
+        wkey = self.wpcost_key(ch["unit"]) or ch.get("wpcostKey")
+        if not wkey:
+            raise KeyError("wpcost 里没有这台载具")
+        wc = self.char.load(W.WPC)
+        u = W.first(wc, wkey)
+        m = W.first(u, "modifications")
+        if not isinstance(m, dict):
+            raise KeyError(f"wpcost/{wkey} 没有 modifications 块")
+        exists = W.first(m, key) is not None
+        if on:
+            if exists:
+                return {"wpcost": wkey, "key": key, "state": "already_on"}
+            self._ensure_elec_sources()
+            src_unit = self._elec_sources.get(key)
+            if src_unit:
+                src_mods = W.first(W.first(wc, src_unit), "modifications")
+                node = W.copy.deepcopy(W.first(src_mods, key))
             else:
-                if not exists:
-                    return {"wpcost": wkey, "key": key, "state": "already_off"}
-                del m[Name.of(key)]
-            self.char.put(W.WPC, wc)
-            return {"wpcost": wkey, "key": key, "state": "on" if on else "off"}
+                node = W.copy.deepcopy(self._elec_template)
+            _normalize_elec_entry(node)
+            m[Name.of(key)] = [node]
+        else:
+            if not exists:
+                return {"wpcost": wkey, "key": key, "state": "already_off"}
+            del m[Name.of(key)]
+        self.char.put(W.WPC, wc)
+        return {"wpcost": wkey, "key": key, "state": "on" if on else "off"}
 
-        if kind == "aps":
-            """坦克主动防御系统（APS）：
-            on=true 且目标车无 ActiveProtectionSystem 块 → 从母体（arena/trophy）深拷贝整套
-            ActiveProtectionSystem + DamageParts 的 aps_shields/sensors/launchers；
-            已有则只改 fields（顶层标量 + 各 module 标量）；on=false 删除整个块。
-            边界：dmPart/launcherDmPart/mountNode/emitter 指向目标车 .grp 骨架骨骼，
-            本工具只改 blk，不动 3D 模型，所以给没骨骼的车加 APS 视觉/命中未必完整。"""
-            rel, t = self._unit_tree(ch["unit"])
-            on = bool(ch.get("on"))
-            donor = str(ch.get("donor") or "arena")
-            if on:
-                if not isinstance(W.first(t, "ActiveProtectionSystem"), dict):
-                    if donor not in ("arena", "trophy"):
-                        raise KeyError("需要指定 donor=arena 或 trophy（从哪个母体复制）")
-                    wrote = self._aps_copy(t, donor)
-                else:
-                    wrote = []
-                fields = ch.get("fields") or {}
-                if fields:
-                    wrote += W.set_aps(t, fields)
-                if not wrote and W.first(t, "ActiveProtectionSystem") is None:
-                    raise KeyError("没有可写的 APS 字段")
-                self.aces.put(rel, t)
-                return {"blk": rel, "wrote": wrote}
-            removed = False
-            if Name.of("ActiveProtectionSystem") in t:
-                del t[Name.of("ActiveProtectionSystem")]
-                removed = True
-            dmg = W.first(t, "DamageParts")
-            if isinstance(dmg, dict):
-                for k in ("aps_shields", "aps_sensors", "aps_launchers"):
-                    if Name.of(k) in dmg:
-                        del dmg[Name.of(k)]
-                        removed = True
-            if removed:
-                self.aces.put(rel, t)
-            return {"blk": rel, "state": "off"}
-
-        if kind == "devices":
-            """设备块注入：勾 = 把设备块 deepcopy 注入到该载具自己的 blk
-            （gamedata/units/tankmodels/<unit>.blk 或 flightmodels/<unit>.blk），
-            同时同步 wpcost 解锁对应改装件（否则游戏里改装件不存在，块效果无效）；
-            取消 = 删除该块 + 上锁。依赖的火控/供电部件一并处理。"""
-            key = ch["key"]
-            on = bool(ch.get("on"))
-            rel, t = self._unit_tree(ch["unit"])
-            self._ensure_dev_sources()
-            r = DEV.apply_one(t, key, on, ch.get("params"), self._dev_sources)
+    def _kind_aps(self, ch):
+        """坦克主动防御系统（APS）：
+        on=true 且目标车无 ActiveProtectionSystem 块 → 从母体（arena/trophy）深拷贝整套
+        ActiveProtectionSystem + DamageParts 的 aps_shields/sensors/launchers；
+        已有则只改 fields（顶层标量 + 各 module 标量）；on=false 删除整个块。
+        边界：dmPart/launcherDmPart/mountNode/emitter 指向目标车 .grp 骨架骨骼，
+        本工具只改 blk，不动 3D 模型，所以给没骨骼的车加 APS 视觉/命中未必完整。"""
+        rel, t = self._unit_tree(ch["unit"])
+        on = bool(ch.get("on"))
+        donor = str(ch.get("donor") or "arena")
+        if on:
+            if not isinstance(W.first(t, "ActiveProtectionSystem"), dict):
+                if donor not in ("arena", "trophy"):
+                    raise KeyError("需要指定 donor=arena 或 trophy（从哪个母体复制）")
+                wrote = self._aps_copy(t, donor)
+            else:
+                wrote = []
+            fields = ch.get("fields") or {}
+            if fields:
+                wrote += W.set_aps(t, fields)
+            if not wrote and W.first(t, "ActiveProtectionSystem") is None:
+                raise KeyError("没有可写的 APS 字段")
             self.aces.put(rel, t)
-            wp = self._sync_wpcost_device(ch["unit"], key, on)
-            out = {"blk": rel, "key": key, **r}
-            if wp is not None:
-                out["wpcost"] = wp
-            return out
+            return {"blk": rel, "wrote": wrote}
+        removed = False
+        if Name.of("ActiveProtectionSystem") in t:
+            del t[Name.of("ActiveProtectionSystem")]
+            removed = True
+        dmg = W.first(t, "DamageParts")
+        if isinstance(dmg, dict):
+            for k in ("aps_shields", "aps_sensors", "aps_launchers"):
+                if Name.of(k) in dmg:
+                    del dmg[Name.of(k)]
+                    removed = True
+        if removed:
+            self.aces.put(rel, t)
+        return {"blk": rel, "state": "off"}
 
-        if kind == "avionics":
-            """飞机航电注入：火控计算机（CCIP/CCRP 布尔）/ RWR（rwrIndicator + rwr sensor）/
-            雷达（radar sensor + DamageParts radar_dm 部件）/ ECM（顶层 counterMeasures +
-            gamedata/counterMeasures/*.blk type=ecm）/ IRCM（同 ECM，type=ircm）。
-            勾 = deepcopy 真实条目注入到 gamedata/flightmodels/<unit>.blk；取消 = 删除对应条目/字段。"""
-            key = ch["key"]
-            on = bool(ch.get("on"))
-            rel, t = self._unit_tree(ch["unit"])
-            if key in ("ecm", "ircm"):
-                kit = str(ch.get("kit") or (ch.get("params") or {}).get("kit") or "").strip()
-                if on and not kit:
-                    kits = self._air_cm_catalog()[key]
-                    kit = kits[0] if kits else ""
-                if on and not kit:
-                    raise KeyError(f"没有可用的 {key} kit")
-                r = self._air_cm_inject(t, ch["unit"], key, on, kit)
-                self.aces.put(rel, t)
-                return {"blk": rel, "key": key, **r}
-            self._ensure_avionics()
-            r = AV.apply_one(t, key, on, ch.get("params"),
-                             self._avionics_meta, self._avionics_src, self.aces)
+    def _kind_devices(self, ch):
+        """设备块注入：勾 = 把设备块 deepcopy 注入到该载具自己的 blk
+        （gamedata/units/tankmodels/<unit>.blk 或 flightmodels/<unit>.blk），
+        同时同步 wpcost 解锁对应改装件（否则游戏里改装件不存在，块效果无效）；
+        取消 = 删除该块 + 上锁。依赖的火控/供电部件一并处理。"""
+        key = ch["key"]
+        on = bool(ch.get("on"))
+        rel, t = self._unit_tree(ch["unit"])
+        self._ensure_dev_sources()
+        r = DEV.apply_one(t, key, on, ch.get("params"), self._dev_sources)
+        self.aces.put(rel, t)
+        wp = self._sync_wpcost_device(ch["unit"], key, on)
+        out = {"blk": rel, "key": key, **r}
+        if wp is not None:
+            out["wpcost"] = wp
+        return out
+
+    def _kind_avionics(self, ch):
+        """飞机航电注入：火控计算机（CCIP/CCRP 布尔）/ RWR（rwrIndicator + rwr sensor）/
+        雷达（radar sensor + DamageParts radar_dm 部件）/ ECM（顶层 counterMeasures +
+        gamedata/counterMeasures/*.blk type=ecm）/ IRCM（同 ECM，type=ircm）。
+        勾 = deepcopy 真实条目注入到 gamedata/flightmodels/<unit>.blk；取消 = 删除对应条目/字段。"""
+        key = ch["key"]
+        on = bool(ch.get("on"))
+        rel, t = self._unit_tree(ch["unit"])
+        if key in ("ecm", "ircm"):
+            kit = str(ch.get("kit") or (ch.get("params") or {}).get("kit") or "").strip()
+            if on and not kit:
+                kits = self._air_cm_catalog()[key]
+                kit = kits[0] if kits else ""
+            if on and not kit:
+                raise KeyError(f"没有可用的 {key} kit")
+            r = self._air_cm_inject(t, ch["unit"], key, on, kit)
             self.aces.put(rel, t)
             return {"blk": rel, "key": key, **r}
+        self._ensure_avionics()
+        r = AV.apply_one(t, key, on, ch.get("params"),
+                         self._avionics_meta, self._avionics_src, self.aces)
+        self.aces.put(rel, t)
+        return {"blk": rel, "key": key, **r}
 
-        if kind == "cm_kit":
-            """改 ECM/IRCM kit 内部参数（gamedata/counterMeasures/<kit>.blk，全局共享文件）。
-            fields = {field_id: value}，只改叶子（set_float/set_bool），不整段覆盖。"""
-            kit = str(ch.get("kit") or "").strip()
-            fields = ch.get("fields") or {}
-            if not kit:
-                raise KeyError("需要指定 kit")
-            if not fields:
-                raise KeyError("没有可写的 kit 参数")
-            kit_rel = self.aces.resolve(W.AIR_CM_DIR + kit + ".blk")
-            if not kit_rel:
-                raise KeyError(f"kit 文件不存在：{kit}")
-            kt = self.aces.load(kit_rel)
-            wrote = W.set_cm_kit_fields(kt, fields)
-            self.aces.put(kit_rel, kt)
-            return {"blk": kit_rel, "kit": kit, "wrote": wrote, "global": True}
-
-        raise KeyError(f"未知改动类型 {kind}")
+    def _kind_cm_kit(self, ch):
+        """改 ECM/IRCM kit 内部参数（gamedata/counterMeasures/<kit>.blk，全局共享文件）。
+        fields = {field_id: value}，只改叶子（set_float/set_bool），不整段覆盖。"""
+        kit = str(ch.get("kit") or "").strip()
+        fields = ch.get("fields") or {}
+        if not kit:
+            raise KeyError("需要指定 kit")
+        if not fields:
+            raise KeyError("没有可写的 kit 参数")
+        kit_rel = self.aces.resolve(W.AIR_CM_DIR + kit + ".blk")
+        if not kit_rel:
+            raise KeyError(f"kit 文件不存在：{kit}")
+        kt = self.aces.load(kit_rel)
+        wrote = W.set_cm_kit_fields(kt, fields)
+        self.aces.put(kit_rel, kt)
+        return {"blk": kit_rel, "kit": kit, "wrote": wrote, "global": True}
 
     def _register_ammo(self, unit, src_mod, new_mod, label):
         """把新弹种登记进 char：wpcost/<unit>/modifications/<new> +
@@ -9219,6 +9610,10 @@ class Store:
 
     # ---------------- 安装
     def install(self, tag="webtool"):
+        # 并发保护：先抢锁再干活。抢不到 = 已有装机/回滚在跑 → 立刻返回明确错误，
+        # 绝不并发跑两个 Installer.run()（否则 aces 与 manifest 摘要会不一致，客户端起不来）。
+        if not self._op_lock.acquire(blocking=False):
+            return {"ok": False, "error": "已有任务在跑（安装/回滚），请稍等再试"}
         self.busy = "安装中"
         self.progress = []
         pre_mounts = None
@@ -9292,6 +9687,10 @@ class Store:
             return self.last_install
         finally:
             self.busy = None
+            try:
+                self._op_lock.release()
+            except Exception:
+                pass
             with self._pending_lock:
                 self._pending_cache.clear()   # Installer.run() 会清空 edited，明细缓存同步作废
 
@@ -9777,6 +10176,19 @@ def check_other_python():
 
 STORE = Store()
 
+# ---------------------------------------------------------------- 内联 favicon（P2-12）
+# 以前 GET /favicon.ico 返回 404，每开一次页面控制台就报一条错。这里发一个极小的 SVG，
+# 不占硬盘、不需要额外文件，长期缓存。
+_FAVICON_SVG = (
+    b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
+    b'<rect width="64" height="64" rx="12" fill="#2b3a55"/>'
+    b'<rect x="10" y="34" width="44" height="14" rx="3" fill="#8fb3d9"/>'
+    b'<rect x="18" y="26" width="16" height="10" rx="2" fill="#8fb3d9"/>'
+    b'<rect x="20" y="44" width="24" height="6" rx="3" fill="#5d7fa8"/>'
+    b'<text x="32" y="60" font-family="Segoe UI,Arial" font-size="11" fill="#dbe7f5" '
+    b'text-anchor="middle">WT</text></svg>'
+)
+
 
 # ================================================================ HTTP
 class Handler(BaseHTTPRequestHandler):
@@ -9785,6 +10197,11 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
+    # 可 gzip 的响应类型（JSON / HTML / JS / CSS / 纯文本）。图片等二进制自己走 _send_img。
+    _GZIP_TYPES = ("application/json", "text/html", "text/plain",
+                   "application/javascript", "text/javascript", "text/css",
+                   "image/svg+xml", "application/xml", "text/xml")
+
     def _send(self, code, body, ctype="application/json; charset=utf-8", gzip_ok=False, extra_headers=None):
         if isinstance(body, (dict, list)):
             body = json.dumps(body, ensure_ascii=False, default=str).encode("utf-8")
@@ -9792,20 +10209,27 @@ class Handler(BaseHTTPRequestHandler):
             body = body.encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", ctype)
-        # 禁止浏览器缓存：改完/回滚后刷新一定是新状态（之前会拿旧 JSON 显示旧树）
-        self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
-        self.send_header("Pragma", "no-cache")
-        self.send_header("Expires", "0")
+        # 禁止浏览器缓存：改完/回滚后刷新一定是新状态（之前会拿旧 JSON 显示旧树）。
+        # P2-2：这里只发**一个** Cache-Control（以前下面又补了一个 no-store，浏览器收到两个头）。
+        # 调用方通过 extra_headers 显式给了 Cache-Control（如 favicon）时，就不要再塞默认值。
+        _has_cc = any(str(k).lower() == "cache-control" for k in (extra_headers or {}))
+        if not _has_cc:
+            self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
+            self.send_header("Pragma", "no-cache")
+            self.send_header("Expires", "0")
         for k, v in (extra_headers or {}).items():
             self.send_header(k, v)
+        # P2-1：默认给文本类响应 gzip（index.html 655 KB、vendor JS、大的 JSON 目录）。
+        # 阈值 1024 字节，太小的响应压缩反而更慢；客户端不支持就照旧明文。
         enc = False
-        if gzip_ok and len(body) > 4096 and "gzip" in (self.headers.get("Accept-Encoding") or ""):
+        want_gzip = gzip_ok or str(ctype).split(";")[0].strip().lower() in self._GZIP_TYPES
+        if want_gzip and len(body) > 1024 and "gzip" in (self.headers.get("Accept-Encoding") or "").lower():
             body = gzip.compress(body, 6)
             enc = True
         self.send_header("Content-Length", str(len(body)))
         if enc:
             self.send_header("Content-Encoding", "gzip")
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Vary", "Accept-Encoding")
         self.end_headers()
         self.wfile.write(body)
 
@@ -9845,6 +10269,39 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(gz_bytes)
 
+    # ---------------- 安全：同源 / Content-Type / 内部错误
+    # 本工具是本地 HTTP 服务，**任何网页都能对 127.0.0.1 发跨域 POST**（CORS 不拦"发出"，
+    # 只是拦"读回结果"；而我们的接口有副作用）。所以写接口必须校验来源：
+    #   * Sec-Fetch-Site 存在且不是 same-origin / same-site / none → 拒绝（浏览器一定会带）；
+    #   * Origin 存在时必须是本机回环（127.0.0.1 / localhost / [::1]，端口不限——端口会换）；
+    #   * 没有 Origin = curl / 本地脚本 / 老浏览器 → 放行（不挡自己的自动化脚本）。
+    _LOOPBACK_ORIGIN = re.compile(r"^https?://(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$", re.I)
+
+    def _is_same_origin(self):
+        site = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
+        if site and site not in ("same-origin", "same-site", "none"):
+            return False
+        origin = (self.headers.get("Origin") or "").strip()
+        if not origin:
+            return True                    # curl / 脚本调用：没有 Origin，放行
+        if origin.lower() == "null":
+            return False                   # file:// / 沙箱页面
+        return bool(self._LOOPBACK_ORIGIN.match(origin))
+
+    def _wants_debug(self):
+        try:
+            qs = parse_qs(urlparse(self.path).query)
+            if (qs.get("debug") or [""])[0].strip() in ("1", "true", "yes"):
+                return True
+        except Exception:
+            pass
+        if API_DEBUG:
+            return True
+        return (self.headers.get("X-Debug") or "").strip() in ("1", "true")
+
+    def _internal_error(self, e):
+        return self._send(500, api_error_payload(e, where=self.path, debug=self._wants_debug()))
+
     # ---------------- GET
     def do_GET(self):
         p = unquote(urlparse(self.path).path)
@@ -9852,6 +10309,10 @@ class Handler(BaseHTTPRequestHandler):
             if p in ("/", "/index.html"):
                 return self._send(200, (ROOT / "index.html").read_bytes(),
                                   "text/html; charset=utf-8")
+            if p in ("/favicon.ico", "/favicon.svg"):
+                # P2-12：内联 SVG，别再 404（控制台每条页都报错）
+                return self._send(200, _FAVICON_SVG, "image/svg+xml; charset=utf-8",
+                                  extra_headers={"Cache-Control": "public, max-age=86400"})
             if p.startswith("/vendor/"):
                 # three.js 与 3D 视图脚本（本地文件，离线可用；白名单防目录穿越）
                 name = p[len("/vendor/"):]
@@ -9933,12 +10394,12 @@ class Handler(BaseHTTPRequestHandler):
                     "configured": cfg.get("game_path"),
                 })
             if p == "/api/shutdown":
-                # 网页里的「停止」按钮：结束本工具进程（延迟退出，先让响应发出去）
-                def _shutdown():
-                    time.sleep(0.4)
-                    os._exit(0)
-                threading.Thread(target=_shutdown, daemon=True).start()
-                return self._send(200, {"ok": True, "msg": "正在停止 WT 改模工具…"})
+                # GET 不该有副作用：以前 GET /api/shutdown 能直接结束进程（一张 <img> 就能关掉工具）。
+                # 现在只接受 POST（见 do_POST），GET 明确 405，并顺带做同源校验。
+                if not self._is_same_origin():
+                    return self._send(403, {"error": "跨域请求被拒绝（同源校验失败）"})
+                return self._send(405, {"error": "请用 POST /api/shutdown 停止服务（GET 不允许产生副作用）",
+                                        "allow": "POST"})
             if p.startswith("/api/img/"):
                 uid = p[len("/api/img/"):]
                 img = find_unit_image(uid)
@@ -10136,23 +10597,60 @@ class Handler(BaseHTTPRequestHandler):
             if p == "/api/meshinfo":
                 return self._send(200, MESH.cache_info())
             if p == "/api/backups":
-                return self._send(200, W.backups())
+                # 总量要按「全部备份」算，不能被展示条数（40）截断
+                rows_all = W.backups(limit=100000)
+                total = sum(int(r.get("size") or 0) for r in rows_all)
+                return self._send(200, {"items": rows_all[:40], "count": len(rows_all),
+                                        "totalBytes": total,
+                                        "keep": W.BACKUP_KEEP, "maxMb": W.BACKUP_MAX_MB,
+                                        "dir": str(W.GAME / "work")})
+            if p == "/api/errors":
+                # 只读：最近若干行内部错误日志（「设置 → 查看错误日志」用）
+                qs2 = parse_qs(urlparse(self.path).query)
+                lim = (qs2.get("limit") or ["120"])[0]
+                try:
+                    lim = int(lim)
+                except Exception:
+                    lim = 120
+                return self._send(200, {"ok": True, "file": ERRLOG.name,
+                                        "exists": ERRLOG.is_file(),
+                                        "lines": read_error_log_tail(lim)})
             return self._send(404, {"error": "not found"})
         except KeyError as e:
             return self._send(404, {"error": str(e)})
         except Exception as e:
-            return self._send(500, {"error": str(e), "trace": traceback.format_exc()})
+            return self._internal_error(e)
 
     # ---------------- POST
     def do_POST(self):
-        n = int(self.headers.get("Content-Length") or 0)
-        raw = self.rfile.read(n).decode("utf-8") if n else "{}"
+        # ---- CSRF 防护：写接口只接受「同源页面」或「没有 Origin 的本地脚本/curl」
+        # 跨域网页能用 text/plain 发"简单请求"绕过 CORS 预检，所以两道都要查：
+        if not self._is_same_origin():
+            return self._send(403, {"error": "跨域写入被拒绝（同源校验失败：Origin / Sec-Fetch-Site 不是本机页面）"})
+        ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+        if ctype != "application/json":
+            return self._send(415, {"error": "Content-Type 必须是 application/json（拒绝 text/plain 等简单请求）"})
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except Exception:
+            n = 0
+        if n > 64 * 1024 * 1024:
+            return self._send(413, {"error": "请求体过大"})
+        raw = self.rfile.read(n).decode("utf-8", "replace") if n else "{}"
         try:
             payload = json.loads(raw or "{}")
         except Exception:
             return self._send(400, {"error": "bad json"})
         p = urlparse(self.path).path
         try:
+            if p == "/api/shutdown":
+                # 网页里的「停止」按钮：结束本工具进程（延迟退出，先让响应发出去）。
+                # 只允许 POST（GET 在 do_GET 里返回 405）——GET 不该产生副作用。
+                def _shutdown():
+                    time.sleep(0.4)
+                    os._exit(0)
+                threading.Thread(target=_shutdown, daemon=True).start()
+                return self._send(200, {"ok": True, "msg": "正在停止 WT 改模工具…"})
             if p == "/api/config":
                 ok, msg = gameloc.set_game(payload.get("gamePath"))
                 return self._send(200, {"ok": ok, "message": msg,
@@ -10178,6 +10676,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(503, {"error": "未就绪"})
                 if not STORE.integrity_ok:
                     return self._send(403, {"error": "文件已损坏：" + STORE.integrity_msg})
+                # 双保险（P0-1）：装机/回滚进行中不接受新改动——apply 会改内存树，
+                # 而装机正在用它打包，边装边改会产出「容器与清单不一致」的坏档。
+                if STORE.busy:
+                    return self._send(409, {"error": "任务进行中：" + STORE.busy + "，请等它结束"})
                 rep = STORE.apply(payload)
                 if payload.get("install") and rep["ok"]:
                     if any(pk.edited for pk in STORE.packages):
@@ -10201,7 +10703,13 @@ class Handler(BaseHTTPRequestHandler):
             if p == "/api/restore":
                 if STORE.busy:
                     return self._send(409, {"error": "任务进行中"})
-                rep = W.restore(payload.get("dir") or "")
+                try:
+                    rep = W.restore(payload.get("dir") or "")
+                except FileNotFoundError as e:
+                    return self._send(404, {"error": "备份目录不存在：%s" % e})
+                except ValueError as e:
+                    # 备份校验不通过（版本不符 / 摘要不符 / 缺校验信息）——拒绝回滚，别写坏客户端
+                    return self._send(422, {"error": str(e)})
                 note(("回滚成功 " if rep["ok"] else "回滚后完整性异常 ") + (payload.get("dir") or ""))
                 for pk in STORE.packages:
                     pk.close()
@@ -10210,6 +10718,17 @@ class Handler(BaseHTTPRequestHandler):
                 STORE.ready = False
                 STORE.boot()
                 return self._send(200, rep)
+            if p == "/api/backups/cleanup":
+                # P1-3：清理旧备份（保留最近 N 份 + 总量上限），避免 work/_before-* 无限膨胀
+                if STORE.busy:
+                    return self._send(409, {"error": "任务进行中"})
+                keep = payload.get("keep")
+                max_mb = payload.get("maxMb")
+                pr = W.prune_backups(keep=keep, max_mb=max_mb)
+                note("清理旧备份：删除 %d 份，释放 %.1f MB，剩余 %d 份 / %.1f MB"
+                     % (len(pr["removed"]), pr["freedBytes"] / 1048576.0,
+                        pr["kept"], pr["totalBytes"] / 1048576.0))
+                return self._send(200, {"ok": True, **pr})
             if p == "/api/reload":
                 # 丢弃内存改动，重新打开归档（改了别的工具后刷新用）
                 if STORE.busy:
@@ -10246,28 +10765,51 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, rep)
                 return self._send(400, {"error": "unknown action"})
             return self._send(404, {"error": "not found"})
+        except KeyError as e:
+            return self._send(404, {"error": str(e)})
         except Exception as e:
-            return self._send(500, {"error": str(e), "trace": traceback.format_exc()})
+            return self._internal_error(e)
 
 
 def already_running():
     """端口上已经有本工具的服务？有就直接退出，避免第二个实例抢端口
-    （Windows 上 SO_REUSEADDR 允许重复绑定，抢了端口会出现"两个服务轮 answering"的怪象）。"""
+    （Windows 上 SO_REUSEADDR 允许重复绑定，抢了端口会出现"两个服务轮 answering"的怪象）。
+
+    **必须解析 JSON 看 ready 的真值**：以前用 `b'"ready"' in body` 匹配的是键名，
+    boot 死掉（ready:false）的僵尸进程也被当成「已在运行」→ 用户重启无门，只能手动杀进程（P0-4）。
+    僵尸进程判定为「没在运行」→ 正常起第二个实例；不过端口已被占会 bind 失败，
+    所以下面再兜一层：端口被占且对方不是本工具（ready 不为 true）时，提示用户手动处理并退出。
+    """
     import urllib.request
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/api/status", timeout=2) as f:
-            return b'"ready"' in f.read(4096)
+            raw = f.read(262144)
     except Exception:
         return False
+    try:
+        st = json.loads(raw.decode("utf-8", "replace") or "{}")
+    except Exception:
+        return False
+    return st.get("ready") is True
 
 
 def main():
     if already_running():
         print(f"端口 {PORT} 上已有一个 WT 改模工具在跑，本进程退出（直接开浏览器即可）。")
+        note(f"端口 {PORT} 已被占用：已有本工具实例在跑（ready=true），本进程退出")
         return
     note(f"服务启动 http://127.0.0.1:{PORT}  （工作根 {W.WT_HOME}）")
     threading.Thread(target=STORE.boot, daemon=True).start()
-    srv = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+    try:
+        srv = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+    except OSError as e:
+        # 端口被占但 /api/status 不是 ready（多半是 boot 挂掉的僵尸进程，见 P0-4）：
+        # 以前这里直接抛 traceback 退出，玩家看到闪退、又不知道谁占着端口。
+        print(f"启动失败：端口 {PORT} 已被占用（{e}）。\n"
+              f"可能是上一个工具进程没退干净（隐藏窗口）。请先运行「停止.bat」，"
+              f"或到任务管理器结束占用该端口的 python.exe，再重新启动。")
+        note(f"启动失败：端口 {PORT} 被占用 {e}")
+        return
     srv.daemon_threads = True
     try:
         srv.serve_forever()

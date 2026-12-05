@@ -58,7 +58,7 @@ from blk.types import (Name, Float, Int, Str, Bool, Float2, Int2, Color,
 __all__ = [
     "GAME", "ACES", "CHAR", "LANG", "BASE_ACES", "MANIFEST", "VERSION",
     "Package", "Installer", "Session", "edits_none",
-    "dec", "enc", "txt", "first", "all_of", "gv", "gvt",
+    "dec", "enc", "parse_fat_blk", "flatten_tree", "roundtrip_diffs", "txt", "first", "all_of", "gv", "gvt",
     "set_float", "set_int", "set_str", "set_bool", "set_vec2",
     "unit_blk", "unit_rel", "armor_parts", "armor_group_rows", "apply_armor_batch",
     "zone_of", "is_non_armor", "gun_belts", "bullet_info", "set_bullet",
@@ -139,22 +139,61 @@ BASE_ACES = _base_aces()
 
 # 工具自身版本号：**必须跟发行号一致**（/api/status 的 toolVersion 直接透出它，
 # 玩家反馈问题时靠它定位构建；历史上停在 1.1.2 导致"发行 v3.1.0、接口报 1.1.2"）
-TOOL_VERSION = "3.4.2"
+TOOL_VERSION = "3.5.0"
 
 
 def work_dir(tag="tool", keep=2):
-    """在 WT_HOME 下开一个独立工作目录（保留最近 keep 个，其余清掉）。"""
+    """在 WT_HOME 下开一个独立工作目录（保留最近 keep 个，其余清掉）。
+
+    **不能按 mtime 一刀切**：另一个实例正在用 `.wttool-install-<pid>-*` 打包时，
+    这边启动就把它删了 → 对方打包中途 FileNotFoundError（P1-4）。
+    所以先按目录名里的 pid 判断进程是否还活着，活着的目录一律跳过。
+    """
     WT_HOME.mkdir(parents=True, exist_ok=True)
     d = WT_HOME / f".wttool-{tag}-{os.getpid()}-{time.strftime('%Y%m%d-%H%M%S')}"
     d.mkdir(parents=True, exist_ok=True)
     olds = sorted([p for p in WT_HOME.glob(".wttool-*") if p.is_dir() and p != d],
                   key=lambda p: p.stat().st_mtime, reverse=True)
+    removed = 0
     for old in olds[keep:]:
+        m = re.search(r"-(\d+)-\d{8}-\d{6}$", old.name)
+        if m:
+            try:
+                if _pid_alive(int(m.group(1))):
+                    continue          # 别的实例正在用，绝不能删
+            except Exception:
+                pass
         try:
             shutil.rmtree(old, ignore_errors=True)
+            removed += 1
         except Exception:
             pass
     return d
+
+
+def _pid_alive(pid):
+    """pid 进程是否还活着（Windows；不引第三方库）。查不到就当活着 → 保守不删。"""
+    if not pid or int(pid) <= 0:
+        return False
+    if os.name != "nt":
+        try:
+            os.kill(int(pid), 0)
+            return True
+        except Exception:
+            return False
+    try:
+        import ctypes
+        k = ctypes.windll.kernel32
+        h = k.OpenProcess(0x1000, False, int(pid))   # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return False
+        code = ctypes.c_ulong()
+        ok = k.GetExitCodeProcess(h, ctypes.byref(code))
+        k.CloseHandle(h)
+        return bool(ok) and code.value == 259        # STILL_ACTIVE
+    except Exception:
+        return True          # 判断不了就当成活着（宁可少删，不可误删别实例的打包目录）
+
 
 
 # ------------------------------------------------------------------ blk 编解码
@@ -272,6 +311,68 @@ def enc(tree):
     o = io.BytesIO()
     serialize_fat(tree, o)
     return o.getvalue()
+
+
+# ---------------------------------------------------------------- 序列化往返校验（P1-2）
+# 规则 #2 的血泪教训：裸 `{}` 节点在序列化时会被**静默丢弃**——内存回读正常、
+# digest 自检也过（因为比对的是字节），但打包进容器后那个节点就没了。
+# 所以装机前必须对每个被编辑成员做「序列化 → 重新解析 → 逐路径比对」。
+def parse_fat_blk(raw):
+    """把 enc() 产出的 FAT blk 字节解析回树（往返校验专用）。"""
+    if not raw:
+        raise RuntimeError("空字节，无法解析")
+    kind = BlkType.from_byte(raw[:1])
+    if kind != BlkType.FAT:
+        raise RuntimeError("非 FAT blk（kind=%s），无法做往返校验" % kind)
+    return compose_partial_fat(io.BytesIO(raw[1:]))
+
+
+def _leaf_sig(v):
+    """标量的稳定签名（类型 + 值），用于逐路径比对。"""
+    val = getattr(v, "value", v)
+    if isinstance(val, (bytes, bytearray)):
+        val = bytes(val)
+    try:
+        tname = type(v).__name__
+    except Exception:
+        tname = "?"
+    return (tname, repr(val))
+
+
+def flatten_tree(node, prefix="", out=None):
+    """把 blk 树展开成 {路径: 签名}，用于「逐路径比对」。列表用 [i]，字典用 /key。"""
+    if out is None:
+        out = {}
+    if isinstance(node, dict):
+        out[prefix or "/"] = ("dict", None)
+        for k in node.keys():
+            flatten_tree(first(node, k), prefix + "/" + str(k), out)
+    elif isinstance(node, list):
+        out[prefix or "/"] = ("list", len(node))
+        for i, v in enumerate(node):
+            flatten_tree(v, prefix + "[%d]" % i, out)
+    else:
+        out[prefix] = ("leaf", _leaf_sig(node))
+    return out
+
+
+def roundtrip_diffs(tree, raw):
+    """比对「内存树」与「序列化后重新解析出来的树」，返回差异列表 [(路径, 内存, 解析)]。
+
+    空列表 = 序列化无损；非空 = 该成员打包后会丢/变内容 → 必须拒绝装机。
+    """
+    try:
+        back = parse_fat_blk(raw)
+    except Exception as e:
+        return [("/<parse>", "可解析", repr(e))]
+    a = flatten_tree(tree)
+    b = flatten_tree(back)
+    diffs = []
+    for path in sorted(set(a) | set(b)):
+        va, vb = a.get(path), b.get(path)
+        if va != vb:
+            diffs.append((path, va, vb))
+    return diffs
 
 
 def fast_repack(arch, edited, extended=False, checked=False):
@@ -1154,13 +1255,32 @@ class Installer:
                 tr.seek(-256, 2)
                 f.write(tr.read(256))
         # digest 自检：从新容器逐个成员读回算 sha1，对照源数据（内存，约 0.2s）
+        # + P1-2 序列化往返校验：被编辑的 blk 成员「序列化→重新解析→逐路径比对」，
+        #   不一致（典型：裸 {} 被静默丢弃）就**拒绝装机**并指出文件与路径。
+        edited_trees = {str(k).lower(): (str(k), t) for k, t in pkg.edited.items()
+                        if isinstance(t, dict)}
+        rt_checked = 0
         with BinFile(out) as bp, VromfsFile(bp) as ap:
             actual = {}
             for info in ap.info_map.values():
                 rp = Path(str(info.path))
                 buf = io.BytesIO()
                 ap.unpack_into(rp, buf)
-                actual[rp.as_posix()] = hashlib.sha1(buf.getvalue()).hexdigest()
+                blob = buf.getvalue()
+                key = rp.as_posix()
+                actual[key] = hashlib.sha1(blob).hexdigest()
+                hit = edited_trees.get(key.lower())
+                if hit:
+                    diffs = roundtrip_diffs(hit[1], blob)
+                    if diffs:
+                        show = "；".join("%s（内存 %r → 打包后 %r）" % d for d in diffs[:4])
+                        raise RuntimeError(
+                            "[%s] 序列化往返校验失败：%s 有 %d 处内容会在打包时丢失/改变"
+                            "（例：%s）——已拒绝装机。请反馈该文件+字段。"
+                            % (pkg.key, hit[0], len(diffs), show))
+                    rt_checked += 1
+        if rt_checked:
+            self._step(f"[{pkg.key}] 序列化往返校验通过（{rt_checked} 个被编辑成员）")
         if actual != wanted:
             diff = [k for k in set(actual) | set(wanted) if actual.get(k) != wanted.get(k)]
             raise RuntimeError(f"[{pkg.key}] 摘要不一致，拒绝装机：{diff[:8]}")
@@ -1171,8 +1291,13 @@ class Installer:
     def _backup(self, pkgs):
         bak = GAME / f"work/_before-{self.tag}-{time.strftime('%Y%m%d-%H%M%S')}"
         bak.mkdir(parents=True, exist_ok=True)
+        files_sha = {}
         for pkg in pkgs:
             shutil.copy2(pkg.container, bak / pkg.container.name)
+            try:
+                files_sha[pkg.container.name] = _sha256_file(bak / pkg.container.name)
+            except Exception:
+                pass
             if pkg.key == "aces" and BASE_ACES.is_file():
                 # base 那份 aces 也存一份：装机失败时双写的那份要一起回滚
                 try:
@@ -1183,8 +1308,32 @@ class Installer:
                         f"——请以管理员运行「修复aces权限.cmd」后再装机") from e
         if MANIFEST.exists():
             shutil.copy2(MANIFEST, bak / "client-build.json")
+            try:
+                files_sha["client-build.json"] = _sha256_file(bak / "client-build.json")
+            except Exception:
+                pass
+        # 备份自描述（P0-5 回滚前校验用）：版本 + 各文件 sha256。
+        # 没有这份清单的老备份，回滚时会退回用备份里的 client-build.json 校验。
+        try:
+            meta = {"toolVersion": TOOL_VERSION, "tag": self.tag,
+                    "clientVersion": str(_manifest().get("clientVersion") or ""),
+                    "when": time.strftime("%Y-%m-%d %H:%M:%S"),
+                    "game": str(GAME), "files": files_sha}
+            (bak / "backup.json").write_text(
+                json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+        except Exception:
+            pass
         self.report["backup"] = str(bak)
         self._step(f"已备份 → {bak}")
+        # 备份保留策略（P1-3）：实测 261 个目录 / 3.3 GB 且无清理入口
+        try:
+            pr = prune_backups()
+            if pr.get("removed"):
+                self._step("清理旧备份 %d 份，释放 %.1f MB（保留 %d 份 / %d MB 上限）"
+                           % (len(pr["removed"]), pr["freedBytes"] / 1048576.0,
+                              pr["kept"], int(BACKUP_MAX_MB)))
+        except Exception:
+            pass
         return bak
 
     # ---- 3) 装机（事务：清单先落 .tmp → 容器逐个原子替换 → 全成功才换清单；失败回滚）
@@ -1214,19 +1363,8 @@ class Installer:
 
     def _stage_replace(self, target, src):
         """同目录临时文件 + os.replace：单次原子替换，不会留下「写了一半」的容器。
-        （工具 work 目录在 E:、游戏在 F:，跨盘不能直接 os.replace，所以先在同一目录
-        拷出 .incoming 再改名。）"""
-        target = Path(target)
-        incoming = target.with_name(target.name + ".incoming")
-        try:
-            shutil.copy2(src, incoming)
-            os.replace(incoming, target)
-        finally:
-            try:
-                if incoming.is_file():
-                    incoming.unlink()
-            except OSError:
-                pass
+        （实现在模块级 stage_replace()，回滚 restore() 也走同一份。）"""
+        stage_replace(target, src)
 
     def _rollback(self, undo):
         """按 undo（逆序）把已经换掉的容器还原成装机前内容，返回还原成功的文件名。"""
@@ -1314,12 +1452,18 @@ class Installer:
 
     # ---- 4) 完整性：先逐项解析 PS1 输出；脚本缺席/没产出时用内置 SHA-256
     def _run_integrity_script(self, log):
-        """跑游戏目录里的 Check-ClientIntegrity.ps1，返回它的输出文本（读不到就空串）。"""
-        cmd = ('powershell -NoProfile -ExecutionPolicy Bypass -File "%s" -Root "%s" '
-               '> "%s" 2>&1' % (INTEGRITY, GAME, log))
+        """跑游戏目录里的 Check-ClientIntegrity.ps1，返回它的输出文本（读不到就空串）。
+
+        P2-10：改用参数列表、不用 shell=True —— 游戏路径里带 `&` / `"` / 空格也不会断
+        （旧写法 f-string + shell=True，路径含 `&` 时命令直接被截断）。
+        """
+        cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
+               "-File", str(INTEGRITY), "-Root", str(GAME)]
         try:
-            subprocess.run(cmd, shell=True, timeout=600,
-                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            log.parent.mkdir(parents=True, exist_ok=True)
+            with open(log, "wb") as lf:
+                subprocess.run(cmd, stdout=lf, stderr=subprocess.STDOUT, timeout=600,
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         except Exception as e:
             self._step(f"完整性脚本调用失败：{e!r}")
         text = ""
@@ -3852,6 +3996,164 @@ class LangText(str):
 
 
 # ------------------------------------------------------------------ 备份 / 回滚
+BACKUP_KEEP = 8             # 保留最近 N 份装机备份（P1-3）
+BACKUP_MAX_MB = 800         # 备份目录总量上限（MB），超了从最旧的删
+
+
+def _dir_bytes(p):
+    """目录总字节数（读不到的跳过）。"""
+    total = 0
+    try:
+        for f in Path(p).rglob("*"):
+            if f.is_file():
+                try:
+                    total += f.stat().st_size
+                except OSError:
+                    pass
+    except Exception:
+        pass
+    return total
+
+
+def prune_backups(keep=None, max_mb=None):
+    """清理 <游戏>/work/_before-* 旧备份：保留最近 keep 份，且总量不超过 max_mb。
+
+    P1-3：实测 261 个目录 / 3311 MB，代码里从来没有清理、UI 也没有删除入口。
+    返回 {"removed": [名字], "freedBytes": n, "kept": n, "totalBytes": n}。
+    """
+    try:
+        keep = BACKUP_KEEP if keep is None else max(1, int(keep))
+        max_mb = BACKUP_MAX_MB if max_mb is None else max(1.0, float(max_mb))
+    except Exception:
+        keep, max_mb = 8, 800.0
+    dirs = [d for d in GAME.glob("work/_before-*") if d.is_dir()]
+    if not dirs:
+        return {"removed": [], "freedBytes": 0, "kept": 0, "totalBytes": 0}
+    dirs.sort(key=lambda d: d.stat().st_mtime, reverse=True)
+    removed, freed = [], 0
+    for d in dirs[keep:]:                       # 1) 份数上限：多出来的直接删
+        try:
+            sz = _dir_bytes(d)
+            shutil.rmtree(d)
+            removed.append(d.name)
+            freed += sz
+        except Exception:
+            pass
+    alive = [d for d in dirs if d.exists()]
+    total = sum(_dir_bytes(d) for d in alive)
+    cap = max_mb * 1024 * 1024
+    if total > cap and alive:                   # 2) 总量上限：从最旧的删，至少留最新 1 份
+        for d in sorted(alive[1:], key=lambda x: x.stat().st_mtime):
+            if total <= cap:
+                break
+            try:
+                sz = _dir_bytes(d)
+                shutil.rmtree(d)
+                removed.append(d.name)
+                freed += sz
+                total -= sz
+            except Exception:
+                pass
+    kept = len([d for d in dirs if d.exists()])
+    return {"removed": removed, "freedBytes": freed, "kept": kept, "totalBytes": total}
+
+
+def stage_replace(target, src):
+    """同目录临时文件 + os.replace：原子替换，不会留下「写了一半」的文件。
+
+    装机（Installer._stage_replace）和回滚（restore）都必须走这条，
+    否则中途被杀会留下半截容器（P0-5）。
+    """
+    target = Path(target)
+    incoming = target.with_name(target.name + ".incoming")
+    try:
+        shutil.copy2(src, incoming)
+        os.replace(incoming, target)
+    finally:
+        try:
+            if incoming.is_file():
+                incoming.unlink()
+        except OSError:
+            pass
+
+
+def _backup_expected(backup_dir):
+    """读备份的校验信息：优先 backup.json，其次备份里的 client-build.json。
+
+    返回 {"clientVersion": str, "files": {name: sha256}, "source": "backup.json"/"manifest"}；
+    两者都没有 → None（无法校验）。
+    """
+    bak = Path(backup_dir)
+    bj = bak / "backup.json"
+    if bj.is_file():
+        try:
+            d = json.loads(bj.read_text(encoding="utf-8-sig"))
+            return {"clientVersion": str(d.get("clientVersion") or ""),
+                    "files": {str(k): str(v) for k, v in (d.get("files") or {}).items()},
+                    "source": "backup.json"}
+        except Exception:
+            pass
+    man = bak / "client-build.json"
+    if man.is_file():
+        try:
+            m = json.loads(man.read_text(encoding="utf-8-sig"))
+            files = {}
+            for k, v in (m.get("files") or {}).items():
+                name = str(k).replace("\\", "/").rsplit("/", 1)[-1]
+                if not name.endswith(".vromfs.bin"):
+                    name = name + ".vromfs.bin"
+                files[name] = str(v)
+            if not files:
+                # 真实 client-build.json 的写法是平铺的 acesSHA256 / charSHA256 / langSHA256
+                for k in ("aces", "char", "lang"):
+                    sha = m.get(k + "SHA256") or m.get(k + "sha256")
+                    if sha:
+                        files[k + ".vromfs.bin"] = str(sha)
+            return {"clientVersion": str(m.get("clientVersion") or ""),
+                    "files": files, "source": "manifest"}
+        except Exception:
+            pass
+    return None
+
+
+def verify_backup(backup_dir):
+    """校验备份能不能安全回滚：版本对得上 + 每个容器 sha256 与记录一致。
+
+    返回 {"ok": bool, "errors": [str], "checked": [名], "source": str}。
+    任何不符都拒绝回滚（以前是拷完才报完整性异常，客户端已经坏了）。
+    """
+    bak = Path(backup_dir)
+    exp = _backup_expected(bak)
+    errs, checked = [], []
+    if not bak.is_dir():
+        return {"ok": False, "errors": ["备份目录不存在：%s" % bak], "checked": [], "source": "-"}
+    cur_ver = str(_manifest().get("clientVersion") or "")
+    if exp is None:
+        return {"ok": False, "source": "-",
+                "errors": ["备份里没有 backup.json / client-build.json，无法校验（为了不写坏客户端，拒绝回滚）"],
+                "checked": []}
+    if exp.get("clientVersion") and cur_ver and exp["clientVersion"] != cur_ver:
+        errs.append("备份版本 %s 与当前客户端 %s 不一致（旧版本备份不能直接回滚）"
+                    % (exp["clientVersion"], cur_ver))
+    for name in ("aces.vromfs.bin", "char.vromfs.bin", "lang.vromfs.bin"):
+        src = bak / name
+        if not src.is_file():
+            continue
+        want = exp["files"].get(name)
+        if not want:
+            continue
+        try:
+            got = _sha256_file(src)
+        except Exception as e:
+            errs.append("%s 读不出来：%s" % (name, e))
+            continue
+        if got != want:
+            errs.append("%s 摘要不符（备份里 %s…，记录 %s…）" % (name, got[:12], want[:12]))
+        else:
+            checked.append(name)
+    return {"ok": not errs, "errors": errs, "checked": checked, "source": exp.get("source", "-")}
+
+
 def backups(limit=40):
     """列出 work/_before-* 备份（新的在前）。"""
     items = []
@@ -3864,9 +4166,11 @@ def backups(limit=40):
                                             time.localtime(d.stat().st_mtime)),
                       "aces": files.get("aces.vromfs.bin").stat().st_size
                               if "aces.vromfs.bin" in files else 0,
+                      "size": _dir_bytes(d),
                       "has_char": "char.vromfs.bin" in files,
                       "has_lang": "lang.vromfs.bin" in files,
                       "has_manifest": "client-build.json" in files,
+                      "has_meta": "backup.json" in files,
                       "has_catalog": "unit-catalog.json" in files})
     items.sort(key=lambda x: x["time"], reverse=True)
     return items[:limit]
@@ -3875,12 +4179,15 @@ def backups(limit=40):
 def restore(backup_dir):
     """把备份目录里的容器拷回客户端 + 恢复清单（回滚）。
 
-    顺序：先备份"当前"状态（避免回滚本身不可逆）→ 拷回 client（aces 还要回 client-base）
-    → 恢复 client-build.json → 七项完整性。
+    顺序：校验备份（版本 + sha256，P0-5）→ 备份"当前"状态 → 原子替换容器
+    （stage_replace，中途被杀不会留半截）→ 恢复 client-build.json → 七项完整性。
     """
     bak = Path(backup_dir)
     if not bak.is_dir():
         raise FileNotFoundError(bak)
+    chk = verify_backup(bak)
+    if not chk["ok"]:
+        raise ValueError("备份校验不通过，拒绝回滚：" + "；".join(chk["errors"]))
     safety = GAME / f"work/_before-restore-{time.strftime('%Y%m%d-%H%M%S')}"
     safety.mkdir(parents=True, exist_ok=True)
     for p in (ACES, CHAR, LANG, MANIFEST):
@@ -3893,25 +4200,26 @@ def restore(backup_dir):
     for name, target in (("aces.vromfs.bin", ACES), ("char.vromfs.bin", CHAR),
                          ("lang.vromfs.bin", LANG)):
         src = bak / name
-        if not src.exists():
+        if not src.is_file():
             continue
-        shutil.copy2(src, target)
+        stage_replace(target, src)
         if name == "aces.vromfs.bin" and BASE_ACES.parent.exists():
-            shutil.copy2(src, BASE_ACES)
+            stage_replace(BASE_ACES, src)
         done.append(name)
     man = bak / "client-build.json"
-    if man.exists():
-        shutil.copy2(man, MANIFEST)
+    if man.is_file():
+        stage_replace(MANIFEST, man)
         done.append("client-build.json")
     cat = bak / "unit-catalog.json"
-    if cat.exists():
-        shutil.copy2(cat, catalog)
+    if cat.is_file():
+        if catalog.parent.exists():
+            stage_replace(catalog, cat)
         done.append("unit-catalog.json")
     inst = Installer([], tag="restore")
     wd = work_dir("restore")
     integ = inst._integrity(wd)
     return {"ok": bool(integ and integ["ok"]), "restored": done,
-            "safety_backup": str(safety), "integrity": integ}
+            "safety_backup": str(safety), "verify": chk, "integrity": integ}
 
 
 # ------------------------------------------------------------------ 旧接口兼容
