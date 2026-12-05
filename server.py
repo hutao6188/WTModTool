@@ -1534,6 +1534,249 @@ def _air_section(name):
     return "other"
 
 
+# ================================================================ 游戏文件补丁工具
+# 用途：把 mod 机制开关 / 权限自愈补丁**按特征行或 AST 定位**插进游戏自己的 Python 文件。
+# 纪律（吸取玩家补丁包的教训）：绝不整文件覆盖；打补丁前备份 .bak-wttool；写盘前先语法编译；
+# 关闭时只反向移除本工具插入的片段（游戏文件若被官方更新过，也不会被旧备份覆盖回退）。
+
+def _read_text_file(path):
+    """读文本并保留 BOM / 换行风格，供打补丁后原样写回。"""
+    raw = Path(path).read_bytes()
+    bom = raw.startswith(b"\xef\xbb\xbf")
+    text = raw[3:].decode("utf-8") if bom else raw.decode("utf-8")
+    return text, bom, ("\r\n" if "\r\n" in text else "\n")
+
+
+def _write_bytes_atomic(path, data):
+    path = Path(path)
+    tmp = path.with_name(path.name + ".wt-tmp")
+    tmp.write_bytes(data)
+    os.replace(tmp, path)
+    return path
+
+
+def _write_text_atomic(path, text, bom=False, newline="\n"):
+    text = text.replace("\r\n", "\n")
+    if newline == "\r\n":
+        text = text.replace("\n", "\r\n")
+    data = text.encode("utf-8")
+    if bom:
+        data = b"\xef\xbb\xbf" + data
+    return _write_bytes_atomic(path, data)
+
+
+def _backup_once(path, suffix="wttool"):
+    """首次打补丁前备份原文件；已有同名备份就不覆盖（保住最初那份原始版本）。"""
+    path = Path(path)
+    bak = path.with_name(path.name + ".bak-" + suffix)
+    if not bak.exists():
+        shutil.copy2(path, bak)
+    return bak
+
+
+def _compile_check(text, path):
+    compile(text, str(path), "exec")
+
+
+def _patch_mechanics_key(text, key, value_text):
+    """在 `MECHANICS = {...}` 字典里插入一项（AST 定位，兼容单行/多行写法）。
+
+    返回 (新文本, 是否真的改动)；已经存在该键则原样返回（幂等）。
+    """
+    if key in text:
+        return text, False
+    import ast
+    tree = ast.parse(text)
+    starts = [0]
+    for line in text.splitlines(keepends=True):
+        starts.append(starts[-1] + len(line))
+    for node in ast.walk(tree):
+        if (isinstance(node, ast.Assign)
+                and any(isinstance(t, ast.Name) and t.id == "MECHANICS" for t in node.targets)
+                and isinstance(node.value, ast.Dict)):
+            d = node.value
+            if d.end_lineno is None:
+                continue
+            end_abs = starts[d.end_lineno - 1] + d.end_col_offset
+            if end_abs <= 0 or text[end_abs - 1:end_abs] != "}":
+                continue
+            prev = text[:end_abs - 1].rstrip()[-1:]
+            piece = ('"%s": %s' % (key, value_text)) if prev == "," else (', "%s": %s' % (key, value_text))
+            return text[:end_abs - 1] + piece + text[end_abs - 1:], True
+    raise ValueError("找不到 MECHANICS = {...} 定义（游戏 backend 版本不同？）")
+
+
+def _unpatch_mechanics_key(text, key, value_text):
+    """移除本工具插入的那一项；找不到就原样返回。"""
+    if key not in text:
+        return text
+    for piece in (', "%s": %s' % (key, value_text),
+                  '"%s": %s' % (key, value_text),
+                  ',"%s": %s' % (key, value_text)):
+        if piece in text:
+            return text.replace(piece, "", 1)
+    return text
+
+
+_DYN_BR_MARK = "# [WT-TOOL-NOLOADOUTBR]"
+_DYN_BR_BLOCK = (
+    "    # [WT-TOOL-NOLOADOUTBR] 离线 mod 机制 allowOverBattleRatingLoadout 打开时直接放行；\n"
+    "    # 关掉开关后本段会被移除，原版「挂载超过动态权重」校验完全恢复。\n"
+    "    _mod_rules = active.get(\"modRules\") if isinstance(active, dict) else None\n"
+    "    if isinstance(_mod_rules, dict) and _mod_rules.get(\"allowOverBattleRatingLoadout\"):\n"
+    "        return\n"
+)
+
+
+def _patch_validate_loadout(text):
+    """在 dynamic_battle_ratings.validate_loadout() 开头插入机制开关放行（幂等）。"""
+    if _DYN_BR_MARK in text:
+        return text, False
+    m = re.search(r"(?m)^def validate_loadout\([^)]*\):[^\n]*\n", text)
+    if not m:
+        raise ValueError("找不到 validate_loadout() 定义（游戏 backend 版本不同？）")
+    return text[:m.end()] + _DYN_BR_BLOCK + text[m.end():], True
+
+
+def _unpatch_validate_loadout(text):
+    pattern = re.compile(
+        r"(?m)^[ \t]*# \[WT-TOOL-NOLOADOUTBR\][^\n]*\n"
+        r"[ \t]*# [^\n]*\n"
+        r"[ \t]*_mod_rules = [^\n]*\n"
+        r"[ \t]*if isinstance\(_mod_rules, dict\)[^\n]*\n"
+        r"[ \t]*return\n")
+    return pattern.sub("", text, count=1)
+
+
+_ACES_ACL_MARK = "# [WT-TOOL-ACESACL]"
+_ACES_ACL_FUNC = '''# [WT-TOOL-ACESACL] 资源包重建后把 aces 权限修回「普通用户可读」，避免工具打不开。
+# 由 WT 改模工具注入：只处理 client/aces.vromfs.bin 与 data/client-base/<版本>/aces.vromfs.bin；
+# 不需要本补丁时，删掉本函数与 commit() 里的调用即可（或用工具设置页「还原」）。
+def _repair_aces_acl(project, target):
+    import subprocess
+    from pathlib import Path
+    files = [Path(target)]
+    try:
+        files += sorted((Path(project) / 'data' / 'client-base').glob('*/aces.vromfs.bin'))
+    except Exception:
+        pass
+    flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+
+    def run(*args):
+        try:
+            return subprocess.run(list(args), capture_output=True, creationflags=flags)
+        except Exception:
+            return None
+
+    def readable(path):
+        try:
+            with open(path, 'rb') as stream:
+                stream.read(16)
+            return True
+        except OSError:
+            return False
+
+    result = {}
+    for path in files:
+        name = str(path)
+        try:
+            if readable(path):
+                result[name] = 'readable'
+                continue
+            # 先试「只补读权限」：不动所有者，最不容易误伤
+            run('icacls', name, '/grant', '*S-1-5-32-545:(RX)', '*S-1-5-11:(M)')
+            if readable(path):
+                result[name] = 'granted'
+                continue
+            # 权限不足（文件归管理员/SYSTEM）才拿回所有权再按父目录重置
+            run('takeown', '/F', name, '/A')
+            run('icacls', name, '/reset')
+            run('icacls', name, '/grant', '*S-1-5-32-545:(RX)', '*S-1-5-11:(M)')
+            result[name] = 'reset' if readable(path) else 'failed'
+        except Exception as exc:
+            result[name] = 'error: %s' % exc
+    return result
+
+
+'''
+
+
+def _patch_rebuild_aces_acl(text):
+    """给 tools/rebuild_mod_resources.py 注入 aces 权限自愈（幂等，特征行定位）。"""
+    if _ACES_ACL_MARK in text:
+        return text, False
+    m = re.search(r"(?m)^def rebuild\(", text)
+    if not m:
+        raise ValueError("找不到 def rebuild(...)（游戏 tools 版本不同？）")
+    insert_at = m.start()
+    text = text[:insert_at] + _ACES_ACL_FUNC + text[insert_at:]
+    anchor = "raise ValueError('Committed mod resources failed verification')"
+    idx = text.find(anchor)
+    if idx < 0:
+        raise ValueError("找不到资源替换校验行（游戏 tools 版本不同？）")
+    line_end = text.find("\n", idx) + 1
+    call = ("        try:\n"
+            "            _repair_aces_acl(project, target)\n"
+            "        except Exception:\n"
+            "            pass\n")
+    return text[:line_end] + call + text[line_end:], True
+
+
+def _unpatch_rebuild_aces_acl(text):
+    text = re.sub(
+        r"(?m)^        try:\n            _repair_aces_acl\(project, target\)\n"
+        r"        except Exception:\n            pass\n", "", text, count=1)
+    m = re.search(r"(?ms)^# \[WT-TOOL-ACESACL\].*?(?=^def rebuild\()", text)
+    if m:
+        text = text[:m.start()] + text[m.end():]
+    return text
+
+
+def _acl_readable(path):
+    try:
+        with Path(path).open("rb") as stream:
+            stream.read(16)
+        return True
+    except OSError:
+        return False
+
+
+def _acl_run(*args):
+    try:
+        return subprocess.run(list(args), capture_output=True, text=True,
+                              encoding="utf-8", errors="replace",
+                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except Exception:
+        return None
+
+
+def repair_acl_files(files):
+    """只给传入的 aces 文件补回「普通用户可读」，不碰其它文件。
+
+    顺序：能读 → 跳过；否则先只补读权限（icacls /grant，不改所有者）；
+    仍不可读才 takeown + icacls /reset + 补权限。任何失败都不抛异常。
+    """
+    out = {}
+    for path in files:
+        p = Path(path)
+        name = str(p)
+        if not p.is_file():
+            out[name] = "missing"
+            continue
+        if _acl_readable(p):
+            out[name] = "readable"
+            continue
+        _acl_run("icacls", name, "/grant", "*S-1-5-32-545:(RX)", "*S-1-5-11:(M)")
+        if _acl_readable(p):
+            out[name] = "granted"
+            continue
+        _acl_run("takeown", "/F", name, "/A")
+        _acl_run("icacls", name, "/reset")
+        _acl_run("icacls", name, "/grant", "*S-1-5-32-545:(RX)", "*S-1-5-11:(M)")
+        out[name] = "reset" if _acl_readable(p) else "failed"
+    return out
+
+
 # ================================================================ 会话存储
 class Store:
     def __init__(self):
@@ -1584,6 +1827,7 @@ class Store:
         self._guidance_donors = None  # 制导结构母体 {gt: guidance 块 dict}（改制导方式整体换结构用）
         self.warmup = {}            # 后台预热任务状态：{key: "running"|"done"|"failed"}（给前端读取进程条）
         self.lock = threading.RLock()
+        self._aces_acl_last = None  # 最近一次 aces 权限自动修复结果（设置页展示）
         # 待改动明细（/api/pending）：按「文件」缓存的逐字段 diff 结果。
         # {(容器, 成员路径): {"rows": [...]}}；apply/install/reload/restore 后整体失效，
         # 单条撤销后只重算被撤销的那一个文件（大文件如 wpcost.blk 解一次要 5s，不能全清）。
@@ -1614,9 +1858,19 @@ class Store:
         self.integrity_ok, self.integrity_msg = INTEG.check_html_file(ROOT / "index.html")
         if not self.integrity_ok:
             note("完整性自检失败：" + self.integrity_msg)
+        # 一劳永逸：把 aces 权限自愈补丁注入游戏的重建脚本（幂等，失败只记日志不影响启动）
         try:
-            for p in self.packages:
-                p.open()
+            _acl_patch_rep = self._ensure_aces_acl_patch()
+            if _acl_patch_rep.get("changed"):
+                note("aces 权限补丁已注入（游戏重建资源后会自动恢复普通用户可读）")
+        except Exception as _acl_patch_exc:
+            note("aces 权限补丁注入失败（不影响本次启动）：%r" % (_acl_patch_exc,))
+        try:
+            self._noloadoutbr_selfcheck()
+        except Exception as _nlb_exc:
+            note("挂载权重开关自检失败（不影响本次启动）：%r" % (_nlb_exc,))
+        try:
+            self._open_packages_with_acl_fix()
             W.refresh_rel_cache(self.aces)
             self._index_units()
             # 载具分类（cls/kind）上次已经算全过 → 直接读缓存，开机不再逐台解 3889 份 blk
@@ -2461,7 +2715,15 @@ class Store:
             want = self._cross_mod_native_rel(src) if src else ""
             if native and want:
                 native = self._cross_mod_relocate_native(native, want)
-            if not native and src and src.lower() != str(base).lower():
+            # 【飞机/直升机必须自带 nativeFile】原版这类单位的 blk 在
+            # gamedata/flightmodels/<unit>.blk；而游戏 backend/mod_loader.py 的「继承 base」
+            # 回退路径是 gamedata/units/flightmodels/<base>.blk（归档里没有这个目录）→ 一旦
+            # 条目没写 nativeFile，mod_loader 直接抛「未找到基型原生单位文件」，
+            # **整个 wt_cross_nation 包全部载具一起加载失败**（坦克/舰船的回退路径存在，所以只有
+            # 飞机、直升机炸）。因此这两类即使是「本国复制」（src == base）也必须复制一份 blk。
+            need_native = bool(src) and (str(base) == "" or src.lower() != str(base).lower()
+                                         or page in ("aviation", "helicopters"))
+            if not native and need_native:
                 native = self._cross_mod_materialize(src, page)
                 if not native:
                     raise ValueError("从归档复制母体 %s 的单位 blk 失败（0.9.5+ 换壳需要它）" % src)
@@ -2522,6 +2784,16 @@ class Store:
         """
         info = self._cross_mod_probe()
         rendered = [self._cross_mod_render(e, info) for e in entries if isinstance(e, dict)]
+        # 写盘前最后一道闸：飞机/直升机条目必须带 nativeFile（见 _cross_mod_render 里的说明）。
+        # 天然缺失说明母体 blk 取不到，宁可不写也不要写出「整包加载失败」的 vehicles.json。
+        if info.get("schema") == "new":
+            cat = _load_catalog()
+            for ent in rendered:
+                base_entry = cat.get(str(ent.get("base") or "").lower()) or {}
+                if str(base_entry.get("shopGroup") or "") in ("aviation", "helicopters") \
+                        and not ent.get("nativeFile"):
+                    raise ValueError("飞机/直升机副本缺少 nativeFile（会让游戏整包加载失败）：%s"
+                                     % ent.get("id"))
         d = self._cross_mod_dir()
         d.mkdir(parents=True, exist_ok=True)
         new = info.get("schema") == "new"
@@ -2557,6 +2829,66 @@ class Store:
              % (info["version"], "0.9.5+ 新格式" if new else "0.9.5 旧格式", len(rendered),
                 info["note"], legacy_note))
         return info
+
+    # ---------------------------------------------------------------- Mod 改动的「待生效」标记
+    # Mod/ 目录的改动不经过 aces/char 内存包，所以以前跨国复制后 /api/pending 是空的、
+    # 「保存并安装」永远是灰的，玩家以为没保存。这里给 Mod 改动单独记一个标记：
+    # 游戏下次启动时 prepare_mods + rebuild_mod_resources 会写 data/client-build.json 和
+    # work/mod-runtime/registry.json —— 这两个文件比标记新，就说明改动已经被消费，标记作废。
+    def _cross_mod_pending_path(self):
+        return Path(W.WT_HOME) / "work" / "mod-pending.json"
+
+    def _cross_mod_mark(self, ids, reason=""):
+        """记下「Mod 目录改了哪些副本、还没被游戏重建消费」。失败不影响主流程。"""
+        try:
+            path = self._cross_mod_pending_path()
+            path.parent.mkdir(parents=True, exist_ok=True)
+            old = {}
+            try:
+                old = json.loads(path.read_text(encoding="utf-8"))
+            except Exception:
+                old = {}
+            acc = set(str(x) for x in (old.get("ids") or []))
+            acc.update(str(x) for x in (ids or []) if x)
+            path.write_text(json.dumps({"at": time.time(), "ids": sorted(acc),
+                                        "reason": str(reason or "")},
+                                       ensure_ascii=False, indent=1), encoding="utf-8")
+        except Exception as exc:
+            note("跨国复制：写 Mod 待生效标记失败：%r" % (exc,))
+
+    def mods_pending_state(self):
+        """Mod 改动是否还没生效（= 游戏还没重建资源）。给 /api/status、/api/pending 用。"""
+        state = {"pending": False, "count": 0, "ids": [], "at": None,
+                 "reason": "", "bakedAt": None, "value": 0}
+        try:
+            path = self._cross_mod_pending_path()
+            if not path.is_file():
+                return state
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            return state
+        try:
+            at = float(data.get("at") or 0)
+        except (TypeError, ValueError):
+            at = 0.0
+        baked = 0.0
+        for rel in ("data/client-build.json", "work/mod-runtime/registry.json"):
+            try:
+                baked = max(baked, (Path(W.GAME) / rel).stat().st_mtime)
+            except Exception:
+                pass
+        ids = [str(x) for x in (data.get("ids") or [])]
+        state.update(at=at or None, ids=ids, count=len(ids),
+                     reason=str(data.get("reason") or ""), bakedAt=baked or None)
+        if baked >= at and at > 0:          # 游戏已经重建过 → 改动已生效，标记作废
+            try:
+                path.unlink()
+            except Exception:
+                pass
+            return state
+        # value：给前端「已改 N 项」用的计数值（至少 1，方便按钮亮）
+        state.update(pending=True, value=max(1, len(ids)))
+        return state
 
     def _cross_mod_vid(self, base, country):
         name = "mod_%s_%s_%s" % (self.CROSS_MOD_ID, base, country.replace("country_", ""))
@@ -2625,6 +2957,7 @@ class Store:
                 return {"ok": False, "error": str(exc)[:200]}
             entries.append(rendered)
             self._cross_mod_save(entries)
+            self._cross_mod_mark([rendered.get("id")], "跨国复制：新增隐藏载具")
             return {"ok": True, "id": rendered.get("id"), "count": len(entries),
                     "modLoader": info["version"], "schema": info["schema"],
                     "host": rendered.get("base"),
@@ -2656,6 +2989,7 @@ class Store:
             return {"ok": False, "error": str(exc)[:200]}
         entries.append(rendered)
         self._cross_mod_save(entries)
+        self._cross_mod_mark([vid], "跨国复制：新增副本")
         if info["schema"] == "new":
             fmt = ("0.9.5+ 换壳（base=%s / rank=%s / BR=%s / native=%s / economySource=%s / "
                    "techTreeFolderWith=%s）"
@@ -2863,6 +3197,7 @@ class Store:
             known = {str(e.get("id")) for e in current if isinstance(e, dict)}
             current.extend([e for e in rendered if e["id"] not in known])
             self._cross_mod_save(current)
+            self._cross_mod_mark([e.get("id") for e in rendered], "跨国复制：隐藏载具批量写入")
             entries = current
         by_country, by_kind = {}, {}
         for ent, kind in zip(added, kinds):
@@ -2944,6 +3279,7 @@ class Store:
         if not created:
             return {"ok": False, "error": "没有可用的唯一 id（同名副本过多）"}
         self._cross_mod_save(entries)
+        self._cross_mod_mark(created, "跨国复制：本国复制")
         return {"ok": True, "created": created, "country": country, "gold": gold,
                 "modLoader": probe["version"], "schema": probe["schema"],
                 "count": len(entries),
@@ -3151,6 +3487,7 @@ class Store:
             return {"ok": False, "error": "Mod/wt_cross_nation/vehicles.json 里没有 id=%s" % vid}
         keep = [e for e in entries if not (isinstance(e, dict) and str(e.get("id") or "") == vid)]
         self._cross_mod_save(keep)                       # ①
+        self._cross_mod_mark([vid], "跨国复制：移除副本")
         files = self._cross_mod_prune_files(keep)        # ②
         legacy = None
         try:                                             # ③
@@ -9944,6 +10281,18 @@ class Store:
                     rep["reloaded"] = False
                     rep["reloadError"] = repr(_e)
                     note("⚠ 装机成功但重开归档失败（界面可能仍显示旧值）：%r" % (_e,))
+            if rep.get("ok"):
+                # 装机写的是新 aces：顺手把权限修回「普通用户可读」，并确保重建脚本补丁在（幂等）。
+                try:
+                    rep["acesAcl"] = self._repair_aces_acl_now()
+                    note("装机后 aces 权限检查/修复：%s"
+                         % json.dumps(rep["acesAcl"], ensure_ascii=False)[:240])
+                except Exception as _acl_exc:
+                    rep["acesAclError"] = repr(_acl_exc)
+                try:
+                    rep["acesAclPatch"] = self._ensure_aces_acl_patch()
+                except Exception as _acl_exc:
+                    rep["acesAclPatchError"] = repr(_acl_exc)
             self.last_install = {**rep, "when": time.strftime("%Y-%m-%d %H:%M:%S")}
             note(("安装成功" if rep["ok"] else "安装失败") + f"：{rep.get('error') or ''}")
             for k, v in (rep.get("sha") or {}).items():
@@ -9966,6 +10315,436 @@ class Store:
                 pass
             with self._pending_lock:
                 self._pending_cache.clear()   # Installer.run() 会清空 edited，明细缓存同步作废
+
+    # ================================================================ 便捷开关：解除「挂载超过权重」限制
+    # 思路来自玩家反馈（mod 机制开关），但补丁实现是重写的、按特征行/AST 定位：
+    #   backend/mod_loader.py            MECHANICS 里增加 allowOverBattleRatingLoadout: (0, 1)
+    #   backend/dynamic_battle_ratings.py  validate_loadout() 开头按机制开关放行
+    #   Mod/noloadoutbr/{mod.json,rules.json} + Mod/config.json 启用
+    # 默认关闭；关闭时反向移除补丁 + 删模组 + 撤 config（不整文件覆盖、不动其它 mod）。
+    NO_LOADOUT_BR_ID = "noloadoutbr"
+    NOLOADOUTBR_KEY = "allowOverBattleRatingLoadout"
+    NOLOADOUTBR_VALUE = "(0, 1)"
+    NOLOADOUTBR_BAK = "wttool"
+
+    def _backend_file(self, name):
+        return Path(W.GAME) / "backend" / name
+
+    def _noloadoutbr_files(self):
+        return (self._backend_file("mod_loader.py"),
+                self._backend_file("dynamic_battle_ratings.py"))
+
+    def _noloadoutbr_dir(self):
+        return Path(W.GAME) / "Mod" / self.NO_LOADOUT_BR_ID
+
+    def _mod_config_path(self):
+        return Path(W.GAME) / "Mod" / "config.json"
+
+    def _mod_enabled_now(self, mod_id):
+        try:
+            data = json.loads(self._mod_config_path().read_text(encoding="utf-8-sig"))
+            return bool(((data.get("enabled") or {}) if isinstance(data, dict) else {}).get(mod_id))
+        except Exception:
+            return False
+
+    @staticmethod
+    def _state_payload(state, ok, **extra):
+        out = dict(state or {})
+        out.pop("ok", None)
+        out["ok"] = bool(ok)
+        out.update(extra)
+        return out
+
+    def noloadoutbr_state(self):
+        """开关状态：后端两处补丁 / 模组文件 / config 启用 / 是否完全生效。"""
+        state = {"modId": self.NO_LOADOUT_BR_ID, "active": False,
+                 "backendModLoader": False, "backendDynamicBR": False,
+                 "modFiles": False, "enabled": False, "externalPatch": False,
+                 "backup": [], "error": "",
+                 "note": "改动后需要完全退出游戏再启动才生效（后端在游戏进程里运行）。"}
+        try:
+            ml, br = self._noloadoutbr_files()
+            ml_text = _read_text_file(ml)[0] if ml.is_file() else ""
+            br_text = _read_text_file(br)[0] if br.is_file() else ""
+            state["backendModLoader"] = self.NOLOADOUTBR_KEY in ml_text
+            state["backendDynamicBR"] = _DYN_BR_MARK in br_text
+            state["backup"] = [str(p) for p in (
+                ml.with_name(ml.name + ".bak-" + self.NOLOADOUTBR_BAK),
+                br.with_name(br.name + ".bak-" + self.NOLOADOUTBR_BAK)) if p.is_file()]
+            d = self._noloadoutbr_dir()
+            state["modFiles"] = (d / "mod.json").is_file() and (d / "rules.json").is_file()
+            state["enabled"] = self._mod_enabled_now(self.NO_LOADOUT_BR_ID)
+            state["active"] = bool(state["backendModLoader"] and state["backendDynamicBR"]
+                                   and state["modFiles"] and state["enabled"])
+            state["externalPatch"] = bool((state["backendModLoader"] or state["backendDynamicBR"])
+                                          and not state["backup"])
+        except Exception as exc:
+            state["error"] = str(exc)[:200]
+        return state
+
+    def _apply_noloadoutbr_backend(self):
+        """给游戏 backend 打两处补丁（先编译校验、再备份、最后原子写）。"""
+        changed = []
+        ml, br = self._noloadoutbr_files()
+        for path in (ml, br):
+            if not path.is_file():
+                raise ValueError("找不到 %s（游戏目录设置不对？）" % path)
+        text, bom, nl = _read_text_file(ml)
+        new, ch = _patch_mechanics_key(text, self.NOLOADOUTBR_KEY, self.NOLOADOUTBR_VALUE)
+        if ch:
+            _compile_check(new, ml)
+            _backup_once(ml, self.NOLOADOUTBR_BAK)
+            _write_text_atomic(ml, new, bom, nl)
+            changed.append(ml.name)
+        text, bom, nl = _read_text_file(br)
+        new, ch = _patch_validate_loadout(text)
+        if ch:
+            _compile_check(new, br)
+            _backup_once(br, self.NOLOADOUTBR_BAK)
+            _write_text_atomic(br, new, bom, nl)
+            changed.append(br.name)
+        return changed
+
+    def _restore_noloadoutbr_backend(self):
+        """反向移除补丁：优先按补丁片段移除；移除结果与备份一致才整文件还原。"""
+        changed = []
+        ml, br = self._noloadoutbr_files()
+        specs = ((ml, lambda t: _unpatch_mechanics_key(t, self.NOLOADOUTBR_KEY, self.NOLOADOUTBR_VALUE),
+                  self.NOLOADOUTBR_KEY),
+                 (br, _unpatch_validate_loadout, _DYN_BR_MARK))
+        for path, unpatch, marker in specs:
+            if not path.is_file():
+                continue
+            text, bom, nl = _read_text_file(path)
+            if marker not in text:
+                continue
+            new = unpatch(text)
+            if new == text:
+                continue
+            bak = path.with_name(path.name + ".bak-" + self.NOLOADOUTBR_BAK)
+            if bak.is_file():
+                bak_text = _read_text_file(bak)[0]
+                if new.strip() == bak_text.strip():      # 期间没人改过游戏文件 → 直接还原原始字节
+                    _write_bytes_atomic(path, bak.read_bytes())
+                    changed.append(path.name + "（还原 .bak）")
+                    continue
+            _compile_check(new, path)
+            _write_text_atomic(path, new, bom, nl)
+            changed.append(path.name + "（只移除补丁片段）")
+        return changed
+
+    def _write_noloadoutbr_mod(self):
+        d = self._noloadoutbr_dir()
+        d.mkdir(parents=True, exist_ok=True)
+        mod = {
+            "apiVersion": 1,
+            "id": self.NO_LOADOUT_BR_ID,
+            "name": "解除挂载权重限制",
+            "version": "1.0.0",
+            "description": ("允许任意武器/挂载无视动态权重步骤出战，不再提示"
+                            "「所选挂载超过该载具在本场对局锁定的权重」。"
+                            "由 WT 改模工具开关生成，关闭开关即删除本模组。"),
+            "defaultEnabled": True,
+            "mechanics": "rules.json",
+        }
+        _write_bytes_atomic(d / "mod.json",
+                            (json.dumps(mod, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+        _write_bytes_atomic(d / "rules.json",
+                            (json.dumps({self.NOLOADOUTBR_KEY: 1}, ensure_ascii=False, indent=2)
+                             + "\n").encode("utf-8"))
+        return d
+
+    def _remove_noloadoutbr_mod(self):
+        d = self._noloadoutbr_dir()
+        if d.is_dir() and d.name == self.NO_LOADOUT_BR_ID:
+            shutil.rmtree(d, ignore_errors=True)
+        return not d.exists()
+
+    def _set_mod_enabled(self, mod_id, on):
+        """改 Mod/config.json 的 enabled（保留其它模组与格式无关字段）。"""
+        path = self._mod_config_path()
+        bak = path.with_name(path.name + ".bak-" + self.NOLOADOUTBR_BAK)
+        if path.is_file() and not bak.exists():
+            shutil.copy2(path, bak)          # 首次开关前留一份原样备份，关回时能原样还原格式
+        data = {}
+        if path.is_file():
+            try:
+                data = json.loads(path.read_text(encoding="utf-8-sig"))
+            except Exception:
+                data = {}
+        if not isinstance(data, dict):
+            data = {}
+        enabled = data.get("enabled")
+        if not isinstance(enabled, dict):
+            enabled = {}
+        data["enabled"] = enabled
+        data.setdefault("apiVersion", 1)
+        if on:
+            enabled[mod_id] = True
+        else:
+            enabled.pop(mod_id, None)
+        if not on and bak.is_file():         # 关回后与原始内容等价 → 直接还原原始字节（保住原格式）
+            try:
+                if json.loads(bak.read_text(encoding="utf-8-sig")) == data:
+                    _write_bytes_atomic(path, bak.read_bytes())
+                    return data
+            except Exception:
+                pass
+        _write_bytes_atomic(path, (json.dumps(data, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+        return data
+
+    def _verify_noloadoutbr(self, mode):
+        """用游戏自己的 backend 实测：包能编译 + validate_loadout 的放行/拦截行为。"""
+        mode = "on" if str(mode) == "on" else "off"
+        game_py = Path(W.GAME) / "runtime" / "python" / "python.exe"
+        python = str(game_py) if game_py.is_file() else sys.executable
+        script = r'''
+import json, sys
+from pathlib import Path
+proj = Path(__GAME__)
+sys.path.insert(0, str(proj / "backend"))
+import mod_loader, dynamic_battle_ratings
+catalog = json.loads((proj / "data/unit-catalog.json").read_text(encoding="utf-8-sig"))["units"]
+doc, rows, files = mod_loader.compile_packages(proj, catalog)
+row = next((r for r in rows if r["id"] == "noloadoutbr"), None)
+out = {"compileError": (row or {}).get("error", "missing"), "mechanics": doc.get("mechanics", {})}
+unit = preset = None
+for name, rules in dynamic_battle_ratings.DATA.items():
+    for pname, steps in (rules.get("presets") or {}).items():
+        if steps and pname:
+            unit, preset = name, pname
+            break
+    if unit:
+        break
+out["probe"] = [unit, preset]
+if unit:
+    frozen = {"mrankDeltaByUnit": {unit: 0}}
+    loadout = {"weapon": preset, "custom": {}, "customSlots": []}
+    try:
+        dynamic_battle_ratings.validate_loadout(
+            {"modRules": {"allowOverBattleRatingLoadout": 1}, "modeRules": frozen}, unit, loadout)
+        out["allowPass"] = True
+    except Exception as exc:
+        out["allowPass"] = False
+        out["allowError"] = str(exc)[:80]
+    try:
+        dynamic_battle_ratings.validate_loadout(
+            {"modRules": {}, "modeRules": frozen}, unit, loadout)
+        out["offPass"] = True
+    except Exception as exc:
+        out["offPass"] = False
+        out["offError"] = str(exc)[:80]
+print("WTVERIFY:" + json.dumps(out, ensure_ascii=False))
+'''.replace("__GAME__", json.dumps(str(W.GAME)))
+        try:
+            proc = subprocess.run([python, "-X", "utf8", "-c", script], cwd=str(W.GAME),
+                                  capture_output=True, text=True, encoding="utf-8",
+                                  errors="replace", timeout=240,
+                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        except Exception as exc:
+            return {"ok": False, "mode": mode, "detail": "校验进程启动失败：%r" % (exc,)}
+        payload = None
+        for line in (proc.stdout or "").splitlines():
+            if line.startswith("WTVERIFY:"):
+                try:
+                    payload = json.loads(line[len("WTVERIFY:"):])
+                except Exception:
+                    payload = None
+        if payload is None:
+            return {"ok": False, "mode": mode,
+                    "detail": "校验无有效输出：%s" % ((proc.stderr or proc.stdout or "")[-300:])}
+        mech = payload.get("mechanics") or {}
+        probe = payload.get("probe") or [None, None]
+        if mode == "on":
+            ok = (payload.get("compileError") == ""
+                  and mech.get(self.NOLOADOUTBR_KEY) == 1
+                  and (payload.get("allowPass") is True or not probe[0]))
+        else:
+            ok = (payload.get("compileError") == "missing"
+                  and payload.get("allowPass") is False
+                  and (payload.get("offPass") is False or not probe[0]))
+        return {"ok": bool(ok), "mode": mode, "detail": payload}
+
+    def noloadoutbr_set(self, on):
+        """打开/关闭「解除挂载权重限制」：三处一起改、失败自动回滚、改完实测。"""
+        if not isinstance(on, bool):
+            raise ValueError("on 必须是 true/false")
+        if on:
+            try:
+                changed = self._apply_noloadoutbr_backend()
+                self._write_noloadoutbr_mod()
+                self._set_mod_enabled(self.NO_LOADOUT_BR_ID, True)
+            except Exception as exc:
+                try:
+                    self._restore_noloadoutbr_backend()
+                    self._remove_noloadoutbr_mod()
+                    self._set_mod_enabled(self.NO_LOADOUT_BR_ID, False)
+                except Exception:
+                    pass
+                return self._state_payload(self.noloadoutbr_state(), False,
+                                           error="开启失败，已自动回滚：%s" % str(exc)[:240])
+            verify = self._verify_noloadoutbr("on")
+            if not verify.get("ok"):
+                try:
+                    self._restore_noloadoutbr_backend()
+                    self._remove_noloadoutbr_mod()
+                    self._set_mod_enabled(self.NO_LOADOUT_BR_ID, False)
+                except Exception:
+                    pass
+                return self._state_payload(self.noloadoutbr_state(), False,
+                                           error="开启后实测未通过，已自动回滚", verify=verify)
+            note("已开启「解除挂载权重限制」：backend 两处补丁 + Mod/%s + config 启用；需重启游戏生效"
+                 % self.NO_LOADOUT_BR_ID)
+            return self._state_payload(self.noloadoutbr_state(), True, on=True, changed=changed,
+                                       verify=verify,
+                                       note="已开启：挂载不再受动态权重限制。完全退出游戏再启动后生效。")
+        try:
+            changed = self._restore_noloadoutbr_backend()
+            self._remove_noloadoutbr_mod()
+            self._set_mod_enabled(self.NO_LOADOUT_BR_ID, False)
+        except Exception as exc:
+            return self._state_payload(self.noloadoutbr_state(), False,
+                                       error="关闭/还原失败：%s" % str(exc)[:240])
+        verify = self._verify_noloadoutbr("off")
+        if verify.get("ok"):
+            note("已关闭「解除挂载权重限制」：backend 补丁已还原、Mod/%s 已删除、config 已撤销"
+                 % self.NO_LOADOUT_BR_ID)
+        else:
+            note("关闭「解除挂载权重限制」后实测异常：%s"
+                 % json.dumps(verify.get("detail"), ensure_ascii=False)[:300])
+        return self._state_payload(self.noloadoutbr_state(), True, on=False, changed=changed,
+                                   verify=verify,
+                                   note=("已关闭并还原：恢复原版「所选挂载超过该载具在本场对局锁定的权重」校验。"
+                                         "完全退出游戏再启动后生效。"))
+
+    # ================================================================ aces 权限自动修复
+    # 主方案：把 _repair_aces_acl 补丁注入游戏自己的 tools/rebuild_mod_resources.py
+    #        （游戏以管理员重建资源后，重建脚本自己把权限修回普通用户可读 → 一劳永逸）；
+    # 兜底：工具启动/装机时现场修复两份 aces（只碰 aces 文件，不动其它文件）。
+    ACES_ACL_BAK = "wttool"
+
+    def _rebuild_script(self):
+        return Path(W.GAME) / "tools" / "rebuild_mod_resources.py"
+
+    def _aces_files(self):
+        files = [Path(W.ACES)]
+        try:
+            files += sorted((Path(W.GAME) / "data" / "client-base").glob("*/aces.vromfs.bin"))
+        except Exception:
+            pass
+        return files
+
+    def aces_fix_state(self):
+        state = {"patched": False, "backup": "", "aces": {},
+                 "lastRepair": getattr(self, "_aces_acl_last", None), "error": ""}
+        try:
+            path = self._rebuild_script()
+            if path.is_file():
+                state["patched"] = _ACES_ACL_MARK in _read_text_file(path)[0]
+                bak = path.with_name(path.name + ".bak-" + self.ACES_ACL_BAK)
+                state["backup"] = str(bak) if bak.is_file() else ""
+            else:
+                state["error"] = "找不到 tools/rebuild_mod_resources.py"
+        except Exception as exc:
+            state["error"] = str(exc)[:200]
+        state["aces"] = {str(p): ("readable" if _acl_readable(p) else "denied")
+                         for p in self._aces_files() if p.is_file()}
+        return state
+
+    def _ensure_aces_acl_patch(self):
+        path = self._rebuild_script()
+        if not path.is_file():
+            return {"ok": False, "error": "找不到 tools/rebuild_mod_resources.py"}
+        text, bom, nl = _read_text_file(path)
+        if _ACES_ACL_MARK in text:
+            return {"ok": True, "changed": False}
+        new, ch = _patch_rebuild_aces_acl(text)
+        if not ch:
+            return {"ok": True, "changed": False}
+        _compile_check(new, path)
+        _backup_once(path, self.ACES_ACL_BAK)
+        _write_text_atomic(path, new, bom, nl)
+        note("已给 tools/rebuild_mod_resources.py 注入 aces 权限自愈补丁"
+             "（以后游戏重建资源不会再弄丢权限）")
+        return {"ok": True, "changed": True}
+
+    def _restore_aces_acl_patch(self):
+        path = self._rebuild_script()
+        if not path.is_file():
+            return {"ok": False, "error": "找不到 tools/rebuild_mod_resources.py"}
+        text, bom, nl = _read_text_file(path)
+        if _ACES_ACL_MARK not in text:
+            return {"ok": True, "changed": False, "note": "重建脚本本来就没有本工具的补丁"}
+        new = _unpatch_rebuild_aces_acl(text)
+        if new == text:
+            return {"ok": False, "error": "找到补丁标记但无法按特征行移除，未改动文件"}
+        bak = path.with_name(path.name + ".bak-" + self.ACES_ACL_BAK)
+        if bak.is_file():
+            bak_text = _read_text_file(bak)[0]
+            if new.strip() == bak_text.strip():
+                _write_bytes_atomic(path, bak.read_bytes())
+                return {"ok": True, "changed": True, "note": "已从 .bak 还原重建脚本"}
+        _compile_check(new, path)
+        _write_text_atomic(path, new, bom, nl)
+        return {"ok": True, "changed": True,
+                "note": "已按补丁片段移除（游戏脚本被更新过，未用旧备份覆盖）"}
+
+    def _repair_aces_acl_now(self):
+        res = repair_acl_files(self._aces_files())
+        self._aces_acl_last = {"at": time.strftime("%Y-%m-%d %H:%M:%S"), "result": res}
+        return res
+
+    def _open_packages_with_acl_fix(self):
+        """打开归档；遇到 aces 权限被管理员重建锁死 → 现场修一次再重试。"""
+        try:
+            for p in self.packages:
+                p.open()
+            return
+        except Exception as exc:
+            if "Permission" not in (type(exc).__name__ + str(exc)):
+                raise
+            try:
+                res = self._repair_aces_acl_now()
+                note("检测到资源包权限问题，已尝试自动修复：%s"
+                     % json.dumps(res, ensure_ascii=False)[:300])
+            except Exception as exc2:
+                note("aces 权限自动修复失败：%r" % (exc2,))
+            for p in self.packages:
+                p.open()
+
+    def aces_fix_action(self, action):
+        action = str(action or "repair")
+        if action == "repair":
+            res = self._repair_aces_acl_now()
+            note("手动修复 aces 权限：%s" % json.dumps(res, ensure_ascii=False)[:300])
+            ok = all(v in ("readable", "granted", "reset", "missing") for v in res.values())
+            return self._state_payload(self.aces_fix_state(), ok, action=action, result=res)
+        if action == "apply":
+            rep = self._ensure_aces_acl_patch()
+            return self._state_payload(self.aces_fix_state(), bool(rep.get("ok")),
+                                       action=action, result=rep)
+        if action == "restore":
+            rep = self._restore_aces_acl_patch()
+            return self._state_payload(self.aces_fix_state(), bool(rep.get("ok")),
+                                       action=action, result=rep)
+        raise ValueError("未知 action：%s" % action)
+
+    def _noloadoutbr_selfcheck(self):
+        """启动自检：游戏升级可能覆盖 backend 文件。
+
+        若 Mod/noloadoutbr 还在、但 backend 补丁没了（典型：游戏更新把 mod_loader.py
+        / dynamic_battle_ratings.py 换回原版），整包会报「未知或越界的机制参数」。
+        这里自动把两处补丁补回（幂等），并重新确认 config 启用。
+        """
+        state = self.noloadoutbr_state()
+        if state.get("modFiles") and not (state.get("backendModLoader")
+                                          and state.get("backendDynamicBR")):
+            changed = self._apply_noloadoutbr_backend()
+            self._set_mod_enabled(self.NO_LOADOUT_BR_ID, True)
+            note("检测到挂载权重模组存在但 backend 补丁缺失（可能被游戏更新覆盖），"
+                 "已自动补回：%s" % (", ".join(changed) or "无需改动"))
+            return {"repaired": True, "changed": changed}
+        return {"repaired": False}
 
     def _reopen_after_install(self):
         """装机成功后重开归档：让下一次读接口立刻看到「装进游戏」的新数据。
@@ -10000,10 +10779,16 @@ class Store:
             "sync": SYNC.snapshot(),        # 「正在同步数据中… N%」进度（前端轮询 /api/sync）
             "busy": self.busy, "progress": self.progress[-40:],
             "dirty": {p.key: p.dirty() for p in self.packages if p.edited},
+            # Mod/ 目录（跨国/自定义副本）的待生效状态：不经过 aces/char 内存包，
+            # 但玩家要能看到「已改、还没生效」，并让「保存并安装」按钮亮起来。
+            "mods": self.mods_pending_state(),
             "lastInstall": self.last_install,
             "log": MSG[-40:],
             # 跨国复制写 vehicles.json 时的目标格式（由游戏 backend/mod_loader.py 白名单决定）
             "modLoader": self._cross_mod_probe(),
+            # 便捷开关：解除「挂载超过权重」限制 / aces 权限自动修复（设置页用）
+            "noloadoutbr": self.noloadoutbr_state(),
+            "acesFix": self.aces_fix_state(),
             "game": W.proc_running("aces.exe"),
             "python": W.python_running(),
             "work": str(W.WT_HOME),
@@ -10198,8 +10983,10 @@ class Store:
                     truncated = truncated or cache["truncated"]
                     for r in cache["rows"]:
                         rows.append(_p_public_row(r))
-            return {"ok": True, "count": len(rows), "files": files,
-                    "truncated": truncated, "rows": rows,
+            mods = self.mods_pending_state()
+            return {"ok": True, "count": len(rows) + (mods.get("value") or 0),
+                    "files": files + (1 if mods.get("pending") else 0),
+                    "truncated": truncated, "rows": rows, "mods": mods,
                     "dirty": {p.key: p.dirty() for p in self.packages if p.edited}}
 
     def revert_pending(self, rid):
@@ -10674,6 +11461,10 @@ class Handler(BaseHTTPRequestHandler):
                 if not STORE.ready:
                     return self._send(503, {"error": "未就绪"})
                 return self._send(200, STORE.pending())
+            if p == "/api/noloadoutbr":
+                return self._send(200, {"ok": True, **STORE.noloadoutbr_state()})
+            if p == "/api/aces-fix":
+                return self._send(200, {"ok": True, **STORE.aces_fix_state()})
             if p == "/api/country-changes":
                 # 改国籍清单（只动 wpcost.country，不碰科技树）
                 items = []
@@ -10984,8 +11775,16 @@ class Handler(BaseHTTPRequestHandler):
                         rep["install"] = STORE.install(payload.get("tag") or "webtool")
                     else:
                         # 只有直接改明文 JSON 的改动（如分房权重 BR）：已直接落盘，无需打包安装
-                        rep["install"] = {"ok": True, "direct": True,
-                                          "note": "权重等字段已直接写入 unit-catalog.json，无需打包"}
+                        mods = STORE.mods_pending_state()
+                        if mods.get("pending"):
+                            rep["install"] = {
+                                "ok": True, "direct": True, "modsOnly": True, "mods": mods,
+                                "note": ("Mod/ 目录（跨国/自定义副本）已写入，本次没有需要打包的容器改动；"
+                                         "完全退出游戏再启动，游戏会自动 prepare_mods + 重建资源。")}
+                        else:
+                            rep["install"] = {"ok": True, "direct": True,
+                                              "note": "权重等字段已直接写入 unit-catalog.json，无需打包安装"}
+                rep["mods"] = STORE.mods_pending_state()
                 return self._send(200, rep)
             if p == "/api/install":
                 if not STORE.ready:
@@ -10995,8 +11794,15 @@ class Handler(BaseHTTPRequestHandler):
                 if STORE.busy:
                     return self._send(409, {"error": "已有任务在跑：" + STORE.busy})
                 if not any(pk.edited for pk in STORE.packages):
+                    mods = STORE.mods_pending_state()
+                    if mods.get("pending"):
+                        # 只有 Mod/ 目录改动：不经过 aces/char，游戏启动时自己重建；不能当错误。
+                        return self._send(200, {"ok": True, "modsOnly": True, "mods": mods,
+                                                "note": ("跨国/自定义副本已写进 Mod/ 目录，"
+                                                         "无需安装；完全退出游戏再启动即可自动生效。")})
                     return self._send(400, {"error": "没有待写入的改动"})
                 rep = STORE.install(payload.get("tag") or "webtool")
+                rep["mods"] = STORE.mods_pending_state()
                 return self._send(200, rep)
             if p == "/api/restore":
                 if STORE.busy:
@@ -11062,6 +11868,21 @@ class Handler(BaseHTTPRequestHandler):
                         gold=payload.get("gold"))
                     return self._send(200, rep)
                 return self._send(400, {"error": "unknown action"})
+            if p == "/api/noloadoutbr":
+                # 便捷开关：解除「挂载超过权重」限制（写游戏 backend 补丁 + Mod/noloadoutbr + config）
+                if STORE.busy:
+                    return self._send(409, {"error": "已有任务在跑：" + STORE.busy})
+                on = payload.get("on")
+                if type(on) is not bool:
+                    return self._send(400, {"error": "缺少 on: true/false"})
+                rep = STORE.noloadoutbr_set(on)
+                return self._send(200, rep)
+            if p == "/api/aces-fix":
+                # aces 权限：apply=注入重建脚本补丁 / restore=还原 / repair=立即修当前两份 aces
+                if STORE.busy:
+                    return self._send(409, {"error": "已有任务在跑：" + STORE.busy})
+                rep = STORE.aces_fix_action(payload.get("action") or "repair")
+                return self._send(200, rep)
             return self._send(404, {"error": "not found"})
         except KeyError as e:
             return self._send(404, {"error": str(e)})

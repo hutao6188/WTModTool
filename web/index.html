@@ -242,7 +242,9 @@ font-size:12px;cursor:pointer;color:var(--dim)}
 .tt-rk span{position:sticky;top:4px}
 /* 组（折叠载具）浮层 */
 .tt-grp-pop{position:fixed;z-index:120;background:var(--color-bg-surface);border:1px solid var(--line);border-radius:8px;
-  box-shadow:0 8px 24px rgba(0,0,0,.25);padding:6px;overflow-y:auto;display:flex;flex-direction:column;gap:6px}
+  box-shadow:0 8px 24px rgba(0,0,0,.25);padding:6px;display:flex;flex-direction:column;gap:6px}
+/* 只有成员特别多（>20）需要限高时才出现滚动条；默认按内容撑开 */
+.tt-grp-pop.scroll{overflow-y:auto;overscroll-behavior:contain}
 .tt-grp-pop .ttv{width:100%}
 /* 等级带折叠 */
 .tt-sec{gap:8px}
@@ -1260,7 +1262,7 @@ html.dark .ammo-card:hover{background:var(--color-bg-surface)}
 </head>
 <body>
 <script>
-window.__WTV='v3.5.1';
+window.__WTV='v3.5.3';
 /* 把 JS 报错直接显示在页面上（排查用，不影响正常使用） */
 (function(){
   function show(msg){
@@ -1285,7 +1287,7 @@ window.__WTV='v3.5.1';
   <!-- ===== 第一行：浏览区（品牌 | 浏览 | 工具 | 声明）===== -->
   <div class="hdr-row hdr-main" role="group" aria-label="顶栏浏览区">
     <div class="hdr-grp">
-      <h1>WT 改模工具 <span class="badge">v3.5.1</span></h1>
+      <h1>WT 改模工具 <span class="badge">v3.5.3</span></h1>
       <span id="st" class="badge warn">连接中…</span>
       <span id="cnt" class="badge"></span>
     </div>
@@ -1809,6 +1811,7 @@ let _openSeq=0;                // 载具/页签切换序号，防止异步回填
 const UNIT_CACHE=new Map();    // 载具数据缓存：{uid -> {A,M,AIR}}，连改多辆时切换回来秒开、不丢数据
 let curKind=null;              // 当前载具 kind（tank/air/ship），驱动页签重绘
 let appliedChanges=0;          // 已进内存（未安装）的改动条数（客户端计数）
+let MODS_PENDING=0;            // Mod/ 目录（跨国/自定义副本）待生效条数：游戏下次启动重建资源后归零
 let dirtySeeded=false;         // 是否已用服务端 dirty 初始化过 appliedChanges
 let FILTER={kind:'tank',country:'全部',water:'全部',q:''};
 /* 占位/测试条目（nt_ / ucav_ 等）：默认隐藏，避免误点；搜索框匹配到会自动显示，
@@ -1925,7 +1928,7 @@ function dirtyCount(){
     const chs=collectChanges();
     unsaved=changeFieldCount(chs)||chs.length;
   }catch(e){ unsaved=0; }
-  return appliedChanges + unsaved;
+  return appliedChanges + unsaved + MODS_PENDING;
 }
 function installDisabledReason(N){
   if(INTEGRITY_BROKEN) return ['hard','页面自检失败（'+INTEGRITY_BROKEN+'）——安装已锁死'];
@@ -1936,6 +1939,10 @@ function installDisabledReason(N){
 }
 function updateDirtyBadge(){
   const N=dirtyCount();
+  // 分包统计：内存改动（需要打包安装） vs Mod/ 目录改动（写盘即生效，游戏启动时重建资源）
+  const modsN=Math.min(N, MODS_PENDING||0);
+  const pkgN=Math.max(0, N-modsN);
+  const modsOnly=(modsN>0 && pkgN===0);
   const b=$('#dirtyBadge');
   if(b){ b.textContent=N?`已改 ${N} 项`:'已改 0 项'; b.className=N?'badge warn':'badge'; }
   const busy=!!(window._status&&window._status.busy);
@@ -1944,7 +1951,9 @@ function updateDirtyBadge(){
   btn.disabled=(N===0)||busy||hardBroken;
   // 禁用原因：按钮 title + 按钮旁小字 + 底部状态栏，三种情况（N=0 / busy / 自检失败）都写清楚
   const [kind,why]=installDisabledReason(N);
-  if(kind){ btn.title='已禁用：'+why; } else { btn.title='可用：把当前页 '+N+' 项改动写入内存并安装到游戏'; }
+  if(kind){ btn.title='已禁用：'+why; }
+  else if(modsOnly){ btn.title='跨国/自定义副本已写入 Mod/，点这里看怎么生效（重启游戏，无需安装）'; }
+  else { btn.title='可用：把当前页 '+N+' 项改动写入内存并安装到游戏'; }
   const w=$('#installWhy');
   if(w){
     // 按钮旁只留"需要解释"的两种（忙 / 自检失败）；"无待写入改动"看徽章和底部状态栏即可，别常驻占顶栏
@@ -1960,6 +1969,7 @@ function updateDirtyBadge(){
   if(bd){
     if(kind==='hard'||kind==='busy') bd.innerHTML=`<span class="d">安装已禁用：${esc(why)}</span>`;
     else if(kind==='idle') bd.innerHTML='<span class="d">无待写入改动（改一个数值后按钮才会亮）</span>';
+    else if(modsOnly) bd.innerHTML=`<span class="d">跨国/自定义副本 ${modsN} 项已写入 Mod/：重启游戏后生效（无需安装）</span>`;
     else bd.innerHTML=`<span class="d">尚未安装的改动 ${N} 项</span>`;
   }
 }
@@ -1984,7 +1994,10 @@ async function syncDirtyFromServer(){
   try{
     const j=await api('/api/pending');
     if(j && !j.error && typeof j.count==='number'){
-      appliedChanges=Math.max(0,Number(j.count)||0);
+      // j.count 里含「Mod/ 目录待生效」的条数（不是内存改动），先扣掉，别重复计数
+      const m=(j.mods&&j.mods.pending)? Math.max(1, Number(j.mods.value||j.mods.count||0)||1) : 0;
+      MODS_PENDING=m;
+      appliedChanges=Math.max(0,(Number(j.count)||0)-m);
       dirtySeeded=true;
     }
   }catch(e){ /* 校准失败不影响使用：保留旧计数，下次再校准 */ }
@@ -2067,9 +2080,20 @@ function renderPendingPanel(j){
   const rows=(j&&j.rows)||[];
   const groups=pendingGroups(rows);
   const dirtyFiles=Object.values((j&&j.dirty)||{}).reduce((a,b)=>a+((b&&b.length)||0),0);
+  // Mod/ 目录（跨国/自定义副本）的待生效条数单独算：j.count 里也含它，先扣掉再校准 appliedChanges，
+  // 否则会把 Mod 改动重复计进「内存改动」。
+  const modsInfo=(j&&j.mods)||{};
+  const modsN=modsInfo.pending? Math.max(1, Number(modsInfo.value||modsInfo.count||0)||1) : 0;
+  const modsBanner=modsInfo.pending
+    ? `<div class="alert info">另有 <b>${modsN}</b> 项「跨国 / 自定义副本」已写入 <code>Mod/wt_cross_nation</code>
+        （不进内存容器）：不需要安装，<b>完全退出游戏再启动</b>时游戏会自动 prepare_mods + 重建资源后生效。</div>`
+    : '';
   // 徽章按「条数」计数，明细按「字段处数」计数：打开预览时用服务端的字段数校准，
   // 免得玩家看到「已改 2 项」点开却是 3 处。
-  if(j&&typeof j.count==='number'){ appliedChanges=Math.max(j.count,dirtyFiles); updateDirtyBadge(); }
+  if(j&&typeof j.count==='number'){
+    appliedChanges=Math.max(0, Number(j.count||0)-modsN, dirtyFiles);
+    updateDirtyBadge();
+  }
   const body=rows.length
     ? `<div class="pending-list">${groups.map(g=>`
         <details class="pending-file" open>
@@ -2086,6 +2110,7 @@ function renderPendingPanel(j){
   dlg.innerHTML=`<h3>待写入改动预览 <span class="badge ${rows.length?'warn':''}">${rows.length} 处</span>
       <span class="sub">${groups.length} 个文件 · 安装前会写进游戏的全部改动</span></h3>
     <div class="pending-summary">逐字段对比「游戏归档原值 → 内存新值」。每条都能单独撤销（只改内存，不碰游戏文件）；撤销后该字段回原值，对应文件也会从待安装列表里消失。</div>
+    ${modsBanner}
     ${body}${note}
     <div class="foot">
       <button type="button" class="ghost hdr-danger" id="btnPendingRevertAll" title="丢弃全部内存改动，重新读取游戏归档（约 6 秒）">全部撤销</button>
@@ -4329,6 +4354,9 @@ async function poll(){
     if(files>0) appliedChanges=files;   // 上次会话已进内存但未安装的改动
     dirtySeeded=true;
   }
+  // Mod/ 目录（跨国 / 自定义副本）还没被游戏重建消费 → 计入「已改 N 项」，让保存按钮亮起来
+  const _mods=(j&&j.mods)||{};
+  MODS_PENDING=(_mods.pending? Math.max(1, Number(_mods.value||_mods.count||0)||1) : 0);
   if(j.meta){$('#barProg').style.width=(j.meta.total? (100*j.meta.done/j.meta.total):0)+'%'}
   // 后台预热（目录/挂架库/弹药视图等）读取进程条：有在跑的预热就显示，别让用户干等
   const wu=j.warmup||{};
@@ -4555,6 +4583,7 @@ async function crossRemoveUnit(id, name){
   const files=(j.files||[]).length;
   toast('已移除「'+name+'」：vehicles.json 已更新'+(files?('，删了 '+files+' 个 blk'):'')+
         (j.needsInstall?'；发现遗留 wpcost/shop 行，请再点「保存并安装」清理':'')+'（重启游戏后生效）',9000);
+  await refreshModsPending();
   await loadCrossUnits();
   if(curUnit===id) curUnit=null;
   renderUnits();
@@ -4593,6 +4622,7 @@ function openCrossManage(){
       }catch(e){ bad++; }
     }
     await loadCrossUnits(); renderUnits();
+    await refreshModsPending();
     closeDlg();
     toast('已移除 '+ok+' 个'+(bad?('；失败 '+bad+' 个'):'')+(needs?'；有遗留 wpcost/shop 行，请再点「保存并安装」':'')+'（重启游戏后生效）',10000);
   };
@@ -4693,10 +4723,24 @@ function openGroupPopup(cellEl, groupId){
       <img class="tt-ico" src="/api/unitimg/${encodeURIComponent(u.kind)}/${encodeURIComponent(u.id)}" loading="lazy" onerror="this.style.visibility='hidden'">
       <div class="tt-info"><div class="ttn">${esc(u.name)}</div><div class="tti">${rankLabel(u.rank)}${u.battleRating!=null?' · BR '+num(u.battleRating):''}</div></div></div>`).join('');
   document.body.appendChild(pop);
-  const pw=280, ph=Math.min(kids.length*54+12, window.innerHeight-40);
-  let left=Math.min(r.right+8, window.innerWidth-pw-10);
-  let top=Math.min(Math.max(r.top, 10), window.innerHeight-ph-10);
-  pop.style.left=left+'px'; pop.style.top=top+'px'; pop.style.width=pw+'px'; pop.style.maxHeight=ph+'px';
+  /* 尺寸按内容自适应（用户反馈：展开后应刚好装下全部成员，不要内部滚动条）。
+     之前用 kids.length*54+12 硬估高度 + 常驻 overflow-y:auto —— 实际每条成员约 54px 还要加
+     标题/间距/padding，估算偏小 → 3 台就开始出滚动条。现在：先量真实内容高度，
+     只有「成员 >20 且一屏放不下」才限高 + 滚动。 */
+  const pw=280;
+  pop.style.width=pw+'px';
+  pop.style.maxHeight='none';
+  const needH=pop.scrollHeight;                        // 内容真高（含标题、间距、padding）
+  const softCap=20*54+80;                              // ≈20 个成员以内不滚动
+  const hardCap=Math.max(200, window.innerHeight-40);  // 窗口本身太矮时的物理上限
+  const cap=Math.min(softCap, hardCap);
+  const scrollable=(needH>cap+2) && (kids.length>20 || needH>hardCap+2);
+  pop.classList.toggle('scroll', scrollable);
+  pop.style.maxHeight=scrollable?(cap+'px'):'none';
+  const ph=Math.round(pop.getBoundingClientRect().height);
+  let left=Math.max(8, Math.min(r.right+8, window.innerWidth-pw-10));
+  let top=Math.min(Math.max(r.top, 10), Math.max(10, window.innerHeight-ph-10));
+  pop.style.left=left+'px'; pop.style.top=top+'px';
   pop.querySelectorAll('[data-gu]').forEach(el=>el.onclick=async()=>{
     pop.remove();
     if(CMP_TREE_PICK){ cmpTakeTreeUnit(el.dataset.gu); return; }
@@ -10191,6 +10235,13 @@ function collectChanges(){
 /* 一键保存：收集当前页改动 → 应用 + 安装 合一（/api/save 带 install:true） */
 $('#btnInstall').onclick=async()=>{
   const changes=collectChanges();
+  // 只有 Mod/ 目录（跨国/自定义副本）的改动：这些文件写盘即生效，游戏启动时自己重建资源，
+  // 没有可「打包安装」的东西 —— 给出明确说明，不报错、也不让按钮看起来坏了。
+  if(!changes.length && !appliedChanges && MODS_PENDING>0){
+    toast('跨国 / 自定义副本已经写进 Mod/wt_cross_nation（'+MODS_PENDING+' 项）：不需要「安装」。'
+          +'完全退出游戏再启动，游戏会自动 prepare_mods + 重建资源后生效。',14000);
+    return;
+  }
   if(!changes.length&&!appliedChanges){ toast('没有检测到改动'); return; }
   if(!confirm('将解包→写改动→重打包→digest 校验→备份→同时写入两处→七项完整性。\n请先完全关闭游戏。继续？'))return;
   $('#btnInstall').disabled=true;$('#btnInstall').textContent='安装中…';
@@ -10243,6 +10294,16 @@ $('#btnStop').onclick=async()=>{
   toast('已停止，可以关闭此页面了');
   setTimeout(()=>{document.body.innerHTML='<div class="hint" style="padding:40px;text-align:center">WT 改模工具已停止。</div>'},300);
 };
+/* 跨国 / 自定义副本写盘后立刻刷新「Mod 待生效」状态（顶栏徽章 + 保存按钮） */
+async function refreshModsPending(){
+  try{
+    const st=await api('/api/status');
+    if(st){ window._status=st; }
+    const m=(st&&st.mods)||{};
+    MODS_PENDING=m.pending?Math.max(1,Number(m.value||m.count||0)||1):0;
+    updateDirtyBadge();
+  }catch(e){ /* 刷不到就等下一次轮询 */ }
+}
 /* 跨国复制（mod 系统版）：写 Mod/wt_cross_nation，游戏重启后进目标国高级载具栏 */
 async function crossNationDialog(){
   const unit=curUnit||(M&&M.unit)||'';
@@ -10279,7 +10340,7 @@ async function crossNationDialog(){
   const bindRm=()=>$$('#cn_list button[data-cn-rm]').forEach(b=>b.onclick=async()=>{
     const id=b.dataset.cnRm;
     const j=await post('/api/cross-mod',{action:'remove',id});
-    if(j.ok){ toast('已移除 '+id+'（重启游戏后生效）'); crossNationDialog(); }
+    if(j.ok){ toast('已移除 '+id+'（重启游戏后生效）'); refreshModsPending(); crossNationDialog(); }
     else toast('移除失败：'+esc(j.error||''));
   });
   bindRm();
@@ -10289,7 +10350,7 @@ async function crossNationDialog(){
       const gold=($('#cn_gold').value||'').trim();
       const displayName=($('#cn_name').value||'').trim();
       const j=await post('/api/cross-mod',{action:'add',base:unit,country,gold,displayName});
-      if(j.ok){ toast('已复制 → '+esc(j.id)+'（重启游戏后生效）',7000); crossNationDialog(); }
+      if(j.ok){ toast('已复制 → '+esc(j.id)+'（重启游戏后生效）',7000); await refreshModsPending(); crossNationDialog(); }
       else toast('失败：'+esc(j.error||''));
     }catch(e){ toast('复制出错：'+esc(e.message||e)); }
   };
@@ -10334,6 +10395,7 @@ async function duplicateDialog(){
       if(j.ok){
         toast('已复制 '+((j.created||[]).length)+' 份到本国高级栏（重启游戏后生效）',7000);
         await loadUnits();          // 刷新科技树/列表（复用现有刷新逻辑）
+        await refreshModsPending(); // 顶栏计入 Mod 待生效条数
         duplicateDialog();          // 重新打开以显示新副本
       }
       else toast('复制失败：'+esc(j.error||''));
@@ -10386,8 +10448,8 @@ $('#btnBackups').onclick=async()=>{
    「上一页 / 下一页」按版本翻页，翻页自动收起详情并回到顶部。
    数据按 新 → 旧 排；正文沿用原来的 .changelog h4 / h5 / ul 结构，详情里的表格用 .cld-body table。 */
 const CHANGELOG_PAGES=[
-  {v:'v3.5.1', body:`
-    <h4>v3.5.1 · 2026-12-05 <span class="tag ok">最新</span></h4>
+  {v:'v3.5.3', body:`
+    <h4>v3.5.3 · 2026-12-05 <span class="tag ok">最新</span></h4>
     <div class="announce">
       <p class="announce-t">【更新通告】</p>
       <p>本次更新集中在 <b>界面、操作逻辑与响应速度</b> 三块：整理 4 处重复入口、重做 3D 筛选交互、修掉 8 个操作层面的问题。</p>
@@ -10839,6 +10901,26 @@ async function openSettingsDialog(){
       <p class="hint" style="margin:8px 0 0">保存后写入 <code>config.json</code>，需<b>重启服务</b>（关闭后重新用「网页版」启动）才会生效。</p>
     </div>
     <div class="settings-sec" style="margin-top:14px">
+      <h4>挂载权重限制</h4>
+      <div class="settings-row">
+        <label class="rwr-switch"><input type="checkbox" id="st_noloadoutbr">
+          允许挂载超过动态权重（解除「所选挂载超过该载具在本场对局锁定的权重」限制）</label>
+      </div>
+      <p class="hint" id="st_noloadoutbr_msg" style="margin:6px 0 0">读取中…（关闭 = 原版校验，默认关闭）</p>
+    </div>
+    <div class="settings-sec" style="margin-top:14px">
+      <h4>aces 权限自动修复</h4>
+      <p class="hint" style="margin:0 0 8px">游戏（尤其以管理员身份）重建资源包后，
+        <code>client/aces.vromfs.bin</code> 可能变成只有管理员可读 → 工具打不开 / 装机写不进去。
+        注入补丁后会写进游戏的 <code>tools/rebuild_mod_resources.py</code>，以后每次重建自动把权限修回普通用户可读。</p>
+      <div class="settings-row">
+        <span class="hint" id="st_aces_msg">读取中…</span>
+        <button class="sm" id="st_aces_apply">注入补丁</button>
+        <button class="sm" id="st_aces_repair">立即修复权限</button>
+        <button class="sm ghost" id="st_aces_restore">还原补丁</button>
+      </div>
+    </div>
+    <div class="settings-sec" style="margin-top:14px">
       <h4>排障</h4>
       <p class="hint" style="margin:0 0 8px">接口报「内部错误（id=…）」时，完整 traceback 只写在本机工具目录的
         <code>_server_errors.log</code>，不会返回给页面（避免泄露本地路径/源码）。点下面按钮就能看。</p>
@@ -10904,6 +10986,75 @@ async function openSettingsDialog(){
       save.disabled=false; save.textContent='保存游戏目录';
     };
   }
+
+  /* ---- 便捷开关：解除「挂载超过权重」限制（写游戏 backend 补丁 + Mod/noloadoutbr + config） ---- */
+  const nlbBox=$('#st_noloadoutbr'), nlbMsg=$('#st_noloadoutbr_msg');
+  const refreshNlb=async()=>{
+    try{
+      const s=await api('/api/noloadoutbr');
+      if(nlbBox) nlbBox.checked=!!s.active;
+      if(nlbMsg){
+        const parts=[];
+        parts.push(s.active?'已开启（重启游戏后生效）'
+          :((s.backendModLoader||s.backendDynamicBR||s.modFiles)?'未完全生效（可重新开关一次修复）':'已关闭（原版校验）'));
+        parts.push('backend 补丁：'+((s.backendModLoader&&s.backendDynamicBR)?'已打':((s.backendModLoader||s.backendDynamicBR)?'不完整':'无')));
+        parts.push('模组文件：'+(s.modFiles?'有':'无'));
+        parts.push('config 启用：'+(s.enabled?'是':'否'));
+        if(s.externalPatch) parts.push('检测到非本工具打的补丁（关闭时不会乱删，请手动确认）');
+        if(s.error) parts.push('错误：'+s.error);
+        nlbMsg.textContent=parts.join(' · ');
+      }
+      return s;
+    }catch(e){ if(nlbMsg) nlbMsg.textContent='读取失败：'+(e&&e.message||e); return null; }
+  };
+  if(nlbBox) nlbBox.onchange=async()=>{
+    const on=!!nlbBox.checked;
+    nlbBox.disabled=true;
+    const old=nlbMsg?nlbMsg.textContent:'';
+    if(nlbMsg) nlbMsg.textContent=on?'正在开启（写 backend 补丁 + Mod/noloadoutbr + 启用）…':'正在关闭并还原…';
+    try{
+      const r=await post('/api/noloadoutbr',{on});
+      if(r&&r.ok) toast(esc(r.note||'已保存'),10000);
+      else toast('操作失败：'+esc((r&&r.error)||'未知错误'),14000);
+      await refreshNlb();
+    }catch(e){ toast('操作失败：'+esc(e&&e.message||e),14000); if(nlbMsg) nlbMsg.textContent=old; await refreshNlb(); }
+    nlbBox.disabled=false;
+  };
+  refreshNlb();
+
+  /* ---- aces 权限自动修复（重建脚本补丁 + 立即修复） ---- */
+  const acesMsg=$('#st_aces_msg');
+  const refreshAces=async()=>{
+    try{
+      const s=await api('/api/aces-fix');
+      const aces=s.aces||{};
+      const readable=Object.values(aces).filter(v=>v==='readable').length;
+      const total=Object.keys(aces).length;
+      const parts=['重建脚本补丁：'+(s.patched?'已注入':'未注入')];
+      if(total) parts.push('aces 可读：'+readable+'/'+total);
+      if(s.lastRepair&&s.lastRepair.result){
+        const fixed=Object.values(s.lastRepair.result).filter(v=>v==='readable'||v==='granted'||v==='reset').length;
+        parts.push('上次修复：'+fixed+' 个');
+      }
+      if(s.error) parts.push('错误：'+s.error);
+      if(acesMsg) acesMsg.textContent=parts.join(' · ');
+      return s;
+    }catch(e){ if(acesMsg) acesMsg.textContent='读取失败：'+(e&&e.message||e); return null; }
+  };
+  const acesAct=(btn,action,label)=>btn&&(btn.onclick=async()=>{
+    btn.disabled=true;
+    try{
+      const r=await post('/api/aces-fix',{action});
+      if(r&&r.ok) toast(label+'完成',9000);
+      else toast(label+'失败：'+esc((r&&r.error)||'未知错误'),14000);
+      await refreshAces();
+    }catch(e){ toast(label+'失败：'+esc(e&&e.message||e),14000); }
+    btn.disabled=false;
+  });
+  acesAct($('#st_aces_apply'),'apply','注入 aces 权限补丁');
+  acesAct($('#st_aces_restore'),'restore','还原 aces 权限补丁');
+  acesAct($('#st_aces_repair'),'repair','修复 aces 权限');
+  refreshAces();
 }
 $('#btnSettings').onclick=openSettingsDialog;
 

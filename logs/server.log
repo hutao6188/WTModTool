@@ -520,3 +520,95 @@ ConnectionAbortedError: [WinError 10053] 你的主机中的软件中止了一个
 2026-12-06 00:40:09,227 INFO 00:40:09 载具分类已就绪
 2026-12-06 00:40:09,263 INFO 00:40:09 缓存写入失败（不影响使用）：units：PermissionError(13, '另一个程序正在使用此文件，进程无法访问。')
 2026-12-06 00:40:36,437 INFO 00:40:36 载具分类已就绪
+2026-12-06 00:42:08,136 INFO 00:42:08 服务启动 http://127.0.0.1:8850  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 00:42:09,035 INFO 00:42:09 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 00:42:14,330 INFO 00:42:14 就绪：3890 台载具 / 3890 条索引，用时 6.2s
+2026-12-06 00:42:15,472 INFO 00:42:15 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-06 00:47:37,868 INFO 00:47:37 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 9 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 00:48:45,687 INFO 00:48:45 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 10 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 00:53:14,771 INFO 00:53:14 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 11 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 00:53:24,691 INFO 00:53:24 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 10 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 00:53:24,797 INFO 00:53:24 跨国复制：移除 mod_wt_cross_nation_ussr_t_90m_arena_m_germany（剩余 10 条；删 blk native/ussr_t_90m_arena_m.blk）
+2026-12-06 00:53:55,917 INFO 00:53:55 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 11 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 00:53:55,958 INFO 00:53:55 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 12 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 00:53:56,004 INFO 00:53:56 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 13 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 00:53:56,065 INFO 00:53:56 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 14 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 00:53:56,084 INFO 00:53:56 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 15 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 00:53:56,122 INFO 00:53:56 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 14 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 00:53:56,148 INFO 00:53:56 跨国复制：移除 mod_wt_cross_nation_ussr_t_90m_arena_m_usa（剩余 14 条；删 blk native/ussr_t_90m_arena_m.blk）
+2026-12-06 00:53:56,168 INFO 00:53:56 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 13 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 00:53:56,189 INFO 00:53:56 跨国复制：移除 mod_wt_cross_nation_j_10c_germany（剩余 13 条；删 blk 无）
+2026-12-06 00:53:56,229 INFO 00:53:56 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 12 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 00:53:56,251 INFO 00:53:56 跨国复制：移除 mod_wt_cross_nation_us_cruiser_atlanta_class_atl（剩余 12 条；删 blk native/us_cruiser_atlanta_class_atlanta.blk）
+2026-12-06 00:53:56,292 INFO 00:53:56 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 11 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 00:53:56,314 INFO 00:53:56 跨国复制：移除 mod_wt_cross_nation_us_m2a4_japan（剩余 11 条；删 blk native/us_m2a4.blk）
+2026-12-06 00:53:56,331 INFO 00:53:56 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 10 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 00:53:56,353 INFO 00:53:56 跨国复制：移除 mod_wt_cross_nation_us_m2a4_usa（剩余 10 条；删 blk 无）
+2026-12-06 00:55:05,389 INFO 00:55:05 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 11 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 00:59:35,646 INFO 00:59:35 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 12 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 00:59:35,917 INFO 00:59:35 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 13 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 00:59:36,007 INFO 00:59:36 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 14 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 00:59:36,100 INFO 00:59:36 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 15 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 00:59:36,190 INFO 00:59:36 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 16 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 00:59:37,063 INFO 00:59:37 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 17 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 00:59:37,157 INFO 00:59:37 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 18 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 00:59:37,248 INFO 00:59:37 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 19 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 00:59:37,345 INFO 00:59:37 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 18 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 00:59:37,370 INFO 00:59:37 跨国复制：移除 mod_wt_cross_nation_ussr_t_80uk_usa（剩余 18 条；删 blk native/ussr_t_80uk.blk）
+2026-12-06 00:59:37,408 INFO 00:59:37 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 17 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 00:59:37,428 INFO 00:59:37 跨国复制：移除 mod_wt_cross_nation_us_cruiser_atlanta_class_atl（剩余 17 条；删 blk native/us_cruiser_atlanta_class_atlanta.blk）
+2026-12-06 00:59:37,469 INFO 00:59:37 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 16 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 00:59:37,490 INFO 00:59:37 跨国复制：移除 mod_wt_cross_nation_mi_28nm_usa（剩余 16 条；删 blk native/mi_28nm.blk）
+2026-12-06 00:59:37,531 INFO 00:59:37 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 15 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 00:59:37,553 INFO 00:59:37 跨国复制：移除 mod_wt_cross_nation_a_10a_early_germany（剩余 15 条；删 blk native/a_10a_early.blk）
+2026-12-06 00:59:37,592 INFO 00:59:37 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 14 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 00:59:37,616 INFO 00:59:37 跨国复制：移除 mod_wt_cross_nation_ussr_t_80uk_ussr（剩余 14 条；删 blk 无）
+2026-12-06 00:59:37,633 INFO 00:59:37 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 13 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 00:59:37,654 INFO 00:59:37 跨国复制：移除 mod_wt_cross_nation_us_cruiser_atlanta_cla_usa_1（剩余 13 条；删 blk 无）
+2026-12-06 00:59:37,683 INFO 00:59:37 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 12 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 00:59:37,704 INFO 00:59:37 跨国复制：移除 mod_wt_cross_nation_mi_28nm_ussr（剩余 12 条；删 blk 无）
+2026-12-06 00:59:37,722 INFO 00:59:37 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 11 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 00:59:37,743 INFO 00:59:37 跨国复制：移除 mod_wt_cross_nation_a_10a_early_usa（剩余 11 条；删 blk 无）
+2026-12-06 01:00:35,270 INFO 01:00:35 启动失败：PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+2026-12-06 01:02:27,681 INFO 01:02:27 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 12 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 01:02:27,698 INFO 01:02:27 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 13 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 01:02:28,412 INFO 01:02:28 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 14 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 01:02:28,443 INFO 01:02:28 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 15 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 01:02:38,740 INFO 01:02:38 服务启动 http://127.0.0.1:8855  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 01:02:38,750 INFO 01:02:38 启动失败：PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+2026-12-06 01:03:19,711 INFO 01:03:19 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 12 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 01:03:19,799 INFO 01:03:19 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 13 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 01:03:20,587 INFO 01:03:20 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 14 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 01:03:21,338 INFO 01:03:21 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 15 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 01:03:22,212 INFO 01:03:22 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 16 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 01:03:22,983 INFO 01:03:22 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 17 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 01:03:23,857 INFO 01:03:23 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 18 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 01:03:24,626 INFO 01:03:24 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 19 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 01:03:37,914 INFO 01:03:37 跨国复制：mod_loader 探测 = 0.9.5+，按0.9.5+ 新格式写入 10 条（mod_loader 载具白名单含 techTreeBeside（0.9.5+ 新 schema），按新格式写）
+2026-12-06 01:03:37,937 INFO 01:03:37 跨国复制：移除 mod_wt_cross_nation_f_16c_block_52_aesa_ussr（剩余 10 条；删 blk native/f_16c_block_52_aesa.blk）
+2026-12-06 01:03:43,982 INFO 01:03:43 启动失败：PermissionError: [Errno 13] Permission denied: 'F:\\WarThunderOffline\\client\\aces.vromfs.bin'
+2026-12-06 01:06:28,489 INFO 01:06:28 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 01:06:33,801 INFO 01:06:33 就绪：3890 台载具 / 3890 条索引，用时 6.2s
+2026-12-06 01:06:49,784 INFO 01:06:49 服务启动 http://127.0.0.1:8850  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 01:06:50,645 INFO 01:06:50 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 01:06:55,916 INFO 01:06:55 就绪：3890 台载具 / 3890 条索引，用时 6.1s
+2026-12-06 01:08:01,352 INFO 01:08:01 载具分类已就绪
+2026-12-06 01:13:45,301 INFO 01:13:45 已开启「解除挂载权重限制」：backend 两处补丁 + Mod/noloadoutbr + config 启用；需重启游戏生效
+2026-12-06 01:13:45,794 INFO 01:13:45 已关闭「解除挂载权重限制」：backend 补丁已还原、Mod/noloadoutbr 已删除、config 已撤销
+2026-12-06 01:13:45,801 INFO 01:13:45 已给 tools/rebuild_mod_resources.py 注入 aces 权限自愈补丁（以后游戏重建资源不会再弄丢权限）
+2026-12-06 01:13:45,831 INFO 01:13:45 已给 tools/rebuild_mod_resources.py 注入 aces 权限自愈补丁（以后游戏重建资源不会再弄丢权限）
+2026-12-06 01:13:58,980 INFO 01:13:58 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 01:14:04,222 INFO 01:14:04 就绪：3890 台载具 / 3890 条索引，用时 6.1s
+2026-12-06 01:14:20,924 INFO 01:14:20 服务启动 http://127.0.0.1:8856  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 01:14:21,777 INFO 01:14:21 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 01:14:27,021 INFO 01:14:27 就绪：3890 台载具 / 3890 条索引，用时 6.1s
+2026-12-06 01:14:49,930 INFO 01:14:49 已开启「解除挂载权重限制」：backend 两处补丁 + Mod/noloadoutbr + config 启用；需重启游戏生效
+2026-12-06 01:14:53,232 INFO 01:14:53 已关闭「解除挂载权重限制」：backend 补丁已还原、Mod/noloadoutbr 已删除、config 已撤销
+2026-12-06 01:14:54,045 INFO 01:14:54 手动修复 aces 权限：{"F:\\WarThunderOffline\\client\\aces.vromfs.bin": "readable", "F:\\WarThunderOffline\\data\\client-base\\2.61.0.11\\aces.vromfs.bin": "readable"}
+2026-12-06 01:15:26,545 INFO 01:15:26 服务启动 http://127.0.0.1:8850  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 01:15:27,420 INFO 01:15:27 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 01:15:32,616 INFO 01:15:32 就绪：3890 台载具 / 3890 条索引，用时 6.1s
+2026-12-06 01:15:51,588 INFO 01:15:51 已开启「解除挂载权重限制」：backend 两处补丁 + Mod/noloadoutbr + config 启用；需重启游戏生效
+2026-12-06 01:15:52,318 INFO 01:15:52 已关闭「解除挂载权重限制」：backend 补丁已还原、Mod/noloadoutbr 已删除、config 已撤销
+2026-12-06 01:16:08,205 INFO 01:16:08 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 01:16:13,568 INFO 01:16:13 就绪：3890 台载具 / 3890 条索引，用时 6.2s
