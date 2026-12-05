@@ -1270,7 +1270,7 @@ html.dark .ammo-card:hover{background:var(--color-bg-surface)}
 </head>
 <body>
 <script>
-window.__WTV='v3.5.6';
+window.__WTV='v3.5.7';
 /* 把 JS 报错直接显示在页面上（排查用，不影响正常使用） */
 (function(){
   function show(msg){
@@ -1295,7 +1295,7 @@ window.__WTV='v3.5.6';
   <!-- ===== 第一行：浏览区（品牌 | 浏览 | 工具 | 声明）===== -->
   <div class="hdr-row hdr-main" role="group" aria-label="顶栏浏览区">
     <div class="hdr-grp">
-      <h1>WT 改模工具 <span class="badge">v3.5.6</span></h1>
+      <h1>WT 改模工具 <span class="badge">v3.5.7</span></h1>
       <span id="st" class="badge warn">连接中…</span>
       <span id="cnt" class="badge"></span>
     </div>
@@ -10737,12 +10737,36 @@ $('#btnBackups').onclick=async()=>{
    「上一页 / 下一页」按版本翻页，翻页自动收起详情并回到顶部。
    数据按 新 → 旧 排；正文沿用原来的 .changelog h4 / h5 / ul 结构，详情里的表格用 .cld-body table。 */
 const CHANGELOG_PAGES=[
-  {v:'v3.5.6', body:`
-    <h4>v3.5.6 · 2026-12-05 <span class="tag ok">最新</span></h4>
+  {v:'v3.5.7', body:`
+    <h4>v3.5.7 · 2026-12-06 <span class="tag ok">最新</span></h4>
     <div class="announce">
       <p class="announce-t">【更新通告】</p>
-      <p>本次更新集中在 <b>界面、操作逻辑与响应速度</b> 三块：整理 4 处重复入口、重做 3D 筛选交互、修掉 8 个操作层面的问题。</p>
+      <p>本次为<b>问题修复版本</b>：修正陆战载具、舰船、设备注入与界面状态相关问题；同时保留此前的界面与操作改版内容（见下）。</p>
     </div>
+    <h5>问题修复（2026-12-06）</h5>
+    <h5 class="cld-sub">1. 陆战载具</h5>
+    <ul>
+      <li>修复部分坦克装甲材质与结构强度显示为空的问题（涉及约 2.4 万处）。</li>
+      <li>修复部分坦克烟雾弹被误判为「无抛射烟雾弹」的问题（21 台）。</li>
+      <li>修复附加装甲部件未显示的问题（843 台，约 4500 处）。</li>
+      <li>修正「极速」字段含义，避免误以为调高即可提速。</li>
+    </ul>
+    <h5 class="cld-sub">2. 舰船</h5>
+    <ul>
+      <li><b>补齐舰船鱼雷、水雷、深水炸弹、迫击炮与反潜火箭的显示</b>（此前整类缺失）：这些武器在 <code>units/ships/weaponPresets/*.blk</code> 的 Weapon 条目里，按 triggerGroup 归入「鱼雷 / 水雷 / 深弹 / 迫击炮 / 火箭」，多个预设变体自动去重。</li>
+      <li>从载具列表中移除残骸与装饰物等非载具条目（此前点开报 404）。</li>
+    </ul>
+    <h5 class="cld-sub">3. 设备注入</h5>
+    <ul>
+      <li>修复设备取消勾选后残留、误删原厂设备的问题；原厂设备标记为「原厂」并可一键恢复。</li>
+    </ul>
+    <h5 class="cld-sub">4. 界面状态</h5>
+    <ul>
+      <li>修复保存失败时未保存的修改被丢弃的问题。</li>
+      <li>修复快速切换载具时显示与修改目标不一致的问题。</li>
+      <li>修复快速连点载具时缓存串数据的问题。</li>
+      <li>修复修改计数重复累计、装机后界面缓存未刷新、部分读取失败无提示等问题。</li>
+    </ul>
     <h5 class="notice-red">一、重要提示：后续更新以 0.9.5+ 为主</h5>
     <ul class="notice-red">
       <li>后续版本的适配与新功能以 <b>0.9.5+（WOP 0.9.5+ / 引擎 2.61.0.11）</b>为主要适配目标。</li>
@@ -10796,9 +10820,27 @@ const CHANGELOG_PAGES=[
       <li>作者：爱发电-无名氏　|　支持：<a href="https://ifdian.net/a/WarThunder_free_mod" target="_blank" rel="noopener">ifdian.net/a/WarThunder_free_mod</a></li>
       <li>仅限本地离线环境使用，请勿用于联机对战。</li>
     </ul>
-    <p class="sign">发布：爱发电-无名氏 · 2026-12-05</p>
+    <p class="sign">发布：爱发电-无名氏 · 2026-12-06</p>
   `, detail:`
-    <h5>一、新增功能</h5>
+    <h5>v3.5.7 问题修复（2026-12-06）</h5>
+    <h5 class="cld-sub">陆战载具</h5>
+    <ul>
+      <li>修复部分坦克装甲材质与结构强度显示为空（约 2.4 万处）。</li>
+      <li>修复部分坦克烟雾弹被误判为「无抛射烟雾弹」（21 台）。</li>
+      <li>修复附加装甲部件未显示（843 台，约 4500 处）。</li>
+      <li>修正「极速」字段含义。</li>
+    </ul>
+    <h5 class="cld-sub">舰船</h5>
+    <ul>
+      <li>补齐鱼雷、水雷、深水炸弹、迫击炮与反潜火箭的显示：解析 <code>units/ships/weaponPresets/*.blk</code> 的 <code>Weapon</code> 条目，按 <code>triggerGroup</code> 归入「鱼雷 / 水雷 / 深弹 / 迫击炮 / 火箭」；同一物理发射器在多个预设变体里只计一次。</li>
+      <li>从载具列表移除残骸与装饰物（debris / fishboat / buoy / giftbox）等非载具条目，修复点开报错。</li>
+    </ul>
+    <h5 class="cld-sub">设备注入 / 界面状态</h5>
+    <ul>
+      <li>修复取消勾选设备后残留、误删原厂设备；原厂设备可一键恢复。</li>
+      <li>修复保存失败时修改被丢弃、快速切车显示不一致、连点缓存串数据、修改计数重复累计、装机后缓存未刷新等状态问题。</li>
+    </ul>
+    <h5>一、新增功能（此前版本）</h5>
     <h5 class="cld-sub">1. 待改动预览与逐条撤销</h5>
     <ul>
       <li>顶栏「已改 N 项」改为可点击入口，打开本次所有待写入改动的明细：逐条显示「字段路径 · 原值 → 新值 · 所属载具」。</li>
