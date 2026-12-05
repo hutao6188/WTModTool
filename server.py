@@ -315,6 +315,10 @@ def _validate_change(ch):
     warn_fields = []
 
     def _warn(field, val, where):
+        # 钢针字段有专用硬校验（_kind_dart_pen：范围 + L/D 组合），不走通用软提醒；
+        # 否则会被通用 "speed 0~300" 之类的粗糙区间误报（钢针初速 1385~1980 m/s）。
+        if str(ch.get("kind") or "") == "dart_pen":
+            return
         spec = FIELD_RANGES.get(str(field))
         if not spec:
             return
@@ -386,14 +390,34 @@ def _fmt(x):
 
 # ---- 钢针（APFSDS）Lanz-Odermatt 穿深模型 ----
 # 关键结论（_research_apfsds.md）：钢针（apds_fs_*）用 lanzOdermatt* 字段，普通 AP 用德马尔
-# （demarre*），两者**互斥**。LO 公式里没有质量项，mass / caliber 不影响钢针穿深；
-# 真正的三个旋钮是 workingLength（主）/ 密度+材质 / speed。
+# （demarre*），两者**互斥**。LO 公式里没有质量项：mass / caliber（火炮口径）不参与穿深；
+# 但 **damageCaliber（杆径）参与** —— 它就是 L/D 里的 D，改它会改变 FirstChunk。
+# 真正的旋钮：workingLength（主）/ 杆径 D / 材质密度 / speed。
 #   P = C·L·FirstChunk·√(ρp/7850)·exp(-K/(ρp·v²))，FirstChunk = 1/tanh(0.283+0.0656·L/D)
 #   C=0.99、K=2.47e10 是研究员用 5 个游戏内实测点反解的校准值（误差 <0.5%）。
 LO_MATERIAL_DENSITY = {"tungsten": 17500.0, "depletedUranium": 18600.0, "steel": 7760.0}
 LO_MATERIAL_CN = {"tungsten": "钨", "depletedUranium": "贫铀", "steel": "钢"}
 LO_C, LO_K = 0.99, 2.47e10
-LO_MAX_WORKING_LENGTH = 5000.0   # 写回合理上限（实测 100~685mm；1500+ 已是模型外推）
+
+# **硬性写回范围**（超出直接拒绝，不是建议值）。这是「开炮闪退」的护栏：
+# 库内实测：L 100~685mm、D 9~44mm、v 1385~1980m/s、L/D≈9~30。
+# 旧版只卡 10~5000mm / 100~3000m/s，玩家把 L 写成 4370、v 写成 3000（L/D=156）也能装进游戏；
+# 这种远超原厂数据的弹丸一旦被开火使用，弹道/穿深计算会拿到极端值（闪退常见诱因）。
+# 现在按「原厂数据 ± 少量余量」硬卡，超界直接报错、一个字段都不写。
+LO_WL_MIN, LO_WL_MAX = 20.0, 1200.0         # workingLength（mm）
+LO_D_MIN_MM, LO_D_MAX_MM = 5.0, 60.0        # 杆径 damageCaliber（mm）
+LO_LD_MIN, LO_LD_MAX = 5.0, 45.0            # 长径比 L/D
+LO_SPEED_MIN, LO_SPEED_MAX = 100.0, 2200.0  # 初速（m/s）
+LO_DENSITY_STANDARD = tuple(sorted(set(LO_MATERIAL_DENSITY.values())))
+LO_LIMITS = {
+    "workingLength": [LO_WL_MIN, LO_WL_MAX],
+    "D": [LO_D_MIN_MM, LO_D_MAX_MM],
+    "ld": [LO_LD_MIN, LO_LD_MAX],
+    "speed": [LO_SPEED_MIN, LO_SPEED_MAX],
+    "density": list(LO_DENSITY_STANDARD),
+    "materialDensity": dict(LO_MATERIAL_DENSITY),
+}
+LO_MAX_WORKING_LENGTH = LO_WL_MAX   # 兼容旧引用
 
 
 def lo_penetration(L_mm, D_mm, rho, v_mps, C=LO_C, K=LO_K):
@@ -1557,6 +1581,7 @@ class Store:
         self._avionics_air = None   # 飞机实际用到的雷达/RWR stem 集合
         self._air_cm_meta = None    # 飞机 ECM/IRCM kit 目录 {stem: {type,name}}（gamedata/counterMeasures/*.blk）
         self._aps_donors = None     # APS 母体源块 {donor: {tree, aps, dmg_parts}}（深拷贝素材）
+        self._guidance_donors = None  # 制导结构母体 {gt: guidance 块 dict}（改制导方式整体换结构用）
         self.warmup = {}            # 后台预热任务状态：{key: "running"|"done"|"failed"}（给前端读取进程条）
         self.lock = threading.RLock()
         # 待改动明细（/api/pending）：按「文件」缓存的逐字段 diff 结果。
@@ -4772,11 +4797,24 @@ class Store:
                 ld = round(float(L) / float(D), 3)     # 长径比 L/D（钢针穿深的一阶变量）
         except (TypeError, ValueError):
             ld = None
+        # 当前值是否已经超出安全范围（老版本/别的工具写进去的脏数据也能标出来，提示玩家修复）
+        unsafe = []
+
+        def _chk_out(name, val, lo, hi):
+            if isinstance(val, (int, float)) and not (lo <= float(val) <= hi):
+                unsafe.append(name)
+
+        _chk_out("L", L, LO_WL_MIN, LO_WL_MAX)
+        _chk_out("D", D, LO_D_MIN_MM, LO_D_MAX_MM)
+        _chk_out("L/D", ld, LO_LD_MIN, LO_LD_MAX)
+        _chk_out("v", speed, LO_SPEED_MIN, LO_SPEED_MAX)
+        if isinstance(rho, (int, float)) and not any(abs(float(rho) - x) < 1e-6 for x in LO_DENSITY_STANDARD):
+            unsafe.append("ρ")
         return {"workingLength": L, "density": rho, "material": mat,
                 "materialCn": LO_MATERIAL_CN.get(mat, mat),
                 "brinell": W.num_plain(W.gv(kin, "lanzOdermattBrinellHardnessNumber")),
                 "damageCaliber": dc, "ballisticCaliber": bc, "D": D, "ld": ld,
-                "speed": speed,
+                "speed": speed, "unsafe": unsafe,
                 "penetration": None if p is None else round(p, 1),
                 "damagePath": path}
 
@@ -4812,6 +4850,8 @@ class Store:
         detail = {
             "path": grel, "exists": True, "category": cat,
             "categoryCn": W.WEAPON_CATEGORY_CN.get(cat, cat),
+            "role": W.weapon_purpose(cat),
+            "roleCn": W.WEAPON_PURPOSE_CN.get(W.weapon_purpose(cat), ""),
             "rocket": W.rocket_summary(rnode) if rnode is not None else None,
             "bomb": W.bomb_summary(bnode) if bnode is not None else None,
             "stats": {k: W.num_plain(W.gv(gun, k)) for k in
@@ -5766,23 +5806,30 @@ class Store:
         # 钢针清单（给「钢针修改器」区块）：只收 damage/kinetic 带 lanzOdermatt* 的弹。
         # weight = 写回时 bullet 节点的路径（默认弹链 'bullet'，具名 section '弹链名/bullet'），
         # 同时带上 blk/belt/index 让写回不依赖路径字符串（多弹位的炮也能定位）。
+        # **active 是关键**：共享炮文件里常有多条**同名**钢针弹链（如 ZTZ99A 的
+        # 125mm_china_APDS_FS 与 USSR_APDS_FS 都叫 125mm_125_1），只有 wpcost/config/modifications
+        # 登记过的那条才会进游戏弹药列表；改没登记的那条 = 改了不生效（玩家反馈的根因）。
         darts = []
         for w in out:
             for b in w["belts"]:
                 for bl in b["bullets"]:
                     if not bl.get("dart"):
                         continue
+                    active = bool(b["kind"] == "default" or b.get("registered"))
                     darts.append({
                         "unit": unit, "name": self.unit_name(unit),
                         "blk": w["path"] or w["blk"], "belt": b["id"], "kind": b["kind"],
                         "index": bl["i"], "weight": "bullet" if b["kind"] == "default"
                                   else f"{b['id']}/bullet",
                         "bulletName": bl["bulletName"], "bulletType": bl["bulletType"],
+                        "registered": bool(b.get("registered")), "modKey": b.get("modKey"),
+                        "canAdd": bool(b.get("canAdd")), "active": active,
                         **bl["dart"],
                     })
         return {"unit": unit, "name": self.unit_name(unit), "kind": kind, "blk": rel,
                 "weapons": out, "cannons": cannons, "hardpoints": hardpoints,
                 "countermeasures": countermeasures, "darts": darts,
+                "dartLimits": LO_LIMITS,
                 "wpcostKey": wkey, "mods": mods, "weaponPresets": wpreset,
                 "lang": {"file": W.LANG_WEAPONRY}}
 
@@ -6120,7 +6167,7 @@ class Store:
         else:
             eff_kind = kind
         tree = self.aces.load(rel)
-        groups = DEV.report(tree, eff_kind)
+        groups = DEV.report(tree, eff_kind, self.aces)
         note_kind = "air" if eff_kind in ("air", "helicopter") else eff_kind
         return {"unit": unit, "name": self.unit_name(unit), "kind": eff_kind,
                 "blk": rel, "groups": groups, "note": DEV.DEVICE_NOTES.get(note_kind, "")}
@@ -6242,6 +6289,31 @@ class Store:
                 except Exception as e:
                     donors[did] = {"error": str(e)}
             self._aps_donors = donors
+
+    def _ensure_guidance_donors(self):
+        """惰性取「制导结构母体」的 guidance 块（改制导方式整体换结构用）。
+
+        saclos→线控(TOW) / laser→激光(地狱火) / optical→光学红外(AIM-9L) / radar→雷达(AIM-120C-7)。
+        """
+        if self._guidance_donors is not None:
+            return
+        with self.lock:
+            if self._guidance_donors is not None:
+                return
+            donors = {}
+            for gt, rel in (("saclos", "gamedata/weapons/rocketguns/us_127mm_tow.blk"),
+                            ("laser", "gamedata/weapons/rocketguns/us_hellfire_agm_114_k.blk"),
+                            ("optical", "gamedata/weapons/rocketguns/us_aim9l_sidewinder.blk"),
+                            ("radar", "gamedata/weapons/rocketguns/us_aim_120c_7.blk")):
+                try:
+                    act = self.aces.resolve(rel)
+                    t = self.aces.load(act)
+                    r = W.rocket_of(t)
+                    gd = W.first(r, "guidance") if isinstance(r, dict) else None
+                    donors[gt] = {"guidance": gd, "rel": act}
+                except Exception as e:
+                    donors[gt] = {"error": str(e)}
+            self._guidance_donors = donors
 
     def _aps_copy(self, tree, donor_id):
         """把母体的 ActiveProtectionSystem 块 + aps_shields/sensors/launchers DamageParts
@@ -6735,6 +6807,9 @@ class Store:
         "rocket": "_kind_rocket",
         "bomb": "_kind_bomb",
         "seeker": "_kind_seeker",
+        "seeker_detail": "_kind_seeker_detail",
+        "guidance_convert": "_kind_guidance_convert",
+        "revert_weapon": "_kind_revert_weapon",
         "container_dragcx": "_kind_container_dragcx",
         "ref_weapon_dragcx": "_kind_ref_weapon_dragcx",
         "countermeasure": "_kind_countermeasure",
@@ -6763,7 +6838,24 @@ class Store:
         "devices": "_kind_devices",
         "avionics": "_kind_avionics",
         "cm_kit": "_kind_cm_kit",
+        "radar_field": "_kind_radar_field",
     }
+
+    def _kind_radar_field(self, ch):
+        """雷达参数：改的是**全局共享**的 gamedata/sensors/<雷达>.blk（不是载具 blk）。
+
+        雷达真正生效的参数（搜索距离/功率/频段/扫描周期/距离档/测距范围…）都在引用的
+        sensor blk 里；载具 blk 只有一条 `sensors` 引用。所以这里改 sensor 成员，
+        所有用同一雷达的载具一起变（界面已提示）。
+        """
+        field = str(ch.get("field") or "")
+        if not field:
+            raise KeyError("缺少 field（雷达参数 id）")
+        _, t = self._unit_tree(ch["unit"])
+        r = DEV.set_radar_field(t, self.aces, field, ch.get("value"))
+        rel_s = r["blk"]
+        self.aces.put(rel_s, self.aces.load(rel_s))
+        return r
 
     def _apply_one(self, kind, ch):
         """按 kind 分发到对应 _kind_<x> 方法（P1-1 拆分；每条分支的代码原样搬过去，语义零变化）。"""
@@ -7396,30 +7488,83 @@ class Store:
         self.aces.put(rel, gun)
         return {"blk": rel, "belt": ch["belt"], "index": idx}
 
+    def _dart_active(self, unit, belt_id):
+        """这发钢针在本车游戏里是否真的可用：默认弹链，或 wpcost 登记了该弹链对应的改装件。
+
+        返回 True / False / None（None = 判断不了，比如没给 unit / 本车没有 wpcost）。
+        这是「改了不生效」的根治点：共享炮文件里常有多条**同名**钢针弹链，只有
+        wpcost/config/modifications 登记过的那条才会进游戏弹药列表，改另一条等于没改。
+        """
+        if not unit or not belt_id:
+            return None
+        if str(belt_id) == "<default>":
+            return True                 # 顶层默认弹链 = 主弹种，游戏一定会加载
+        wkey = self.wpcost_key(unit)
+        if not wkey:
+            return None
+        try:
+            wc = self.char.load(W.WPC)
+            node = W.first(wc, wkey)
+            mods = W.first(node, "modifications")
+            if not isinstance(mods, dict):
+                return False
+            keys = list(self._ammo_def_map()["belt2keys"].get(str(belt_id), []))
+            if str(belt_id) not in keys:
+                keys.append(str(belt_id))
+            return any(W.first(mods, k) is not None for k in keys)
+        except Exception:
+            return None
+
+    def _dart_inactive_msg(self, unit, gun, belt_id, bn):
+        """「这发弹游戏里不会用」的报错文案：指出同名牌里真正已登记的那一发。"""
+        name = W.gvt(bn, "bulletName") or ""
+        alt = []
+        for b in W.gun_belts(gun):
+            if str(b["id"]) == str(belt_id):
+                continue
+            if not any((W.gvt(x, "bulletName") or "") == name for x in b["bullets"]):
+                continue
+            if self._dart_active(unit, b["id"]) is True:
+                alt.append(str(b["id"]))
+        msg = (f"这发钢针所在的弹链「{belt_id}」没有登记进本车 wpcost 弹药表，"
+               f"游戏里根本不会出现 —— 改了也不会生效。")
+        if alt:
+            msg += " 游戏里真正在用的同名钢针在弹链「" + "、".join(alt) + "」，请改那一发。"
+        else:
+            msg += "（可以到「弹药」页把这发弹加入本车后再改。）"
+        return msg
+
     def _kind_dart_pen(self, ch):
         """钢针（APFSDS）穿深写回：只写 Lanz-Odermatt 分支的弹，绝不补写 demarre*。
 
-        payload: {unit, blk, weight:'bullet' 或 '弹链/bullet', workingLength, density,
-                  material, speed, belt?, index?}
-        写点：bullet/damage/kinetic/{lanzOdermattWorkingLength, lanzOdermattDensity,
-        lanzOdermattMaterial} + bullet/speed（初速）。mass / caliber / damageCaliber
-        不参与 LO 公式，这里刻意不动它们。材质变了且没显式给密度 → 按标准密度同步，
-        避免「材质=钢、密度=17500」这种不自洽数据。
+        payload: {unit, blk, belt?, index?, weight?, workingLength?, damageCaliber?,
+                  density?, material?, speed?, allowInactive?}
+        真实写点（注意 damageCaliber 在 bullet 顶层，**不在** damage/ 下）：
+          - bullet/damage/kinetic/lanzOdermattWorkingLength  （L，mm，主旋钮）
+          - bullet/damage/kinetic/lanzOdermattDensity        （ρp，kg/m³，只取标准密度）
+          - bullet/damage/kinetic/lanzOdermattMaterial       （tungsten / depletedUranium / steel）
+          - bullet/speed                                     （初速，m/s）
+          - bullet/damageCaliber + bullet/ballisticCaliber   （杆径 D，m；钢针上两者恒等，必须同步）
+        LO 公式里 **没有质量项**：mass / caliber（火炮口径）不参与，刻意不动；
+        但 **damageCaliber（杆径）参与** —— 它就是 L/D 里的 D，改它会改变 FirstChunk。
+        所有字段先解析、硬校验（范围 + L/D 组合）通过后才写；越界直接报错，绝不半写。
+        只允许改「游戏里真的会出现」的弹链（默认弹链或 wpcost 已登记），否则改了不生效。
         """
         rel, gun = self._gun(ch["blk"])
+        # ── 0) 定位目标 bullet + 弹链 id
         if ch.get("belt"):
-            belt = self._belt(gun, ch["belt"])
+            belt_id = str(ch["belt"])
+            belt = self._belt(gun, belt_id)
             idx = int(ch.get("index") or 0)
             if idx < 0 or idx >= len(belt["bullets"]):
                 raise KeyError("弹序号越界")
             bn = belt["bullets"][idx]
         else:
             weight = str(ch.get("weight") or "bullet").strip()
+            segs = [s.strip() for s in weight.split("/") if s.strip()]
+            belt_id = "<default>" if len(segs) <= 1 else segs[0]
             node = gun
-            for seg in weight.split("/"):
-                seg = seg.strip()
-                if not seg:
-                    continue
+            for seg in segs:
                 node = W.first(node, seg)
                 if not isinstance(node, dict):
                     raise KeyError(f"找不到 bullet 节点：{weight}")
@@ -7430,9 +7575,12 @@ class Store:
         kin = W.first(dmg, "kinetic") if isinstance(dmg, dict) else None
         if not isinstance(kin, dict) or W.first(kin, "lanzOdermattWorkingLength") is None:
             raise KeyError("这一发没有 lanzOdermatt* 字段（不是钢针 / 引擎走德马尔分支），拒绝写入")
-        wrote = []
+        # ── 1) 「游戏里会不会用这发弹」——改死弹链是玩家反馈「不生效」的根因
+        active = self._dart_active(ch.get("unit"), belt_id)
+        if active is False and not ch.get("allowInactive"):
+            raise ValueError(self._dart_inactive_msg(ch.get("unit"), gun, belt_id, bn))
+        # ── 2) 解析 + 硬校验（全部通过才写，任何一项越界就整体拒绝）
         def _num(key, cn):
-            """取一个数值字段：空 → None；非数字 → 中文报错（别把 Python 异常直接抛给前端）。"""
             raw = ch.get(key)
             if raw in (None, ""):
                 return None
@@ -7440,45 +7588,90 @@ class Store:
                 return float(raw)
             except (TypeError, ValueError):
                 raise ValueError(f"{cn} 不是有效数值：{raw!r}")
-        # ── 1) 先解析 + 校验全部入参（任何一项不合法就整体拒绝，绝不留下半写状态）
+        cur_L = W.num_plain(W.gv(kin, "lanzOdermattWorkingLength"))
+        cur_rho = W.num_plain(W.gv(kin, "lanzOdermattDensity"))
+        cur_mat = W.gvt(kin, "lanzOdermattMaterial") or ""
+        cur_v = W.num_plain(W.gv(bn, "speed"))
+        cur_dc = W.num_plain(W.gv(bn, "damageCaliber"))
+        cur_Dmm = float(cur_dc) * 1000.0 if isinstance(cur_dc, (int, float)) else None
         mat = str(ch.get("material") or "").strip()
         if mat and mat not in LO_MATERIAL_DENSITY:
             raise ValueError("材质只能是 " + " / ".join(LO_MATERIAL_DENSITY) + f"（收到 {mat}）")
-        rho = _num("density", "密度")
-        if rho is not None and not (1000.0 <= rho <= 25000.0):
-            raise ValueError(f"密度 {rho:g} 超出合理范围（1000~25000 kg/m³）")
         L = _num("workingLength", "工作长度")
-        if L is not None and not (10.0 <= L <= LO_MAX_WORKING_LENGTH):
-            raise ValueError(f"工作长度 {L:g} 超出合理范围（10~{LO_MAX_WORKING_LENGTH:g} mm）")
+        if L is not None and not (LO_WL_MIN <= L <= LO_WL_MAX):
+            raise ValueError(f"工作杆长 {L:g} mm 超出安全范围 {LO_WL_MIN:g}~{LO_WL_MAX:g}"
+                             f"（库内实测 100~685；改太大游戏内会异常）")
+        Dmm = _num("damageCaliber", "杆径")
+        if Dmm is not None and not (LO_D_MIN_MM <= Dmm <= LO_D_MAX_MM):
+            raise ValueError(f"杆径 {Dmm:g} mm 超出安全范围 {LO_D_MIN_MM:g}~{LO_D_MAX_MM:g}"
+                             f"（库内实测 9~44）")
+        bore = W.num_plain(W.gv(bn, "caliber"))
+        if (Dmm is not None and isinstance(bore, (int, float)) and bore > 0
+                and Dmm > float(bore) * 1000.0):
+            raise ValueError(f"杆径 {Dmm:g} mm 不能大于火炮口径 {float(bore) * 1000:g} mm")
         v = _num("speed", "初速")
-        if v is not None and not (100.0 <= v <= 3000.0):
-            raise ValueError(f"初速 {v:g} 超出合理范围（100~3000 m/s）")
-        if not mat and rho is None and L is None and v is None:
-            raise KeyError("没有任何可写字段（workingLength/density/material/speed 全为空）")
-        old_mat = W.gvt(kin, "lanzOdermattMaterial") or ""
-        if mat and old_mat != mat and rho is None:
-            rho = LO_MATERIAL_DENSITY[mat]   # 材质切换 → 密度跟随标准值（保持自洽）
-        # ── 2) 落地写入
-        if mat:
+        if v is not None and not (LO_SPEED_MIN <= v <= LO_SPEED_MAX):
+            raise ValueError(f"初速 {v:g} m/s 超出安全范围 {LO_SPEED_MIN:g}~{LO_SPEED_MAX:g}"
+                             f"（库内实测 1385~1980；太快会让弹道/物理算异常甚至闪退）")
+        # 密度：没改就原样允许（兼容库外 17550 这类现成值）；改了只能是三档标准值且与材质一致
+        rho = _num("density", "密度")
+        rho_changed = (rho is not None and not (
+            isinstance(cur_rho, (int, float)) and abs(rho - float(cur_rho)) < 1e-6))
+        if rho_changed and not any(abs(rho - x) < 1e-6 for x in LO_DENSITY_STANDARD):
+            raise ValueError("密度只能填标准值 7760（钢）/ 17500（钨）/ 18600（贫铀）"
+                             "—— 非标准密度在游戏里没有意义")
+        if rho_changed and mat and abs(rho - LO_MATERIAL_DENSITY[mat]) > 1e-6:
+            raise ValueError("密度与材质不匹配：钢 7760 / 钨 17500 / 贫铀 18600")
+        # 材质切换 → 密度自动跟随标准值（前端已联动；后端再兜一次，保证不自洽数据进不了包）
+        if mat and mat != cur_mat and not rho_changed:
+            rho = LO_MATERIAL_DENSITY[mat]
+            rho_changed = True
+        # L/D 组合硬校验（用「这次之后」的最终 L / D）
+        final_L = L if L is not None else cur_L
+        final_D = Dmm if Dmm is not None else cur_Dmm
+        if (isinstance(final_L, (int, float)) and isinstance(final_D, (int, float))
+                and float(final_L) > 0 and float(final_D) > 0):
+            ld = float(final_L) / float(final_D)
+            if not (LO_LD_MIN <= ld <= LO_LD_MAX):
+                raise ValueError(f"长径比 L/D = {ld:.1f} 超出安全范围 {LO_LD_MIN:g}~{LO_LD_MAX:g}"
+                                 f"（L={final_L:g}mm / D={final_D:g}mm；库内实测约 9~30）")
+        if mat is None and rho is None and L is None and Dmm is None and v is None:
+            raise KeyError("没有任何可写字段（workingLength / damageCaliber / density / material / speed 全为空）")
+        # ── 3) 只写「真的变了」的字段（避免无谓地重写整段数据）
+        wrote = []
+        if mat and mat != cur_mat:
             W.set_str(kin, "lanzOdermattMaterial", mat)
             wrote.append(f"material={mat}")
+            has_bhn = W.first(kin, "lanzOdermattBrinellHardnessNumber") is not None
             # 钢杆才写布氏硬度（全库 9 条 steel 全部 BHN=500；钨/铀杆不该有该字段）
-            if mat == "steel" and W.first(kin, "lanzOdermattBrinellHardnessNumber") is None:
+            if mat == "steel" and not has_bhn:
                 W.set_float(kin, "lanzOdermattBrinellHardnessNumber", 500.0)
                 wrote.append("brinell=500")
-        if rho is not None:
+            elif mat != "steel" and has_bhn:
+                # 从钢切回钨/铀：把钢杆专用的 BHN 删掉，避免留下「钨杆带 BHN」的不自洽数据
+                kin.pop(Name.of("lanzOdermattBrinellHardnessNumber"), None)
+                wrote.append("brinell=removed")
+        if rho is not None and rho_changed:
             W.set_float(kin, "lanzOdermattDensity", rho)
             wrote.append(f"density={rho:g}")
-        if L is not None:
+        if L is not None and (not isinstance(cur_L, (int, float)) or abs(L - float(cur_L)) > 1e-6):
             W.set_float(kin, "lanzOdermattWorkingLength", L)
             wrote.append(f"workingLength={L:g}")
-        if v is not None:
+        if Dmm is not None and (cur_Dmm is None or abs(Dmm - cur_Dmm) > 1e-6):
+            Dm = Dmm / 1000.0
+            W.set_float(bn, "damageCaliber", Dm)
+            W.set_float(bn, "ballisticCaliber", Dm)      # 钢针上两者恒等，不同步会让弹道口径对不上
+            wrote.append(f"damageCaliber={Dmm:g}mm")
+        if v is not None and (not isinstance(cur_v, (int, float)) or abs(v - float(cur_v)) > 1e-6):
             W.set_float(bn, "speed", v)
             wrote.append(f"speed={v:g}")
         if not wrote:
-            raise KeyError("没有任何可写字段（workingLength/density/material/speed 全为空）")
+            # 幂等：数值与当前完全一致 → 不算失败，前端提示「没有变化」即可
+            return {"blk": rel, "belt": belt_id, "wrote": [], "nochange": True,
+                    "active": active, "dart": self._dart_info(bn)}
         self.aces.put(rel, gun)
-        return {"blk": rel, "wrote": wrote, "dart": self._dart_info(bn)}
+        return {"blk": rel, "belt": belt_id, "wrote": wrote, "active": active,
+                "dart": self._dart_info(bn)}
 
     def _kind_bullet_mult(self, ch):
         """整条弹链（或整门炮）按倍数放大：装药 / mass / 破片 countPortion。"""
@@ -7942,6 +8135,74 @@ class Store:
         if tw:
             out["twins"] = tw
         return out
+
+    def _kind_guidance_convert(self, ch):
+        """改制导方式（整体结构转换）：线控(saclos)↔激光(laser)/光学(optical)/雷达(radar)。
+        玩家实测教训：只改 guidanceType 字符串、不动 guidance 结构 → 游戏拿不到对应 seeker
+        → 无法锁定 → 拒绝发射。所以这里保留 guidance 顶层标量、删旧结构块、从母体深拷贝
+        新结构块、改 guidanceType。带 <name>_default 副本镜像。"""
+        rel, gun = self._gun(ch["blk"])
+        twins = self._twin_weapon_rels(rel)
+        rnode = W.rocket_of(gun)
+        if rnode is None:
+            raise KeyError(f"{ch['blk']} 没有 rocket 块（不是导弹/火箭）")
+        target = str(ch.get("to") or ch.get("guidanceType") or "").strip()
+        if not target:
+            raise KeyError("缺少目标制导方式 to（saclos/laser/optical/radar）")
+        self._ensure_guidance_donors()
+        d = self._guidance_donors.get(target) or {}
+        donor_gd = d.get("guidance")
+        if not isinstance(donor_gd, dict):
+            raise KeyError(f"制导类型 {target} 缺母体结构：{d.get('error') or '未知'}（只支持 saclos/laser/optical/radar）")
+        wrote = W.guidance_convert(rnode, target, donor_gd)
+        self.aces.put(rel, gun)
+        tw = self._mirror_weapon_edit(
+            twins,
+            lambda t, _p: (W.guidance_convert(W.rocket_of(t), target, donor_gd)
+                           if W.rocket_of(t) is not None else None),
+            None, "guidance_convert")
+        out = {"blk": rel, "wrote": wrote, "guidanceType": target}
+        if tw:
+            out["twins"] = tw
+        if target == "laser":
+            out["warning"] = ("激光制导必须搭配载具的激光指示器/照射吊舱，否则无法锁定、"
+                              "导弹打不出去；请确认载具有激光指示能力。")
+        return out
+
+    def _kind_seeker_detail(self, ch):
+        """导引头细化：按 seeker 类型（雷达/红外/电视/激光/惯导）编辑 guidance 块里的
+        具体字段（点分路径，只改叶子，不换 seeker 块）。带 <name>_default 副本镜像。"""
+        rel, gun = self._gun(ch["blk"])
+        twins = self._twin_weapon_rels(rel)
+        rnode = W.rocket_of(gun)
+        if rnode is None:
+            raise KeyError(f"{ch['blk']} 没有 rocket 块（不是导弹/火箭）")
+        wrote = W.set_seeker_detail(rnode, ch.get("fields"))
+        self.aces.put(rel, gun)
+        tw = self._mirror_weapon_edit(
+            twins,
+            lambda t, f: (W.set_seeker_detail(W.rocket_of(t), f)
+                          if W.rocket_of(t) is not None else None),
+            ch.get("fields"), "seeker_detail")
+        out = {"blk": rel, "wrote": wrote}
+        if tw:
+            out["twins"] = tw
+        return out
+
+    def _kind_revert_weapon(self, ch):
+        """一键还原此武器原值：丢弃该成员（含 <name>_default 副本）的 in-memory 编辑，
+        回到归档原字节。只动内存，装机才落盘。"""
+        rel = self.aces.resolve(ch["blk"])
+        if not rel:
+            raise KeyError(f"武器文件不存在：{ch['blk']}")
+        targets = [rel] + self._twin_weapon_rels(rel)
+        reverted = []
+        for r in targets:
+            if r in self.aces._trees or r in self.aces.edited:
+                self.aces._trees.pop(r, None)
+                self.aces.edited.pop(r, None)
+                reverted.append(r)
+        return {"blk": rel, "reverted": reverted or None}
 
     def _kind_container_dragcx(self, ch):
         """挂架自己的阻力系数：containers/*.blk 顶层 dragCx（没有就新建标量叶子，安全）。
@@ -9316,7 +9577,7 @@ class Store:
         on = bool(ch.get("on"))
         rel, t = self._unit_tree(ch["unit"])
         self._ensure_dev_sources()
-        r = DEV.apply_one(t, key, on, ch.get("params"), self._dev_sources)
+        r = DEV.apply_one(t, key, on, ch.get("params"), self._dev_sources, self.aces)
         self.aces.put(rel, t)
         wp = self._sync_wpcost_device(ch["unit"], key, on)
         out = {"blk": rel, "key": key, **r}
@@ -9671,6 +9932,18 @@ class Store:
                 if ds.get("ok") and (ds.get("entitlementUnits") or ds.get("catalogUnits")):
                     note("  后端数据：weapon-entitlements 更新 %s 个单位 / respawn-support-catalog 更新 %s 个单位"
                          % (ds.get("entitlementUnits"), ds.get("catalogUnits")))
+            if rep.get("ok"):
+                # 装机成功后磁盘归档已换新，但服务端内存里可能还是装机前的旧归档/缓存
+                # → 紧接着的 /api/ammo、/api/tank 仍会返回旧值，玩家会误判「改了没生效」。
+                # 这里立刻重开归档，让读接口拿到装进游戏的新数据（不必手动 /api/reload）。
+                try:
+                    self._reopen_after_install()
+                    rep["reloaded"] = True
+                    note("已重开归档：后续读接口直接返回装机后的新数据")
+                except Exception as _e:
+                    rep["reloaded"] = False
+                    rep["reloadError"] = repr(_e)
+                    note("⚠ 装机成功但重开归档失败（界面可能仍显示旧值）：%r" % (_e,))
             self.last_install = {**rep, "when": time.strftime("%Y-%m-%d %H:%M:%S")}
             note(("安装成功" if rep["ok"] else "安装失败") + f"：{rep.get('error') or ''}")
             for k, v in (rep.get("sha") or {}).items():
@@ -9693,6 +9966,31 @@ class Store:
                 pass
             with self._pending_lock:
                 self._pending_cache.clear()   # Installer.run() 会清空 edited，明细缓存同步作废
+
+    def _reopen_after_install(self):
+        """装机成功后重开归档：让下一次读接口立刻看到「装进游戏」的新数据。
+
+        为什么必须做：`Installer.run()` 只保证容器文件写好；服务端 `Package` 里的
+        `_mem / arch / _trees` 如果没换新，紧接着的 `/api/ammo`、`/api/tank` 会继续返回
+        装机前的旧值 —— 玩家看到「改了没生效」，其实游戏文件已经是新的。
+        动作与 `/api/reload` 完全一致：关归档 → 清内存改动 / 树缓存 / 就绪位 → `boot()`
+        （重读容器 + 重建载具索引、wpcost 与各类缓存）。
+        异常向上抛，由 install() 记进安装报告（reloaded/reloadError），不影响已成功的装机。
+        """
+        for pk in self.packages:
+            try:
+                pk.close()
+            except Exception:
+                pass
+            try:
+                pk.edited.clear()
+                pk._trees.clear()
+            except Exception:
+                pass
+        self.ready = False
+        self.boot()
+        if not self.ready:
+            raise RuntimeError(self.err or "boot() 后仍未就绪")
 
     def status(self):
         return {

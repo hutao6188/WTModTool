@@ -318,3 +318,205 @@ AttributeError: 'str' object has no attribute 'get'
 2026-12-05 23:26:48,547 INFO 23:26:48 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
 2026-12-05 23:26:53,802 INFO 23:26:53 就绪：3890 台载具 / 3890 条索引，用时 6.1s
 2026-12-05 23:26:55,173 INFO 23:26:55 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-05 23:27:59,948 INFO 23:27:59 服务启动 http://127.0.0.1:8850  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-05 23:28:00,782 INFO 23:28:00 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-05 23:28:05,956 INFO 23:28:05 就绪：3890 台载具 / 3890 条索引，用时 6.0s
+2026-12-05 23:28:07,312 INFO 23:28:07 载具分类命中缓存（跳过逐台解析 3890 台，省约 1 分钟后台 CPU）
+2026-12-05 23:53:08,412 ERROR 内部错误 id=87305b6e /api/fieldoptions
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 10463, in do_GET
+    return self._send(200, STORE.bullet_field_options())
+           ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 10234, in _send
+    self.wfile.write(body)
+    ~~~~~~~~~~~~~~~~^^^^^^
+  File "F:\WarThunderOffline\runtime\python\Lib\socketserver.py", line 845, in write
+    self._sock.sendall(b)
+    ~~~~~~~~~~~~~~~~~~^^^
+ConnectionAbortedError: [WinError 10053] 你的主机中的软件中止了一个已建立的连接。
+
+2026-12-05 23:53:08,652 ERROR 内部错误 id=33d3c8cb /api/fieldoptions
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 10463, in do_GET
+    return self._send(200, STORE.bullet_field_options())
+           ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 10234, in _send
+    self.wfile.write(body)
+    ~~~~~~~~~~~~~~~~^^^^^^
+  File "F:\WarThunderOffline\runtime\python\Lib\socketserver.py", line 845, in write
+    self._sock.sendall(b)
+    ~~~~~~~~~~~~~~~~~~^^^
+ConnectionAbortedError: [WinError 10053] 你的主机中的软件中止了一个已建立的连接。
+
+2026-12-05 23:53:08,654 ERROR 内部错误 id=1d400edc /api/weaponnames
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 10459, in do_GET
+    return self._send(200, STORE.weapon_names(), gzip_ok=True)
+           ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 10234, in _send
+    self.wfile.write(body)
+    ~~~~~~~~~~~~~~~~^^^^^^
+  File "F:\WarThunderOffline\runtime\python\Lib\socketserver.py", line 845, in write
+    self._sock.sendall(b)
+    ~~~~~~~~~~~~~~~~~~^^^
+ConnectionAbortedError: [WinError 10053] 你的主机中的软件中止了一个已建立的连接。
+
+2026-12-05 23:53:08,656 ERROR 内部错误 id=bfb2675b /api/weaponnames
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 10459, in do_GET
+    return self._send(200, STORE.weapon_names(), gzip_ok=True)
+           ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 10234, in _send
+    self.wfile.write(body)
+    ~~~~~~~~~~~~~~~~^^^^^^
+  File "F:\WarThunderOffline\runtime\python\Lib\socketserver.py", line 845, in write
+    self._sock.sendall(b)
+    ~~~~~~~~~~~~~~~~~~^^^
+ConnectionAbortedError: [WinError 10053] 你的主机中的软件中止了一个已建立的连接。
+
+2026-12-05 23:53:34,577 INFO 23:53:34 已写入容器：3 个改动文件（aces/char）；玩家自制武器：已挂载 0/6 件（共 0 个挂点），另有 6 件未挂载（游戏内不可见；到「挂载」页用「＋ 弹药」挂上）
+2026-12-05 23:53:41,287 INFO 23:53:41 后端挂载校验数据已是最新（无需改动）
+2026-12-05 23:53:41,287 INFO 23:53:41 安装成功：
+2026-12-05 23:53:41,287 INFO 23:53:41   aces sha256 = f1189061e975d97f…
+2026-12-05 23:53:41,287 INFO 23:53:41   备份 = F:\WarThunderOffline\work\_before-webtool-20261205-235332
+2026-12-05 23:53:41,287 INFO 23:53:41   完整性 [OK] 7 项 / 异常 0 项
+2026-12-06 00:02:45,710 INFO 00:02:45 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 00:02:50,905 INFO 00:02:50 就绪：3890 台载具 / 3890 条索引，用时 6.1s
+2026-12-06 00:03:08,251 INFO 00:03:08 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 00:03:13,530 INFO 00:03:13 就绪：3890 台载具 / 3890 条索引，用时 6.2s
+2026-12-06 00:03:25,303 INFO 00:03:25 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 00:03:30,494 INFO 00:03:30 就绪：3890 台载具 / 3890 条索引，用时 6.0s
+2026-12-06 00:04:27,142 INFO 00:04:27 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 00:04:32,421 INFO 00:04:32 就绪：3890 台载具 / 3890 条索引，用时 6.1s
+2026-12-06 00:04:46,216 INFO 00:04:46 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 00:04:51,597 INFO 00:04:51 就绪：3890 台载具 / 3890 条索引，用时 6.2s
+2026-12-06 00:04:59,929 INFO 00:04:59 已写入容器：1 个改动文件（aces/char）；玩家自制武器：已挂载 0/6 件（共 0 个挂点），另有 6 件未挂载（游戏内不可见；到「挂载」页用「＋ 弹药」挂上）
+2026-12-06 00:05:08,413 INFO 00:05:08 后端挂载校验数据已是最新（无需改动）
+2026-12-06 00:05:08,413 INFO 00:05:08 安装成功：
+2026-12-06 00:05:08,413 INFO 00:05:08   aces sha256 = 38e4ff076d64ac48…
+2026-12-06 00:05:08,413 INFO 00:05:08   备份 = F:\WarThunderOffline\work\_before-webtool-20261206-000457
+2026-12-06 00:05:08,414 INFO 00:05:08   完整性 [OK] 7 项 / 异常 0 项
+2026-12-06 00:06:57,490 INFO 00:06:57 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 00:07:03,886 INFO 00:07:03 就绪：3890 台载具 / 3890 条索引，用时 7.3s
+2026-12-06 00:07:08,089 INFO 00:07:08 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 00:07:13,819 INFO 00:07:13 已写入容器：1 个改动文件（aces/char）；玩家自制武器：已挂载 0/6 件（共 0 个挂点），另有 6 件未挂载（游戏内不可见；到「挂载」页用「＋ 弹药」挂上）
+2026-12-06 00:07:15,046 INFO 00:07:15 就绪：3890 台载具 / 3890 条索引，用时 7.8s
+2026-12-06 00:07:22,270 INFO 00:07:22 后端挂载校验数据已是最新（无需改动）
+2026-12-06 00:07:22,271 INFO 00:07:22 安装成功：
+2026-12-06 00:07:22,271 INFO 00:07:22   aces sha256 = 38e4ff076d64ac48…
+2026-12-06 00:07:22,271 INFO 00:07:22   备份 = F:\WarThunderOffline\work\_before-webtool-20261206-000711
+2026-12-06 00:07:22,271 INFO 00:07:22   完整性 [OK] 7 项 / 异常 0 项
+2026-12-06 00:09:06,207 INFO 00:09:06 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 00:09:11,466 INFO 00:09:11 就绪：3890 台载具 / 3890 条索引，用时 6.1s
+2026-12-06 00:09:31,606 INFO 00:09:31 安装失败：stub-install
+2026-12-06 00:09:32,527 INFO 00:09:32 P1-6 落盘日志自检 50296
+2026-12-06 00:09:32,733 INFO 00:09:32 ▀ 加福德 / UnicodeEncodeError 兜底自检
+2026-12-06 00:09:36,038 INFO 00:09:36 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 00:09:41,323 INFO 00:09:41 就绪：3890 台载具 / 3890 条索引，用时 6.2s
+2026-12-06 00:10:08,395 INFO 00:10:08 服务启动 http://127.0.0.1:8990  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 00:10:09,259 INFO 00:10:09 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 00:10:14,573 INFO 00:10:14 就绪：3890 台载具 / 3890 条索引，用时 6.2s
+2026-12-06 00:10:26,949 INFO 00:10:26 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 00:10:32,667 INFO 00:10:32 就绪：3890 台载具 / 3890 条索引，用时 7.6s
+2026-12-06 00:10:41,944 INFO 00:10:41 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 00:10:47,175 INFO 00:10:47 就绪：3890 台载具 / 3890 条索引，用时 6.1s
+2026-12-06 00:12:43,440 INFO 00:12:43 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 00:12:48,814 INFO 00:12:48 就绪：3890 台载具 / 3890 条索引，用时 6.2s
+2026-12-06 00:12:52,600 INFO 00:12:52 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 00:12:58,006 INFO 00:12:58 就绪：3890 台载具 / 3890 条索引，用时 6.3s
+2026-12-06 00:13:18,995 INFO 00:13:18 安装失败：stub-install
+2026-12-06 00:13:19,920 INFO 00:13:19 P1-6 落盘日志自检 51192
+2026-12-06 00:13:20,127 INFO 00:13:20 ▀ 加福德 / UnicodeEncodeError 兜底自检
+2026-12-06 00:13:23,581 INFO 00:13:23 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 00:13:28,928 INFO 00:13:28 就绪：3890 台载具 / 3890 条索引，用时 6.2s
+2026-12-06 00:13:32,975 INFO 00:13:32 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 00:13:38,302 INFO 00:13:38 就绪：3890 台载具 / 3890 条索引，用时 6.2s
+2026-12-06 00:15:08,562 INFO 00:15:08 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 00:15:13,861 INFO 00:15:13 就绪：3890 台载具 / 3890 条索引，用时 6.2s
+2026-12-06 00:17:16,347 INFO 00:17:16 载具分类已就绪
+2026-12-06 00:26:51,950 INFO 00:26:51 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 00:26:57,220 INFO 00:26:57 就绪：3890 台载具 / 3890 条索引，用时 6.1s
+2026-12-06 00:28:33,462 INFO 00:28:33 服务启动 http://127.0.0.1:8850  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 00:28:34,345 INFO 00:28:34 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 00:28:39,660 INFO 00:28:39 就绪：3890 台载具 / 3890 条索引，用时 6.2s
+2026-12-06 00:28:52,617 INFO 00:28:52 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 00:28:58,388 INFO 00:28:58 就绪：3890 台载具 / 3890 条索引，用时 7.6s
+2026-12-06 00:30:00,419 INFO 00:30:00 已写入容器：1 个改动文件（aces/char）；玩家自制武器：已挂载 0/6 件（共 0 个挂点），另有 6 件未挂载（游戏内不可见；到「挂载」页用「＋ 弹药」挂上）
+2026-12-06 00:30:07,501 INFO 00:30:07 后端挂载校验数据已是最新（无需改动）
+2026-12-06 00:30:07,501 INFO 00:30:07 安装成功：
+2026-12-06 00:30:07,501 INFO 00:30:07   aces sha256 = eeec3d8d7650cf14…
+2026-12-06 00:30:07,501 INFO 00:30:07   备份 = F:\WarThunderOffline\work\_before-dart-restore-20261206-002958
+2026-12-06 00:30:07,502 INFO 00:30:07   完整性 [OK] 7 项 / 异常 0 项
+2026-12-06 00:30:38,310 INFO 00:30:38 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 00:30:44,407 INFO 00:30:44 就绪：3890 台载具 / 3890 条索引，用时 8.0s
+2026-12-06 00:31:40,519 INFO 00:31:40 载具分类已就绪
+2026-12-06 00:32:05,790 INFO 00:32:05 载具分类已就绪
+2026-12-06 00:32:48,105 INFO 00:32:48 载具分类已就绪
+2026-12-06 00:36:14,976 INFO 00:36:14 服务启动 http://127.0.0.1:8850  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 00:36:15,834 INFO 00:36:15 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 00:36:21,224 INFO 00:36:21 就绪：3890 台载具 / 3890 条索引，用时 6.2s
+2026-12-06 00:36:37,759 INFO 00:36:37 已写入容器：1 个改动文件（aces/char）；玩家自制武器：已挂载 0/6 件（共 0 个挂点），另有 6 件未挂载（游戏内不可见；到「挂载」页用「＋ 弹药」挂上）
+2026-12-06 00:36:44,103 INFO 00:36:44 后端挂载校验数据已是最新（无需改动）
+2026-12-06 00:36:46,082 INFO 00:36:46 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 00:36:51,918 INFO 00:36:51 就绪：3890 台载具 / 3890 条索引，用时 7.7s
+2026-12-06 00:36:52,072 INFO 00:36:52 已重开归档：后续读接口直接返回装机后的新数据
+2026-12-06 00:36:52,073 INFO 00:36:52 安装成功：
+2026-12-06 00:36:52,073 INFO 00:36:52   aces sha256 = c79165257e911fcb…
+2026-12-06 00:36:52,073 INFO 00:36:52   备份 = F:\WarThunderOffline\work\_before-stale-fix-test-20261206-003635
+2026-12-06 00:36:52,074 INFO 00:36:52   完整性 [OK] 7 项 / 异常 0 项
+2026-12-06 00:37:01,175 INFO 00:37:01 已写入容器：1 个改动文件（aces/char）；玩家自制武器：已挂载 0/6 件（共 0 个挂点），另有 6 件未挂载（游戏内不可见；到「挂载」页用「＋ 弹药」挂上）
+2026-12-06 00:37:08,173 INFO 00:37:08 后端挂载校验数据已是最新（无需改动）
+2026-12-06 00:37:10,304 INFO 00:37:10 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 00:37:16,162 INFO 00:37:16 就绪：3890 台载具 / 3890 条索引，用时 7.8s
+2026-12-06 00:37:16,837 INFO 00:37:16 已重开归档：后续读接口直接返回装机后的新数据
+2026-12-06 00:37:16,837 INFO 00:37:16 安装成功：
+2026-12-06 00:37:16,837 INFO 00:37:16   aces sha256 = 8e710c5df3f83e98…
+2026-12-06 00:37:16,837 INFO 00:37:16   备份 = F:\WarThunderOffline\work\_before-stale-fix-restore-20261206-003659
+2026-12-06 00:37:16,838 INFO 00:37:16   完整性 [OK] 7 项 / 异常 0 项
+2026-12-06 00:37:58,342 ERROR 内部错误 id=f3ede83d /api/status
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 10626, in do_GET
+    return self._send(200, STORE.status())
+           ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 10532, in _send
+    self.wfile.write(body)
+    ~~~~~~~~~~~~~~~~^^^^^^
+  File "F:\WarThunderOffline\runtime\python\Lib\socketserver.py", line 845, in write
+    self._sock.sendall(b)
+    ~~~~~~~~~~~~~~~~~~^^^
+ConnectionAbortedError: [WinError 10053] 你的主机中的软件中止了一个已建立的连接。
+
+2026-12-06 00:38:13,664 ERROR 内部错误 id=b88db5c0 /api/ammo/nt_a_10a_early
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 10838, in do_GET
+    return self._send(200, STORE.ammo_page(p[len("/api/ammo/"):]))
+           ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 10532, in _send
+    self.wfile.write(body)
+    ~~~~~~~~~~~~~~~~^^^^^^
+  File "F:\WarThunderOffline\runtime\python\Lib\socketserver.py", line 845, in write
+    self._sock.sendall(b)
+    ~~~~~~~~~~~~~~~~~~^^^
+ConnectionAbortedError: [WinError 10053] 你的主机中的软件中止了一个已建立的连接。
+
+2026-12-06 00:38:23,628 INFO 00:38:23 服务启动 http://127.0.0.1:8899  （工作根 E:\DSH\_wt\WTModTool）
+2026-12-06 00:38:24,537 INFO 00:38:24 同名单位已加 (unit_id) 区分：106 条（例：Bf 109 C-1 → Bf 109 C-1 (bf-109c_1_promo)；槲寄生 2 → 槲寄生 2 (fw_190a_8_mistel)；▀加福德 → ▀加福德 (germ_garford_putilov_event)）
+2026-12-06 00:38:29,916 INFO 00:38:29 就绪：3890 台载具 / 3890 条索引，用时 6.3s
+2026-12-06 00:38:39,400 ERROR 内部错误 id=047bc526 /api/ammo/nt_a_10a_early
+Traceback (most recent call last):
+  File "E:\DSH\_wt\WTModTool\server.py", line 10838, in do_GET
+    return self._send(200, STORE.ammo_page(p[len("/api/ammo/"):]))
+           ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\DSH\_wt\WTModTool\server.py", line 10532, in _send
+    self.wfile.write(body)
+    ~~~~~~~~~~~~~~~~^^^^^^
+  File "F:\WarThunderOffline\runtime\python\Lib\socketserver.py", line 845, in write
+    self._sock.sendall(b)
+    ~~~~~~~~~~~~~~~~~~^^^
+ConnectionAbortedError: [WinError 10053] 你的主机中的软件中止了一个已建立的连接。
+
+2026-12-06 00:40:09,226 INFO 00:40:09 载具分类已就绪
+2026-12-06 00:40:09,227 INFO 00:40:09 载具分类已就绪
+2026-12-06 00:40:09,227 INFO 00:40:09 载具分类已就绪
+2026-12-06 00:40:09,263 INFO 00:40:09 缓存写入失败（不影响使用）：units：PermissionError(13, '另一个程序正在使用此文件，进程无法访问。')
+2026-12-06 00:40:36,437 INFO 00:40:36 载具分类已就绪

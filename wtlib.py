@@ -139,7 +139,7 @@ BASE_ACES = _base_aces()
 
 # 工具自身版本号：**必须跟发行号一致**（/api/status 的 toolVersion 直接透出它，
 # 玩家反馈问题时靠它定位构建；历史上停在 1.1.2 导致"发行 v3.1.0、接口报 1.1.2"）
-TOOL_VERSION = "3.5.0"
+TOOL_VERSION = "3.5.1"
 
 
 def work_dir(tag="tool", keep=2):
@@ -2564,6 +2564,255 @@ def set_seeker(rnode, fields):
             raise KeyError(f"不支持的导引头字段 {f}")
     return wrote
 
+
+# ===================================================================== 导引头细化（按 seeker 类型 / 对空 vs 对地）
+# 实测 dump（us_aim_120c_7 / su_kh_31p_l_111 / us_aim9l_sidewinder / us_agm_65b/d /
+# us_hellfire_agm_114_k）：guidance 块按 seeker 子块分型，字段集不同：
+#   radarSeeker    对空(AAM)有 dopplerSpeed/distance/dopplerSpeedGate/distGate/transmitter/receiver；
+#                  对地反辐射(ARM)有 groundVehiclesAsTarget/targetSignatureType=radarIntercept 等。
+#   opticalSeeker  对空红外 designationSourceType=sensor/radar/helmet；对地电视/红外
+#                  targetSignatureType=optic/infraRed + groundVehiclesAsTarget/surfaceAsTarget/boundaryTrack。
+#   laserSeeker    激光半主动（地狱火）：range/rangeMax/fov/filterAlpha/filterBetta。
+#   inertialGuidance 惯导：inertialNavigationDriftSpeed/datalink。
+# 字段路径用「点分」相对 rocket 块（guidance.<seeker>.<...>），只改叶子，不换整块。
+# 类型 kind ∈ float/int/bool/str。
+SEEKER_DETAIL_SPECS = (
+    # ---- guidance 顶层（所有制导共用的一部分）----
+    ("guidance.warmUpTime", "预热时间 warmUpTime", "s", "float"),
+    ("guidance.workTime", "工作时间 workTime", "s", "float"),
+    ("guidance.breakLockMaxTime", "脱锁最大时间 breakLockMaxTime", "s", "float"),
+    ("guidance.lockTimeOut", "锁定超时 lockTimeOut", "s", "float"),
+    ("guidance.lockDistance", "锁定距离 lockDistance", "m", "float"),
+    ("guidance.launchSector", "发射扇区 launchSector", "°", "float"),
+    ("guidance.controlConeFov", "控制锥视场 controlConeFov", "°", "float"),
+    ("guidance.acquisitionTime", "截获时间 acquisitionTime", "s", "float"),
+    ("guidance.inertialNavigationDriftSpeed", "惯导漂移速度 inertialNavigationDriftSpeed", "", "float"),
+    ("guidance.uncageBeforeLaunch", "发射前解锁 uncageBeforeLaunch", "", "bool"),
+    ("guidance.lockAfterLaunch", "发射后锁定 lockAfterLaunch", "", "bool"),
+    ("guidance.useTargetVel", "使用目标速度 useTargetVel", "", "bool"),
+    ("guidance.reacquireTarget", "重新截获 reacquireTarget", "", "bool"),
+    ("guidance.inertialNavigation", "惯性导航 inertialNavigation", "", "bool"),
+    ("guidance.disableTOFInHud", "HUD 禁用飞行时间 disableTOFInHud", "", "bool"),
+    ("guidance.permanentlyActivated", "常开 permanentlyActivated", "", "bool"),
+    ("guidance.beamRider", "驾束制导 beamRider", "", "bool"),
+    # ---- radarSeeker ----
+    ("guidance.radarSeeker.band", "工作频段 band", "", "int"),
+    ("guidance.radarSeeker.active", "主动雷达 active（false=半主动）", "", "bool"),
+    ("guidance.radarSeeker.angleGateRate", "角门速率 angleGateRate", "°/s", "float"),
+    ("guidance.radarSeeker.prolongationTimeMax", "最大延长锁定 prolongationTimeMax", "s", "float"),
+    ("guidance.radarSeeker.sideLobesAttenuation", "旁瓣衰减 sideLobesAttenuation", "dB", "float"),
+    ("guidance.radarSeeker.lockAngleMax", "最大锁定角 lockAngleMax", "°", "float"),
+    ("guidance.radarSeeker.angleMax", "最大跟踪角 angleMax", "°", "float"),
+    ("guidance.radarSeeker.rateMax", "最大跟踪速率 rateMax", "°/s", "float"),
+    ("guidance.radarSeeker.groundVehiclesAsTarget", "地面车辆为目标 groundVehiclesAsTarget", "", "bool"),
+    ("guidance.radarSeeker.aircraftAsTarget", "飞机为目标 aircraftAsTarget", "", "bool"),
+    ("guidance.radarSeeker.groundClutter", "地面杂波抑制 groundClutter", "", "bool"),
+    ("guidance.radarSeeker.useTargetId", "使用目标编号 useTargetId", "", "bool"),
+    ("guidance.radarSeeker.targetSignatureType", "目标信号类型 targetSignatureType", "", "str"),
+    ("guidance.radarSeeker.transmitter.power", "发射功率 transmitter.power", "W", "float"),
+    ("guidance.radarSeeker.transmitter.antenna.angleHalfSens", "发射天线半敏感角", "°", "float"),
+    ("guidance.radarSeeker.transmitter.antenna.sideLobesSensitivity", "发射天线旁瓣敏感度", "dB", "float"),
+    ("guidance.radarSeeker.receiver.rcs", "接收 RCS receiver.rcs", "m²", "float"),
+    ("guidance.radarSeeker.receiver.range", "接收距离 receiver.range", "m", "float"),
+    ("guidance.radarSeeker.receiver.rangeMax", "接收最大距离 receiver.rangeMax", "m", "float"),
+    ("guidance.radarSeeker.receiver.timeGainControl", "时间增益控制 timeGainControl", "", "bool"),
+    ("guidance.radarSeeker.receiver.antenna.angleHalfSens", "接收天线半敏感角", "°", "float"),
+    ("guidance.radarSeeker.receiver.antenna.sideLobesSensitivity", "接收天线旁瓣敏感度", "dB", "float"),
+    ("guidance.radarSeeker.dopplerSpeed.presents", "多普勒速度存在 dopplerSpeed.presents", "", "bool"),
+    ("guidance.radarSeeker.dopplerSpeed.minValue", "多普勒速度最小", "", "float"),
+    ("guidance.radarSeeker.dopplerSpeed.maxValue", "多普勒速度最大", "", "float"),
+    ("guidance.radarSeeker.dopplerSpeed.width", "多普勒速度宽度", "", "float"),
+    ("guidance.radarSeeker.dopplerSpeed.refWidth", "多普勒参考宽度", "", "float"),
+    ("guidance.radarSeeker.dopplerSpeed.signalWidthMin", "多普勒最小信号宽度", "", "float"),
+    ("guidance.radarSeeker.distance.presents", "距离存在 distance.presents", "", "bool"),
+    ("guidance.radarSeeker.distance.minValue", "距离最小", "m", "float"),
+    ("guidance.radarSeeker.distance.maxValue", "距离最大", "m", "float"),
+    ("guidance.radarSeeker.distance.width", "距离宽度", "m", "float"),
+    ("guidance.radarSeeker.distance.refWidth", "距离参考宽度", "m", "float"),
+    ("guidance.radarSeeker.distance.signalWidthMin", "距离最小信号宽度", "m", "float"),
+    ("guidance.radarSeeker.dopplerSpeedGate.filterAlpha", "多普勒门滤波α", "", "float"),
+    ("guidance.radarSeeker.dopplerSpeedGate.filterBetta", "多普勒门滤波β", "", "float"),
+    ("guidance.radarSeeker.dopplerSpeedGate.dopplerSpeedGateSearchRange", "多普勒门搜索范围", "", "float"),
+    ("guidance.radarSeeker.distGate.filterAlpha", "距离门滤波α", "", "float"),
+    ("guidance.radarSeeker.distGate.filterBetta", "距离门滤波β", "", "float"),
+    ("guidance.radarSeeker.distGate.distGateSearchRange", "距离门搜索范围", "m", "float"),
+    # ---- opticalSeeker（红外 / 电视 / 光学）----
+    ("guidance.opticalSeeker.rangeMax", "最大探测距离 rangeMax", "m", "float"),
+    ("guidance.opticalSeeker.rangeSurface", "对地最大距离 rangeSurface", "m", "float"),
+    ("guidance.opticalSeeker.fov", "视场角 fov", "°", "float"),
+    ("guidance.opticalSeeker.minAngleToSun", "最小太阳角 minAngleToSun", "°", "float"),
+    ("guidance.opticalSeeker.lockAngleMax", "最大锁定角 lockAngleMax", "°", "float"),
+    ("guidance.opticalSeeker.angleMax", "最大跟踪角 angleMax", "°", "float"),
+    ("guidance.opticalSeeker.rateMax", "最大跟踪速率 rateMax", "°/s", "float"),
+    ("guidance.opticalSeeker.prolongationTimeMax", "最大延长锁定", "s", "float"),
+    ("guidance.opticalSeeker.targetRadiusMin", "最小目标半径 targetRadiusMin", "", "float"),
+    ("guidance.opticalSeeker.groundVehiclesAsTarget", "地面车辆为目标", "", "bool"),
+    ("guidance.opticalSeeker.surfaceAsTarget", "地面为目标 surfaceAsTarget", "", "bool"),
+    ("guidance.opticalSeeker.boundaryTrack", "边界跟踪 boundaryTrack", "", "bool"),
+    ("guidance.opticalSeeker.targetSignatureType", "目标信号类型 targetSignatureType（optic/infraRed）", "", "str"),
+    ("guidance.opticalSeeker.rangeBand0", "频段0探测距离 rangeBand0", "m", "float"),
+    ("guidance.opticalSeeker.rangeBand1", "频段1探测距离 rangeBand1", "m", "float"),
+    ("guidance.opticalSeeker.rangeBand2", "频段2探测距离 rangeBand2", "m", "float"),
+    ("guidance.opticalSeeker.rangeBand3", "频段3探测距离 rangeBand3", "m", "float"),
+    ("guidance.opticalSeeker.rangeBand4", "频段4探测距离 rangeBand4", "m", "float"),
+    ("guidance.opticalSeeker.rangeBand5", "频段5探测距离 rangeBand5", "m", "float"),
+    ("guidance.opticalSeeker.rangeBand6", "频段6探测距离 rangeBand6", "m", "float"),
+    ("guidance.opticalSeeker.rangeBand7", "频段7探测距离 rangeBand7", "m", "float"),
+    ("guidance.opticalSeeker.rangeBand8", "频段8探测距离 rangeBand8", "m", "float"),
+    # ---- laserSeeker（激光半主动）----
+    ("guidance.laserSeeker.range", "探测距离 range", "m", "float"),
+    ("guidance.laserSeeker.rangeMax", "最大探测距离 rangeMax", "m", "float"),
+    ("guidance.laserSeeker.fov", "视场角 fov", "°", "float"),
+    ("guidance.laserSeeker.lockAngleMax", "最大锁定角 lockAngleMax", "°", "float"),
+    ("guidance.laserSeeker.angleMax", "最大跟踪角 angleMax", "°", "float"),
+    ("guidance.laserSeeker.rateMax", "最大跟踪速率 rateMax", "°/s", "float"),
+    ("guidance.laserSeeker.prolongationTimeMax", "最大延长锁定", "s", "float"),
+    ("guidance.laserSeeker.filterAlpha", "滤波α filterAlpha", "", "float"),
+    ("guidance.laserSeeker.filterBetta", "滤波β filterBetta", "", "float"),
+    # ---- inertialGuidance（惯导）----
+    ("guidance.inertialGuidance.inertialNavigationDriftSpeed", "惯导漂移速度", "", "float"),
+    ("guidance.inertialGuidance.datalink", "数据链 datalink", "", "bool"),
+)
+
+
+def _get_dotted(node, path):
+    """按点分路径取节点（相对 node，逐级 first()）。不存在返回 None。"""
+    cur = node
+    for seg in path.split("."):
+        cur = first(cur, seg) if isinstance(cur, dict) else None
+        if cur is None:
+            return None
+    return cur
+
+
+def _set_dotted(node, path, value, kind):
+    """按点分路径写叶子（只改叶子）。父节点中途缺失则报错。"""
+    segs = path.split(".")
+    parent = node
+    for seg in segs[:-1]:
+        nxt = first(parent, seg)
+        if not isinstance(nxt, dict):
+            raise KeyError(f"路径 {path} 在 {seg} 处不存在")
+        parent = nxt
+    leaf = segs[-1]
+    if kind == "bool":
+        set_bool(parent, leaf, bool(value))
+    elif kind == "int":
+        set_int(parent, leaf, int(float(value)))
+    elif kind == "str":
+        set_str(parent, leaf, str(value))
+    else:
+        set_float(parent, leaf, float(value))
+
+
+def seeker_detail(rnode):
+    """rocket 块 → 导引头细化：{guidanceType, seekers:[{type,cn,fields}], guidanceTop:[fields]}。
+
+    每个 field = {id(点分路径), label, unit, kind, value}；只列该弹实际存在的叶子，
+    缺字段不出现（前端据此显示「该导引头无此参数」）。"""
+    out = {"guidanceType": gvt(rnode, "guidanceType") or "",
+           "seekers": [], "guidanceTop": []}
+    gd = first(rnode, "guidance")
+    if not isinstance(gd, dict):
+        return out
+    seeker_cn = (("radarSeeker", "雷达导引头"), ("opticalSeeker", "光学/红外/电视导引头"),
+                 ("laserSeeker", "激光导引头"), ("inertialGuidance", "惯性导引"))
+    for sk, skcn in seeker_cn:
+        if not isinstance(first(gd, sk), dict):
+            continue
+        fields = []
+        prefix = "guidance." + sk + "."
+        for path, label, unit, kind in SEEKER_DETAIL_SPECS:
+            if not path.startswith(prefix):
+                continue
+            v = _get_dotted(rnode, path)
+            if v is None:
+                continue
+            fields.append({"id": path, "label": label, "unit": unit, "kind": kind,
+                           "value": num_plain(v)})
+        if fields:
+            out["seekers"].append({"type": sk, "cn": skcn, "fields": fields})
+    for path, label, unit, kind in SEEKER_DETAIL_SPECS:
+        if path.count(".") != 1:      # guidance.<key> 顶层标量
+            continue
+        v = _get_dotted(rnode, path)
+        if v is None:
+            continue
+        out["guidanceTop"].append({"id": path, "label": label, "unit": unit, "kind": kind,
+                                   "value": num_plain(v)})
+    return out
+
+
+def set_seeker_detail(rnode, fields):
+    """按 {点分路径: 值} 写回导引头细化叶子。只改叶子，不换 seeker 块。返回写的路径列表。"""
+    wrote = []
+    valid = {p for p, *_ in SEEKER_DETAIL_SPECS}
+    for path, val in (fields or {}).items():
+        if val in (None, ""):
+            continue
+        if path not in valid:
+            raise KeyError(f"不支持的导引头字段路径 {path}")
+        kind = next(k for p, _l, _u, k in SEEKER_DETAIL_SPECS if p == path)
+        _set_dotted(rnode, path, val, kind)
+        wrote.append(path)
+    return wrote
+
+
+# ===================================================================== 改制导方式（整体结构转换）
+# 血泪教训（玩家实测 TOW）：只改 guidanceType 字符串、不动 guidance 结构 → 游戏拿不到
+# 对应 seeker 块 → 无法锁定 → 拒绝发射。改制导必须「整体换结构」：
+#   * 保留 guidance 顶层标量（range/warmUpTime/breakLockMaxTime 等 = 这枚弹自己的通用参数）；
+#   * 删除 guidance 里所有「块」（seeker/autopilot/table 等旧结构）；
+#   * 从母体深拷贝对应制导类型的所有「块」进来；
+#   * 改 guidanceType。
+# 各类型的结构模板（实测母体）：
+#   saclos  → us_127mm_tow         （lineOfSightAutopilot + table0/1）
+#   laser   → us_hellfire_agm_114_k（laserSeeker + guidanceAutopilot + table0/1）
+#   optical → us_aim9l_sidewinder  （opticalSeeker + guidanceAutopilot + table0..3）
+#   radar   → us_aim_120c_7        （radarSeeker + inertialGuidance + guidanceAutopilot + table0..3）
+GUIDANCE_TYPE_CN = {
+    "saclos": "半自动指令线导（SACLOS，线控）",
+    "laser": "激光半主动（laserSeeker）",
+    "optical": "光学/红外/电视寻的（opticalSeeker）",
+    "radar": "雷达寻的（radarSeeker）",
+    "sns": "卫星/惯导（GPS/INS）",
+}
+# 支持结构转换的制导类型（其余未摸清结构的先不做，避免只改字符串把弹改废）。
+GUIDANCE_CONVERT_TYPES = ("saclos", "laser", "optical", "radar")
+
+
+def guidance_convert(rnode, target_gt, donor_guidance):
+    """整体转换制导结构：保留顶层标量、删旧块、从母体深拷贝新块、改 guidanceType。
+
+    donor_guidance = 母体（对应制导类型）的 guidance 块 dict（已加载）。
+    返回写入的键列表。"""
+    if target_gt not in GUIDANCE_CONVERT_TYPES:
+        raise KeyError(f"暂不支持转换到 {target_gt}（只支持 {', '.join(GUIDANCE_CONVERT_TYPES)}）")
+    if not isinstance(donor_guidance, dict):
+        raise KeyError("缺少母体 guidance 块")
+    gd = first(rnode, "guidance")
+    if not isinstance(gd, dict):
+        # 血泪规则：新建块必须 deepcopy 真实块。这里直接深拷贝母体 guidance 作骨架，再清空块。
+        gd = copy.deepcopy(donor_guidance)
+        rnode[Name.of("guidance")] = [gd]
+    wrote = []
+    # 1) 删除旧结构：guidance 里所有「块」（dict 值）
+    for k in list(gd.keys()):
+        if isinstance(first(gd, k), dict):
+            del gd[Name.of(k)]
+            wrote.append("remove " + str(k))
+    # 2) 从母体深拷贝新结构的「块」
+    for k in donor_guidance.keys():
+        v = first(donor_guidance, k)
+        if isinstance(v, dict):
+            gd[Name.of(k)] = [copy.deepcopy(v)]
+            wrote.append("copy " + str(k))
+    # 3) 改 guidanceType
+    set_str(rnode, "guidanceType", target_gt)
+    wrote.append("guidanceType=" + target_gt)
+    return wrote
+
+
 WEAPON_CATEGORY_CN = {
     "mod": "玩家自制武器",
     "missile_aam": "空空导弹 AAM",
@@ -2817,6 +3066,7 @@ def rocket_summary(rnode):
     out["guidanceSfx"] = gvt(rnode, "guidanceSfx") or ""
     out["iconType"] = gvt(rnode, "iconType") or ""
     out["seeker"] = seeker_summary(rnode)
+    out["seekerDetail"] = seeker_detail(rnode)
     g = first(rnode, "guidance")
     if isinstance(g, dict):
         out["guidance"] = {

@@ -1260,7 +1260,7 @@ html.dark .ammo-card:hover{background:var(--color-bg-surface)}
 </head>
 <body>
 <script>
-window.__WTV='v3.5.0';
+window.__WTV='v3.5.1';
 /* 把 JS 报错直接显示在页面上（排查用，不影响正常使用） */
 (function(){
   function show(msg){
@@ -1285,7 +1285,7 @@ window.__WTV='v3.5.0';
   <!-- ===== 第一行：浏览区（品牌 | 浏览 | 工具 | 声明）===== -->
   <div class="hdr-row hdr-main" role="group" aria-label="顶栏浏览区">
     <div class="hdr-grp">
-      <h1>WT 改模工具 <span class="badge">v3.5.0</span></h1>
+      <h1>WT 改模工具 <span class="badge">v3.5.1</span></h1>
       <span id="st" class="badge warn">连接中…</span>
       <span id="cnt" class="badge"></span>
     </div>
@@ -1351,6 +1351,7 @@ window.__WTV='v3.5.0';
       <div class="segbar" id="kindChips" role="radiogroup" aria-label="载具类型"></div>
       <div class="segbar" id="countryChips" role="radiogroup" aria-label="国家"></div>
       <div class="segbar" id="waterChips" role="radiogroup" aria-label="水域"></div>
+      <div class="segbar" id="phChips" role="group" aria-label="占位/测试条目"></div>
     </div>
     <!-- 科技树国旗背景层：只在下方「科技树显示区」内（不压上方筛选栏）；
          父容器 #unitlistWrap 定位、本层 absolute 铺满 + pointer-events:none，树内容在上层（z-index:1） -->
@@ -1810,6 +1811,21 @@ let curKind=null;              // 当前载具 kind（tank/air/ship），驱动�
 let appliedChanges=0;          // 已进内存（未安装）的改动条数（客户端计数）
 let dirtySeeded=false;         // 是否已用服务端 dirty 初始化过 appliedChanges
 let FILTER={kind:'tank',country:'全部',water:'全部',q:''};
+/* 占位/测试条目（nt_ / ucav_ 等）：默认隐藏，避免误点；搜索框匹配到会自动显示，
+   也可点左侧「占位」开关常显（偏好存 localStorage）。数据来自 /api/units 的 placeholder 字段。 */
+let SHOW_PLACEHOLDER=(()=>{ try{ return localStorage.getItem('wt_show_ph')==='1'; }catch(e){ return false; } })();
+function isPlaceholderUnit(u){ return !!(u&&u.placeholder); }
+function phVisible(u, q){
+  if(!u) return false;
+  if(!isPlaceholderUnit(u)) return true;
+  if(SHOW_PLACEHOLDER) return true;
+  const s=String(q||'').toLowerCase();
+  if(!s) return false;                              // 没搜索 → 纯默认隐藏
+  return String(u.id||'').toLowerCase().includes(s)||String(u.name||'').toLowerCase().includes(s);
+}
+function placeholderCount(kind){
+  return UNITS.filter(u=>u.placeholder&&(!kind||u.kind===kind)).length;
+}
 let CMP_TREE_PICK=false;   // true = 这次进科技树是给「弹药对比器」选车，点车要把 unit 带回第 3 步
 let OPT={skipNonArmor:true,hideInternal:true,groupDefaults:false,field:'装甲质量',miss3d:false};
 let BATCH_ERA=new Set();   // 勾选要批量调整 KE/CE 的 ERA 组名
@@ -2760,7 +2776,7 @@ async function mountVariantDialog(v){
       if(r.ok){
         appliedChanges++; updateDirtyBadge();
         closeDlg();
-        toast('已挂载 '+esc(newId)+' → '+esc(r.attached||''),7000);
+        toastUnitChange('已挂载 '+esc(newId)+' → '+esc(r.attached||''), unit);
       }else toast('失败：'+esc(r.error));
     }else toast('失败：'+esc(j.results?.[0]?.error||j.error));
   };
@@ -4368,6 +4384,16 @@ function buildFilters(){
   $$('#kindChips button').forEach(e=>e.onclick=()=>{FILTER.kind=e.dataset.kind;buildFilters();renderUnits();_saveState()});
   $$('#countryChips button').forEach(e=>e.onclick=()=>{FILTER.country=e.dataset.c;buildFilters();renderUnits();_saveState()});
   $$('#waterChips button').forEach(e=>e.onclick=()=>{FILTER.water=e.dataset.w;buildFilters();renderUnits();_saveState()});
+  // 占位/测试条目开关（默认关；有占位车才出现这一行）
+  const phN=placeholderCount(FILTER.kind), phAll=placeholderCount();
+  $('#phChips').innerHTML = (phAll&&(phN>0||SHOW_PLACEHOLDER))
+    ? `<span class="lbl">占位</span><button type="button" class="${SHOW_PLACEHOLDER?'on':''}" data-ph="1" aria-pressed="${SHOW_PLACEHOLDER}" title="nt_ / ucav_ 等占位、测试、活动副本默认隐藏，避免误点（尤其和正式车同名时）。点开=常显；搜索框按 ID/名字搜到时会自动显示，不必开这个开关">${SHOW_PLACEHOLDER?'隐藏':'显示'}占位/测试（本类 ${phN}${phN!==phAll?' · 共 '+phAll:''}）</button>`
+    : '';
+  $$('#phChips button').forEach(e=>e.onclick=()=>{
+    SHOW_PLACEHOLDER=!SHOW_PLACEHOLDER;
+    try{ localStorage.setItem('wt_show_ph',SHOW_PLACEHOLDER?'1':'0'); }catch(_){}
+    buildFilters(); renderUnits();
+  });
 }
 const ROMAN=['','I','II','III','IV','V','VI','VII','VIII','IX'];
 function rankLabel(r){
@@ -4578,6 +4604,7 @@ function renderUnits(){
   const list=UNITS.filter(u=>u.kind===FILTER.kind
     && (FILTER.country==='全部'||u.country===FILTER.country)
     && (FILTER.kind!=='ship'||FILTER.water==='全部'||u.water===FILTER.water)
+    && phVisible(u, FILTER.q)
     && (!q||u.name.toLowerCase().includes(q)||u.id.toLowerCase().includes(q)));
   $('#cnt').textContent=list.length+' 台';
   if(VIEW==='list'){ renderUnitList(list); applyTreeFlagBg(); return; }
@@ -4649,7 +4676,7 @@ function openGroupPopup(cellEl, groupId){
   for(const ck in LAYOUTS){
     for(const c of LAYOUTS[ck].cells||[]){
       if(c.id===groupId){
-        kids=(c.children||[]).map(k=>unitById(k.id)).filter(Boolean);
+        kids=(c.children||[]).map(k=>unitById(k.id)).filter(Boolean).filter(u=>phVisible(u, FILTER.q));
         gname=c.name||'';
         break;
       }
@@ -4696,6 +4723,21 @@ function unitById(id){
   unitIndex();
   return _UMAP[id]||_ULOW[String(id||'').toLowerCase()]||null;
 }
+/* 单位标签：显示名 (unit_id)。同名车/占位车很多，挂载类提示必须写清楚改的是哪台车。 */
+function unitTag(uid){
+  const id=String(uid||'');
+  if(!id) return '';
+  const u=unitById(id);
+  const nm=(u&&u.name)||id;
+  if(!nm||nm===id) return id;
+  if(nm.includes('('+id+')')) return nm;          // 名字里已带 ID 后缀
+  return nm+' ('+id+')';
+}
+/* 挂载/武器类改动统一提示：明确写出「只在单位 xxx 上生效」 */
+function toastUnitChange(msg, uid){
+  const t=unitTag(uid||curUnit);
+  toast(msg+(t?`　·　此改动仅在单位 ${esc(t)} 上生效`:''), 9000);
+}
 function ttColKey(rank){ return FILTER.country+'/'+FILTER.kind+'#'+rank; }
 function isTtCollapsed(rank){ return !!TREE_COL[ttColKey(rank)]; }
 function setTtCollapsed(rank,v){
@@ -4710,20 +4752,28 @@ function setTtCollapsed(rank,v){
 function techTreeHtml(lay){
   const uMap={}, uLow={};
   UNITS.forEach(u=>{ uMap[u.id]=u; uLow[String(u.id).toLowerCase()]=u; });
+  // 组格子优先挑「非占位」成员当门面（组里第一台是占位车时，别把整组藏掉/别点错车）
   const nodeUnit=c=>{
-    let u=uMap[c.id]||uLow[String(c.id||'').toLowerCase()];
-    if(u) return u;
-    for(const ch of c.children||[]){ u=uMap[ch.id]||uLow[String(ch.id||'').toLowerCase()]; if(u) break; }
-    return u||null;
+    let ph=null;
+    const ids=[c.id].concat((c.children||[]).map(ch=>ch.id));
+    for(const id of ids){
+      const u=uMap[id]||uLow[String(id||'').toLowerCase()];
+      if(!u) continue;
+      if(u.placeholder){ if(!ph) ph=u; continue; }
+      return u;
+    }
+    return ph;
   };
   const q=FILTER.q.toLowerCase();
   const cells=(lay.cells||[]).filter(c=>{
     const u=nodeUnit(c); if(!u) return false;
     if(u.kind!==FILTER.kind) return false;
     if(FILTER.kind==='ship' && FILTER.water!=='全部' && u.water && u.water!==FILTER.water) return false;
+    if(!phVisible(u, FILTER.q)) return false;            // 占位/测试条目默认不画
     if(q && !(u.name.toLowerCase().includes(q)||u.id.toLowerCase().includes(q))) return false;
     return true;
   });
+  const visCell=new Set(cells.map(c=>c.row+':'+c.col));  // 被隐藏的格子不画连线（避免悬空竖线）
 
   const cols=lay.cols;
   const CH=66, GY=34, HD=32;              // 行高/行距固定（纵向滚动，与视口无关）
@@ -4780,6 +4830,7 @@ function techTreeHtml(lay){
   (lay.cells||[]).forEach(c=>{ if(c.premium) premAt[c.row+':'+c.col]=1; });
   const connLen={};                        // "显示行:列" → 竖线长度(px)
   (lay.lines||[]).forEach(ln=>{
+    if(!visCell.has(ln.r0+':'+ln.c0) || !visCell.has(ln.r1+':'+ln.c1)) return;
     if(premAt[ln.r0+':'+ln.c0] || premAt[ln.r1+':'+ln.c1]) return;
     if(ln.c0!==ln.c1) return;              // 跨列支线暂不画
     const b0=bandOfRow[ln.r0], b1=bandOfRow[ln.r1];
@@ -5417,6 +5468,48 @@ document.addEventListener('click',e=>{
   if(e.target&&e.target.dataset&&e.target.dataset.close!==undefined) closeDlg();
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDlg()});
+/* 导弹制导：整体换结构 + 还原武器原值（全局事件委托，弹药页/弹药库/修改弹窗通用） */
+document.addEventListener('click',async e=>{
+  const refreshAmmo=async()=>{
+    if(mode==='ammo'){ AMMO_CAT=null; await renderAmmoCatalog(); }
+    else if(curUnit){ await reloadAmmo(); }
+  };
+  const gc=e.target.closest('[data-gc-apply]');
+  if(gc){
+    const blk=gc.dataset.gcApply;
+    const belt=gc.closest('.belt');
+    const sel=(belt?belt.querySelector('select[data-gc]'):null)
+      || document.querySelector(`select[data-gc="${cssq(blk)}"]`);
+    const to=(sel&&sel.value)||'';
+    if(!to){ toast('先选择目标制导方式',4000,true); return; }
+    const j=await post('/api/save',{changes:[{kind:'guidance_convert',blk,to}]});
+    if(j.ok){
+      const r=(j.results||[])[0]||{};
+      appliedChanges++; updateDirtyBadge();
+      toast('已整体转换制导结构 → '+esc(to)
+        +(r.warning?`<br><span class="hint">${esc(r.warning)}</span>`:''));
+      await refreshAmmo();
+    }else{
+      const bad=(j.results||[]).filter(r=>!r.ok);
+      toast('改制导失败：'+bad.map(b=>esc(b.error)).join('；'),8000,true);
+    }
+    return;
+  }
+  const rv=e.target.closest('[data-revert-weapon]');
+  if(rv){
+    const blk=rv.dataset.revertWeapon;
+    if(!confirm('还原此武器文件到归档原值（丢弃该武器本会话的全部 in-memory 改动，含 _default 副本）？')) return;
+    const j=await post('/api/save',{changes:[{kind:'revert_weapon',blk}]});
+    if(j.ok){
+      const r=(j.results||[])[0]||{};
+      toast('已还原武器原值'+(r.reverted&&r.reverted.length?`（${r.reverted.length} 个文件）`:''));
+      await refreshAmmo();
+    }else{
+      const bad=(j.results||[]).filter(r=>!r.ok);
+      toast('还原失败：'+bad.map(b=>esc(b.error)).join('；'),8000,true);
+    }
+  }
+});
 
 /* ==================================================================== 3D 装甲视图页 */
 let V3=null;              // 当前车的 /api/mesh 结果（按需解码，只在内存）
@@ -6392,10 +6485,11 @@ async function customWeaponDialog(){
     closeDlg();
     AMMO_CAT=null;   // 新武器/挂载都改了 wpcost 或容器 → 「玩家自制武器」列表的状态要重拉
     if(mounted){
-      toast(`已生成 ${esc(id)} 并挂到挂点 ${esc(String(slot))}（已写进游戏挂载列表，游戏内可见）；记得点「保存并安装」`,12000);
+      toast(`已生成 ${esc(id)} 并挂到挂点 ${esc(String(slot))}（已写进游戏挂载列表，游戏内可见）`
+        +`　·　此改动仅在单位 ${esc(unitTag(curUnit))} 上生效；记得点「保存并安装」`,12000);
     }else{
       toast(`已生成 ${esc(id)} —— 已写入游戏容器，但<b>还没挂到任何挂点，游戏内看不到</b>。`
-        +`请到「挂载」页用「＋ 弹药」把它加到某个挂点，再点「保存并安装」`,14000);
+        +`<b>目前它不属于任何载具</b>：请到「挂载」页用「＋ 弹药」把它加到具体某台车的挂点上，再点「保存并安装」`,14000);
     }
   };
 }
@@ -6518,6 +6612,38 @@ const SEEKER_FLDS=[
   ['workTime','工作时间 workTime','s'],
   ['lockTimeOut','锁定超时 lockTimeOut','s'],
 ];
+/* 制导方式（整体换结构，不是只改字符串） */
+const GUIDANCE_TYPE_CN={
+  saclos:'半自动指令线导 SACLOS（线控）',
+  laser:'激光半主动 laser（laserSeeker）',
+  optical:'光学/红外/电视 optical（opticalSeeker）',
+  radar:'雷达 radar（radarSeeker）',
+  sns:'卫星/惯导 sns（GPS/INS）',
+};
+const GUIDANCE_CONVERT_TYPES=['saclos','laser','optical','radar'];
+function seekerDetailHtml(sd,path){
+  if(!sd) return '';
+  const ctrl=(f)=>{
+    if(f.kind==='bool')
+      return `<select data-sd="${esc(f.id)}" data-blk="${esc(path||'')}" data-orig="${f.value?1:0}">
+        <option value="1" ${f.value?'selected':''}>开</option><option value="0" ${!f.value?'selected':''}>关</option></select>`;
+    if(f.kind==='str')
+      return `<input data-sd="${esc(f.id)}" data-blk="${esc(path||'')}" value="${esc(f.value)}" data-orig="${esc(f.value)}">`;
+    return `<input data-sd="${esc(f.id)}" data-blk="${esc(path||'')}" value="${num(f.value)}" data-orig="${num(f.value)}">`;
+  };
+  const grp=(fields)=>{
+    if(!fields||!fields.length) return '';
+    const rows=fields.map(f=>`<div><label title="${esc(f.label)}（${esc(f.id)}）">${esc(f.label)}${f.unit?` <span class="hint">(${esc(f.unit)})</span>`:''}</label>${ctrl(f)}</div>`).join('');
+    return `<div class="kv">${rows}</div>`;
+  };
+  let html='';
+  if(sd.guidanceTop&&sd.guidanceTop.length) html+=`<div class="cm-grp"><b>制导顶层参数</b>${grp(sd.guidanceTop)}</div>`;
+  (sd.seekers||[]).forEach(s=>{ html+=`<div class="cm-grp"><b>${esc(s.cn)}</b>${grp(s.fields)}</div>`; });
+  if(!html) return '';
+  return `<details class="fold" open><summary>导引头细化参数（按 seeker 类型分组）</summary>
+    <div class="hint" style="margin:2px 0 6px">按导引头类型分组：雷达导引头含 transmitter/receiver/dopplerSpeed/distance 等子块；光学/红外/电视导引头含 rangeBand/fov/targetSignatureType；激光导引头含 filterAlpha/Beta。只改叶子，缺字段不显示。改的是整份武器文件，同型号共享（含 _default 副本）。</div>
+    ${html}</details>`;
+}
 function seekerFieldsHtml(seeker,path){
   if(!seeker || !Object.keys(seeker).length) return '';
   const fld=(k,label,unit)=> seeker[k]!==undefined && seeker[k]!==null
@@ -6562,30 +6688,43 @@ function missileEditorHtml(w){
          ${absent.map(k=>'<code>'+esc(k)+'</code>').join(' ')}
          ${r.propulsion?'（动力段在下面的 propulsion 块里，格式见说明）':''}</div>`
     : '';
-  const seekerSel=`<div style="margin:8px 0 2px;font-weight:600;color:var(--acc)">导引头</div>
+  const seekerSel=`<div style="margin:8px 0 2px;font-weight:600;color:var(--acc)">制导方式</div>
+    <div class="alert warn" style="margin:4px 0">改制导方式 = <b>整体换结构</b>（补/删 seeker + autopilot 子块），不是只改 <code>guidanceType</code> 字符串——只改字符串导弹会打不出去（TOW 实测）。</div>
     <div class="seg-fields">
-      <div><label title="导引头类型 guidanceType：optical=红外/光学寻的（AIM-9）、radar=雷达寻的（AIM-120/R-77）、saclos=半自动指令线导（反坦克导弹）、laser=激光寻的、sns=卫星/惯导。改这个能把红外弹改成雷达弹">导引头类型</label>
-        ${optSelect(`data-rk="guidanceType" data-blk="${esc(w.path||'')}" data-orig="${esc(r.guidanceType||'')}" title="guidanceType：导引头寻的方式（决定导弹怎么锁定目标）"`, r.guidanceType, ['optical','radar','saclos','laser','sns'])}</div>
+      <div><label title="当前制导方式 guidanceType（只读）">当前制导</label>
+        <input value="${esc(GUIDANCE_TYPE_CN[r.guidanceType]||r.guidanceType||'无制导')}" disabled></div>
+      <div><label title="把整枚弹的制导结构整体换成目标类型（saclos/激光/光学/雷达）">改成（整体换结构）</label>
+        <select data-gc="${esc(w.path||'')}">
+          <option value="">— 选择目标制导 —</option>
+          ${GUIDANCE_CONVERT_TYPES.map(g=>`<option value="${g}">${esc(GUIDANCE_TYPE_CN[g]||g)}</option>`).join('')}
+        </select></div>
+    </div>
+    <div style="margin:4px 0">
+      <button class="sm primary" data-gc-apply="${esc(w.path||'')}">应用改制导方式</button>
+      <button class="sm ghost" data-revert-weapon="${esc(w.path||'')}" title="丢弃该武器文件（含 _default 副本）本会话的全部 in-memory 编辑，回到归档原值">还原此武器原值</button>
+    </div>
+    <div class="seg-fields" style="margin-top:6px">
       <div><label title="锁定/跟踪告警音 guidanceSfx：alarm_con_scan=圆锥扫描告警、alarm_spin_scan=旋转扫描告警。只影响告警音效，不影响实际跟踪">跟踪告警音</label>
         ${optSelect(`data-rk="guidanceSfx" data-blk="${esc(w.path||'')}" data-orig="${esc(r.guidanceSfx||'')}" title="guidanceSfx：锁定/跟踪告警音"`, r.guidanceSfx, ['alarm_con_scan','alarm_spin_scan'])}</div>
     </div>`;
   return `<div class="belt">
     <div class="bh"><span class="id" title="${esc(w.path||'')}">${esc(wname(r.bulletName||w.path,w.categoryCn))}</span>
       <span class="tag mis">${esc(w.categoryCn)}</span>
+      ${w.roleCn?`<span class="tag" title="武器用途：对空/对地/吊舱">${esc(w.roleCn)}</span>`:''}
       ${r.bulletType?`<span class="tag" title="${esc(ARMOR_TIPS.bulletType)}">bulletType ${esc(r.bulletType)}</span>`:''}
-      ${r.guidanceType?`<span class="tag ok" title="${esc(ARMOR_TIPS.guidanceType)}">引导 ${esc(r.guidanceType)}</span>`:''}
+      ${r.guidanceType?`<span class="tag ok" title="当前制导方式 guidanceType">${esc(GUIDANCE_TYPE_CN[r.guidanceType]||r.guidanceType)}</span>`:''}
       ${gd?`<span class="tag">导引头 ${esc(gd)}</span>`:''}
     </div>
     <div class="bb">
       <div class="hint" style="margin:2px 0 6px">
         <span title="导弹/火箭 = rocketGun + 顶层 rocket 块（不是炮的 bullet 列表）。改的是整份武器文件，同型号共享。可承受过载=loadFactorMax、动力段=timeFire、阻力=dragCx（+CxK 修正）">导弹/火箭参数（悬停看说明）</span>
-        <b title="动力段射程 ≈ 初速(startSpeed) × 动力段时长(timeFire)；动力段后靠惯性滑行，受阻力(dragCx)衰减；上限看 maxDistance/rangeMax">射程 ≈ startSpeed × timeFire + 惯性滑行</b>
+        <b title="动力段射程 ≈ 初速(startSpeed) × 动力段时长(timeFire)；动力段后靠惯性滑行，受阻力(dragCx)衰减；上限看 maxDistance/rangeMax。推力 force 一般 1000~15000 N，改太低（如 &lt;1000）导弹飞不动">射程 ≈ startSpeed × timeFire · force 1000~15000 N</b>
       </div>
     ${seekerSel}
     ${absentHint}
     <div class="kv">${main}</div>
     ${adv?`<details class="fold"><summary>高级参数（推力 · 质量 · 射程 · 战斗部）</summary><div class="kv">${adv}</div></details>`:''}
-    ${seekerFieldsHtml(r.seeker,w.path)}
+    ${seekerDetailHtml(r.seekerDetail,w.path)}
     ${propulsionHtml(r)}
     </div></div>`;
 }
@@ -6631,6 +6770,18 @@ const DART_MATERIALS=[
   {v:'tungsten',       cn:'钨',   rho:17500},
   {v:'depletedUranium',cn:'贫铀', rho:18600},
 ];
+/* 硬性安全范围（以后端 /api/ammo 的 dartLimits 为准，这里只是兜底；超界后端会直接拒绝）。
+ * 库内实测：L 100~685mm、D 9~44mm、v 1385~1980m/s、L/D≈9~30；这里留少量余量。 */
+const DART_LIMITS_DEF={
+  workingLength:[20,1200], D:[5,60], ld:[5,45], speed:[100,2200],
+  density:[7760,17500,18600],
+  materialDensity:{steel:7760,tungsten:17500,depletedUranium:18600},
+};
+function dartLimits(d){
+  const x=(d&&d.dartLimits)||{};
+  return Object.assign({},DART_LIMITS_DEF,x,
+    {materialDensity:Object.assign({},DART_LIMITS_DEF.materialDensity,x.materialDensity||{})});
+}
 function loPenetration(L,D,rho,v){
   L=Number(L);D=Number(D);rho=Number(rho);v=Number(v);
   if(!(L>0)||!(D>0)||!(rho>0)||!(v>0)) return null;
@@ -6638,43 +6789,75 @@ function loPenetration(L,D,rho,v){
   return DART_C*L*fc*Math.sqrt(rho/7850)*Math.exp(-DART_K/(rho*v*v));
 }
 function dartMaterialCn(m){const x=DART_MATERIALS.find(y=>y.v===m);return x?x.cn:(m||'—')}
-/* 一辆车的钢针弹清单（来自 /api/ammo 的 darts 字段；没有钢针返回空数组 → 区块不显示） */
-function collectDarts(d){return (d&&Array.isArray(d.darts))?d.darts:[]}
+/* 一辆车的钢针弹清单（来自 /api/ammo 的 darts 字段；没有钢针返回空数组 → 区块不显示）。
+ * **游戏里真正在用的弹（active）排前面**：同一门炮常有多条同名钢针弹链，
+ * 只有 wpcost 登记过的那条会进游戏弹药列表；排前面+标注能避免玩家改错（改了不生效）。 */
+function collectDarts(d){
+  const arr=(d&&Array.isArray(d.darts))?d.darts.slice():[];
+  return arr.sort((a,b)=>(b.active?1:0)-(a.active?1:0));
+}
 function dartBlockHtml(d){
   const darts=collectDarts(d);
   if(!darts.length) return '';
+  const lim=dartLimits(d);
+  const dead=darts.filter(x=>!x.active).length;
+  const nameCnt={};
+  darts.forEach(x=>{const k=x.bulletName||'?';nameCnt[k]=(nameCnt[k]||0)+1});
   const rows=darts.map((x,di)=>{
     const nm=wname(x.bulletName,x.bulletType);
     const mat=x.material||'';
     const L=x.workingLength, rho=x.density, v=x.speed, D=x.D;
     const p=x.penetration;
+    const isDead=!x.active;
+    const dup=(nameCnt[x.bulletName||'?']||0)>1;
     const matOpts=DART_MATERIALS.map(m=>
       `<option value="${m.v}" ${m.v===mat?'selected':''}>${m.cn}（${m.rho} kg/m³）</option>`).join('');
     const missing=x.material&&!DART_MATERIALS.some(m=>m.v===mat)
       ?`<option value="${esc(mat)}" selected>${esc(mat)}（库外）</option>`:'';
+    const altActive=darts.filter(y=>y!==x && y.active && (y.bulletName||'')===(x.bulletName||''))
+      .map(y=>y.belt);
+    const activeTag=isDead
+      ?`<span class="tag bad" title="这条弹链没有登记进本车 wpcost 弹药表：游戏里根本不会出现这发弹，写回也不会生效">未登记 · 游戏内不生效</span>`
+      :`<span class="tag ok" title="本车 wpcost 已登记（或默认弹链），游戏里真的会用这发弹">已登记 · 游戏内生效</span>`;
+    const dupTag=dup
+      ?`<span class="tag q" title="同一门炮里还有一条同名钢针（bulletName 相同），改之前先确认弹链名">同名×${nameCnt[x.bulletName||'?']}</span>`:'';
+    const unsafe=(Array.isArray(x.unsafe)?x.unsafe:[]);
+    const unsafeTag=unsafe.length
+      ?`<span class="tag bad" title="当前已装进游戏的数值超出安全范围（${unsafe.join('、')}）：极端值可能导致开炮闪退，建议改回安全范围后写回">⚠ 当前值超界 ${unsafe.map(esc).join('、')}</span>`:'';
+    const writeBtn=isDead
+      ?`<button class="sm" disabled title="这条弹链没登记进本车弹药表，游戏里不会用这发弹；改了不生效。请改已登记的那条，或先到「弹药」页把它加入本车">写回游戏</button>`
+      :`<button class="sm primary" data-dart-write title="把 L / 杆径 D / 密度 / 材质 / 初速 写进 bullet blk（先写内存，点右上「保存并安装到游戏」才真正进游戏）">写回游戏</button>`;
     return `<div class="belt dart" data-dk="${di}" data-blk="${esc(x.blk||'')}"
         data-belt="${esc(x.belt||'')}" data-ci="${esc(x.index)}" data-weight="${esc(x.weight||'bullet')}"
-        data-d="${num(D)}" data-p0="${p==null?'':p}" data-orig-l="${num(L)}"
-        data-orig-rho="${num(rho)}" data-orig-v="${num(v)}" data-orig-mat="${esc(mat)}">
+        data-active="${isDead?'0':'1'}" data-p0="${p==null?'':p}" data-orig-l="${num(L)}"
+        data-orig-d="${num(D)}" data-orig-rho="${num(rho)}" data-orig-v="${num(v)}"
+        data-orig-mat="${esc(mat)}">
       <div class="bh">
         <span class="id" title="${esc(x.bulletName||'')}">${esc(nm)}</span>
+        <span class="tag" title="弹链名（炮文件里的 section 键）：同名钢针靠它区分">弹链 ${esc(x.belt||'—')}</span>
         <span class="tag" title="bulletType：钢针弹型">${esc(x.bulletType||'钢针')}</span>
-        <span class="tag" title="伤害块位置：钢针的 LO 系数在 bullet/damage/kinetic">${esc(x.damagePath||'damage')}/kinetic · Lanz-Odermatt</span>
+        ${activeTag}${dupTag}${unsafeTag}
         <span class="sp"></span>
         <button class="sm" data-dart-reset title="把输入框恢复成游戏里当前的数值（不清除已写入内容）">恢复当前值</button>
-        <button class="sm primary" data-dart-write title="把 L / 密度 / 材质 / 初速 写进 bullet blk（先写内存，点右上「保存并安装到游戏」才真正进游戏）">写回游戏</button>
+        ${writeBtn}
       </div>
       <div class="bb">
+        ${unsafe.length?`<div class="alert" id="dart_bad_${di}"><b>这发弹当前的 ${esc(unsafe.join('、'))} 超出安全范围</b>（可能是老版本工具写进去的）：
+          极端数值会让游戏弹道/穿深计算异常、开炮闪退。建议把 L / D / 密度 / 初速都改回安全范围后写回。</div>`:''}
+        ${isDead?`<div class="alert" id="dart_dead_${di}">这发弹的弹链 <code>${esc(x.belt)}</code> 没有登记进本车 wpcost 弹药表：
+          <b>游戏里不会出现这发弹，写了也不生效</b>。
+          ${altActive.length?`游戏里真正在用的同名钢针在弹链 <code>${altActive.map(esc).join('、')}</code>，请改那一发。`
+            :`可以到「弹药」页把这发弹加入本车后再改。`}</div>`:''}
         <div class="seg-fields">
-          <div><label title="工作杆长 lanzOdermattWorkingLength（mm）：LO 穿深的主旋钮，P 近似与 L 成正比">工作杆长 L（mm）</label>
+          <div><label title="工作杆长 lanzOdermattWorkingLength（mm）：LO 穿深的主旋钮，P 近似与 L 成正比。安全范围 ${lim.workingLength[0]}~${lim.workingLength[1]}">工作杆长 L（mm）<span class="hint">${lim.workingLength[0]}~${lim.workingLength[1]}</span></label>
             <input data-dart-l value="${num(L)}" data-orig="${num(L)}" placeholder="如 640"></div>
-          <div><label title="杆径 D = damageCaliber×1000（mm）。只影响后效破片与 L/D 的二阶项，改它需要同步 ballisticCaliber/tracePattern，本工具不自动改">杆径 D（mm）</label>
-            <input value="${num(D)}" data-orig="${num(D)}" disabled title="杆径来自 bullet/damageCaliber，只读。改它要同步 ballisticCaliber 与 tracePattern.caliber，且对穿深只有二阶影响"></div>
+          <div><label title="杆径 damageCaliber（mm）：LO 公式里的 D，参与长径比 L/D（D 越小 L/D 越大）。写回时同步 ballisticCaliber。安全范围 ${lim.D[0]}~${lim.D[1]}">杆径 D（mm）<span class="hint">${lim.D[0]}~${lim.D[1]}</span></label>
+            <input data-dart-d value="${num(D)}" data-orig="${num(D)}" placeholder="如 28"></div>
           <div><label title="材质 lanzOdermattMaterial：钨 tungsten / 贫铀 depletedUranium / 钢 steel。改材质会自动同步标准密度">材质</label>
             <select data-dart-mat data-orig="${esc(mat)}">${matOpts}${missing}</select></div>
-          <div><label title="密度 lanzOdermattDensity（kg/m³）：P ∝ √ρp，密度 +10% 约 +5% 穿深">密度 ρp（kg/m³）</label>
+          <div><label title="密度 lanzOdermattDensity（kg/m³）：P ∝ √ρp。只能取标准值 7760（钢）/17500（钨）/18600（贫铀）">密度 ρp（kg/m³）</label>
             <input data-dart-rho value="${num(rho)}" data-orig="${num(rho)}" placeholder="17500"></div>
-          <div><label title="初速 bullet/speed（m/s）：同时影响 LO 速度项与弹道手感，建议 ±15% 内">初速 v（m/s）</label>
+          <div><label title="初速 bullet/speed（m/s）：影响 LO 速度项与弹道手感。安全范围 ${lim.speed[0]}~${lim.speed[1]}（太快会让弹道/物理算异常）">初速 v（m/s）<span class="hint">${lim.speed[0]}~${lim.speed[1]}</span></label>
             <input data-dart-v value="${num(v)}" data-orig="${num(v)}" placeholder="1980"></div>
         </div>
         <div class="eff-preview">
@@ -6688,34 +6871,40 @@ function dartBlockHtml(d){
   return `<div class="card" id="dartCard">
     <h3>钢针修改器 <span class="sub">APFSDS · Lanz-Odermatt 穿深</span>
       <span class="tag ok">${darts.length} 发钢针</span>
-      <span class="tag q" title="LO 公式里没有质量项，改 mass/caliber 不会改钢针穿深">改 mass / 口径 ≠ 改穿深</span>
+      ${dead?`<span class="tag bad" title="这些弹链没有登记进本车弹药表，游戏里不会用；只在「已登记」的那发上写才生效">${dead} 发未登记</span>`:''}
+      <span class="tag q" title="LO 公式没有质量项：mass / 火炮口径 caliber 不参与；杆径 D（damageCaliber）参与 L/D，会改变穿深">D 参与 L/D · mass/口径不参与</span>
       <span class="sp"></span>
       <span class="hint" id="dart_angle_note" title="穿深以 0° 垂直入射 / RHA 靶为准；游戏内 stat card 的 10m 穿深与模型误差 <1%">0° 垂直 · 10m</span>
     </h3>
     <div class="alert info">钢针用 <b>Lanz-Odermatt</b> 公式（<code>lanzOdermatt*</code> 字段），普通 AP 用德马尔（<code>demarre*</code>），
       两套系数<b>互斥</b>。校准公式：<code>P = 0.99·L·[1/tanh(0.283+0.0656·L/D)]·√(ρp/7850)·e^(−2.47e10/(ρp·v²))</code>，
-      已用 292 / DM53 / 3BM60 / M774 / M829A2 实弹对照校准（误差 &lt;1%）。输入改一下，右边「预计 P」立刻更新。</div>
-    <div class="alert" title="研究结论：LO 公式没有质量项；mass/Cx 只影响外弹道存速，caliber 是火炮口径，与穿深无关">
-      <b>注意：改弹重 mass、火炮口径 caliber 不会改变钢针穿深</b>（LO 公式无质量项）。
-      真正决定穿深的是 <b>工作杆长 L</b>（主）、<b>材质密度 ρp</b>、<b>初速 v</b>；
-      本区块只写 <code>lanzOdermattWorkingLength / Density / Material</code> + <code>bullet/speed</code>，
-      不碰德马尔系数（两套系数互斥，混写会让引擎走错分支）。</div>
+      已用 292 / DM53 / 3BM60 / M774 / M829A2 实弹对照校准（误差 &lt;1%）。输入改一下，右边「预计 P」立刻更新。
+      写回前请确认这发弹是「已登记 · 游戏内生效」的那条（同一门炮常有多条同名钢针，只有 wpcost 登记过的会进游戏）。
+      安全范围：L ${lim.workingLength[0]}~${lim.workingLength[1]}mm · D ${lim.D[0]}~${lim.D[1]}mm · L/D ${lim.ld[0]}~${lim.ld[1]} · v ${lim.speed[0]}~${lim.speed[1]}m/s，超界直接拒绝（防开炮闪退）。</div>
+    <div class="alert" title="LO 公式没有质量项：mass/Cx 只影响外弹道存速，caliber 是火炮口径，与穿深无关；但 damageCaliber（杆径 D）参与 L/D">
+      <b>注意：改弹重 mass、火炮口径 caliber 不会改变钢针穿深</b>（LO 公式无质量项）；
+      <b>杆径 D（damageCaliber）会</b> —— 它就是 L/D 里的 D，已加入上方输入框。
+      本区块只写 <code>lanzOdermattWorkingLength / Density / Material</code> + <code>bullet/speed</code> +
+      <code>bullet/damageCaliber &amp; ballisticCaliber</code>，不碰德马尔系数（两套系数互斥，混写会让引擎走错分支）。</div>
     ${rows}
   </div>`;
 }
 /* 绑定钢针区块的输入/按钮（在 bindAmmo() 里调用） */
 function bindDarts(){
+  const lim=dartLimits(M||{});
   $$('#tabbox .dart').forEach(row=>{
-    const L=row.querySelector('[data-dart-l]'), R=row.querySelector('[data-dart-rho]');
-    const V=row.querySelector('[data-dart-v]'), S=row.querySelector('[data-dart-mat]');
+    const L=row.querySelector('[data-dart-l]'), DIn=row.querySelector('[data-dart-d]');
+    const R=row.querySelector('[data-dart-rho]'), V=row.querySelector('[data-dart-v]');
+    const S=row.querySelector('[data-dart-mat]');
     const out=row.querySelector('[data-dart-p]'), dlt=row.querySelector('[data-dart-delta]');
-    const ldEl=row.querySelector('[data-dart-ld]'), D=parseFloat(row.dataset.d);
-    if(!L||!R||!V||!S||!out||!ldEl) return;
+    const ldEl=row.querySelector('[data-dart-ld]');
+    if(!L||!DIn||!R||!V||!S||!out||!ldEl) return;
     const p0=parseFloat(row.dataset.p0);
+    const numOrNaN=v=>{const f=parseFloat(v);return isFinite(f)?f:NaN};
     const upd=()=>{
-      const Lv=parseFloat(L.value), rv=parseFloat(R.value), vv=parseFloat(V.value);
-      const p=loPenetration(Lv,D,rv,vv);
-      ldEl.textContent='L/D = '+(D>0&&Lv>0?num(Lv/D):'—');
+      const Lv=numOrNaN(L.value), Dv=numOrNaN(DIn.value), rv=numOrNaN(R.value), vv=numOrNaN(V.value);
+      const p=loPenetration(Lv,Dv,rv,vv);
+      ldEl.textContent='L/D = '+((Dv>0&&Lv>0)?num(Lv/Dv):'—');
       if(p==null){ out.textContent='—'; dlt.textContent='参数无效'; dlt.className='hint'; return }
       out.textContent=p.toFixed(1);
       if(isFinite(p0)&&p0>0){
@@ -6725,19 +6914,20 @@ function bindDarts(){
       }else dlt.textContent='';
       dlt.className='hint';
     };
-    const syncChanged=()=>[L,R,V].forEach(i=>i&&i.classList.toggle('changed',i.value!==i.dataset.orig));
-    [L,R,V].forEach(inp=>{
+    const syncChanged=()=>[L,DIn,R,V].forEach(i=>i&&i.classList.toggle('changed',i.value!==i.dataset.orig));
+    [L,DIn,R,V].forEach(inp=>{
       inp.addEventListener('input',()=>{syncChanged();upd()});
       inp.addEventListener('change',()=>{syncChanged();upd()});
     });
     S.addEventListener('change',()=>{
-      const m=DART_MATERIALS.find(x=>x.v===S.value);
-      if(m) R.value=num(m.rho);          // 材质切换 → 自动带标准密度（必须自洽）
+      const rho=lim.materialDensity[S.value];
+      if(rho) R.value=num(rho);          // 材质切换 → 自动带标准密度（必须自洽）
       syncChanged(); upd();
     });
     const rb=row.querySelector('[data-dart-reset]');
     if(rb) rb.onclick=()=>{
-      L.value=row.dataset.origL; R.value=row.dataset.origRho; V.value=row.dataset.origV;
+      L.value=row.dataset.origL; DIn.value=row.dataset.origD;
+      R.value=row.dataset.origRho; V.value=row.dataset.origV;
       if(row.dataset.origMat) S.value=row.dataset.origMat;
       syncChanged(); upd();
     };
@@ -6745,23 +6935,38 @@ function bindDarts(){
     if(wb) wb.onclick=async()=>{
       const unit=(M&&M.unit)||curUnit;
       if(!unit){ toast('先打开一个载具'); return }
-      const Lv=parseFloat(L.value), rv=parseFloat(R.value), vv=parseFloat(V.value);
-      if(!(Lv>0)||!(rv>0)||!(vv>0)){ toast('L / 密度 / 初速 都要填正数',6000,true); return }
-      if(Lv<10||Lv>5000){ toast('工作杆长应在 10~5000 mm（实测库内 100~685）',6000,true); return }
-      if(rv<1000||rv>25000){ toast('密度应在 1000~25000 kg/m³',6000,true); return }
-      if(vv<100||vv>3000){ toast('初速应在 100~3000 m/s',6000,true); return }
+      if(row.dataset.active!=='1'){
+        toast('这发弹的弹链没登记进本车弹药表，游戏里不会用这发弹（写了不生效）；请改「已登记 · 游戏内生效」的那条',9000,true);
+        return;
+      }
+      const Lv=numOrNaN(L.value), Dv=numOrNaN(DIn.value), rv=numOrNaN(R.value), vv=numOrNaN(V.value);
+      if(![Lv,Dv,rv,vv].every(x=>isFinite(x)&&x>0)){ toast('L / 杆径 D / 密度 / 初速 都要填正数',6000,true); return }
+      if(Lv<lim.workingLength[0]||Lv>lim.workingLength[1]){
+        toast(`工作杆长应在 ${lim.workingLength[0]}~${lim.workingLength[1]} mm（库内实测 100~685；改太大游戏会异常）`,9000,true); return }
+      if(Dv<lim.D[0]||Dv>lim.D[1]){
+        toast(`杆径应在 ${lim.D[0]}~${lim.D[1]} mm（库内实测 9~44）`,8000,true); return }
+      if(vv<lim.speed[0]||vv>lim.speed[1]){
+        toast(`初速应在 ${lim.speed[0]}~${lim.speed[1]} m/s（太快会让弹道/物理算异常甚至闪退）`,9000,true); return }
+      const stdDens=lim.density||[];
+      const origRho=parseFloat(row.dataset.origRho);
+      const rhoOk=stdDens.some(x=>Math.abs(rv-x)<1e-6) || (isFinite(origRho)&&Math.abs(rv-origRho)<1e-6);
+      if(!rhoOk){ toast('密度只能取标准值 7760（钢）/ 17500（钨）/ 18600（贫铀）',8000,true); return }
+      const ld=Lv/Dv;
+      if(ld<lim.ld[0]||ld>lim.ld[1]){
+        toast(`长径比 L/D = ${ld.toFixed(1)} 超出 ${lim.ld[0]}~${lim.ld[1]}（库内实测约 9~30）`,9000,true); return }
       await flushAmmoEdits().catch(()=>0);   // 先把本页其它已改输入写进内存，避免重渲染丢失
       const ch={kind:'dart_pen',unit,blk:row.dataset.blk,belt:row.dataset.belt,
         index:+row.dataset.ci||0,weight:row.dataset.weight||'bullet',
-        workingLength:Lv,density:rv,material:S.value,speed:vv};
+        workingLength:Lv,damageCaliber:Dv,density:rv,material:S.value,speed:vv};
       const j=await post('/api/save',{changes:[ch]});
       const r=(j.results||[])[0]||{};
       if(j.ok&&r.ok){
-        appliedChanges++; updateDirtyBadge();
+        if(r.nochange){ toast('数值和当前完全一样，没有需要写回的变化',6000); return }
         const nd=r.dart||{};
+        appliedChanges++; updateDirtyBadge();
         const nm=(row.querySelector('.id')||{}).textContent||'钢针';
         toast(`已写入内存：${esc(nm)} `+
-          `L=${num(nd.workingLength)}mm · ${esc(dartMaterialCn(nd.material))} ${num(nd.density)}kg/m³ · `+
+          `L=${num(nd.workingLength)}mm · D=${num(nd.D)}mm · ${esc(dartMaterialCn(nd.material))} ${num(nd.density)}kg/m³ · `+
           `${num(nd.speed)}m/s → 预计穿深 <b>${nd.penetration==null?'—':num(nd.penetration)}</b> mm`+
           `<br><span class="hint">还没进游戏：点右上「保存并安装到游戏」才写盘</span>`,10000);
         await reloadAmmo();        // 重拉服务端最新值（读回确认）
@@ -7591,12 +7796,23 @@ function devicesHtml(d){
             return `<option value="${v}" data-noise="${gn.noise}"${sel}>${esc(gn.label)}</option>`;
           }).join('')}
         </select>` : '';
+      // 雷达：参数不在载具 blk，而在引用的 gamedata/sensors/<雷达>.blk（全局共享）
+      const radarPar = (it.fields && it.fields.length) ? `
+        <div class="ee-radar-fields">
+          <div class="hint" style="margin:2px 0 6px">雷达参数来自 <code>${esc(it.fields[0].sensor||'')}.blk</code>（<b>全局共享</b>：所有用这台雷达的载具一起变）。改完点下面「写入雷达参数」。</div>
+          <div class="kv">
+            ${it.fields.map(f=>`<div><label>${esc(f.label)}</label>
+              <input data-rf="${esc(f.id)}" data-kind="${esc(f.kind)}" value="${num(f.value)}" data-orig="${num(f.value)}" placeholder="${esc(f.id)}"></div>`).join('')}
+          </div>
+          <div style="margin:6px 0 2px"><button type="button" class="sm primary" data-rf-apply="1">写入雷达参数</button>
+            <span class="hint" style="margin-left:6px">写的是传感器文件本身（不进 aces 载具 blk）；保存并安装后生效。</span></div>
+        </div>` : '';
       return `<label class="ee-item" title="${esc(it.tooltip)}">
         <input type="checkbox" data-dv="${esc(it.key)}" ${it.equipped?'checked':''}>
         <span class="ee-label">${esc(it.label)}</span>
         <span class="ee-detail">${esc(it.detail||'')}</span>
         ${genSel}
-      </label>`;
+      </label>${radarPar}`;
     }).join('');
     return `<div class="card"><h3>${esc(g.category)}</h3><div class="ee-grid">${rows}</div></div>`;
   }).join('');
@@ -7953,6 +8169,28 @@ async function renderElectronics(){
       else{ const bad=(j.results||[]).filter(r=>!r.ok); toast('更新失败：'+bad.map(b=>esc(b.error)).join('；'),6000); }
       updateDirtyBadge();
     });
+  });
+
+  // —— 雷达参数写入（改的是 gamedata/sensors/<雷达>.blk，全局共享）——
+  $$('#tabbox [data-rf-apply]').forEach(btn=>{
+    btn.onclick=async()=>{
+      const fields=[...document.querySelectorAll('#tabbox input[data-rf]')]
+        .filter(inp=>String(inp.value)!==String(inp.dataset.orig))
+        .map(inp=>({field:inp.dataset.rf, value:inp.value}));
+      if(!fields.length){ toast('雷达参数没有改动'); return; }
+      btn.disabled=true; btn.textContent='写入中…';
+      for(const f of fields){
+        const j=await post('/api/save',{changes:[{kind:'radar_field',unit:curUnit,field:f.field,value:f.value}]});
+        if(!j.ok){
+          const bad=(j.results||[]).filter(r=>!r.ok);
+          toast('写入失败：'+bad.map(b=>esc(b.error)).join('；'),7000);
+          btn.disabled=false; btn.textContent='写入雷达参数'; return;
+        }
+      }
+      bumpDirtyNow();
+      toast('雷达参数已写入（'+fields.length+' 项，全局共享：所有用这台雷达的载具一起变）');
+      await refreshElectronicsRow('dv','radar');
+    };
   });
 
   // —— ECM/IRCM kit 内部参数写入（全局 kit 文件，只改叶子）——
@@ -8961,7 +9199,7 @@ function newHardpointAmmoDialog(slotIndex){
     const newId=$('#ha_id').value.trim()||(base+'_user');
     const j=await post('/api/save',{changes:[{kind:'hardpoint_add_ammo',unit:curUnit,blk:sel.blk,newId,slotIndex}]});
     closeDlg();
-    if(j.ok){appliedChanges++;updateDirtyBadge();toast('已挂载 '+esc(newId)+' → '+esc(j.results[0].attached||''),7000);reloadAirPayload()}
+    if(j.ok){appliedChanges++;updateDirtyBadge();toastUnitChange('已挂载 '+esc(newId)+' → '+esc(j.results[0].attached||''));reloadAirPayload()}
     else toast('失败：'+esc(j.results?.[0]?.error||j.error));
   };
 }
@@ -9068,7 +9306,7 @@ function replaceAmmoDialog(oldBlk, slot, kind){
     const presetName=(kind==='preset') ? slot : null;
     const j=await post('/api/save',{changes:[{kind:'hardpoint_replace',unit:curUnit,oldBlk,newBlk:sel.blk,slotIndex,presetName}]});
     closeDlg();
-    if(j.ok){appliedChanges++;updateDirtyBadge();toast('已替换 → '+esc(sel.name||sel.stem),5000);reloadAirPayload();}
+    if(j.ok){appliedChanges++;updateDirtyBadge();toastUnitChange('已替换 → '+esc(sel.name||sel.stem));reloadAirPayload();}
     else toast('失败：'+esc(j.results?.[0]?.error||j.error));
   };
 }
@@ -9131,7 +9369,7 @@ function rackSetAmmoDialog(rackBlk){
     if(!sel){toast('先选一个弹药');return}
     const j=await post('/api/save',{changes:[{kind:'rack_set_ammo',unit:curUnit,rackBlk:rackBlk,ammoBlk:sel.blk}]});
     closeDlg();
-    if(j.ok){appliedChanges++;updateDirtyBadge();toast('已改挂架引用 → '+esc(sel.name||sel.stem),5000);reloadAirPayload();}
+    if(j.ok){appliedChanges++;updateDirtyBadge();toastUnitChange('已改挂架引用 → '+esc(sel.name||sel.stem));reloadAirPayload();}
     else toast('失败：'+esc(j.results?.[0]?.error||j.error));
   };
 }
@@ -9265,7 +9503,7 @@ function newRackDialog(slotIndex){
     const newId=r.name+'_user';
     const j=await post('/api/save',{changes:[{kind:'hardpoint_add_ammo',unit:curUnit,blk:r.blk,newId,slotIndex}]});
     closeDlg();
-    if(j.ok){appliedChanges++;updateDirtyBadge();toast('已挂载 '+esc(newId)+' → '+esc(j.results[0].attached||''),7000);reloadAirPayload()}
+    if(j.ok){appliedChanges++;updateDirtyBadge();toastUnitChange('已挂载 '+esc(newId)+' → '+esc(j.results[0].attached||''));reloadAirPayload()}
     else toast('失败：'+esc(j.results?.[0]?.error||j.error));
   };
 }
@@ -9730,6 +9968,16 @@ function collectChanges(){
       sk[k].fields[inp.dataset.sk]=inp.value;
     });
     Object.values(sk).forEach(x=>ch.push(x));
+    // 导引头细化（seeker_detail：按 seeker 类型分组编辑，点分路径字段）
+    const sd={};
+    $$('#tabbox input[data-sd], #tabbox select[data-sd]').forEach(inp=>{
+      if(String(inp.value)===String(inp.dataset.orig)) return;
+      if(inp.value.trim()==='') return;
+      const k=inp.dataset.blk;
+      sd[k]=sd[k]||{kind:'seeker_detail',blk:inp.dataset.blk,fields:{}};
+      sd[k].fields[inp.dataset.sd]=inp.value;
+    });
+    Object.values(sd).forEach(x=>ch.push(x));
     // 挂架阻力：container 顶层 dragCx（data-rack-cx）+ 引用武器 dragCx（data-ref-cx）
     $$('#tabbox input[data-rack-cx]').forEach(inp=>{
       if(inp.value===inp.dataset.orig) return;
@@ -9946,7 +10194,7 @@ $('#btnInstall').onclick=async()=>{
   if(!changes.length&&!appliedChanges){ toast('没有检测到改动'); return; }
   if(!confirm('将解包→写改动→重打包→digest 校验→备份→同时写入两处→七项完整性。\n请先完全关闭游戏。继续？'))return;
   $('#btnInstall').disabled=true;$('#btnInstall').textContent='安装中…';
-  toast('正在装机（重打包→digest→备份→双写→完整性），约 15~20 秒，别关窗口',60000);
+  toast('正在装机（重打包→digest→备份→双写→完整性），约 20~30 秒，别关窗口',60000);
   const j=await post('/api/save',{changes,install:true,tag:'webtool'});
   $('#btnInstall').textContent='保存并安装到游戏';
   const rep=j&&j.install;
@@ -10138,8 +10386,8 @@ $('#btnBackups').onclick=async()=>{
    「上一页 / 下一页」按版本翻页，翻页自动收起详情并回到顶部。
    数据按 新 → 旧 排；正文沿用原来的 .changelog h4 / h5 / ul 结构，详情里的表格用 .cld-body table。 */
 const CHANGELOG_PAGES=[
-  {v:'v3.5.0', body:`
-    <h4>v3.5.0 · 2026-12-05 <span class="tag ok">最新</span></h4>
+  {v:'v3.5.1', body:`
+    <h4>v3.5.1 · 2026-12-05 <span class="tag ok">最新</span></h4>
     <div class="announce">
       <p class="announce-t">【更新通告】</p>
       <p>本次更新集中在 <b>界面、操作逻辑与响应速度</b> 三块：整理 4 处重复入口、重做 3D 筛选交互、修掉 8 个操作层面的问题。</p>

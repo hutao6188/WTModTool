@@ -318,6 +318,7 @@ def _inj_fire_control(tree, src, params):
         mods[Name.of("modern_tank_laser_rangefinder")] = [copy.deepcopy(src["laser_block"])]
         added.append("modern_tank_laser_rangefinder")
     _ensure_fire_control(tree, src, added)
+    added += _ensure_stabilizer_dm(tree)
     return {"added": added}
 
 
@@ -332,6 +333,32 @@ def _rm_fire_control(tree):
         del mods[Name.of("modern_tank_laser_rangefinder")]
         removed.append("modern_tank_laser_rangefinder")
     return {"removed": removed}
+
+
+def _ensure_stabilizer_dm(tree):
+    """给主炮的 gunStabilizer 补 stabilizerDmPart（指向火控部件）。
+
+    母车实测：T-90A 的 `commonWeapons/Weapon/stabilizerDmPart = fire_control_system_dm`；
+    旧注入只写 gunStabilizer、没有这个引用 → 稳定器没接到火控，自动跟踪不生效。
+    """
+    added = []
+    w = main_weapon(tree)
+    if not isinstance(w, dict) or not isinstance(W.first(w, "gunStabilizer"), dict):
+        return added
+    if (W.gvt(w, "stabilizerDmPart") or "").strip():
+        return added
+    g = dm_group(tree) or power_group(tree)
+    name = None
+    if isinstance(g, dict):
+        for key in ("fire_control_system_dm", "fire_control_system_01_dm"):
+            if W.first(g, key) is not None:
+                name = key
+                break
+    if name is None:
+        return added
+    W.set_str(w, "stabilizerDmPart", name)
+    added.append("stabilizerDmPart=" + name)
+    return added
 
 
 def _inj_auto_track(tree, src, params):
@@ -372,20 +399,36 @@ def _inj_auto_track(tree, src, params):
     # 3) 激光测距 + 火控部件（复用 fire_control 的源结构）
     r = _inj_laser(tree, src, params)
     added += r.get("added") or []
+    # 4) 稳定器接到火控部件（缺这一步自动跟踪不工作）
+    added += _ensure_stabilizer_dm(tree)
     return {"added": added}
 
 
 def _rm_auto_track(tree):
+    """关掉「车长瞄准」：aimModeAvailable=false + 撤掉注入时加的 tank_gunner 角色。
+
+    旧版整块删 commanderView / 整个 commander 乘员：会把车本身的舱盖/乘员一起删掉（改坏车）。
+    """
     removed = []
-    if Name.of("commanderView") in tree:
-        del tree[Name.of("commanderView")]
-        removed.append("commanderView")
+    cv = W.first(tree, "commanderView")
+    if isinstance(cv, dict):
+        if bool(W.gv(cv, "aimModeAvailable")):
+            W.set_bool(cv, "aimModeAvailable", False)
+            removed.append("aimModeAvailable=false")
+        if len([k for k in cv.keys()]) <= 3:
+            # 只有 aimModeAvailable/optics/zoom 这类注入最小集的空壳 → 删掉
+            del tree[Name.of("commanderView")]
+            removed.append("commanderView")
     crew = W.first(tree, "tank_crew")
-    if isinstance(crew, dict):
-        cmdr = W.first(crew, "commander")
-        if isinstance(cmdr, dict) and Name.of("commander") in crew:
-            del crew[Name.of("commander")]
-            removed.append("tank_crew/commander")
+    cmdr = W.first(crew, "commander") if isinstance(crew, dict) else None
+    if isinstance(cmdr, dict):
+        roles = cmdr.get(Name.of("role")) or []
+        cur = [str(r) for r in roles]
+        if "tank_gunner" in cur:
+            cur.remove("tank_gunner")
+            from blk.types import Str as _Str
+            cmdr[Name.of("role")] = [_Str.of(x) for x in cur] if cur else []
+            removed.append("commander/role-tank_gunner")
     r = _rm_laser(tree)
     removed += r.get("removed") or []
     return {"removed": removed}
@@ -393,16 +436,48 @@ def _rm_auto_track(tree):
 
 def _inj_radar(tree, src, params):
     """防空车雷达：sensors 块（搜索+跟踪雷达）+ DamageParts/sensor 组（天线部件）
-    + 雷达动画字段（radarAnimVar/radarDeployTime/radarAntenaSpeed）。"""
+    + 雷达动画字段（radarAnimVar/radarDeployTime/radarAntenaSpeed）。
+
+    实测坑：很多车**已经有 `sensors` 块**（车长周视/激光/自动跟踪传感器），
+    旧代码只在 sensors 不存在时才整块注入 → 这些车勾雷达等于什么都没写，
+    而 equipped() 又因为「sensors 存在」显示已装（= 玩家报的「雷达装载不生效」）。
+    现在：已有 sensors 就**按 sensor 条目合并**（按 blk 去重），DamageParts/sensor 组只补缺的天线部件。
+    """
     added = []
-    if W.first(tree, "sensors") is None and isinstance(src.get("sensors"), dict):
-        tree[Name.of("sensors")] = [copy.deepcopy(src["sensors"])]
+    sens_src = src.get("sensors")
+    if not isinstance(sens_src, dict):
+        raise KeyError("找不到雷达源块（Gepard sensors）")
+    cur = W.first(tree, "sensors")
+    if not isinstance(cur, dict):
+        tree[Name.of("sensors")] = [copy.deepcopy(sens_src)]
         added.append("sensors")
+    else:
+        have = {str(W.gvt(s, "blk") or "").lower()
+                for s in (W.all_of(cur, "sensor") or []) if isinstance(s, dict)}
+        new_entries = [copy.deepcopy(s) for s in (W.all_of(sens_src, "sensor") or [])
+                       if isinstance(s, dict)
+                       and str(W.gvt(s, "blk") or "").lower() not in have]
+        if new_entries:
+            cur[Name.of("sensor")] = list(cur.get(Name.of("sensor")) or []) + new_entries
+            added.append("sensor×%d" % len(new_entries))
     dmg = W.first(tree, "DamageParts")
-    if isinstance(dmg, dict) and W.first(dmg, "sensor") is None \
-            and isinstance(src.get("sensor_group"), dict):
-        dmg[Name.of("sensor")] = [copy.deepcopy(src["sensor_group"])]
-        added.append("DamageParts/sensor(antenna)")
+    grp_src = src.get("sensor_group")
+    if isinstance(dmg, dict) and isinstance(grp_src, dict):
+        g = W.first(dmg, "sensor")
+        if not isinstance(g, dict):
+            dmg[Name.of("sensor")] = [copy.deepcopy(grp_src)]
+            added.append("DamageParts/sensor(antenna)")
+        else:
+            n = 0
+            for pk in grp_src.keys():
+                pv = W.first(grp_src, pk)
+                if not isinstance(pv, dict) or str(pk) in ("armorClass", "armorThickness", "hp"):
+                    continue
+                if W.first(g, pk) is None:
+                    g[Name.of(pk)] = [copy.deepcopy(pv)]
+                    n += 1
+            if n:
+                added.append("antenna_dm×%d" % n)
     for f in ("radarAnimVar", "radarDeployTime", "radarAntenaSpeed"):
         if W.first(tree, f) is not None or src.get(f) is None:
             continue
@@ -415,15 +490,58 @@ def _inj_radar(tree, src, params):
     return {"added": added}
 
 
-def _rm_radar(tree):
+def _rm_radar(tree, aces=None, src=None):
+    """只撤掉**雷达类** sensor 与天线部件；别的传感器（车长周视/激光/自动跟踪）保留。
+
+    旧版整块删 `sensors`：在「本来就有别的传感器」的车上会把它们一起删掉（改坏车）。
+    """
     removed = []
-    if Name.of("sensors") in tree:
-        del tree[Name.of("sensors")]
-        removed.append("sensors")
+    # 本次注入的是哪几台雷达（src 里 Gepard 的 sensor 条目 blk）
+    donor = set()
+    try:
+        src_sens = None
+        if isinstance(src, dict):
+            if "sensors" in src:                      # 传的是 radar 那一份 src
+                src_sens = src.get("sensors")
+            elif isinstance(src.get("radar"), dict):  # 传的是整份 source_pieces
+                src_sens = src["radar"].get("sensors")
+        for s in (W.all_of(src_sens, "sensor") or []):
+            if isinstance(s, dict):
+                b = str(W.gvt(s, "blk") or "").lower()
+                if b:
+                    donor.add(b)
+    except Exception:
+        donor = set()
+    rs_all = _radar_entries(tree, aces)
+    rs = [e for e in rs_all if (not donor) or e["blk"].lower() in donor]
+    sens = W.first(tree, "sensors")
+    if rs and isinstance(sens, dict):
+        drop = {id(e["entry"]) for e in rs}
+        keep = [s for s in (W.all_of(sens, "sensor") or [])
+                if not (isinstance(s, dict) and id(s) in drop)]
+        if keep:
+            sens[Name.of("sensor")] = keep
+            removed.append("radar_sensor×%d" % len(rs))
+        elif Name.of("sensors") in tree:
+            del tree[Name.of("sensors")]
+            removed.append("sensors")
     dmg = W.first(tree, "DamageParts")
-    if isinstance(dmg, dict) and Name.of("sensor") in dmg:
-        del dmg[Name.of("sensor")]
-        removed.append("DamageParts/sensor")
+    if isinstance(dmg, dict):
+        g = W.first(dmg, "sensor")
+        if isinstance(g, dict):
+            n = 0
+            for pk in ("antenna_target_location_dm", "antenna_target_tagging_dm"):
+                if W.first(g, pk) is not None:
+                    del g[Name.of(pk)]
+                    n += 1
+            if n:
+                removed.append("antenna_dm×%d" % n)
+            # 组里只剩装甲/HP 这几个标量 → 是注入时新建的空组，清掉
+            left = [str(k) for k in g.keys()
+                    if str(k) not in ("armorClass", "armorThickness", "hp")]
+            if not left:
+                del dmg[Name.of("sensor")]
+                removed.append("DamageParts/sensor")
     for f in ("radarAnimVar", "radarDeployTime", "radarAntenaSpeed"):
         if Name.of(f) in tree:
             del tree[Name.of(f)]
@@ -484,7 +602,7 @@ def devices_for(kind):
     return []
 
 
-def equipped(tree, key):
+def equipped(tree, key, aces=None):
     if key == "stabilizer":
         w = main_weapon(tree)
         return w is not None and W.first(w, "gunStabilizer") is not None
@@ -528,13 +646,14 @@ def equipped(tree, key):
             return "tank_gunner" in roles
         return False
     if key == "radar":
-        # 防空车雷达 = sensors 块（_inj_radar 注入；_rm_radar 整块删掉）
-        return (W.first(tree, "sensors") is not None
-                or W.first(tree, "radarAnimVar") is not None)
+        # 防空车雷达 = sensors 里**真的有一条 type=radar** 的 sensor。
+        # 旧判定只看「有没有 sensors 块」，很多车本来就有车长周视/激光传感器 →
+        # 永远显示已装、注入也被跳过（玩家报的「雷达装载不生效」）。
+        return bool(_search_radar_entries(tree, aces))
     return False
 
 
-def detail(tree, key):
+def detail(tree, key, aces=None):
     if key == "stabilizer":
         w = main_weapon(tree)
         gs = W.first(w, "gunStabilizer") if w is not None else None
@@ -592,16 +711,23 @@ def detail(tree, key):
             return "未装"
         return "已装：车长瞄准" + ("（aimModeAvailable）" if W.gv(cv, "aimModeAvailable") else "")
     if key == "radar":
-        sens = W.first(tree, "sensors")
-        if not isinstance(sens, dict):
+        rs = _search_radar_entries(tree, aces)
+        if not rs:
             return "未装"
-        n = len([s for s in (W.all_of(sens, "sensor") or []) if isinstance(s, dict)])
-        return "已装：sensors（%d 个 sensor）" % n
+        names = []
+        for ent in rs:
+            nm = ""
+            try:
+                nm = W.gvt(ent.get("tree"), "name") or ""
+            except Exception:
+                nm = ""
+            names.append(nm or ent.get("blk", "").rsplit("/", 1)[-1][:-4])
+        return "已装：%d 个雷达（%s）" % (len(rs), "、".join(names))
     return ""
 
 
-def report(tree, kind):
-    """给 /api/devices 的清单：每个设备的 equipped/detail + 热成像分代选项。"""
+def report(tree, kind, aces=None):
+    """给 /api/devices 的清单：每个设备的 equipped/detail + 热成像分代选项 + 雷达可编辑字段。"""
     if kind == "tank":
         cat, devs = "设备块（坦克）", DEVICE_TANK
     elif kind in ("air", "helicopter"):
@@ -611,7 +737,9 @@ def report(tree, kind):
     items = []
     for key, label, tip in devs:
         it = {"key": key, "label": label, "tooltip": tip,
-              "equipped": equipped(tree, key), "detail": detail(tree, key)}
+              "equipped": equipped(tree, key, aces), "detail": detail(tree, key, aces)}
+        if key == "radar" and aces is not None:
+            it["fields"] = radar_fields(tree, aces)
         if key == "thermal":
             it["gens"] = THERMAL_GENS
             nv = _thermal_sub(tree)
@@ -624,8 +752,11 @@ def report(tree, kind):
     return [{"category": cat, "items": items}] if items else []
 
 
-def apply_one(tree, key, on, params, src):
-    """注入（on=True）/删除（on=False）一个设备块。src 是 source_pieces() 全量 dict。"""
+def apply_one(tree, key, on, params, src, aces=None):
+    """注入（on=True）/删除（on=False）一个设备块。src 是 source_pieces() 全量 dict。
+
+    aces 只用于「雷达类」判定（读 sensor blk 的 type=radar）；不传时按文件名启发式。
+    """
     if key not in _ALL_KEYS:
         raise KeyError(f"{key} 不在设备块清单里")
     piece = src.get(key) if isinstance(src, dict) else src
@@ -634,10 +765,165 @@ def apply_one(tree, key, on, params, src):
         r = fn(tree, piece, params or {})
         r["state"] = "on"
         return r
-    r = _REMOVE[key](tree)
+    r = _REMOVE[key](tree, aces, piece) if key == "radar" else _REMOVE[key](tree)
     r["state"] = "off"
     return r
 
+
+
+# ---------------------------------------------------------------- 雷达参数（可编辑）
+# 雷达真正生效的参数在**引用的 sensor blk**（gamedata/sensors/*.blk）里，不在载具 blk。
+# 这是全局共享文件（所有用同一雷达的车一起变）——UI 上会明确提示。
+RADAR_EDIT_FIELDS = (
+    ("transivers/search/range", "搜索距离（m）", "float"),
+    ("transivers/search/rangeMax", "最大搜索距离（m）", "float"),
+    ("transivers/search/power", "发射功率", "float"),
+    ("transivers/search/band", "频段（整数）", "int"),
+    ("scanPatterns/search/period", "扫描周期（秒，越小转得越快）", "float"),
+    ("scanPatterns/search/barHeight", "条带高度（度）", "float"),
+    ("scanPatterns/search/barsCount", "条数", "int"),
+    ("scanPatterns/search/centerElevation", "中心仰角（度）", "float"),
+    ("scopeRangeSets/search/range1", "距离档 1（m）", "float"),
+    ("scopeRangeSets/search/range2", "距离档 2（m）", "float"),
+    ("signals/search/distance/minValue", "最小测距（m）", "float"),
+    ("signals/search/distance/maxValue", "最大测距（m）", "float"),
+    ("signals/search/dopplerSpeed/maxValue", "最大多普勒速度（m/s）", "float"),
+    ("signals/search/groundClutter", "地面杂波过滤", "bool"),
+)
+
+
+def _blk_path_get(node, path):
+    cur = node
+    for part in path.split("/"):
+        if not isinstance(cur, dict):
+            return None
+        cur = W.first(cur, part)
+    return cur
+
+
+def _blk_path_set(node, path, value, kind):
+    """按原类型写叶子（只改已存在的字段）；返回 (before, after) 或 None。"""
+    parts = path.split("/")
+    parent = node
+    for part in parts[:-1]:
+        if not isinstance(parent, dict):
+            return None
+        parent = W.first(parent, part)
+    leaf = parts[-1]
+    if not isinstance(parent, dict) or W.first(parent, leaf) is None:
+        return None
+    before = getattr(W.first(parent, leaf), "value", W.first(parent, leaf))
+    try:
+        if kind == "int":
+            W.set_int(parent, leaf, int(round(float(value))))
+        elif kind == "bool":
+            W.set_bool(parent, leaf, bool(value))
+        else:
+            W.set_float(parent, leaf, float(value))
+    except Exception:
+        return None
+    after = getattr(W.first(parent, leaf), "value", W.first(parent, leaf))
+    return before, after
+
+
+def _radar_entries(tree, aces=None):
+    """列出该车 sensors 里所有 type=radar 的条目 → [{entry, blk, rel, tree}]。"""
+    out = []
+    sens = W.first(tree, "sensors")
+    if not isinstance(sens, dict):
+        return out
+    for s in (W.all_of(sens, "sensor") or []):
+        if not isinstance(s, dict):
+            continue
+        blk = str(W.gvt(s, "blk") or "")
+        if not blk:
+            continue
+        rel = aces.resolve(blk) if aces is not None else None
+        st = None
+        if rel:
+            try:
+                st = aces.load(rel)
+            except Exception:
+                st = None
+        if st is not None:
+            is_radar = str(W.gvt(st, "type") or "").lower() == "radar"
+        else:
+            low = blk.lower()
+            is_radar = ("radar" in low or "gepard" in low or "sr.blk" in low)
+        if is_radar:
+            out.append({"entry": s, "blk": blk, "rel": rel, "tree": st})
+    return out
+
+
+def _radar_entry_with_fields(tree, aces):
+    """挑一条「真的有这些参数」的雷达 sensor（合并车可能先有自动跟踪雷达，它没有搜索参数）。"""
+    for ent in _radar_entries(tree, aces):
+        if ent.get("tree") is None:
+            continue
+        for path, _label, _kind in RADAR_EDIT_FIELDS:
+            if _blk_path_get(ent["tree"], path) is not None:
+                return ent
+    return None
+
+
+def _search_radar_entries(tree, aces=None):
+    """有搜索通道的雷达（transivers/search）——即「可搜索/可跟踪的防空雷达」。
+
+    实测 181 台坦克有 radar-type 传感器，其中 111 台只有车长自动跟踪雷达
+    （fr_leclerc_auto_target_tracker / su_bmp_auto_target_tracker），它没有 transivers/search，
+    不能当成「装了防空雷达」，否则这些车永远显示已装、注入被跳过。
+    """
+    out = []
+    for ent in _radar_entries(tree, aces):
+        st = ent.get("tree")
+        has = False
+        if st is not None:
+            tr = W.first(st, "transivers")
+            has = isinstance(tr, dict) and W.first(tr, "search") is not None
+        else:
+            low = ent.get("blk", "").lower()
+            has = ("search" in low) or ("gepard" in low) or ("_sr" in low)
+        if has:
+            out.append(ent)
+    return out
+
+
+def radar_fields(tree, aces):
+    """雷达可编辑参数（读 sensor blk 的当前值）；没装雷达 → []。"""
+    ent = _radar_entry_with_fields(tree, aces)
+    if ent is None:
+        return []
+    out = []
+    for path, label, kind in RADAR_EDIT_FIELDS:
+        node = _blk_path_get(ent["tree"], path)
+        if node is None:
+            continue
+        out.append({"id": path, "label": label, "kind": kind,
+                    "value": getattr(node, "value", node),
+                    "sensor": ent["blk"].rsplit("/", 1)[-1][:-4]})
+    return out
+
+
+def set_radar_field(tree, aces, field_id, value):
+    """改雷达 sensor blk 的某个参数（全局共享文件）。返回 {blk, sensor, field, before, after}。"""
+    entries = _radar_entries(tree, aces)
+    if not entries:
+        raise KeyError("该车没有雷达（或传感器文件读不到），无法改雷达参数")
+    kind = dict((pid, k) for pid, _lbl, k in RADAR_EDIT_FIELDS).get(str(field_id))
+    if kind is None:
+        raise KeyError(f"不是可编辑的雷达参数：{field_id}")
+    # 在「真有这个字段」的那条雷达上改（别写进没有该字段的自动跟踪雷达）
+    for ent in entries:
+        if ent.get("rel") is None or ent.get("tree") is None:
+            continue
+        if _blk_path_get(ent["tree"], field_id) is None:
+            continue
+        r = _blk_path_set(ent["tree"], field_id, value, kind)
+        if r is None:
+            continue
+        return {"blk": ent["rel"], "sensor": ent["blk"].rsplit("/", 1)[-1][:-4],
+                "field": field_id, "before": r[0], "after": r[1], "global": True}
+    raise KeyError(f"没有雷达包含该字段：{field_id}")
 
 # ------------------------------------------------------------------ 源块提取（真实现代载具，深拷贝素材）
 def source_pieces(aces):
