@@ -1289,6 +1289,7 @@ class Store:
         self._ammo_lib = None     # 全局弹药库缓存（/api/ammo-library，按 bulletType 分类）
         self._rack_lib = None     # 挂架库缓存（/api/rack-library，containers/*.blk 分类）
         self._ammo_cat = None     # 全局弹药管理视图缓存（/api/ammo-catalog，按 weapon_category 分类）
+        self._mod_mounts = None   # 自制武器 → 游戏内已挂载挂点数（按 wpcost 账本统计；None=未算）
         self._shop_tree = None    # 科技树真身（char.vromfs.bin/config/shop.blk 解析结果）
         self._shop_groups = None  # 组显示名（lang/units.csv → shop/group/*）
         self._ammo_variants = {}  # 子弹药变体：父弹药 blk(lower) -> [变体 blk, ...]（内存态）
@@ -1304,6 +1305,8 @@ class Store:
         self._avionics_meta = None  # 航电传感器目录 {stem: {type,name,band,tree}}（avionics.build_meta）
         self._avionics_src = None   # 航电 deepcopy 源块（avionics.source_pieces）
         self._avionics_air = None   # 飞机实际用到的雷达/RWR stem 集合
+        self._air_cm_meta = None    # 飞机 ECM/IRCM kit 目录 {stem: {type,name}}（gamedata/counterMeasures/*.blk）
+        self._aps_donors = None     # APS 母体源块 {donor: {tree, aps, dmg_parts}}（深拷贝素材）
         self.warmup = {}            # 后台预热任务状态：{key: "running"|"done"|"failed"}（给前端读取进程条）
         self.lock = threading.RLock()
         # 待改动明细（/api/pending）：按「文件」缓存的逐字段 diff 结果。
@@ -1320,6 +1323,7 @@ class Store:
         self._ammo_lib = None     # 重开归档后弹药库缓存作废
         self._rack_lib = None     # 挂架库缓存作废
         self._ammo_cat = None     # 弹药管理视图缓存作废
+        self._mod_mounts = None   # 自制武器挂载状态缓存作废（重开归档后要按新 wpcost 重算）
         self._ammo_variants = {}  # 子弹药变体关系重置（重开归档后内存里的变体已不在）
         self._ammo_users = {}     # 弹药使用者反向索引重置
         self._images = None       # 国旗用的 images.vromfs.bin 句柄重开（只读）
@@ -3466,11 +3470,50 @@ class Store:
         with self.lock:
             if self._ammo_cat is not None:
                 return self._ammo_cat
-            self._ammo_cat = self._cached_view(
+            self._ammo_cat = self._annotate_mod_mount_states(self._cached_view(
                 "ammo_catalog", self._build_ammo_catalog, "全局弹药目录",
                 {"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json"),
-                 "variants": _variants_sig(self._ammo_variants)})
+                 "variants": _variants_sig(self._ammo_variants)}))
             return self._ammo_cat
+
+    def _annotate_mod_mount_states(self, view):
+        """给弹药目录里的「自制武器」条目补 mounted/mountState。
+
+        目录整份落盘缓存（cache/ammo_catalog.json），旧缓存里没有这两个字段；而且挂载状态
+        会随 wpcost 变化，所以每次从这里返回前都按当前挂载账本重新标注一遍（幂等）。
+        """
+        try:
+            self._mod_weapon_mounts()
+            known = self._mod_weapon_set()
+        except Exception:
+            return view
+
+        def fix(it):
+            if not isinstance(it, dict) or it.get("category") != "mod":
+                return
+            rel = str(it.get("blk") or "").lower()
+            try:
+                n = int(self._mod_mount_count_for(rel) or 0)
+            except Exception:
+                n = 0
+            # 只标真正的自制武器 / 它们的挂载副本；原厂 *_user_cannon 之类不标
+            if rel in known or n > 0:
+                it["mounted"] = n
+                it["mountState"] = (f"已挂载 {n} 个挂点" if n > 0
+                                    else "未挂载（游戏内不可见）")
+
+        def walk(g):
+            if not isinstance(g, dict):
+                return
+            for c in (g.get("countries") or []):
+                for it in (c.get("items") or []):
+                    fix(it)
+            for s in (g.get("subs") or []):
+                walk(s)
+
+        for g in (view.get("groups") or []):
+            walk(g)
+        return view
 
     def _mod_weapon_set(self):
         """玩家自制武器的工具侧清单（只用于网页分类，不写进任何游戏文件）。"""
@@ -3510,6 +3553,7 @@ class Store:
             p.write_text(json.dumps(rs, ensure_ascii=False, indent=1), encoding="utf-8")
         except Exception:
             pass
+        self._mod_mounts = None   # 新增配方 → 挂载状态要重算
 
     def _restore_custom_weapons(self):
         """开机把本地记录的自制武器重新建回内存（重启不丢）。"""
@@ -3522,6 +3566,173 @@ class Store:
                                                   "fields": r.get("fields") or {}})
             except Exception:
                 pass
+
+    def _mod_weapon_mounts(self):
+        """自制武器 → 游戏内已挂载的挂点数（按 char/wpcost 挂载账本统计）。
+
+        为什么需要它：`custom_weapon` 只把武器文件写进 aces 容器，**不写 wpcost**；
+        游戏的挂载/弹药列表由 wpcost 驱动，所以「只生成不挂载」= 游戏里看不到。
+        只有走挂载页「＋弹药」/ 自制武器对话框选挂点（`hardpoint_add_ammo`）才会在
+        wpcost 里登记（挂载时还会先复制成 `<id>_mount` / `<id>_user…` 再登记）。
+
+        统计口径（两个都算，避免漏）：
+          * 弹药账目：新格式 custom_presets/slot[i]/<预设>/{ammoKey: 数量}、
+            旧格式整机预设 sum_weapons/{ammoKey: 数量}；ammoKey 按 `_mount/_user/N…`
+            后缀归到母体；
+          * 旧格式整机预设**行名**：本工具新建的挂载预设行名默认就是 `<母体id>_user`
+            或 `<id>_mount`（且这些行通常没有 sum_weapons），按行名前缀归到母体，每个行算 1 个挂点。
+        返回 {武器 rel(小写): 挂点数}；0 = 未挂载（游戏内不可见）。
+        """
+        if getattr(self, "_mod_mounts", None) is not None:
+            return self._mod_mounts
+        recipes = self._mod_weapon_recipes()
+        bases = {}      # wpcost 基键(小写) → 自制武器 rel(小写)
+        ids = {}        # 自制武器 id(stem, 小写) → rel(小写)
+        for rel in list(recipes.keys()):
+            rel_l = rel.lower()
+            stem = rel_l.rsplit("/", 1)[-1]
+            if stem.endswith(".blk"):
+                stem = stem[:-4]
+            ids[stem] = rel_l
+            try:
+                b = wpcost_weapon_key(rel)
+            except Exception:
+                b = ""
+            if b:
+                bases[b.lower()] = rel_l
+
+        def tail_ok(tail):
+            return tail.startswith("_") or tail.isdigit()
+
+        def owner_key(key):
+            """wpcost 弹药键 → 母体自制武器（派生键 = 基键 + _mount/_user/N…）。"""
+            k = str(key).lower()
+            if not k:
+                return None
+            if k in bases:
+                return bases[k]
+            best, best_len = None, -1
+            for b, arel in bases.items():
+                if not k.startswith(b) or len(b) <= best_len:
+                    continue
+                if tail_ok(k[len(b):]):
+                    best, best_len = arel, len(b)
+            return best
+
+        def owner_name(name):
+            """旧格式整机预设行名 → 母体自制武器（行名 = <母体id>_user / <id>_mount …）。"""
+            n = str(name).lower()
+            if not n:
+                return None
+            if n in ids:
+                return ids[n]
+            best, best_len = None, -1
+            for sid, arel in ids.items():
+                if not n.startswith(sid) or len(sid) <= best_len:
+                    continue
+                if tail_ok(n[len(sid):]):
+                    best, best_len = arel, len(sid)
+            return best
+
+        counts = {rel: 0 for rel in bases.values()}
+        by_rel = {}          # 弹药键对应的武器文件（含派生副本）→ 挂点数，供弹药库条目上标状态
+        try:
+            wc = self.char.load(W.WPC)
+        except Exception:
+            self._mod_mounts = counts
+            self._mod_mounts_by_rel = by_rel
+            return counts
+
+        def note_key(ak):
+            """ammoKey → 武器文件 rel，记到 by_rel（副本卡片也要能显示「已挂载 N 个挂点」）。"""
+            try:
+                d, _sep, f = str(ak).lower().partition("_")
+            except Exception:
+                return ""
+            if not d or not f:
+                return ""
+            wrel = "gamedata/weapons/%s/%s.blk" % (d, f)
+            return wrel
+
+        for unit in wc.keys():
+            u = W.first(wc, unit)
+            ws2 = W.first(u, "weapons") if isinstance(u, dict) else None
+            if not isinstance(ws2, dict):
+                continue
+            cp = W.first(ws2, "custom_presets")      # 新格式：挂点预设 → ammoKey: 数量
+            if isinstance(cp, dict):
+                for slot in W.all_of(cp, "slot"):
+                    if not isinstance(slot, dict):
+                        continue
+                    for pname in slot.keys():
+                        if str(pname) == "index":
+                            continue
+                        sub = W.first(slot, pname)
+                        if not isinstance(sub, dict):
+                            continue
+                        for ak in sub.keys():
+                            arel = owner_key(ak)
+                            if not arel:
+                                continue
+                            _c = int(W.num_plain(W.gv(sub, ak)) or 1)
+                            counts[arel] += _c
+                            _wrel = note_key(ak)
+                            if _wrel:
+                                by_rel[_wrel] = by_rel.get(_wrel, 0) + _c
+            rows = [k for k in ws2.keys()]
+            for k in rows:                           # 旧格式整机预设行
+                e = W.first(ws2, k)
+                if not isinstance(e, dict) or bool(W.gv(e, "isWeaponForCustomSlot")):
+                    continue
+                sw = W.first(e, "sum_weapons")
+                matched = False
+                if isinstance(sw, dict):
+                    for ak in sw.keys():
+                        arel = owner_key(ak)
+                        if not arel:
+                            continue
+                        matched = True
+                        _c = int(W.num_plain(W.gv(sw, ak)) or 1)
+                        counts[arel] += _c
+                        _wrel = note_key(ak)
+                        if _wrel:
+                            by_rel[_wrel] = by_rel.get(_wrel, 0) + _c
+                if matched:
+                    continue
+                # 没有 sum_weapons（bf-109z/B-29 这类）→ 按行名归到母体，一行 = 一个挂点
+                arel_n = owner_name(k)
+                if arel_n:
+                    counts[arel_n] += 1
+        self._mod_mounts = counts
+        self._mod_mounts_by_rel = by_rel
+        return counts
+
+    def _mod_mount_count_for(self, rel):
+        """某武器文件（含挂载副本 `<id>_mount/_user…`）在游戏里已挂载的挂点数。"""
+        rel_l = str(rel or "").lower()
+        try:
+            self._mod_weapon_mounts()
+        except Exception:
+            return 0
+        by_rel = getattr(self, "_mod_mounts_by_rel", None) or {}
+        if rel_l in by_rel:
+            return int(by_rel.get(rel_l) or 0)
+        counts = getattr(self, "_mod_mounts", None) or {}
+        stem = rel_l.rsplit("/", 1)[-1]
+        if stem.endswith(".blk"):
+            stem = stem[:-4]
+        best, best_len = 0, -1
+        for base_rel, cnt in counts.items():
+            b = base_rel.rsplit("/", 1)[-1]
+            if b.endswith(".blk"):
+                b = b[:-4]
+            if stem == b:
+                return int(cnt or 0)
+            if stem.startswith(b) and len(b) > best_len:
+                tail = stem[len(b):]
+                if tail.startswith("_") or tail.isdigit():
+                    best, best_len = int(cnt or 0), len(b)
+        return int(best or 0)
 
     def _ammo_item(self, rel, gun):
         """单个弹药（原版或子弹药变体）→ 目录条目 dict。variant/parent 由调用方补。"""
@@ -3605,6 +3816,19 @@ class Store:
             item["iconType"] = self.icon_category_icon(cat)
         # 炸弹细分：铁炸弹（自由落体）/ 制导炸弹；再带集束/火箭助推/核弹/深水炸弹标记
         item["bombClass"], item["bombFlags"] = _bomb_class(gun, rel, cat)
+        # 玩家自制武器：标出「游戏内是否已挂载」。只生成不挂载 = 游戏里看不到（不是安装失败）
+        if cat == "mod":
+            _rel_l = rel.lower()
+            try:
+                _mounts = int(self._mod_mount_count_for(rel) or 0)
+            except Exception:
+                _mounts = 0
+            # 只给「真正的自制武器」和「它们的挂载副本」打状态；
+            # 原厂 *_user_cannon.blk 这类只是恰好带 _user 字样，不能误标成自制武器。
+            if _rel_l in self._mod_weapon_set() or _mounts > 0:
+                item["mounted"] = _mounts
+                item["mountState"] = (f"已挂载 {_mounts} 个挂点" if _mounts > 0
+                                      else "未挂载（游戏内不可见）")
         return item
 
     def _build_ammo_catalog(self):
@@ -5562,13 +5786,162 @@ class Store:
         tree = self.aces.load(rel)
         self._ensure_avionics()
         r = AV.report(tree, self._avionics_meta)
+        cm_kits = W.air_countermeasure_info(tree)
+        cm_catalog = self._air_cm_catalog()
+        cm_meta = self._air_cm_meta or {}
+        ecm_stems, ircm_stems = [], []
+        for it in cm_kits:
+            ty = (cm_meta.get(it["stem"].lower()) or {}).get("type") or ""
+            (ecm_stems if ty == "ecm" else ircm_stems).append(it["stem"])
         return {
             "unit": unit, "name": self.unit_name(unit), "kind": kind, "blk": rel,
             **r,
             "radarCatalog": AV.radar_catalog(self._avionics_meta, self._avionics_air),
             "rwrCatalog": AV.rwr_catalog(self._avionics_meta, self._avionics_air),
+            "ecm": {"equipped": bool(ecm_stems), "kits": ecm_stems},
+            "ircm": {"equipped": bool(ircm_stems), "kits": ircm_stems},
+            "cmCatalog": cm_catalog,
             "note": AV.AVIONICS_NOTE,
         }
+
+    def _air_cm_catalog(self):
+        """gamedata/counterMeasures/*.blk → {ecm:[{stem,name,fields}], ircm:[...]}（懒建）。"""
+        if self._air_cm_meta is None:
+            with self.lock:
+                if self._air_cm_meta is None:
+                    meta = {}
+                    for p in self.aces.paths():
+                        low = p.lower()
+                        if not (low.startswith("gamedata/countermeasures/") and low.endswith(".blk")):
+                            continue
+                        stem = p.rsplit("/", 1)[-1][:-4]
+                        try:
+                            t = self.aces.load(p)
+                            meta[stem.lower()] = {"stem": stem,
+                                                  "type": (W.gvt(t, "type") or "").lower(),
+                                                  "name": W.gvt(t, "nameLocId") or stem,
+                                                  "fields": W.cm_kit_fields(t)}
+                        except Exception:
+                            continue
+                    self._air_cm_meta = meta
+
+        def items(ty):
+            out = [{"stem": m["stem"], "name": m["name"], "fields": m.get("fields") or []}
+                   for m in self._air_cm_meta.values() if m["type"] == ty]
+            out.sort(key=lambda x: x["stem"].lower())
+            return out
+        return {"ecm": items("ecm"), "ircm": items("ircm")}
+
+    def aps_page(self, unit):
+        """APS 主动防御系统页：当前状态 + 可复制的母体清单 + 能力边界说明。"""
+        kind, rel = self.unit_rel(unit)
+        if not rel:
+            raise KeyError(f"找不到载具 {unit}")
+        if kind != "tank":
+            raise KeyError(f"{unit} 不是坦克（kind={kind}），APS 只对坦克有效")
+        tree = self.aces.load(rel)
+        return {
+            "unit": unit, "name": self.unit_name(unit), "kind": kind, "blk": rel,
+            "aps": W.aps_info(tree),
+            "donors": [{"id": "arena", "cn": "竞技场 Arena-M（俄系硬杀伤）",
+                        "donor": "ussr_t_90m_arena_m", "model": "arena_m"},
+                       {"id": "trophy", "cn": "战利品 Trophy（以色列/美系硬杀伤）",
+                        "donor": "il_merkava_mk_4m", "model": "trophy_hv"}],
+            "note": ("实测：APS = 坦克 blk 顶层 ActiveProtectionSystem 块（model=arena_m/trophy_hv 决定"
+                     "引擎用哪套拦截逻辑）+ DamageParts 的 aps_sensors/aps_launchers/aps_shields 部件。"
+                     "「从母体复制」会把整套块 + 配套 DamageParts 深拷贝进目标车。"
+                     "dmPart/launcherDmPart/mountNode/turretNodeName/emitter 引用的是目标车自己的 3D 骨架骨骼，"
+                     "若目标车模型里没有同名骨骼，APS 的拦截弹可能无法从正确位置发射/显示（本工具只改 blk，不动 .grp 模型）。"),
+        }
+
+    def _ensure_aps_donors(self):
+        """惰性取 APS 母体源块（arena_m / trophy_hv），深拷贝素材。"""
+        if self._aps_donors is not None:
+            return
+        with self.lock:
+            if self._aps_donors is not None:
+                return
+            donors = {}
+            for did, rel in (("arena", "gamedata/units/tankmodels/ussr_t_90m_arena_m.blk"),
+                             ("trophy", "gamedata/units/tankmodels/il_merkava_mk_4m.blk")):
+                try:
+                    t = self.aces.load(self.aces.resolve(rel))
+                    dmg = W.first(t, "DamageParts")
+                    donors[did] = {
+                        "tree": t,
+                        "aps": W.first(t, "ActiveProtectionSystem"),
+                        "apsShields": W.first(dmg, "aps_shields") if isinstance(dmg, dict) else None,
+                        "apsSensors": W.first(dmg, "aps_sensors") if isinstance(dmg, dict) else None,
+                        "apsLaunchers": W.first(dmg, "aps_launchers") if isinstance(dmg, dict) else None,
+                    }
+                except Exception as e:
+                    donors[did] = {"error": str(e)}
+            self._aps_donors = donors
+
+    def _aps_copy(self, tree, donor_id):
+        """把母体的 ActiveProtectionSystem 块 + aps_shields/sensors/launchers DamageParts
+        深拷贝进目标车 blk（原地改，不重赋父节点）。返回写的键名列表。"""
+        self._ensure_aps_donors()
+        d = self._aps_donors.get(donor_id) or {}
+        if not isinstance(d.get("aps"), dict):
+            raise KeyError(f"母体 {donor_id} 没有可用的 ActiveProtectionSystem 源块：{d.get('error') or '未知'}")
+        wrote = []
+        tree[Name.of("ActiveProtectionSystem")] = [W.copy.deepcopy(d["aps"])]
+        wrote.append("ActiveProtectionSystem")
+        dmg = W.first(tree, "DamageParts")
+        if isinstance(dmg, dict):
+            for key, src in (("aps_shields", d.get("apsShields")),
+                             ("aps_sensors", d.get("apsSensors")),
+                             ("aps_launchers", d.get("apsLaunchers"))):
+                if isinstance(src, dict):
+                    dmg[Name.of(key)] = [W.copy.deepcopy(src)]
+                    wrote.append(f"DamageParts/{key}")
+        return wrote
+
+    def _air_cm_inject(self, tree, unit, key, on, kit):
+        """给飞机注入/删除顶层 counterMeasures 的 ECM/IRCM kit。
+        深拷贝真实 counterMeasure 条目骨架（源来自 B-52 ECM / AH-64 IRCM），只改 blk 字符串叶子。"""
+        catalog = self._air_cm_catalog()
+        stems = [m["stem"] for m in catalog[key]]
+        meta = self._air_cm_meta or {}
+        if on:
+            kit = str(kit or "").strip()
+            if kit not in stems:
+                kit = stems[0] if stems else ""
+            if not kit:
+                raise KeyError(f"没有可用的 {key} kit")
+            blk = W.AIR_CM_DIR + kit + ".blk"
+            src_unit = "nt_b_52h" if key == "ecm" else "ah_64d_i_saraph"
+            src_rel = self.aces.resolve("gamedata/flightmodels/" + src_unit + ".blk")
+            src_tree = self.aces.load(src_rel) if src_rel else None
+            src_cm = W.first(src_tree, "counterMeasures") if isinstance(src_tree, dict) else None
+            cm = W.first(tree, "counterMeasures")
+            if not isinstance(cm, dict):
+                # 血泪规则：新建块必须 deepcopy 真实存在的同类块（这里用母机的 counterMeasures 块）。
+                if not isinstance(src_cm, dict):
+                    raise KeyError("没有可深拷贝的 counterMeasures 源块")
+                cm = W.copy.deepcopy(src_cm)
+                cm[Name.of("counterMeasure")] = []   # 清空骨架，避免把母机原有条目一起带进来
+                tree[Name.of("counterMeasures")] = [cm]
+            entry = None
+            for e in W.all_of(src_cm, "counterMeasure") if isinstance(src_cm, dict) else []:
+                if isinstance(e, dict):
+                    entry = W.copy.deepcopy(e)
+                    break
+            if entry is None:
+                raise KeyError("没有可深拷贝的 counterMeasure 源条目")
+            W.set_str(entry, "blk", blk)
+            cur = list(cm.get(Name.of("counterMeasure")) or [])
+            cm[Name.of("counterMeasure")] = cur + [entry]
+            return {"state": "on", "added": [blk]}
+        removed = []
+        for it in list(W.air_countermeasure_info(tree)):
+            ty = (meta.get(it["stem"].lower()) or {}).get("type") or ""
+            if ty == key:
+                n = W.air_countermeasure_remove(tree, it["stem"])
+                if n:
+                    removed.append(f"{it['stem']}×{n}")
+        return {"state": "off", "removed": removed}
 
     # ---------------- 写：通用
     def _gun(self, blk):
@@ -5890,6 +6263,7 @@ class Store:
                 except Exception as e:
                     results.append({"kind": k, "ok": False, "error": str(e)})
             self._pending_cache.clear()     # 内存树变了 → 待改动明细缓存全部作废（下次打开面板重算）
+        self._mod_mounts = None         # 挂载/删挂载会改 wpcost → 自制武器「已挂载」状态作废
         if self.aces.edited:
             self._ammo_cat = None   # aces 有改动 → 弹药管理视图缓存作废（当量等已变）
             self._ammo_lib = None   # 同样作废弹药库（新增/自制武器要立刻出现在「+弹药」里）
@@ -6749,10 +7123,23 @@ class Store:
                                                    "fields": fields})
             except Exception:
                 pass
+            _mounted = 0
+            try:
+                _mounted = int(self._mod_weapon_mounts().get(new_rel.lower(), 0) or 0)
+            except Exception:
+                _mounted = 0
             return {"newRel": new_rel, "newId": new_id, "mode": mode,
                     "parent": src_rel,
                     "iconType": W.gvt(node, "iconType"),
-                    "hasPressure": isinstance(W.first(node, "pressureDamage"), dict)}
+                    "hasPressure": isinstance(W.first(node, "pressureDamage"), dict),
+                    # 只写进 aces 容器 ≠ 游戏里能挂：没挂载时给明确引导
+                    "mounted": _mounted,
+                    "mountState": (f"已挂载 {_mounted} 个挂点" if _mounted > 0
+                                   else "未挂载（游戏内不可见）"),
+                    "note": ("已写入容器（aces），但还没挂到任何挂点 → 游戏内看不到。"
+                             "请到「挂载」页用「＋ 弹药」把它加到某个挂点，再点「保存并安装」。"
+                             if _mounted <= 0 else
+                             "已写入容器，并且已经挂到 %d 个挂点（游戏内可见）。" % _mounted)}
 
         if kind == "new_belt":
             """新建一条弹链：复制源弹链的 section，按指定顺序重建 bullet 列表。
@@ -7617,6 +8004,25 @@ class Store:
                             if isinstance(e, dict) and bool(W.gv(e, "isWeaponForCustomSlot")):
                                 src_entry = e
                                 break
+                    if not isinstance(src_entry, dict) and attached \
+                            and str(attached).startswith("weapon_presets/"):
+                        # 旧格式单位找不到可抄的 isWeaponForCustomSlot 弹药条目时，补一个最小条目：
+                        # 这类条目会被 buildWeaponsList 跳过（不占挂载列表一行），只给整机预设的
+                        # sum_weapons 记账用；否则整机预设「有行无账目」，旧版工具的自检也要求它。
+                        _node, _ = self._mount_ammo_node(new_rel)
+                        _mask, _bt = self._weapon_kind_of(_node)
+                        src_entry = W.DictSection()
+                        W.set_bool(src_entry, "isWeaponForCustomSlot", True)
+                        W.set_int(src_entry, "weaponmask", int(_mask or 0))
+                        _mm = W.num_plain(W.gv(_node, "mass")) if isinstance(_node, dict) else None
+                        if _mm:
+                            W.set_float(src_entry, "totalBombRocketMass", float(_mm))
+                            W.set_int(src_entry, "totalBombCount", 1)
+                        _yy = W.num_plain(W.gv(_node, "explosiveMass")) if isinstance(_node, dict) else None
+                        if _yy:
+                            W.set_int(src_entry, "weaponDamage", int(round(float(_yy) * 100)))
+                        if "aam" in _bt:
+                            W.set_str(src_entry, "aamGuidanceType", "default")
                     if isinstance(src_entry, dict) and W.first(ws2, new_key) is None:
                         ws2[Name.of(new_key)] = [W.copy.deepcopy(src_entry)]
                     # 关键修复：新条目的 weaponmask/引导类型必须按「新弹药」的真实类别重算，
@@ -7733,7 +8139,11 @@ class Store:
                             ws2[Name.of(new_id)] = [np]
                 self.char.put(W.WPC, wc)
             return {"blk": src_rel, "newRel": new_rel, "newId": new_id,
-                    "attached": attached, "wpcost": wkey}
+                    "attached": attached, "wpcost": wkey,
+                    # 这次挂载写进了游戏挂载列表（aces 预设 + char wpcost）
+                    "mountedPoints": max(1, mount_count),
+                    "mountState": "已挂载 %d 个挂点（游戏内可见）" % max(1, mount_count),
+                    "containerState": "已写入容器"}
 
         if kind == "hardpoint_remove_ammo":
             """从挂点删除弹药/预设：从机体 blk 的 WeaponSlots/WeaponPreset 或
@@ -8232,6 +8642,44 @@ class Store:
             self.char.put(W.WPC, wc)
             return {"wpcost": wkey, "key": key, "state": "on" if on else "off"}
 
+        if kind == "aps":
+            """坦克主动防御系统（APS）：
+            on=true 且目标车无 ActiveProtectionSystem 块 → 从母体（arena/trophy）深拷贝整套
+            ActiveProtectionSystem + DamageParts 的 aps_shields/sensors/launchers；
+            已有则只改 fields（顶层标量 + 各 module 标量）；on=false 删除整个块。
+            边界：dmPart/launcherDmPart/mountNode/emitter 指向目标车 .grp 骨架骨骼，
+            本工具只改 blk，不动 3D 模型，所以给没骨骼的车加 APS 视觉/命中未必完整。"""
+            rel, t = self._unit_tree(ch["unit"])
+            on = bool(ch.get("on"))
+            donor = str(ch.get("donor") or "arena")
+            if on:
+                if not isinstance(W.first(t, "ActiveProtectionSystem"), dict):
+                    if donor not in ("arena", "trophy"):
+                        raise KeyError("需要指定 donor=arena 或 trophy（从哪个母体复制）")
+                    wrote = self._aps_copy(t, donor)
+                else:
+                    wrote = []
+                fields = ch.get("fields") or {}
+                if fields:
+                    wrote += W.set_aps(t, fields)
+                if not wrote and W.first(t, "ActiveProtectionSystem") is None:
+                    raise KeyError("没有可写的 APS 字段")
+                self.aces.put(rel, t)
+                return {"blk": rel, "wrote": wrote}
+            removed = False
+            if Name.of("ActiveProtectionSystem") in t:
+                del t[Name.of("ActiveProtectionSystem")]
+                removed = True
+            dmg = W.first(t, "DamageParts")
+            if isinstance(dmg, dict):
+                for k in ("aps_shields", "aps_sensors", "aps_launchers"):
+                    if Name.of(k) in dmg:
+                        del dmg[Name.of(k)]
+                        removed = True
+            if removed:
+                self.aces.put(rel, t)
+            return {"blk": rel, "state": "off"}
+
         if kind == "devices":
             """设备块注入：勾 = 把设备块 deepcopy 注入到该载具自己的 blk
             （gamedata/units/tankmodels/<unit>.blk 或 flightmodels/<unit>.blk），
@@ -8251,16 +8699,44 @@ class Store:
 
         if kind == "avionics":
             """飞机航电注入：火控计算机（CCIP/CCRP 布尔）/ RWR（rwrIndicator + rwr sensor）/
-            雷达（radar sensor + DamageParts radar_dm 部件）。勾 = deepcopy f-4e 真实条目注入
-            到 gamedata/flightmodels/<unit>.blk；取消 = 删除对应条目/字段。"""
+            雷达（radar sensor + DamageParts radar_dm 部件）/ ECM（顶层 counterMeasures +
+            gamedata/counterMeasures/*.blk type=ecm）/ IRCM（同 ECM，type=ircm）。
+            勾 = deepcopy 真实条目注入到 gamedata/flightmodels/<unit>.blk；取消 = 删除对应条目/字段。"""
             key = ch["key"]
             on = bool(ch.get("on"))
             rel, t = self._unit_tree(ch["unit"])
+            if key in ("ecm", "ircm"):
+                kit = str(ch.get("kit") or (ch.get("params") or {}).get("kit") or "").strip()
+                if on and not kit:
+                    kits = self._air_cm_catalog()[key]
+                    kit = kits[0] if kits else ""
+                if on and not kit:
+                    raise KeyError(f"没有可用的 {key} kit")
+                r = self._air_cm_inject(t, ch["unit"], key, on, kit)
+                self.aces.put(rel, t)
+                return {"blk": rel, "key": key, **r}
             self._ensure_avionics()
             r = AV.apply_one(t, key, on, ch.get("params"),
                              self._avionics_meta, self._avionics_src, self.aces)
             self.aces.put(rel, t)
             return {"blk": rel, "key": key, **r}
+
+        if kind == "cm_kit":
+            """改 ECM/IRCM kit 内部参数（gamedata/counterMeasures/<kit>.blk，全局共享文件）。
+            fields = {field_id: value}，只改叶子（set_float/set_bool），不整段覆盖。"""
+            kit = str(ch.get("kit") or "").strip()
+            fields = ch.get("fields") or {}
+            if not kit:
+                raise KeyError("需要指定 kit")
+            if not fields:
+                raise KeyError("没有可写的 kit 参数")
+            kit_rel = self.aces.resolve(W.AIR_CM_DIR + kit + ".blk")
+            if not kit_rel:
+                raise KeyError(f"kit 文件不存在：{kit}")
+            kt = self.aces.load(kit_rel)
+            wrote = W.set_cm_kit_fields(kt, fields)
+            self.aces.put(kit_rel, kt)
+            return {"blk": kit_rel, "kit": kit, "wrote": wrote, "global": True}
 
         raise KeyError(f"未知改动类型 {kind}")
 
@@ -8294,11 +8770,38 @@ class Store:
     def install(self, tag="webtool"):
         self.busy = "安装中"
         self.progress = []
+        pre_mounts = None
+        dirty_files = 0
         try:
+            # 装机前先从内存账本统计「自制武器挂载状态」（Installer.run() 之后内存树会被清空）
+            try:
+                pre_mounts = self._mod_weapon_mounts()
+                dirty_files = sum(len(p.dirty()) for p in self.packages)
+            except Exception:
+                pre_mounts, dirty_files = None, 0
             inst = W.Installer(self.packages, tag=tag,
                                progress=lambda msg, **kw: self.progress.append(msg))
             rep = inst.run()
             self.progress = inst.report.get("steps", [])
+            # 安装完成提示必须区分两类结果：写进容器 ≠ 游戏里能挂
+            if rep.get("ok"):
+                ms = {"containerFiles": dirty_files,
+                      "containerNote": f"已写入容器：{dirty_files} 个改动文件（aces/char）"}
+                if isinstance(pre_mounts, dict) and pre_mounts:
+                    mounted_n = sum(1 for n in pre_mounts.values() if n > 0)
+                    total_n = len(pre_mounts)
+                    points = sum(pre_mounts.values())
+                    ms.update({"weapons": total_n, "mountedWeapons": mounted_n,
+                               "unmountedWeapons": total_n - mounted_n,
+                               "mountedPoints": points})
+                    _mn = f"玩家自制武器：已挂载 {mounted_n}/{total_n} 件（共 {points} 个挂点）"
+                    if total_n - mounted_n > 0:
+                        _mn += (f"，另有 {total_n - mounted_n} 件未挂载（游戏内不可见；"
+                                "到「挂载」页用「＋ 弹药」挂上）")
+                    ms["mountNote"] = _mn
+                rep["mountSummary"] = ms
+                self._mod_mounts = None   # 装机后按新归档重算
+                note(ms["containerNote"] + ("；" + ms["mountNote"] if ms.get("mountNote") else ""))
             self.last_install = {**rep, "when": time.strftime("%Y-%m-%d %H:%M:%S")}
             note(("安装成功" if rep["ok"] else "安装失败") + f"：{rep.get('error') or ''}")
             for k, v in (rep.get("sha") or {}).items():
@@ -9116,6 +9619,10 @@ class Handler(BaseHTTPRequestHandler):
                 if STORE.busy:
                     return self._send(503, {"error": "正在安装，稍等"})
                 return self._send(200, STORE.avionics_page(p[len("/api/avionics/"):]))
+            if p.startswith("/api/aps/"):
+                if STORE.busy:
+                    return self._send(503, {"error": "正在安装，稍等"})
+                return self._send(200, STORE.aps_page(p[len("/api/aps/"):]))
             if p.startswith("/api/airhardpoints/"):
                 if STORE.busy:
                     return self._send(503, {"error": "正在安装，稍等"})

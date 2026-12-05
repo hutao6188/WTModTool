@@ -77,7 +77,34 @@ function Read-HostTimeout([string]$prompt, [int]$seconds = 45) {
 
 function Test-GameDir([string]$p) {
     if (-not $p) { return $false }
-    return (Test-Path (Join-Path $p 'client\aces.vromfs.bin'))
+    # 先拼字符串再 Test-Path：盘符不存在时 Join-Path 会抛 DriveNotFoundException
+    # （和 start_cli.ps1 同类问题），Test-Path 只返回 False。
+    return (Test-Path "${p}\client\aces.vromfs.bin")
+}
+
+# 在若干盘符里找游戏：<盘>:\WarThunderOffline，以及**嵌套**在 WarThunder*/WOP* 目录里的。
+# 玩家实测路径：D:\WarThunderOffline_0.9.5\WarThunderOffline.7z\WarThunderOffline（三层），
+# 旧代码只看盘符下一层，探测不到 → 必须递归（限 4 层，只沿名字像游戏的目录往下走，够快）。
+function Find-GameOnDrives([string[]]$drives) {
+    foreach ($d in $drives) {
+        $root = "${d}:\"
+        if (-not (Test-Path $root)) { continue }
+        $plain = "${d}:\WarThunderOffline"
+        if (Test-GameDir $plain) { return @{ path = $plain; from = "自动探测 $root" } }
+        $queue = New-Object System.Collections.Queue
+        Get-ChildItem -LiteralPath $root -Directory -Force -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -like '*WarThunder*' -or $_.Name -like '*WOP*' -or $_.Name -like '*War_Thunder*' } |
+            ForEach-Object { $queue.Enqueue([pscustomobject]@{ Path = $_.FullName; Depth = 1 }) }
+        while ($queue.Count -gt 0) {
+            $item = $queue.Dequeue()
+            if (Test-GameDir $item.Path) { return @{ path = $item.Path; from = "自动探测 $root（嵌套 $($item.Depth) 层）" } }
+            if ($item.Depth -ge 4) { continue }
+            Get-ChildItem -LiteralPath $item.Path -Directory -Force -ErrorAction SilentlyContinue |
+                Where-Object { $_.Name -like '*WarThunder*' -or $_.Name -like '*WOP*' -or $_.Name -like '*War_Thunder*' } |
+                ForEach-Object { $queue.Enqueue([pscustomobject]@{ Path = $_.FullName; Depth = ($item.Depth + 1) }) }
+        }
+    }
+    return $null
 }
 
 function Find-Game([hashtable]$cfg) {
@@ -95,21 +122,8 @@ function Find-Game([hashtable]$cfg) {
     foreach ($cand in @($dir, (Split-Path -Parent $dir))) {
         if (Test-GameDir $cand) { return @{ path = $cand; from = '工具目录' } }
     }
-    # 4) 常见盘符下的 WarThunderOffline / WarThunder*（含 "WarThunderOffline - 副本" 之类）
-    foreach ($d in 'D', 'E', 'F', 'G', 'C', 'H', 'I') {
-        $root = "${d}:\"
-        if (-not (Test-Path $root)) { continue }
-        $plain = Join-Path $root 'WarThunderOffline'
-        if (Test-GameDir $plain) { return @{ path = $plain; from = "自动探测 $root" } }
-        try {
-            $hits = Get-ChildItem -LiteralPath $root -Directory -Force -ErrorAction SilentlyContinue |
-                    Where-Object { $_.Name -like 'WarThunder*' -or $_.Name -like 'WOP*' }
-            foreach ($h in $hits) {
-                if (Test-GameDir $h.FullName) { return @{ path = $h.FullName; from = "自动探测 $root" } }
-            }
-        } catch { }
-    }
-    return $null
+    # 4) 盘符探测（含嵌套目录）
+    return (Find-GameOnDrives @('D', 'E', 'F', 'G', 'C', 'H', 'I'))
 }
 
 # 打开浏览器：先找 Chrome/Edge 的可执行文件（默认浏览器关联可能指向已卸载的夸克）
@@ -194,8 +208,13 @@ if ($found) {
     if (-not $g) {
         Write-Host ''
         Write-Host '  找不到游戏目录，无法定位 runtime\python\python.exe。'
-        Write-Host '  解决：把游戏装到 <盘符>:\WarThunderOffline，或直接编辑工具目录下的 config.json：'
-        Write-Host '        { "game_path": "D:\\WarThunderOffline", "port": 8850 }'
+        Write-Host '  已尝试：环境变量 WT_GAME、config.json、本工具目录与上级目录、'
+        Write-Host '          D/E/F/G/C/H/I 盘符下的 WarThunderOffline 以及最多 4 层 WarThunder*/WOP* 嵌套目录。'
+        Write-Host '  解决（任选）：'
+        Write-Host '    1) 把游戏装到 <盘符>:\WarThunderOffline；'
+        Write-Host '    2) 或编辑工具目录下的 config.json，直接写真实路径（注意双反斜杠）：'
+        Write-Host '       { "game_path": "D:\\WarThunderOffline_0.9.5\\WarThunderOffline.7z\\WarThunderOffline", "port": 8850 }'
+        Write-Host '    3) 或先设环境变量 WT_GAME 指向游戏根目录再启动。'
         Write-Log '找不到游戏目录，退出'
         $null = Read-HostTimeout '按回车键退出' 120
         exit 1
@@ -226,9 +245,18 @@ elseif ("$port" -eq 'auto') {
 else {
     # 默认固定 8850（快捷方式双击时没有交互窗口，不能 Read-Host）
     $port = 8850
-    if (Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue) {
-        $port = Find-FreePort
-    }
+    $cfg.port = $port
+    try { Save-Config $cfg } catch { }
+}
+# 端口被**别的程序**占用（不是本工具）时自动换空闲端口：
+# 否则 server.py 绑不上，用户要干等 60 秒才看到失败。
+$portIsOurs = $false
+try { $null = Invoke-RestMethod "http://127.0.0.1:$port/api/status" -TimeoutSec 2; $portIsOurs = $true } catch { }
+if (-not $portIsOurs -and (Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue)) {
+    $free = Find-FreePort
+    Write-Host "  [!] 端口 $port 被其它程序占用，本次改用 $free（并写回 config.json）"
+    Write-Log "端口 $port 被占用，改用 $free"
+    $port = $free
     $cfg.port = $port
     try { Save-Config $cfg } catch { }
 }
@@ -270,6 +298,6 @@ if (-not $ok) {
 }
 
 if (-not (Open-UI $url)) { Show-ManualOpen $url }
-else { Write-Host "  浏览器已打开：$url" }
+else { Write-Host "  浏览器已打开：$url"; Write-Host ("[OK] URL: " + $url) }
 Write-Log "就绪：$url"
 exit 0

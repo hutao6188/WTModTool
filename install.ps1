@@ -80,7 +80,8 @@ if (-not (Test-Path -LiteralPath (Join-Path $src 'web\index.html'))) {
 #   work/ 是工具的临时打包目录，可以在安装时跳过（它会自己重建）。
 $skipDirs = @('work', '.git', '__pycache__')
 # 安装器自身不复制到目标（避免目标目录里再出现一个安装器）
-$skipFiles = @('一键安装.ps1', '一键安装.bat')
+$skipFiles = @('install.ps1', 'install.bat', '一键安装.ps1', '一键安装.bat')
+$keptConfig = $false
 # 目录合并复制：**逐层建目录再拷文件**。
 # 不能直接 Copy-Item -Recurse 到已存在的目标目录 —— PowerShell 会把源目录**嵌进**目标
 # （dst\web\web\...），覆盖安装时页面仍能开但会不断堆积垃圾目录。
@@ -101,9 +102,16 @@ Get-ChildItem -LiteralPath $src -Force | ForEach-Object {
         Copy-TreeMerge $_.FullName (Join-Path $dst $_.Name)
     } else {
         if ($skipFiles -contains $_.Name) { return }
+        # 覆盖安装**保留用户已配置的 config.json**（游戏目录/端口不能被打回出厂值）：
+        # 目标里已有就跳过；首次安装才会复制出厂那份。
+        if ($_.Name -ieq 'config.json' -and (Test-Path -LiteralPath (Join-Path $dst 'config.json'))) {
+            $script:keptConfig = $true
+            return
+        }
         Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $dst $_.Name) -Force
     }
 }
+if ($keptConfig) { Write-Host '已保留你原有的 config.json（游戏目录/端口不变）。' }
 
 # 2.5) 安装自检：核心文件必须到位，否则明确报错（绝不打印"安装完成…"骗人）
 $mustFiles = @(
@@ -133,6 +141,7 @@ if ($missing.Count -gt 0) {
     Write-Host ""
     Write-Host "【安装失败】以下核心文件没有复制成功：" -ForegroundColor Red
     $missing | ForEach-Object { Write-Host "  - $_" -ForegroundColor Red }
+    Write-Host ("[FAIL] incomplete install, missing: " + ($missing -join " | ")) -ForegroundColor Red
     Write-Host "请重新解压发行包后重试（常见原因：目标目录只读 / 杀毒软件拦截 / 压缩包没解压直接运行）。" -ForegroundColor Yellow
     if (-not $Target) {
         [System.Windows.Forms.MessageBox]::Show(
@@ -146,6 +155,8 @@ if ($missing.Count -gt 0) {
 }
 $dstIdx = Join-Path $dst 'web\index.html'
 Write-Host ("复制完成，自检通过（web/ 核对 {0} 个文件，首页 {1:N0} 字节）。" -f $webChecked, (Get-Item -LiteralPath $dstIdx).Length)
+# 下面这行是纯 ASCII：非中文代码页（英文 437 等）下中文会显示成 ????，靠它也能确认结果
+Write-Host ("[OK] installed to: " + $dst)
 
 # 3) 自动运行
 if ($NoLaunch) {

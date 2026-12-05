@@ -139,7 +139,7 @@ BASE_ACES = _base_aces()
 
 # 工具自身版本号：**必须跟发行号一致**（/api/status 的 toolVersion 直接透出它，
 # 玩家反馈问题时靠它定位构建；历史上停在 1.1.2 导致"发行 v3.1.0、接口报 1.1.2"）
-TOOL_VERSION = "3.1.0"
+TOOL_VERSION = "3.3.7"
 
 
 def work_dir(tag="tool", keep=2):
@@ -2353,7 +2353,7 @@ def wpcost_presets(node):
 ROCKET_EDIT_FIELDS = (
     "dragCx", "CxK", "timeFire", "loadFactorMax", "force", "finsLatAccel",
     "timeFire1", "force1",
-    "mass", "massEnd", "endSpeed", "startSpeed", "machMax",
+    "mass", "massEnd", "endSpeed", "startSpeed", "machMax", "maxSpeed",
     "maxDistance", "rangeMax", "timeLife", "explosiveMass",
     "warheadMass", "maxDeltaAngle", "caliber", "length",
 )
@@ -3420,6 +3420,278 @@ def set_air_fuel(fm, fields):
                 raise KeyError(f"Parts 里没有 {key}")
             set_float(parts, key, float(val))
             wrote += 1
+    return wrote
+
+
+# ------------------------------------------------------------------ 主动防御系统（APS，坦克）
+# 实测 gamedata/units/tankmodels/{ussr_t_90m_arena_m, il_merkava_mk_4m,
+# us_m1a2_sep2_abrams_trophy, ussr_t_72b3_arena_m}.blk：
+#   顶层 `ActiveProtectionSystem` 块：model:t="arena_m"/"trophy_hv"（引擎硬编码的 APS 行为）+
+#   rearmTime/reactionTime/reloadTime/shotCount/targetSpeed/verAngles/horAngles 标量 +
+#   N 个 `*Module` 子块（每个带 dmPart/launcherDmPart 指向 DamageParts 的 aps_sensor/launcher
+#   部件、mountNode/turretNodeName/emitter/emitterGenFmt 指向 3D 骨架骨骼、ammo/targets 等）。
+#   DamageParts 里配套 aps_shields / aps_sensors(aps_sensor_XX_dm) / aps_launchers(aps_launcher_XX_dm)。
+#   注：dmPart/launcherDmPart/mountNode/turretNodeName/emitter 引用的是该车自己的 .grp 骨架骨骼，
+#   深拷贝 blk 块本身是安全的，但「拦截弹从哪发射/能否命中」取决于目标车有没有同名骨骼——
+#   这是 3D 模型层（本工具只改 blk，不动 .grp），所以给没骨骼的车加 APS 是「数据层面有、视觉/命中未必完整」。
+APS_TOP_FIELDS = ("rearmTime", "reactionTime", "reloadTime", "shotCount")
+APS_MODULE_FIELDS = ("shotCount", "distance", "sensorDistance", "blastDistance",
+                     "reloadTime", "reactionTime", "additionalHeight")
+
+
+def aps_info(tree):
+    """坦克 blk → ActiveProtectionSystem 摘要（顶层标量 + 各 module）。无则 {present:False}。"""
+    node = first(tree, "ActiveProtectionSystem")
+    if not isinstance(node, dict):
+        return {"present": False}
+    out = {
+        "present": True,
+        "model": gvt(node, "model") or "",
+        "rearmTime": num_plain(gv(node, "rearmTime")),
+        "reactionTime": num_plain(gv(node, "reactionTime")),
+        "reloadTime": num_plain(gv(node, "reloadTime")),
+        "shotCount": num_plain(gv(node, "shotCount")),
+        "targetSpeed": vec2_list(first(node, "targetSpeed")),
+        "verAngles": vec2_list(first(node, "verAngles")),
+        "horAngles": vec2_list(first(node, "horAngles")),
+        "modules": [],
+    }
+    for k in node.keys():
+        m = first(node, k)
+        if not isinstance(m, dict):
+            continue
+        ammo = first(m, "ammo")
+        out["modules"].append({
+            "name": str(k),
+            "dmPart": gvt(m, "dmPart"),
+            "launcherDmPart": gvt(m, "launcherDmPart"),
+            "shotCount": num_plain(gv(m, "shotCount")),
+            "distance": num_plain(gv(m, "distance")),
+            "sensorDistance": num_plain(gv(m, "sensorDistance")),
+            "blastDistance": num_plain(gv(m, "blastDistance")),
+            "reactionTime": num_plain(gv(m, "reactionTime")),
+            "reloadTime": num_plain(gv(m, "reloadTime")),
+            "explosiveMass": num_plain(gv(ammo, "explosiveMass")) if isinstance(ammo, dict) else None,
+        })
+    return out
+
+
+def set_aps(tree, fields):
+    """原地改 ActiveProtectionSystem：顶层标量 + targetSpeed/verAngles/horAngles（p2）+
+    modules 里每个 module 的标量。只改已有叶子，不新增块。返回写的字段名列表。"""
+    node = first(tree, "ActiveProtectionSystem")
+    if not isinstance(node, dict):
+        raise KeyError("该车没有 ActiveProtectionSystem 块（先「从母体复制一套」）")
+    fields = fields or {}
+    wrote = []
+    for f in APS_TOP_FIELDS:
+        if fields.get(f) in (None, ""):
+            continue
+        if f == "shotCount":
+            set_int(node, f, int(float(fields[f])))
+        else:
+            set_float(node, f, float(fields[f]))
+        wrote.append(f)
+    for f in ("targetSpeed", "verAngles", "horAngles"):
+        v = fields.get(f)
+        if isinstance(v, (list, tuple)) and len(v) == 2 and v[0] not in (None, "") and v[1] not in (None, ""):
+            set_vec2(node, f, float(v[0]), float(v[1]))
+            wrote.append(f)
+    mods = fields.get("modules") or {}
+    for name, mf in mods.items():
+        if not isinstance(mf, dict):
+            continue
+        m = first(node, name)
+        if not isinstance(m, dict):
+            continue
+        for f in APS_MODULE_FIELDS:
+            if mf.get(f) in (None, ""):
+                continue
+            if f == "shotCount":
+                set_int(m, f, int(float(mf[f])))
+            else:
+                set_float(m, f, float(mf[f]))
+            wrote.append(f"{name}/{f}")
+    return wrote
+
+
+# ------------------------------------------------------------------ 飞机 ECM / IRCM（gamedata/counterMeasures/*.blk）
+# 实测：ECM（雷达电子干扰）与 IRCM（红外干扰机）共用同一套表达——飞机 blk 顶层
+#   counterMeasures { counterMeasure { blk:t = "gamedata/counterMeasures/<kit>.blk" [dmPart][node][turretIndex] } }
+# kit 文件顶层 `type` 字段区分：type:"ecm"（如 strategic_bomber_ecm，B-52/Tu-95 用）、
+#   type:"ircm"（an_alq_144/circm_b_kit/l_166/tshu_1/muss_mjh/l_370 等，直升机/攻击机用）。
+# 顶层 counterMeasures 是「机体内置」形式（不需要挂载点/吊舱），因此直接 deepcopy 注入即可。
+# 血泪规则：注入必须 deepcopy 真实 counterMeasure 条目；只改叶子（blk 字符串）。dmPart/node/turretIndex
+# 是指向 3D 骨架/伤害模型的引用，缺失时 kit 仍生效（发光/干扰逻辑在 kit 文件里），只是没有定向转塔/可破坏部件。
+AIR_CM_DIR = "gamedata/counterMeasures/"
+
+
+def air_countermeasure_info(tree):
+    """飞机 blk → 顶层 counterMeasures 里装了哪些 ECM/IRCM kit（[{stem, blk}]，去重）。"""
+    cm = first(tree, "counterMeasures")
+    out, seen = [], set()
+    if isinstance(cm, dict):
+        for e in all_of(cm, "counterMeasure"):
+            if not isinstance(e, dict):
+                continue
+            blk = (gvt(e, "blk") or "").replace("\\", "/")
+            if not blk.lower().endswith(".blk"):
+                continue
+            stem = blk.rsplit("/", 1)[-1][:-4]
+            if stem and stem not in seen:
+                seen.add(stem)
+                out.append({"stem": stem, "blk": blk})
+    return out
+
+
+def air_countermeasure_remove(tree, stem):
+    """从顶层 counterMeasures 里删掉指定 kit（按 blk 后缀精确匹配）。返回删除条数。"""
+    cm = first(tree, "counterMeasures")
+    if not isinstance(cm, dict):
+        return 0
+    cur = list(cm.get(Name.of("counterMeasure")) or [])
+    keep, removed = [], 0
+    for e in cur:
+        blk = (gvt(e, "blk") if isinstance(e, dict) else "") or ""
+        s = blk.replace("\\", "/").rsplit("/", 1)[-1][:-4] if blk.lower().endswith(".blk") else ""
+        if s == stem:
+            removed += 1
+        else:
+            keep.append(e)
+    if removed:
+        if keep:
+            cm[Name.of("counterMeasure")] = keep
+        else:
+            cm.pop(Name.of("counterMeasure"), None)
+            if len(cm) == 0:
+                # 整块已空 → 连 counterMeasures 空壳一起删掉（删干净，别留空块）。
+                tree.pop(Name.of("counterMeasures"), None)
+    return removed
+
+
+# ---- kit 内部参数（ECM/IRCM 的 gamedata/counterMeasures/*.blk）
+# 实测 21 份 kit 顶层字段集：
+#   * ircm 平铺标量：visibilityBand3/4/6/8、deceptionBand3/4/6/8、deceptionPolarAngle、
+#     frequency0..3、azimuth/elevation/azimuthSector/elevationSector、enableOnTurretEngage(Bool)。
+#   * ecm（仅 strategic_bomber_ecm）：azimuth/elevation/*Sector + visibilityBands{band×12,visibility}
+#     + 多个 program{ angle/distance/dopplerSpeed{noise{speed,amplitude}},
+#                     distanceWidth/dopplerSpeedWidth{static{amplitude,hold,pause}} }。
+#   * muss_mjh 特例：azimuth/elevation/*Sector + harmonic{frequency,amplitude}×N。
+CM_IRCM_SCALAR = (
+    ("visibilityBand3", "可见频段 band3（诱饵可见强度）", "", "float"),
+    ("deceptionBand3", "欺骗频段 band3（诱偏强度）", "", "float"),
+    ("visibilityBand4", "可见频段 band4", "", "float"),
+    ("deceptionBand4", "欺骗频段 band4", "", "float"),
+    ("visibilityBand6", "可见频段 band6", "", "float"),
+    ("deceptionBand6", "欺骗频段 band6", "", "float"),
+    ("visibilityBand8", "可见频段 band8", "", "float"),
+    ("deceptionBand8", "欺骗频段 band8", "", "float"),
+    ("deceptionPolarAngle", "欺骗极化角 deceptionPolarAngle", "°", "float"),
+    ("frequency0", "调制频率 frequency0", "Hz", "float"),
+    ("frequency1", "调制频率 frequency1", "Hz", "float"),
+    ("frequency2", "调制频率 frequency2", "Hz", "float"),
+    ("frequency3", "调制频率 frequency3", "Hz", "float"),
+    ("azimuth", "方位角 azimuth（发射器朝向）", "°", "float"),
+    ("elevation", "俯仰角 elevation", "°", "float"),
+    ("azimuthSector", "方位覆盖扇区 azimuthSector", "°", "float"),
+    ("elevationSector", "俯仰覆盖扇区 elevationSector", "°", "float"),
+    ("enableOnTurretEngage", "交战即启用 enableOnTurretEngage", "", "bool"),
+)
+CM_ECM_TOP = (
+    ("azimuth", "方位角 azimuth（发射器朝向）", "°", "float"),
+    ("elevation", "俯仰角 elevation", "°", "float"),
+    ("azimuthSector", "方位覆盖扇区 azimuthSector", "°", "float"),
+    ("elevationSector", "俯仰覆盖扇区 elevationSector", "°", "float"),
+)
+# ECM 每个 program 子块：(子块名, 中文, 子层块名 noise/static, 叶子字段)。
+CM_ECM_PROGRAMS = (
+    ("angle", "角度", "noise", (("speed", "噪声速度", ""), ("amplitude", "噪声幅度", ""))),
+    ("distance", "距离", "noise", (("speed", "噪声速度", ""), ("amplitude", "噪声幅度", ""))),
+    ("distanceWidth", "距离宽度（拖引）", "static", (("amplitude", "幅度", ""), ("hold", "保持", "s"), ("pause", "暂停", "s"))),
+    ("dopplerSpeed", "多普勒速度", "noise", (("speed", "噪声速度", ""), ("amplitude", "噪声幅度", ""))),
+    ("dopplerSpeedWidth", "多普勒速度宽度", "static", (("amplitude", "幅度", ""), ("hold", "保持", "s"), ("pause", "暂停", "s"))),
+)
+
+
+def cm_kit_fields(tree):
+    """counterMeasures kit blk → 可编辑字段列表 [{id, group, label, unit, kind, value}]。
+    只列「该 kit 实际存在的叶子」；缺的字段不出现（前端据此显示「该 kit 无此参数」）。"""
+    ty = (gvt(tree, "type") or "").lower()
+    out = []
+
+    def emit(fid, group, label, unit, kind, val):
+        out.append({"id": fid, "group": group, "label": label, "unit": unit,
+                    "kind": kind, "value": num_plain(val)})
+
+    if ty == "ecm":
+        for k, lab, unit, kind in CM_ECM_TOP:
+            if Name.of(k) in tree:
+                emit(k, "顶层", lab, unit, kind, gv(tree, k))
+        vb = first(tree, "visibilityBands")
+        if isinstance(vb, dict) and Name.of("visibility") in vb:
+            emit("visibility", "顶层", "可见距离 visibility（最远探测/告警距离）", "m", "float", gv(vb, "visibility"))
+        for i, pr in enumerate(all_of(tree, "program")):
+            if not isinstance(pr, dict):
+                continue
+            grp = f"干扰程序 {i + 1}"
+            for sub, subcn, child, fields in CM_ECM_PROGRAMS:
+                snode = first(pr, sub)
+                cnode = first(snode, child) if isinstance(snode, dict) else None
+                if not isinstance(cnode, dict):
+                    continue
+                for fk, flab, funit in fields:
+                    if Name.of(fk) in cnode:
+                        emit(f"program{i}.{sub}.{fk}", grp, f"{subcn}·{flab} {fk}", funit, "float", gv(cnode, fk))
+    else:
+        for k, lab, unit, kind in CM_IRCM_SCALAR:
+            if Name.of(k) in tree:
+                emit(k, "顶层", lab, unit, kind, gv(tree, k))
+        for i, h in enumerate(all_of(tree, "harmonic")):
+            if not isinstance(h, dict):
+                continue
+            for fk, flab, funit in (("frequency", "频率", "Hz"), ("amplitude", "幅度", "")):
+                if Name.of(fk) in h:
+                    emit(f"harmonic{i}.{fk}", f"谐波 {i + 1}", f"{flab} {fk}", funit, "float", gv(h, fk))
+    return out
+
+
+def _cm_leaf_of(tree, fid):
+    """field id → (节点, 键, 是否布尔)。解析 program{i}.{sub}.{fk} / harmonic{i}.{fk} /
+    visibility / 顶层标量。找不到返回 (None, None, False)。"""
+    m = re.match(r"^(program|harmonic)(\d+)\.(.+)$", str(fid))
+    if m:
+        blkname, idx, rest = m.group(1), int(m.group(2)), m.group(3)
+        nodes = all_of(tree, blkname)
+        if idx >= len(nodes) or not isinstance(nodes[idx], dict):
+            return None, None, False
+        if blkname == "program":
+            sub, fk = rest.split(".", 1)
+            child = "static" if sub in ("distanceWidth", "dopplerSpeedWidth") else "noise"
+            cnode = first(first(nodes[idx], sub), child)
+            return (cnode, fk, False) if isinstance(cnode, dict) else (None, None, False)
+        return nodes[idx], rest, False
+    if fid == "visibility":
+        vb = first(tree, "visibilityBands")
+        return (vb, "visibility", False) if isinstance(vb, dict) else (None, None, False)
+    if Name.of(fid) not in tree:
+        return None, None, False
+    return tree, fid, (fid == "enableOnTurretEngage")
+
+
+def set_cm_kit_fields(tree, fields):
+    """按 {field_id: value} 写回 kit 叶子（只改叶子，不整段覆盖）。返回写的 id 列表。"""
+    wrote = []
+    for fid, val in (fields or {}).items():
+        if val in (None, ""):
+            continue
+        node, key, is_bool = _cm_leaf_of(tree, fid)
+        if node is None or not isinstance(node, dict):
+            raise KeyError(f"该 kit 没有字段 {fid}")
+        if is_bool:
+            set_bool(node, key, bool(val))
+        else:
+            set_float(node, key, float(val))
+        wrote.append(fid)
     return wrote
 
 

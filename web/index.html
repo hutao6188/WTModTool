@@ -1233,7 +1233,7 @@ html.dark .ammo-card:hover{background:var(--color-bg-surface)}
 </head>
 <body>
 <script>
-window.__WTV='v3.1.0';
+window.__WTV='v3.3.7';
 /* 把 JS 报错直接显示在页面上（排查用，不影响正常使用） */
 (function(){
   function show(msg){
@@ -1258,7 +1258,7 @@ window.__WTV='v3.1.0';
   <!-- ===== 第一行：浏览区（品牌 | 浏览 | 工具 | 声明）===== -->
   <div class="hdr-row hdr-main" role="group" aria-label="顶栏浏览区">
     <div class="hdr-grp">
-      <h1>WT 改模工具 <span class="badge">v3.1.0</span></h1>
+      <h1>WT 改模工具 <span class="badge">v3.3.7</span></h1>
       <span id="st" class="badge warn">连接中…</span>
       <span id="cnt" class="badge"></span>
     </div>
@@ -2316,7 +2316,7 @@ async function renderAmmoCatalog(){
   if(MOD_ONLY){
     html+=`<div class="card"><h3>玩家自制武器 <span class="sub">用母体复制的自制炸弹/火箭</span>
       <button class="sm" onclick="customWeaponDialog()">＋ 自制武器</button></h3>
-      <div class="hint">这里只显示标记了 <code>modWeapon</code> 的自制武器。新建：选母体 → 常规/原子弹 → 改装药与弹道参数；原子弹会把核爆参数整套换上。</div></div>`;
+      <div class="hint">这里只显示自制武器。三步必需：① 生成 → ② 到「挂载」页用「＋ 弹药」把它挂到某个挂点 → ③ 保存并安装。只生成不挂载，游戏里不会出现（卡片上会标「未挂载（游戏内不可见）」）。</div></div>`;
   }
   // 合并所有国家的 items（按 blk 去重），不分国别，整齐卡片排列
   const renderItems=(countries,catCn,pred)=>{
@@ -2427,10 +2427,16 @@ function ammoItemHtml(it){
   const btTag=it.bulletType?`<span class="tag">${esc(it.bulletType)}</span>`:'';
   const gtTag=it.guidanceType?`<span class="tag ok">引导 ${esc(it.guidanceType)}</span>`:'';
   const ext=it.explosiveType?`<span class="tag">装药 ${esc(it.explosiveType)}</span>`:'';
+  // 玩家自制武器：一眼看出「游戏内是否可见」（只生成不挂载 = 游戏里看不到）
+  const mountTag=(it.category==='mod' && it.mountState)
+    ? (Number(it.mounted)>0
+        ? `<span class="tag ok" title="已登记进 wpcost 挂载账本（${Number(it.mounted)} 个挂点）→ 游戏内可见">已挂载 ${Number(it.mounted)} 个挂点</span>`
+        : `<span class="tag bad" title="只写进了游戏容器，还没挂到任何载具挂点 → 游戏内看不到。到「挂载」页用「＋ 弹药」挂上，再保存并安装">未挂载（游戏内不可见）</span>`)
+    : '';
   const icon=`<span class="wicon-slot">${it.iconType?`<img class="wicon" src="/api/icon/${encodeURIComponent(it.iconType)}" alt="" loading="lazy" decoding="async" title="${esc(it.iconType)}">`:''}</span>`;
   return `<div class="ammo-card" data-ammo-blk="${esc(it.blk)}" title="点击打开编辑 · ${esc(it.stem)}">
     ${icon}<div class="id">${esc(it.name)}</div>
-    <div class="tags">${yieldTag}${massTag}${calTag}${btTag}${gtTag}${ext}${bombFlagTags(it)}</div>
+    <div class="tags">${yieldTag}${massTag}${calTag}${btTag}${gtTag}${ext}${mountTag}${bombFlagTags(it)}</div>
     <button type="button" class="sm" data-variant-add="${esc(it.blk)}" title="复制此弹药生成变体（子弹药），改不同过载/动力段/阻力等系数同时测">＋子弹药</button>
   </div>`;
 }
@@ -5984,7 +5990,8 @@ async function customWeaponDialog(){
   const slotOpts=(slots.length?`<option value="">不挂载（只生成武器文件）</option>`:'')
     +slots.map(h=>`<option value="${esc(String(h.index))}">挂点 ${esc(String(h.index))}</option>`).join('');
   $('#dlg').innerHTML=`<h3>自制武器</h3>
-    <div class="hint">选母体 → 选模式 → 调参数。原子弹只改装药并整套换上核爆参数；阻力系数两种模式共用。</div>
+    <div class="hint">选母体 → 选模式 → 调参数。原子弹只改装药并整套换上核爆参数；阻力系数两种模式共用。<br>
+      <b>注意：生成只是把武器文件写进游戏容器，游戏内还看不到；必须再把它挂到某个载具挂点，才会进游戏的挂载列表。</b></div>
     <div class="kv">
       <div style="grid-column:1/-1"><label>母体武器</label>
         <div style="display:flex;gap:8px;align-items:center">
@@ -6145,13 +6152,26 @@ async function customWeaponDialog(){
     appliedChanges++;
     const slotEl=$('#cw_slot');
     const slot=slotEl?slotEl.value:'';
+    let mounted=false;
     if(slot!==''){
       const j2=await post('/api/save',{changes:[{kind:'hardpoint_add_ammo',unit:curUnit,blk:r.newRel,newId:id+'_mount',slotIndex:+slot}]});
       const r2=(j2.results||[])[0]||{};
-      if(!j2.ok||!r2.ok) toast('武器已生成，但挂载失败：'+esc(r2.error||''),9000);
+      if(!j2.ok||!r2.ok){
+        closeDlg();
+        toast('武器已写入容器，但挂载失败：'+esc(r2.error||'')
+          +'　→ 游戏内还看不到；请到「挂载」页用「＋ 弹药」重试',12000);
+        return;
+      }
+      mounted=true;
     }
     closeDlg();
-    toast(`已生成 ${r.newRel}（${mode==='nuke'?'原子弹':'常规'}），记得应用改动并安装`,8000);
+    AMMO_CAT=null;   // 新武器/挂载都改了 wpcost 或容器 → 「玩家自制武器」列表的状态要重拉
+    if(mounted){
+      toast(`已生成 ${esc(id)} 并挂到挂点 ${esc(String(slot))}（已写进游戏挂载列表，游戏内可见）；记得点「保存并安装」`,12000);
+    }else{
+      toast(`已生成 ${esc(id)} —— 已写入游戏容器，但<b>还没挂到任何挂点，游戏内看不到</b>。`
+        +`请到「挂载」页用「＋ 弹药」把它加到某个挂点，再点「保存并安装」`,14000);
+    }
   };
 }
 
@@ -6207,6 +6227,7 @@ const ROCKET_FLDS=[
   ['endSpeed','末端速度 endSpeed','m/s',1],
   ['startSpeed','初速 startSpeed','m/s',1],
   ['machMax','最大马赫 machMax','',1],
+  ['maxSpeed','投弹最大速度 maxSpeed','m/s',1],
   ['maxDistance','最大射程 maxDistance','m',1],
   ['rangeMax','动力射程 rangeMax','m',1],
   ['timeLife','自毁时间 timeLife','s',1],
@@ -7299,10 +7320,61 @@ function avionicsHtml(d){
   const fcOn=Object.keys(fc.flags||{}).filter(k=>fc.flags[k]);
   const fcDetail=fc.equipped?('已开 '+fc.count+' 项：'+fcOn.map(k=>FC_CN[k]||k).join('、')):'未装';
   const radarDetail=radar?esc(radar.name+' · '+radar.categoryCn):'未装';
+  const cmSel=(key)=>{const kits=(d.cmCatalog&&d.cmCatalog[key])||[];
+    const cur=(d[key]&&d[key].kits&&d[key].kits[0])||'';
+    return kits.map(k=>`<option value="${esc(k.stem)}"${cur===k.stem?' selected':''}>${esc(k.name||k.stem)}</option>`).join('');};
+  const cmKitFieldHtml=(key)=>{
+    const kits=(d.cmCatalog&&d.cmCatalog[key])||[];
+    const stem=((d[key]&&d[key].kits&&d[key].kits[0])||(kits[0]&&kits[0].stem)||'');
+    const kit=kits.find(k=>k.stem===stem)||kits[0];
+    if(!kit) return '';
+    const fields=kit.fields||[];
+    if(!fields.length) return `<div class="hint" style="margin:4px 0">该 kit（<code>${esc(kit.stem)}</code>）没有本工具可编辑的标量参数。</div>`;
+    const groups={};
+    fields.forEach(f=>{(groups[f.group]=groups[f.group]||[]).push(f)});
+    const rows=Object.keys(groups).map(g=>{
+      const items=groups[g].map(f=>{
+        const ctrl=f.kind==='bool'
+          ? `<select data-cmf="${key}" data-cmk="${esc(kit.stem)}" data-cmid="${esc(f.id)}" data-orig="${f.value?1:0}">
+               <option value="1" ${f.value?'selected':''}>开（true）</option>
+               <option value="0" ${!f.value?'selected':''}>关（false）</option>
+             </select>`
+          : `<input data-cmf="${key}" data-cmk="${esc(kit.stem)}" data-cmid="${esc(f.id)}" value="${num(f.value)}" data-orig="${num(f.value)}">`;
+        return `<div><label title="${esc(f.label)}（字段 ${esc(f.id)}）">${esc(f.label)}${f.unit?` <span class="hint">(${esc(f.unit)})</span>`:''}</label>${ctrl}</div>`;
+      }).join('');
+      return `<div class="cm-grp"><b>${esc(g)}</b><div class="kv">${items}</div></div>`;
+    }).join('');
+    return `<div class="hint" style="margin:4px 0">改的是<b>全局 kit 文件</b> <code>${esc(kit.stem)}.blk</code>（影响所有用该 kit 的载具）。逐项可改，缺字段的 kit 不显示对应输入框。</div>
+      ${rows}
+      <div style="margin:4px 0"><button class="sm primary" data-cmapply="${key}" data-cmk="${esc(kit.stem)}">写入 ${esc(key==='ecm'?'ECM':'IRCM')} kit 参数</button></div>`;
+  };
+  const ecmDetail=(d.ecm&&d.ecm.equipped)?('已装 '+esc((d.ecm.kits||[]).join('、'))):'未装';
+  const ircmDetail=(d.ircm&&d.ircm.equipped)?('已装 '+esc((d.ircm.kits||[]).join('、'))):'未装';
+  const cmItems=d.kind==='human'?'':`
+      <label class="ee-item" title="ECM 雷达电子干扰（顶层 counterMeasures + gamedata/counterMeasures/<kit>.blk，kit 顶层 type=ecm）。对雷达照射/锁定施加角度/距离/多普勒噪声干扰。">
+        <input type="checkbox" data-av="ecm" ${d.ecm&&d.ecm.equipped?'checked':''}>
+        <span class="ee-label">ECM 雷达电子干扰</span>
+        <select data-avsel="ecm">${cmSel('ecm')}</select>
+        <span class="ee-detail">${ecmDetail}</span>
+      </label>
+      <details class="fold" style="grid-column:1/-1" ${d.ecm&&d.ecm.equipped?'open':''}>
+        <summary>ECM kit 参数（干扰程序 angle/distance/dopplerSpeed 噪声）</summary>
+        ${cmKitFieldHtml('ecm')}
+      </details>
+      <label class="ee-item" title="IRCM 红外对抗（顶层 counterMeasures + gamedata/counterMeasures/<kit>.blk，kit 顶层 type=ircm）。发射红外干扰破坏红外制导导弹锁定。">
+        <input type="checkbox" data-av="ircm" ${d.ircm&&d.ircm.equipped?'checked':''}>
+        <span class="ee-label">IRCM 红外对抗</span>
+        <select data-avsel="ircm">${cmSel('ircm')}</select>
+        <span class="ee-detail">${ircmDetail}</span>
+      </label>
+      <details class="fold" style="grid-column:1/-1" ${d.ircm&&d.ircm.equipped?'open':''}>
+        <summary>IRCM kit 参数（frequency/azimuth/覆盖扇区/欺骗频段）</summary>
+        ${cmKitFieldHtml('ircm')}
+      </details>`;
   return `<div class="card"><h3>航电注入 <span class="sub">直接改 ${esc(d.unit)} 的 blk（火控/RWR/雷达）</span></h3>
     <div class="alert warn">${esc(d.note||'')}</div>
     <div class="ee-grid">
-      <label class="ee-item" title="顶层布尔：CCIP（对地连续计算命中点）、CCRP（连续计算投放点）、EEGS（传感器锁定后自动计算机炮提前量）、陀螺/光电瞄准具。需有可锁定的传感器，且游戏里要按「弹道计算机开关键」启用，否则设了也不显示。">
+      <label class="ee-item" title="顶层布尔：CCIP（对地连续计算命中点）、CCRP（连续计算投放点）、EEGS（传感器锁定后自动计算机炮提前量）、陀螺/光电瞄准具。需有可锁定的传感器，且游戏里要按「弹道计算机开关键」启用，否则设了也不显示。关掉=删除这些顶层布尔；再打开=把它们全部置 true（含 ILS 瞄准 ilsLCOSS）。">
         <input type="checkbox" data-av="fire_control" ${fc.equipped?'checked':''}>
         <span class="ee-label">火控计算机（CCIP / CCRP / EEGS 机炮前置量）</span>
         <span class="ee-detail">${fcDetail}</span>
@@ -7338,22 +7410,74 @@ function avionicsHtml(d){
         <select data-avsel="radar">${radarSel}</select>
         <span class="ee-detail">${radarDetail}</span>
       </label>
+      ${cmItems}
     </div>
+  </div>`;
+}
+/* ==================================================================== APS 主动防御系统（坦克） */
+function apsHtml(d){
+  if(!d || d.error) return '';
+  const a=d.aps||{};
+  const donors=(d.donors||[]).map(dn=>`<option value="${esc(dn.id)}" title="母体 ${esc(dn.donor)}">${esc(dn.cn)}</option>`).join('');
+  const topFld=(k,label,unit)=> a[k]!==undefined&&a[k]!==null
+    ?`<div><label>${esc(label)}${unit?` <span class="hint">(${unit})</span>`:''}</label>
+       <input data-aps-f="${k}" value="${num(a[k])}" data-orig="${num(a[k])}"></div>`:'';
+  const mods=(a.modules||[]).map(m=>`
+    <div class="belt aps-mod" data-aps-mod="${esc(m.name)}">
+      <div class="bh"><span class="id">${esc(m.name)}</span>
+        ${m.dmPart?`<span class="tag" title="DamageParts 传感器部件">${esc(m.dmPart)}</span>`:''}
+        ${m.launcherDmPart?`<span class="tag" title="DamageParts 发射器部件">${esc(m.launcherDmPart)}</span>`:''}</div>
+      <div class="kv">
+        <div><label>拦截弹数 shotCount</label><input data-aps-mf="shotCount" value="${num(m.shotCount)}" data-orig="${num(m.shotCount)}"></div>
+        <div><label>拦截距离 distance (m)</label><input data-aps-mf="distance" value="${num(m.distance)}" data-orig="${num(m.distance)}"></div>
+        <div><label>探测距离 sensorDistance (m)</label><input data-aps-mf="sensorDistance" value="${num(m.sensorDistance)}" data-orig="${num(m.sensorDistance)}"></div>
+        <div><label>起爆距离 blastDistance (m)</label><input data-aps-mf="blastDistance" value="${num(m.blastDistance)}" data-orig="${num(m.blastDistance)}"></div>
+        <div><label>反应时间 reactionTime (s)</label><input data-aps-mf="reactionTime" value="${num(m.reactionTime)}" data-orig="${num(m.reactionTime)}"></div>
+        <div><label>再装填 reloadTime (s)</label><input data-aps-mf="reloadTime" value="${num(m.reloadTime)}" data-orig="${num(m.reloadTime)}"></div>
+        ${m.explosiveMass!=null?`<div><label>拦截弹装药 explosiveMass (kg)</label><input value="${num(m.explosiveMass)}" disabled title="只读：拦截弹装药在 module/ammo/explosiveMass（本入口暂不改，避免破坏整套 ammo 块）"></div>`:''}
+      </div>
+    </div>`).join('');
+  return `<div class="card"><h3>主动防御系统 APS <span class="sub">坦克 blk 顶层 ActiveProtectionSystem</span>
+    <span class="sp"></span>${a.present?`<span class="tag ok">${esc(a.model||'已装')}</span>`:'<span class="tag">未装</span>'}</h3>
+    <div class="alert warn">${esc(d.note||'')}</div>
+    <div class="ee-grid">
+      <label class="ee-item" title="勾选 = 从母体深拷贝整套 ActiveProtectionSystem + DamageParts 的 aps_shields/sensors/launchers；取消 = 删除整套">
+        <input type="checkbox" data-aps ${a.present?'checked':''}>
+        <span class="ee-label">启用 APS（从母体复制）</span>
+        <select data-aps-donor>${donors}</select>
+      </label>
+    </div>
+    ${a.present?`<div class="kv" style="margin:6px 0">
+      ${topFld('reactionTime','反应时间 reactionTime','s')}
+      ${topFld('reloadTime','再装填 reloadTime','s')}
+      ${topFld('rearmTime','整备 rearmTime','s')}
+      ${topFld('shotCount','总拦截弹 shotCount')}
+    </div>
+    <div style="margin:6px 0"><button class="sm primary" data-aps-apply>写入以上 APS 参数</button>
+      <span class="hint" style="margin-left:6px">改的是各 module 的标量叶子（拦截弹数/距离/时间），不新增块。</span></div>
+    ${mods}`:''}
   </div>`;
 }
 async function renderElectronics(){
   $('#tabbox').innerHTML='<div class="hint">读取电子设备中…</div>';
   const airKind=['air','helicopter'].includes(currentKind());
   const avKind=['air','helicopter','human'].includes(currentKind());
-  const [d, dv, av] = await Promise.all([
+  const tankKind=['tank'].includes(currentKind());
+  const [d, dv, av, ap] = await Promise.all([
     api('/api/electronics/'+encodeURIComponent(curUnit)),
     api('/api/devices/'+encodeURIComponent(curUnit)),
-    avKind?api('/api/avionics/'+encodeURIComponent(curUnit)):Promise.resolve(null)
+    avKind?api('/api/avionics/'+encodeURIComponent(curUnit)):Promise.resolve(null),
+    tankKind?api('/api/aps/'+encodeURIComponent(curUnit)):Promise.resolve(null)
   ]);
-  if((!d||d.error) && (!dv||dv.error) && (!av||av.error)){
-    $('#tabbox').innerHTML='<div class="alert">'+esc((d&&d.error)||(dv&&dv.error)||(av&&av.error)||'读取失败')+'</div>'; return;
+  if((!d||d.error) && (!dv||dv.error) && (!av||av.error) && (!ap||ap.error)){
+    $('#tabbox').innerHTML='<div class="alert">'+esc((d&&d.error)||(dv&&dv.error)||(av&&av.error)||(ap&&ap.error)||'读取失败')+'</div>'; return;
   }
-  $('#tabbox').innerHTML=electronicsHtml(d)+devicesHtml(dv)+(avKind?avionicsHtml(av):'');
+  // 每个区块单独兜底：某一区块数据异常（例如关掉设备后引用为空）时只降级这一块，
+  // 不能让整页渲染中断——否则玩家看到的就是"打不开"。
+  const safe=(fn,arg,label)=>{ try{ return fn(arg); }catch(e){
+    return `<div class="alert">${esc(label)}渲染失败：${esc(String((e&&e.message)||e))}（其它区块不受影响，可继续使用）</div>`; } };
+  $('#tabbox').innerHTML=safe(electronicsHtml,d,'电子设备')+safe(devicesHtml,dv,'设备块')+
+    (avKind?safe(avionicsHtml,av,'航电'):'')+(tankKind?safe(apsHtml,ap,'APS'):'');
 
   // —— wpcost 改装件开关（原有）——
   $$('#tabbox input[data-ee]').forEach(cb=>{
@@ -7387,6 +7511,7 @@ async function renderElectronics(){
       if(j.ok){
         appliedChanges++;
         toast((on?'已注入 ':'已删除 ')+key+' 块');
+        await renderElectronics();   // 让注入状态立刻刷新（别留"未装/已装"的旧标签）
       }else{
         const bad=(j.results||[]).filter(r=>!r.ok);
         toast('写入失败：'+bad.map(b=>esc(b.error)).join('；'),7000);
@@ -7408,9 +7533,16 @@ async function renderElectronics(){
   // —— 航电注入（火控计算机 / RWR / 雷达）——
     });
   });
+  /* 需要先在下拉里选"型号"的航电（火控计算机是纯开关，没有型号下拉，不要放进这里） */
+  const AV_NEED_MODEL={radar:'雷达型号', rwr:'RWR 型号', ecm:'ECM kit', ircm:'IRCM kit'};
   const avParams=key=>{
+    // 火控计算机 = 一组顶层 CCIP/CCRP/EEGS 布尔，没有"型号"下拉：开关即用，params 传空对象。
+    // 旧代码对没有下拉的 key 一律返回 null → 勾选火控时被「未选型号」挡住；更糟的是关掉之后
+    // 复选框回弹、"关了再也开不回来"（玩家实测：su-30SM2 关火控 → 显示未选型号）。
+    if(key==='fire_control') return {};
     const sel=document.querySelector(`select[data-avsel="${cssq(key)}"]`);
     if(!sel || !sel.value) return null;
+    if(key==='ecm'||key==='ircm') return {kit:sel.value};
     const p={stem:sel.value};
     if(key==='rwr'){
       const range=document.querySelector('input[data-rwrp="range"]');
@@ -7430,11 +7562,18 @@ async function renderElectronics(){
     cb.addEventListener('change',async()=>{
       const on=cb.checked, key=cb.dataset.av;
       const params=on?avParams(key):null;
-      if(on && !params){ toast('未选型号'); cb.checked=false; return; }
+      // 只有"需要选型号"的设备才拦；火控计算机没有型号下拉，params={} 直接放行
+      if(on && params===null){
+        toast('未选型号：'+(AV_NEED_MODEL[key]||key)+'（先在下拉里选型号，再勾选）');
+        cb.checked=false; return;
+      }
       const j=await post('/api/save',{changes:[{kind:'avionics',unit:curUnit,key,on,params}]});
       if(j.ok){
         appliedChanges++;
         toast((on?'已注入 ':'已删除 ')+key);
+        // 重新拉一遍航电状态并重绘：让「已开 N 项 / 未装」立即准确、复选框与服务器一致
+        //（旧代码不重绘 → 关掉后还写着"已开 9 项"，误导玩家以为没生效）
+        await renderElectronics();
       }else{
         const bad=(j.results||[]).filter(r=>!r.ok);
         toast('写入失败：'+bad.map(b=>esc(b.error)).join('；'),7000);
@@ -7447,13 +7586,86 @@ async function renderElectronics(){
     sel.addEventListener('change',async()=>{
       const key=sel.dataset.avsel;
       const cb=document.querySelector(`input[data-av="${cssq(key)}"]`);
-      if(!cb || !cb.checked){ toast('已选型号，勾选后生效'); return; }
-      const j=await post('/api/save',{changes:[{kind:'avionics',unit:curUnit,key,on:true,params:{stem:sel.value}}]});
-      if(j.ok){ appliedChanges++; toast('型号已更新'); }
+      const isCm=(key==='ecm'||key==='ircm');
+      if(!cb || !cb.checked){
+        toast('已选型号，勾选后生效');
+        if(isCm) await renderElectronics();   // 刷新 kit 参数面板（未勾选也显示所选 kit 字段）
+        return;
+      }
+      const params=isCm?{kit:sel.value}:{stem:sel.value};
+      const j=await post('/api/save',{changes:[{kind:'avionics',unit:curUnit,key,on:true,params}]});
+      if(j.ok){ appliedChanges++; toast('型号已更新'); await renderElectronics(); }
       else{ const bad=(j.results||[]).filter(r=>!r.ok); toast('更新失败：'+bad.map(b=>esc(b.error)).join('；'),6000); }
       updateDirtyBadge();
     });
   });
+
+  // —— ECM/IRCM kit 内部参数写入（全局 kit 文件，只改叶子）——
+  $$('#tabbox [data-cmapply]').forEach(btn=>{
+    btn.onclick=async()=>{
+      const key=btn.dataset.cmapply;
+      const kit=btn.dataset.cmk||'';
+      if(!kit){ toast('未选 kit'); return; }
+      const fields={};
+      document.querySelectorAll(`[data-cmf="${cssq(key)}"][data-cmk="${cssq(kit)}"]`).forEach(inp=>{
+        if(inp.value.trim()!=='' && String(inp.value)!==String(inp.dataset.orig)) fields[inp.dataset.cmid]=parseFloat(inp.value);
+      });
+      if(!Object.keys(fields).length){ toast('没有改动'); return; }
+      const j=await post('/api/save',{changes:[{kind:'cm_kit',kit,fields}]});
+      if(j.ok){
+        appliedChanges++;
+        toast('已写入 kit 参数（全局，影响所有用 '+esc(kit)+' 的载具）');
+        await renderElectronics();
+      }else{
+        const bad=(j.results||[]).filter(r=>!r.ok);
+        toast('写入失败：'+bad.map(b=>esc(b.error)).join('；'),8000);
+      }
+      updateDirtyBadge();
+    };
+  });
+
+  // —— APS 主动防御系统（坦克）——
+  const apsCb=document.querySelector('input[data-aps]');
+  if(apsCb) apsCb.addEventListener('change',async()=>{
+    const on=apsCb.checked;
+    const donor=(document.querySelector('select[data-aps-donor]')||{}).value;
+    const j=await post('/api/save',{changes:[{kind:'aps',unit:curUnit,on,donor}]});
+    if(j.ok){
+      appliedChanges++;
+      toast(on?('已复制 APS 到 '+esc(curUnit)+'（含 DamageParts 配套）'):'已删除 APS');
+      await renderElectronics();
+    }else{
+      const bad=(j.results||[]).filter(r=>!r.ok);
+      toast('写入失败：'+bad.map(b=>esc(b.error)).join('；'),8000);
+      apsCb.checked=!on;
+    }
+    updateDirtyBadge();
+  });
+  const apsApply=document.querySelector('[data-aps-apply]');
+  if(apsApply) apsApply.onclick=async()=>{
+    const f={}, mods={};
+    document.querySelectorAll('input[data-aps-f]').forEach(inp=>{
+      if(inp.value.trim()!=='' && inp.value!==inp.dataset.orig) f[inp.dataset.apsF]=parseFloat(inp.value);
+    });
+    document.querySelectorAll('.aps-mod').forEach(row=>{
+      const m={};
+      row.querySelectorAll('input[data-aps-mf]').forEach(inp=>{
+        if(inp.value.trim()!=='' && inp.value!==inp.dataset.orig) m[inp.dataset.apsMf]=parseFloat(inp.value);
+      });
+      if(Object.keys(m).length) mods[row.dataset.apsMod]=m;
+    });
+    const fields=Object.assign({},f,{modules:mods});
+    const j=await post('/api/save',{changes:[{kind:'aps',unit:curUnit,on:true,fields}]});
+    if(j.ok){
+      appliedChanges++;
+      toast('APS 参数已写入内存');
+      await renderElectronics();
+    }else{
+      const bad=(j.results||[]).filter(r=>!r.ok);
+      toast('写入失败：'+bad.map(b=>esc(b.error)).join('；'),8000);
+    }
+    updateDirtyBadge();
+  };
 }
 
 /* ==================================================================== 舰船页 */
@@ -8176,8 +8388,10 @@ function newHardpointAmmoDialog(slotIndex){
       const rows=items.map(it=>{
         // 尺寸上限：该挂点原有弹药的最大长度，超出即标红并禁选（小挂点挂大炸弹会穿模）
         const over = slotMaxLen!=null && it.length!=null && it.length > slotMaxLen*1.02;
+        const st = (it.cat==='mod' && it.mountState)
+          ? ` · <b style="color:${Number(it.mounted)>0?'var(--ok)':'var(--bad)'}">${esc(it.mountState)}</b>` : '';
         return `<div class="hp-pick${over?' over':''}"><button class="sm ${sel&&sel.blk===it.blk?'on':''}" data-pick="${esc(it.blk)}" ${over?'disabled title="超出该挂点尺寸上限"':''}>${esc(it.name||it.stem)}</button>
-          <span class="hint">${esc(it.categoryCn||'')} · ${esc(it.stem||'')}${it.length!=null?(' · 长 '+num(it.length)+'m'):''}${over?` · <b style="color:var(--bad)">超出上限 ${num(slotMaxLen)}m</b>`:''}</span></div>`;
+          <span class="hint">${esc(it.categoryCn||'')} · ${esc(it.stem||'')}${it.length!=null?(' · 长 '+num(it.length)+'m'):''}${st}${over?` · <b style="color:var(--bad)">超出上限 ${num(slotMaxLen)}m</b>`:''}</span></div>`;
       }).join('');
       return `<details class="ammo-drawer" ${q?'open':''}>
         <summary>${c.icon} ${c.cn} <span class="cnt">${items.length} 个</span></summary>
@@ -8210,7 +8424,8 @@ function newHardpointAmmoDialog(slotIndex){
                        categoryCn:o.categoryCn||cn||'',
                        cat:o.mod?'mod':catOf(o.category||o.bulletType,o),
                        length:(o.rocket||{}).length||(o.bomb||{}).length||null,
-                       mass:(o.rocket||{}).mass||(o.bomb||{}).mass||null});
+                       mass:(o.rocket||{}).mass||(o.bomb||{}).mass||null,
+                       mounted:o.mounted, mountState:o.mountState});
       }
       return;
     }
@@ -8297,8 +8512,12 @@ function replaceAmmoDialog(oldBlk, slot, kind){
           <div class="hint" style="padding:6px 8px">还没有自制武器。<button class="sm" onclick="customWeaponDialog()">＋ 自制一件</button></div></details>`;
         return '';
       }
-      const rows=items.map(it=>`<div class="hp-pick"><button class="sm ${sel&&sel.blk===it.blk?'on':''}" data-pick="${esc(it.blk)}">${esc(it.name||it.stem)}</button>
-          <span class="hint">${esc(it.categoryCn||'')} · ${esc(it.stem||'')}${it.length!=null?(' · 长 '+num(it.length)+'m'):''}</span></div>`).join('');
+      const rows=items.map(it=>{
+        const st2 = (it.cat==='mod' && it.mountState)
+          ? ` · <b style="color:${Number(it.mounted)>0?'var(--ok)':'var(--bad)'}">${esc(it.mountState)}</b>` : '';
+        return `<div class="hp-pick"><button class="sm ${sel&&sel.blk===it.blk?'on':''}" data-pick="${esc(it.blk)}">${esc(it.name||it.stem)}</button>
+          <span class="hint">${esc(it.categoryCn||'')} · ${esc(it.stem||'')}${it.length!=null?(' · 长 '+num(it.length)+'m'):''}${st2}</span></div>`;
+      }).join('');
       return `<details class="ammo-drawer" ${q?'open':''}><summary>${c.icon} ${c.cn} <span class="cnt">${items.length} 个</span></summary><div class="ammo-shells">${rows}</div></details>`;
     }).join('');
     $('#rp_list').innerHTML=boxes||'<div class="hint">没有匹配的弹药</div>';
@@ -8311,7 +8530,8 @@ function replaceAmmoDialog(oldBlk, slot, kind){
       const key=(it.blk||it.stem||'').toLowerCase(); if(!key||seen.has(key))return; seen.add(key);
       allItems.push({name:it.name,stem:it.stem,blk:it.blk,categoryCn:it.categoryCn||'',
                      cat:(it.category==='mod')?'mod':catOf(it.category||it.bulletType,it),
-                     length:(it.rocket||{}).length||(it.bomb||{}).length||null});
+                     length:(it.rocket||{}).length||(it.bomb||{}).length||null,
+                     mounted:it.mounted, mountState:it.mountState});
     };
     const _walk=o=>{
       if(!o||typeof o!=='object') return;
@@ -8357,8 +8577,12 @@ function rackSetAmmoDialog(rackBlk){
           <div class="hint" style="padding:6px 8px">还没有自制武器。<button class="sm" onclick="customWeaponDialog()">＋ 自制一件</button></div></details>`;
         return '';
       }
-      const rows=items.map(it=>`<div class="hp-pick"><button class="sm ${sel&&sel.blk===it.blk?'on':''}" data-pick="${esc(it.blk)}">${esc(it.name||it.stem)}</button>
-          <span class="hint">${esc(it.categoryCn||'')} · ${esc(it.stem||'')}${it.length!=null?(' · 长 '+num(it.length)+'m'):''}</span></div>`).join('');
+      const rows=items.map(it=>{
+        const st2 = (it.cat==='mod' && it.mountState)
+          ? ` · <b style="color:${Number(it.mounted)>0?'var(--ok)':'var(--bad)'}">${esc(it.mountState)}</b>` : '';
+        return `<div class="hp-pick"><button class="sm ${sel&&sel.blk===it.blk?'on':''}" data-pick="${esc(it.blk)}">${esc(it.name||it.stem)}</button>
+          <span class="hint">${esc(it.categoryCn||'')} · ${esc(it.stem||'')}${it.length!=null?(' · 长 '+num(it.length)+'m'):''}${st2}</span></div>`;
+      }).join('');
       return `<details class="ammo-drawer" ${q?'open':''}><summary>${c.icon} ${c.cn} <span class="cnt">${items.length} 个</span></summary><div class="ammo-shells">${rows}</div></details>`;
     }).join('');
     $('#rs_list').innerHTML=boxes||'<div class="hint">没有匹配的弹药</div>';
@@ -8371,7 +8595,8 @@ function rackSetAmmoDialog(rackBlk){
       const key=(it.blk||it.stem||'').toLowerCase(); if(!key||seen.has(key))return; seen.add(key);
       allItems.push({name:it.name,stem:it.stem,blk:it.blk,categoryCn:it.categoryCn||'',
                      cat:(it.category==='mod')?'mod':catOf(it.category||it.bulletType,it),
-                     length:(it.rocket||{}).length||(it.bomb||{}).length||null});
+                     length:(it.rocket||{}).length||(it.bomb||{}).length||null,
+                     mounted:it.mounted, mountState:it.mountState});
     };
     const _walk=o=>{
       if(!o||typeof o!=='object') return;
@@ -8526,6 +8751,7 @@ function newRackDialog(slotIndex){
   };
 }
 async function reloadAirPayload(){
+  AMMO_CAT=null;           // 挂载/删除会改 wpcost 挂载账本 → 弹药目录里的「已挂载」状态要重拉
   const m=await api('/api/ammo/'+encodeURIComponent(curUnit));
   if(!m.error){M=m;renderTab()}
 }
@@ -9210,8 +9436,11 @@ $('#btnInstall').onclick=async()=>{
     $$('#tabbox input.changed,#tabbox select.changed').forEach(i=>{i.dataset.orig=i.value;i.classList.remove('changed')});
     if(rep&&rep.ok){
       appliedChanges=0;                          // 安装成功 → 内存改动已落盘
+      // 安装结果分两类：写进容器 ≠ 游戏里能挂；自制武器要挂到挂点才可见
+      const _ms=rep.mountSummary;
+      const _extra=_ms?('　'+_ms.containerNote+(_ms.mountNote?('；'+_ms.mountNote):'')):'';
       toast('安装成功　sha=('+Object.entries(rep.sha||{}).map(([k,v])=>k+':'+v.slice(0,8)).join(' ')+
-        ')　完整性 [OK] '+(rep.integrity?.ok_lines??'?')+' 项',12000);
+        ')　完整性 [OK] '+(rep.integrity?.ok_lines??'?')+' 项'+_extra,15000);
       V3=null; V3SHOWN=null;
       await loadUnits();                      // 刷新载具列表/科技树（装机可能改了 shop/wpcost，避免显示旧数据）
       if(mode==='ammo'){ AMMO_CAT=null; renderAmmoCatalog(); }
@@ -9368,8 +9597,8 @@ $('#btnBackups').onclick=async()=>{
    「上一页 / 下一页」按版本翻页，翻页自动收起详情并回到顶部。
    数据按 新 → 旧 排；正文沿用原来的 .changelog h4 / h5 / ul 结构，详情里的表格用 .cld-body table。 */
 const CHANGELOG_PAGES=[
-  {v:'v3.1.0', body:`
-    <h4>v3.1.0 · 2026-12-05 <span class="tag ok">最新</span></h4>
+  {v:'v3.3.7', body:`
+    <h4>v3.3.7 · 2026-12-05 <span class="tag ok">最新</span></h4>
     <div class="announce">
       <p class="announce-t">【更新通告】</p>
       <p>本次更新集中在 <b>界面、操作逻辑与响应速度</b> 三块：整理 4 处重复入口、重做 3D 筛选交互、修掉 8 个操作层面的问题。</p>
@@ -9471,6 +9700,20 @@ const CHANGELOG_PAGES=[
     <ul>
       <li>挂架库 <b>899 / 905</b> 使用真实图标（含「挂架里装挂架」双层容器向下取真实弹药图标）。</li>
       <li>弹药目录 <b>2265 条</b>全部具备图标；缺失统一使用占位图，不再出现空白格。</li>
+    </ul>
+    <h5 class="cld-sub">7. 坦克主动防御系统（APS）</h5>
+    <ul>
+      <li>支持从 Arena / Trophy 母体<b>整套复制</b>主动防御系统，并逐项编辑反应时间、装填、重装、拦截弹数、各模块探测与引爆距离等参数。</li>
+      <li>说明：拦截弹的发射位置/视觉受目标车 3D 骨架骨骼限制（工具只改数据、不动模型）。</li>
+    </ul>
+    <h5 class="cld-sub">8. 飞机电子对抗（ECM / IRCM）</h5>
+    <ul>
+      <li>为任意飞机/直升机注入 ECM（雷达电子干扰）或 IRCM（红外对抗），支持 kit 选择与<b>kit 内部参数逐项编辑</b>（干扰角度/距离/频段/覆盖扇区等）。</li>
+      <li>说明：kit 为全局共享文件，改一处影响所有使用该 kit 的载具。</li>
+    </ul>
+    <h5 class="cld-sub">9. 投弹限速调整</h5>
+    <ul>
+      <li>制导/火箭助推炸弹的投弹马赫数、速度上限可调；常规铁炸弹本身不限速，无需调整。</li>
     </ul>
     <h5>二、优化与改进</h5>
     <h5 class="cld-sub">1. 加载性能</h5>

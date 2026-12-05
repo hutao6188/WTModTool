@@ -1,24 +1,78 @@
-﻿﻿# WT 改模工具（命令行）启动器
+﻿# WT 改模工具（命令行）启动器
 $ErrorActionPreference = 'Stop'
 $dir = $PSScriptRoot
 $tool = Join-Path $dir 'wtlib.py'
 
+# 判定游戏目录：标准是 <目录>/client/aces.vromfs.bin
+# 注意：**先拼字符串再 Test-Path**。盘符不存在时 Join-Path 会抛 DriveNotFoundException
+# （脚本顶部是 Stop，整个脚本就死了 —— 没有 F:/G: 盘的机器命令行版 100% 起不来），
+# 而 Test-Path 对不存在的盘符只返回 False。
+function Test-GameDir([string]$p) {
+    if (-not $p) { return $false }
+    return (Test-Path "${p}\client\aces.vromfs.bin")
+}
+
+# 在若干盘符里找游戏：<盘>:\WarThunderOffline，以及嵌套在 WarThunder*/WOP* 目录里的
+# （玩家实测：D:\WarThunderOffline_0.9.5\WarThunderOffline.7z\WarThunderOffline，两层嵌套）
+function Find-GameOnDrives([string[]]$drives) {
+    foreach ($d in $drives) {
+        $root = "${d}:\"
+        if (-not (Test-Path $root)) { continue }
+        $plain = "${d}:\WarThunderOffline"
+        if (Test-GameDir $plain) { return $plain }
+        $queue = New-Object System.Collections.Queue
+        Get-ChildItem -LiteralPath $root -Directory -Force -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -like '*WarThunder*' -or $_.Name -like '*WOP*' -or $_.Name -like '*War_Thunder*' } |
+            ForEach-Object { $queue.Enqueue([pscustomobject]@{ Path = $_.FullName; Depth = 1 }) }
+        while ($queue.Count -gt 0) {
+            $item = $queue.Dequeue()
+            if (Test-GameDir $item.Path) { return $item.Path }
+            if ($item.Depth -ge 4) { continue }
+            Get-ChildItem -LiteralPath $item.Path -Directory -Force -ErrorAction SilentlyContinue |
+                Where-Object { $_.Name -like '*WarThunder*' -or $_.Name -like '*WOP*' -or $_.Name -like '*War_Thunder*' } |
+                ForEach-Object { $queue.Enqueue([pscustomobject]@{ Path = $_.FullName; Depth = ($item.Depth + 1) }) }
+        }
+    }
+    return $null
+}
+
 function Find-Game {
-    $g = $env:WT_GAME
-    if (-not $g) {
-        $cfg = Join-Path $dir 'config.json'
-        if (Test-Path $cfg) {
-            try { $g = (Get-Content -Raw $cfg | ConvertFrom-Json).game_path } catch { $g = $null }
-        }
+    # 1) 环境变量
+    if ($env:WT_GAME) {
+        if (Test-GameDir $env:WT_GAME) { return $env:WT_GAME }
+        Write-Host "  [!] 环境变量 WT_GAME=$env:WT_GAME 无效（缺少 client\aces.vromfs.bin），忽略"
     }
-    if (-not $g) {
-        foreach ($d in 'D','E','F','G','C') {
-            if (Test-Path (Join-Path "$d`:\WarThunderOffline" 'client\aces.vromfs.bin')) {
-                $g = "$d`:\WarThunderOffline"; break
-            }
-        }
+    # 2) config.json（无效就继续探测，不要直接报错退出）
+    $cfgPath = Join-Path $dir 'config.json'
+    $cfgGame = ''
+    if (Test-Path $cfgPath) {
+        try { $cfgGame = [string](Get-Content -Raw $cfgPath | ConvertFrom-Json).game_path } catch { $cfgGame = '' }
     }
-    return $g
+    if ($cfgGame -and (Test-GameDir $cfgGame)) { return $cfgGame }
+    if ($cfgGame) { Write-Host "  [!] config.json 的 game_path 无效：$cfgGame，继续自动探测…" }
+    # 3) 工具目录 / 上级（有人把工具解压进游戏目录）
+    foreach ($c in @($dir, (Split-Path -Parent $dir))) {
+        if (Test-GameDir $c) { return $c }
+    }
+    # 4) 盘符探测
+    return (Find-GameOnDrives @('D', 'E', 'F', 'G', 'C', 'H', 'I'))
+}
+
+# 找到的游戏目录写回 config.json，这样 wtlib/gameloc（读 config）也能拿到同一份
+function Save-GamePath([string]$g) {
+    if (-not $g) { return }
+    $cfgPath = Join-Path $dir 'config.json'
+    $cfg = @{}
+    if (Test-Path $cfgPath) {
+        try {
+            $j = Get-Content -Raw $cfgPath | ConvertFrom-Json
+            if ($j) { $j.PSObject.Properties | ForEach-Object { $cfg[$_.Name] = $_.Value } }
+        } catch { }
+    }
+    if ([string]$cfg['game_path'] -eq $g) { return }
+    $cfg['game_path'] = $g
+    if (-not $cfg.ContainsKey('port')) { $cfg['port'] = 8850 }
+    try { ($cfg | ConvertTo-Json) | Set-Content -Path $cfgPath -Encoding UTF8 } catch { }
 }
 
 $g = Find-Game
@@ -30,10 +84,21 @@ if ($g -and (Test-Path $g)) {
 
 if (-not $py) {
     Write-Host '  找不到游戏目录（WarThunderOffline）。'
-    Write-Host '  请编辑本目录的 config.json 填 game_path，例如 {"game_path": "F:\\WarThunderOffline"}'
-    Read-Host '  按回车键退出'
+    Write-Host '  判定标准：目录下存在 client\aces.vromfs.bin。'
+    Write-Host '  已尝试：环境变量 WT_GAME、config.json、本目录/上级目录、D/E/F/G/C/H/I 盘的两层嵌套目录。'
+    Write-Host '  解决：把游戏装到 <盘符>:\WarThunderOffline，或编辑本目录的 config.json：'
+    Write-Host '        { "game_path": "D:\\WarThunderOffline", "port": 8850 }'
+    if (-not $env:WT_NONINTERACTIVE) { Read-Host '  按回车键退出' }
     exit 1
 }
+if (-not (Test-Path (Join-Path $g 'runtime\python\python.exe'))) {
+    Write-Host "  [!] 游戏目录是 $g，但里面没有 runtime\python\python.exe（游戏自带的 Python 运行时缺失）"
+    if (-not $env:WT_NONINTERACTIVE) { Read-Host '  按回车键退出' }
+    exit 1
+}
+Save-GamePath $g
+Write-Host "  游戏目录：$g"
+Write-Host ("[OK] game dir: " + $g)
 
 while ($true) {
     Clear-Host

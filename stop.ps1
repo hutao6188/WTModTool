@@ -1,4 +1,4 @@
-﻿﻿# WT 改模工具 停止脚本
+﻿# WT 改模工具 停止脚本
 # 结束网页版服务（8850 端口）与命令行里跑 server.py 的 python 进程
 $ErrorActionPreference = 'SilentlyContinue'
 
