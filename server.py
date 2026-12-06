@@ -14,7 +14,7 @@
   绝不用游戏的 `work/_bigmod`（别的脚本会把它删掉 → build 中途 FileNotFoundError）。
 * **血泪规则**见 wtlib.py 顶部注释（原地改叶子 / deepcopy 新块 / bullet 是列表 …）。
 """
-import sys, os, re, json, time, threading, traceback, subprocess, gzip, shutil, hashlib
+import sys, os, re, json, time, threading, traceback, subprocess, gzip, shutil, hashlib, copy
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, unquote, parse_qs
 from pathlib import Path
@@ -3035,6 +3035,90 @@ class Store:
             return spec
         return self._cross_mod_spec(ent)
 
+    @staticmethod
+    def _cross_int(node, default=0):
+        try:
+            return int(node)
+        except Exception:
+            pass
+        for s in (str(node), repr(getattr(node, "value", ""))):
+            digits = "".join(ch for ch in s if ch.isdigit() or ch == "-")
+            if digits and digits not in ("-",):
+                try:
+                    return int(digits)
+                except Exception:
+                    pass
+        return default
+
+    @staticmethod
+    def _cross_mod_country_cc(country):
+        c = str(country or "").strip().lower()
+        if c.startswith("country_"):
+            c = c[len("country_"):]
+        return "us" if c == "usa" else (c or "xx")
+
+    def _cross_mod_alias_migrate(self):
+        """把旧命名 `<src>_modbase` 的别名迁到 `<src>_<cc>_modbase`，并同步 vehicles.json 的 base。"""
+        path = W.GAME / "data" / "unit-catalog.json"
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            units = data["units"]
+        except Exception:
+            return {"moved": 0}
+        moved = {}
+        import re as _re
+        for uid in list(units.keys()):
+            e = units.get(uid)
+            if not isinstance(e, dict):
+                continue
+            if "modAliasFor" not in e:
+                # 兼容手工/旧版建的老式别名 <src>_modbase：
+                # 若 uid 已经是 <母体>_<cc>_modbase（母体在 catalog 里）则不动；否则按 country 迁。
+                if not uid.endswith("_modbase"):
+                    continue
+                m = _re.match(r"^(.+)_([a-z]+)_modbase$", uid)
+                if m and m.group(1) in units:
+                    continue          # 已是新式命名
+                src_old = uid[: -len("_modbase")]
+                if src_old not in units:
+                    continue          # 母体不在 catalog，别乱动
+                new_uid = "%s_%s_modbase" % (src_old, self._cross_mod_country_cc(e.get("country")))
+                if new_uid == uid:
+                    continue
+                units[new_uid] = e
+                units.pop(uid, None)
+                moved[uid] = new_uid
+                continue
+            if "modAliasFor" not in e:
+                continue
+            src = str(e.get("modAliasFor") or "")
+            new_uid = "%s_%s_modbase" % (src, self._cross_mod_country_cc(e.get("country")))
+            if uid == new_uid:
+                continue
+            units[new_uid] = e
+            units.pop(uid, None)
+            moved[uid] = new_uid
+        if moved:
+            path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            # vehicles.json 的 base 同步
+            try:
+                d = self._cross_mod_dir()
+                vp = d / "vehicles.json"
+                veh = json.loads(vp.read_text(encoding="utf-8"))
+                hit = 0
+                for v in veh:
+                    b = str(v.get("base") or "")
+                    if b in moved:
+                        v["base"] = moved[b]
+                        hit += 1
+                if hit:
+                    vp.write_text(json.dumps(veh, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                    self._cross_mod_mark([v.get("id") for v in veh], "跨国别名命名迁移")
+                note("跨国复制：别名迁移 %d 个（vehicles 命中 %d）" % (len(moved), hit))
+            except Exception:
+                pass
+        return {"moved": len(moved), "map": moved}
+
     def _cross_mod_ensure_alias(self, src, page, country, rank, anchor=""):
         """给飞机/直升机母体建一个「宿主别名」（catalog only），让 modregistry 跳过 wpcost/unittags 克隆。
 
@@ -3044,7 +3128,8 @@ class Store:
         src = str(src or "").strip().lower()
         if not src or page not in ("aviation", "helicopters"):
             return ""
-        alias = src + "_modbase"
+        cc = self._cross_mod_country_cc(country)
+        alias = "%s_%s_modbase" % (src, cc)
         path = W.GAME / "data" / "unit-catalog.json"
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
@@ -3087,7 +3172,8 @@ class Store:
             base = str(ent.get("base") or "")
             if not base.endswith("_modbase"):
                 continue
-            mother = base[: -len("_modbase")]
+            m = re.match(r"^(.+?)_([a-z]+)_modbase$", base)
+            mother = m.group(1) if m else base[: -len("_modbase")]
             pairs.append((str(ent.get("id")), mother))
         if not pairs:
             return {"ok": True, "count": 0}
@@ -3112,9 +3198,85 @@ class Store:
                 return {"ok": True, "count": 0}
             self.char.put(W.WPC, wc)
             self.char.put("config/unittags.blk", ut)
+            # lang：给「母体预设名」补 weapons/<preset> 行（复制武器真实语言行），
+            # 否则挂载下拉会显示 f_15ia_r73_default 这种内部 id。
+            lang_added = 0
+            for mod_id, mother in pairs:
+                try:
+                    blk_rel = W.unit_rel(mod_id, "air") or ("gamedata/flightmodels/%s.blk" % mod_id)
+                    if not blk_rel:
+                        continue
+                    t = self.aces.load(blk_rel)
+                    presets = W.all_of(W.first(t, "weapon_presets"), "preset") or []
+                    for pr in presets:
+                        pname = str(W.gvt(pr, "name") or "")
+                        pblk = str(W.gvt(pr, "blk") or "")
+                        if not pname or not pblk:
+                            continue
+                        try:
+                            pt = self.aces.load(pblk)
+                        except Exception:
+                            continue
+                        weapons = W.all_of(pt, "Weapon") if isinstance(pt, dict) else []
+                        src_id = ""
+                        # 新格式：preset 只有 slot/preset 名，真正的武器 blk 在单位 blk 的
+                        # WeaponSlots/WeaponSlot[index]/WeaponPreset[name]/Weapon/blk。
+                        slots = W.all_of(W.first(t, "WeaponSlots"), "WeaponSlot") or []
+                        slot_map = {}
+                        for s in slots:
+                            try:
+                                slot_map[self._cross_int(W.first(s, "index"))] = s
+                            except Exception:
+                                pass
+                        for wp in weapons or []:
+                            b = str(W.gvt(wp, "blk") or "")
+                            if b and "dummy" not in b.lower():
+                                src_id = b.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+                                break
+                            try:
+                                slot = slot_map.get(self._cross_int(W.first(wp, "slot")))
+                            except Exception:
+                                slot = None
+                            want = str(W.gvt(wp, "preset") or "")
+                            if slot is None or not want:
+                                continue
+                            for sp in W.all_of(slot, "WeaponPreset") or []:
+                                if str(W.gvt(sp, "name")) != want:
+                                    continue
+                                for ww in W.all_of(sp, "Weapon") or []:
+                                    b2 = str(W.gvt(ww, "blk") or "")
+                                    if b2 and "dummy" not in b2.lower():
+                                        src_id = b2.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+                                        break
+                                break
+                            if src_id:
+                                break
+                        if not src_id:
+                            # 兜底：wpcost 里母体预设条目自带 sum_weapons（武器名→数量），
+                            # 直接拿第一个武器名去复制语言行，覆盖所有预设。
+                            try:
+                                mnode = W.first(wc, mother)
+                                wentry = W.first(W.first(mnode, "weapons"), pname) \
+                                    if isinstance(mnode, dict) else None
+                                sw = W.first(wentry, "sum_weapons") if isinstance(wentry, dict) else None
+                                if isinstance(sw, dict):
+                                    for k in sw.keys():
+                                        src_id = str(k)
+                                        break
+                            except Exception:
+                                src_id = ""
+                        if not src_id:
+                            continue
+                        try:
+                            r = W.lang_add_key(self.lang, src_id, pname, prefer="weaponry")
+                            lang_added += len(r.get("keys") or [])
+                        except Exception:
+                            continue
+                except Exception:
+                    continue
             rep = self.install("crossair-alias")
             return {"ok": bool(rep.get("ok")), "count": written,
-                    "error": rep.get("error")}
+                    "langKeys": lang_added, "error": rep.get("error")}
         except Exception as exc:
             return {"ok": False, "count": 0, "error": repr(exc)}
 
@@ -3307,6 +3469,10 @@ class Store:
              % (info["version"], "0.9.5+ 新格式" if new else "0.9.5 旧格式", len(rendered),
                 info["note"], legacy_note))
         if new:
+            try:
+                info["aliasMigrate"] = self._cross_mod_alias_migrate()
+            except Exception as exc:
+                info["aliasMigrate"] = {"error": repr(exc)}
             try:
                 info["charSync"] = self._cross_mod_sync_char(rendered)
             except Exception as exc:
