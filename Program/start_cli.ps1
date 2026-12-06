@@ -81,7 +81,7 @@ function Find-Game {
     if ($cfgGame -and (Test-GameDir $cfgGame)) { return $cfgGame }
     if ($cfgGame) { Write-Host "  [!] config.json 的 game_path 无效：$cfgGame，继续自动探测…" }
     # 3) 工具目录 / 上级（有人把工具解压进游戏目录）
-    foreach ($c in @($dir, (Split-Path -Parent $dir))) {
+    foreach ($c in @($dir, (Split-Path -Parent $dir), (Split-Path -Parent (Split-Path -Parent $dir)))) {
         if (Test-GameDir $c) { return $c }
     }
     # 4) 盘符探测

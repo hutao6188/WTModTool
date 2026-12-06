@@ -152,7 +152,7 @@ function Find-Game([hashtable]$cfg) {
         Write-Log "config game_path 无效：$cfgPathVal"
     }
     # 3) 工具自己所在目录及其上级（有人把工具解压进游戏目录里）
-    foreach ($cand in @($dir, (Split-Path -Parent $dir))) {
+    foreach ($cand in @($dir, (Split-Path -Parent $dir), (Split-Path -Parent (Split-Path -Parent $dir)))) {
         if (Test-GameDir $cand) { return @{ path = $cand; from = '工具目录' } }
     }
     # 4) 盘符探测（含嵌套目录）

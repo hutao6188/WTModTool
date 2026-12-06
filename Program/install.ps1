@@ -78,7 +78,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $src 'web\index.html'))) {
 #   首页（web\index.html）与 3D 视图的 web\vendor\*（three.module.js / OrbitControls / viewer3d.js）
 #   都在里面。v3.1.0 发行包曾把 web 当缓存目录跳过 → 装好的工具首页必然 HTTP 500。
 #   work/ 是工具的临时打包目录，可以在安装时跳过（它会自己重建）。
-$skipDirs = @('work', '.git', '__pycache__')
+$skipDirs = @('work', '.git', '__pycache__', 'cache', 'logs', 'tools', '新载具安装包')
 # 安装器自身不复制到目标（避免目标目录里再出现一个安装器）
 $skipFiles = @('install.ps1', 'install.bat', '一键安装.ps1', '一键安装.bat')
 $keptConfig = $false

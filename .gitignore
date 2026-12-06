@@ -32,3 +32,6 @@ _cross_nation.json
 cache/
 
 logs/
+
+# 新载具安装包（约 6.8 GB 的发行产物，不入库）
+新载具安装包/

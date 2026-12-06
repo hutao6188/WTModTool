@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WT 改模工具 · v3.6.4 · 请先读我</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:"Segoe UI","Microsoft YaHei",Arial,sans-serif;background:#eef3f8;color:#213447;line-height:1.65}
+header{background:linear-gradient(135deg,#172535,#22506f);color:#fff;padding:34px 22px}
+header .wrap{max-width:970px;margin:0 auto}
+header h1{margin:0 0 6px;font-size:30px;letter-spacing:.5px}
+header p{margin:4px 0;color:#b9d4e8}
+header code{color:#90caf9;background:rgba(255,255,255,.09);padding:2px 7px;border-radius:5px;font-size:14px}
+nav{max-width:970px;margin:0 auto;padding:14px 22px 0}
+nav a,.link{display:inline-block;border-radius:7px;padding:9px 14px;text-decoration:none;background:#e5edf5;color:#225477;margin:4px 6px 4px 0;font-size:14px}
+nav a:hover,.link:hover{background:#d3e2ef}
+main{max-width:970px;margin:auto;padding:8px 22px 40px}
+section{background:#fff;border:1px solid #dbe4ed;padding:24px;margin:18px 0;border-radius:12px}
+h2{margin:0 0 14px;font-size:21px;color:#172535}
+h3{margin:22px 0 8px;font-size:16px;color:#22506f}
+h2:first-child,h3:first-child{margin-top:0}
+p{margin:10px 0}
+ol,ul{padding-left:24px;margin:10px 0}
+ol li,ul li{margin:7px 0}
+code{font-weight:700;color:#1d5f9c;background:#f1f6fb;padding:1px 5px;border-radius:4px}
+table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid #e4ecf3;vertical-align:top}
+th{background:#f4f8fc;color:#22506f;font-weight:700}
+td:first-child{white-space:nowrap}
+.notice{background:#ecf6ed;border-left:5px solid #328454;padding:12px 14px;border-radius:0 8px 8px 0;margin:14px 0}
+.warn{background:#fdf5e6;border-left:5px solid #c9871f;padding:12px 14px;border-radius:0 8px 8px 0;margin:14px 0}
+.badge{display:inline-block;background:#22506f;color:#fff;border-radius:999px;padding:2px 10px;font-size:12px;vertical-align:middle;margin-left:6px}
+.tree{background:#0f1c29;color:#c9dcec;border-radius:9px;padding:16px 18px;font-family:Consolas,"Courier New",monospace;font-size:13.5px;white-space:pre;overflow-x:auto;line-height:1.6}
+.tree b{color:#7fc4f5;font-weight:600}
+footer{max-width:970px;margin:0 auto;padding:0 22px 40px;color:#7b8ea1;font-size:13px}
+</style>
+<header>
+  <div class="wrap">
+    <h1>WT 改模工具 <span class="badge">v3.6.4</span></h1>
+    <p>战争雷霆离线版（WOP 0.9.5 / client 2.61.0.11）· 网页改模工具</p>
+    <p>装甲 / 弹药 / 3D 装甲视图 / 飞机 / 动力与炮塔 · 端口 <code>8850</code></p>
+    <p>双击 <code>01_OPEN_PROGRAM.cmd</code> 即可启动 — 所有程序都在 <code>Program/</code> 里</p>
+  </div>
+</header>
+
+<nav>
+  <a href="#start">快速开始</a>
+  <a href="#layout">目录结构</a>
+  <a href="#ops">常用操作</a>
+  <a href="#faq">常见问题</a>
+  <a href="#docs">文档索引</a>
+</nav>
+
+<main>
+
+<section id="start">
+  <h2>快速开始</h2>
+  <ol>
+    <li><b>双击 <code>01_OPEN_PROGRAM.cmd</code></b>。启动器会自己找游戏自带的 Python，起服务，然后自动打开浏览器。</li>
+    <li>等 <b>8~10 秒</b>（首次启动要读语言、载具清单）。页面地址：<code>http://127.0.0.1:8850</code>。</li>
+    <li>左边选载具（陆战 / 空战 / 海军，可按国家和关键字过滤），右边选页签改数值。</li>
+    <li>改完先点 <b>应用改动（进内存）</b>，确认无误再点 <b>保存并安装到游戏</b>。</li>
+  </ol>
+  <div class="warn">
+    <b>安装前必须完全退出游戏。</b>运行中的 <code>aces.exe</code> 锁着 <code>aces.vromfs.bin</code>，服务会直接拒绝装机并提示。装机一次约 2.5~3.5 分钟。
+  </div>
+  <div class="notice">
+    第一次用？先把游戏和离线启动器关掉，再双击 <code>01_OPEN_PROGRAM.cmd</code>。程序会自动在旁边的盘符里找 <code>WarThunderOffline</code>；找不到就在 <code>Program\config.json</code> 里填 <code>game_path</code>。
+  </div>
+</section>
+
+<section id="layout">
+  <h2>目录结构</h2>
+  <p>根目录<b>只有三样东西</b>：一个说明页、一个启动器、一个 <code>Program</code>。其余全部文件都在 <code>Program/</code> 内部。</p>
+  <div class="tree">WTModTool\
+├─ <b>00_READ_ME_FIRST.html</b>   ← 本页（双击浏览器打开）
+├─ <b>01_OPEN_PROGRAM.cmd</b>     ← 启动器：双击 = 起服务 + 开浏览器
+└─ <b>Program\</b>                 ← 程序本体（代码 / 页面 / 数据 / 文档）
+   ├─ server.py, wtlib.py ...      ← 服务与核心库（全部 .py）
+   ├─ web\                         ← 前端页面 + i18n\ 多语言 + vendor\ 3D 库
+   ├─ data\                        ← 国家旗帜等静态数据
+   ├─ docs\                        ← 全部说明文档、经验文档、更新通告
+   ├─ work\                        ← 备份（_before-* 回滚点）与运行产物
+   ├─ cache\                       ← 解码缓存（可整目录删除，会自动重建）
+   ├─ logs\                        ← 服务日志
+   ├─ tools\                       ← 维护脚本
+   ├─ 启动.bat / 网页版.bat / 一键启动.bat / 停止.bat
+   ├─ config.json                  ← 游戏目录与端口
+   └─ daKernel-dev.dll             ← Oodle 解压库（3D 视图用）</div>
+
+  <h3>Program 里主要有什么</h3>
+  <table>
+    <tr><th>路径</th><th>说明</th></tr>
+    <tr><td><code>Program\server.py</code></td><td>网页服务（HTTP + JSON API + 静态页），默认端口 8850。</td></tr>
+    <tr><td><code>Program\wtlib.py</code></td><td>核心库：vromfs/blk 读写、按需解包、装机、备份/回滚、完整性校验。</td></tr>
+    <tr><td><code>Program\web\</code></td><td>前端 <code>index.html</code> + <code>i18n\</code>（中文/日文语言包）+ <code>vendor\</code>（随包的 three.js）。</td></tr>
+    <tr><td><code>Program\docs\</code></td><td>README、操作说明、指引、知识库、新载具开发手册、各版本更新通告。</td></tr>
+    <tr><td><code>Program\work\</code></td><td>装机前备份 <code>_before-&lt;tag&gt;-&lt;时间戳&gt;\</code>，页头「备份 / 回滚」读的就是这里。</td></tr>
+    <tr><td><code>Program\cache\</code></td><td>只读产物缓存（模型解码结果等）。删掉不会坏，下次自动重建。</td></tr>
+    <tr><td><code>Program\logs\</code></td><td>服务运行日志，出问题时可发给作者。</td></tr>
+    <tr><td><code>Program\config.json</code></td><td>游戏目录 <code>game_path</code> 与端口 <code>port</code>，安装/更新不会覆盖你的值。</td></tr>
+  </table>
+</section>
+
+<section id="ops">
+  <h2>常用操作</h2>
+  <table>
+    <tr><th>想做什么</th><th>怎么做</th></tr>
+    <tr><td>启动网页版</td><td>双击 <code>01_OPEN_PROGRAM.cmd</code>，或 <code>Program\网页版.bat</code></td></tr>
+    <tr><td>启动命令行版</td><td><code>01_OPEN_PROGRAM.cmd /cli</code>，或 <code>Program\启动.bat</code></td></tr>
+    <tr><td>停止服务</td><td><code>01_OPEN_PROGRAM.cmd /stop</code>，或 <code>Program\停止.bat</code></td></tr>
+    <tr><td>手动起服务</td><td><code>python Program\server.py</code>（在 <code>Program</code> 目录里跑也行）</td></tr>
+    <tr><td>检查服务状态</td><td>浏览器打开 <code>http://127.0.0.1:8850/api/status</code>，<code>ready:true</code> 即就绪</td></tr>
+    <tr><td>回滚一次装机</td><td>页头 <b>备份 / 回滚</b> → 选一条 <code>work/_before-*</code>；回滚本身也会留一份备份</td></tr>
+    <tr><td>更新工具</td><td>页面里的「更新中心」，或直接把作者发的 ZIP/TXT 拖到 <code>01_OPEN_PROGRAM.cmd</code> 上</td></tr>
+    <tr><td>改游戏目录 / 端口</td><td>编辑 <code>Program\config.json</code>，改完重启服务生效</td></tr>
+  </table>
+  <div class="notice">
+    旧版的快捷方式如果指向了根目录里的 <code>server.py</code> / <code>网页版.bat</code>，新版路径已经变成 <code>Program\</code> 下的同名文件。最省事：把桌面快捷方式重新指向根目录的 <code>01_OPEN_PROGRAM.cmd</code>。
+  </div>
+</section>
+
+<section id="faq">
+  <h2>常见问题</h2>
+
+  <h3>浏览器没自动打开</h3>
+  <p>服务多半已经起来了，手动访问 <code>http://127.0.0.1:8850</code> 即可。启动器会把 URL 打在控制台并写进 <code>Program\_start_web.log</code>。</p>
+
+  <h3>提示找不到游戏目录</h3>
+  <p>编辑 <code>Program\config.json</code>，把 <code>game_path</code> 写成真实路径（注意反斜杠要双写），例如：</p>
+  <p><code>{ "game_path": "D:\\WarThunderOffline", "port": 8850 }</code></p>
+  <p>判定标准是该目录下存在 <code>client\aces.vromfs.bin</code>。</p>
+
+  <h3>装机失败 / 提示文件被占用</h3>
+  <p>游戏没退干净（<code>aces.exe</code> 还在跑）。完全退出游戏和离线启动器后重试。</p>
+
+  <h3>3D 装甲视图报 Oodle 解压失败</h3>
+  <p>缺 <code>Program\daKernel-dev.dll</code>（或被杀毒软件隔离了）。其余功能不受影响，只是 3D 视图退化。</p>
+
+  <h3>端口 8850 被别的程序占了</h3>
+  <p>服务会自动退让到相邻端口并把实际端口写回 <code>Program\config.json</code>；也可以自己改 <code>port</code>。</p>
+
+  <h3>能删 cache / work 吗</h3>
+  <p><code>cache\</code> 可以整个删，会自动重建。<code>work\</code> 里的 <code>_before-*</code> 是你的装机备份，删了就<b>不能回滚</b>，建议保留最近几份。</p>
+
+  <h3>中文 / 日文界面怎么切</h3>
+  <p>页面右上角切换语言，或直接加参数：<code>?lang=zh</code> / <code>?lang=ja</code>。语言包在 <code>Program\web\i18n\</code>。</p>
+</section>
+
+<section id="docs">
+  <h2>文档索引</h2>
+  <p>完整文档都在 <code>Program\docs\</code>（Markdown，可用记事本 / VS Code / 浏览器插件打开）。</p>
+  <p>
+    <a class="link" href="Program/docs/README.md">README 总览</a>
+    <a class="link" href="Program/docs/操作说明.md">操作说明</a>
+    <a class="link" href="Program/docs/指引.md">指引</a>
+    <a class="link" href="Program/docs/功能说明.md">功能说明</a>
+    <a class="link" href="Program/docs/知识库.md">知识库</a>
+    <a class="link" href="Program/docs/新载具开发手册.md">新载具开发手册</a>
+    <a class="link" href="Program/docs/更新通告-v3.6.4.md">更新通告 v3.6.4</a>
+  </p>
+</section>
+
+</main>
+
+<footer>
+  WT 改模工具 v3.6.4 · 根目录只保留说明页 / 启动器 / Program 三项 · 程序内所有路径按 <code>Program\</code> 相对解析
+</footer>
+</html>

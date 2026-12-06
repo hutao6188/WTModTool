@@ -54,7 +54,7 @@ function Find-Game {
         try { $cfgGame = [string](Get-Content -Raw $cfgPath | ConvertFrom-Json).game_path } catch { $cfgGame = '' }
     }
     if ($cfgGame -and (Test-GameDir $cfgGame)) { return $cfgGame }
-    foreach ($c in @($dir, (Split-Path -Parent $dir))) {
+    foreach ($c in @($dir, (Split-Path -Parent $dir), (Split-Path -Parent (Split-Path -Parent $dir)))) {
         if (Test-GameDir $c) { return $c }
     }
     return (Find-GameOnDrives @('D', 'E', 'F', 'G', 'C', 'H', 'I'))
