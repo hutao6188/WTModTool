@@ -13362,6 +13362,19 @@ class Handler(BaseHTTPRequestHandler):
                 ctype = ("application/javascript; charset=utf-8"
                          if f.suffix in (".js", ".mjs") else "application/octet-stream")
                 return self._send(200, f.read_bytes(), ctype, gzip_ok=True)
+            if p.startswith("/i18n/"):
+                # 多语言资源（data-zh.js / data-ja.js / i18n.js）：只读白名单，防目录穿越
+                name = p[len("/i18n/"):]
+                if "/" in name or "\\" in name or name.startswith("."):
+                    return self._send(404, {"error": "not found"})
+                f = ROOT / "i18n" / name
+                if not f.is_file():
+                    return self._send(404, {"error": "no such asset"})
+                ctype = ("application/javascript; charset=utf-8"
+                         if f.suffix in (".js", ".mjs") else
+                         ("application/json; charset=utf-8" if f.suffix == ".json"
+                          else "application/octet-stream"))
+                return self._send(200, f.read_bytes(), ctype, gzip_ok=True)
             if p == "/api/status":
                 return self._send(200, STORE.status())
             if p == "/api/sync":

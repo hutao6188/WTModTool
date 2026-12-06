@@ -93,6 +93,9 @@ button.primary:active:not(:disabled){background:var(--color-brand-active)}
 *{box-sizing:border-box}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--txt);font:var(--font-base)/1.55 "Segoe UI Variable Text","Segoe UI","Microsoft YaHei",sans-serif;overflow:hidden;display:flex;flex-direction:column}
+/* 日文字形：中文模式 body 用 Microsoft YaHei（中文汉字字形），日文模式下必须把日文字体放到前面，
+   否则「直/骨/角/図/今/令/点/海」等中日字形不同的汉字会被渲染成简体中文字形。 */
+html.ja body{font-family:"Yu Gothic UI","Yu Gothic","Meiryo","Noto Sans JP","Hiragino Kaku Gothic ProN","Microsoft YaHei",sans-serif}
 header{flex:none;z-index:10;background:var(--color-bg-surface);border-bottom:1px solid var(--line);
 padding:var(--sp-4) var(--sp-8);display:flex;flex-direction:column;gap:var(--sp-4);align-items:stretch}
 h1{font-size:var(--font-lg);margin:0;font-weight:600;white-space:nowrap}
@@ -1327,10 +1330,15 @@ html.dark .ammo-card:hover{background:var(--color-bg-surface)}
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <script>(function(){try{var d=localStorage.getItem('wt_theme');var dark=d==='dark'||(d!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);if(dark)document.documentElement.classList.add('dark');}catch(e){}})();</script>
+<!-- i18n（中文 / 日本語）：data-zh / data-ja 同步加载字典，i18n.js 做运行时 DOM 翻译。
+     中文模式（默认）不替换任何节点，输出与未接入前逐字一致；日文缺失回退中文。 -->
+<script src="/i18n/data-zh.js"></script>
+<script src="/i18n/data-ja.js"></script>
+<script src="/i18n/i18n.js"></script>
 </head>
 <body>
 <script>
-window.__WTV='v3.6.3';
+window.__WTV='v3.6.4';
 /* 把 JS 报错直接显示在页面上（排查用，不影响正常使用） */
 (function(){
   function show(msg){
@@ -1355,7 +1363,7 @@ window.__WTV='v3.6.3';
   <!-- ===== 第一行：浏览区（品牌 | 浏览 | 工具 | 声明）===== -->
   <div class="hdr-row hdr-main" role="group" aria-label="顶栏浏览区">
     <div class="hdr-grp">
-      <h1>WT 改模工具 <span class="badge">v3.6.3</span></h1>
+      <h1>WT 改模工具 <span class="badge">v3.6.4</span></h1>
       <span id="st" class="badge warn">连接中…</span>
       <span id="cnt" class="badge"></span>
     </div>
@@ -1475,6 +1483,16 @@ window.__WTV='v3.6.3';
 {"imports":{"three":"/vendor/three.module.js","three/addons/":"/vendor/"}}
 </script>
 <script type="module" src="/vendor/viewer3d.js"></script>
+
+<!-- i18n：语言切换控件（资源在 <head> 里同步加载；中文模式不替换任何节点） -->
+<script>
+addEventListener('DOMContentLoaded',function(){
+  try{
+    var b=document.getElementById('btnTheme');
+    if(window.I18N && b && b.parentElement) I18N.mountSwitcher(b.parentElement);
+  }catch(e){}
+});
+</script>
 
 <script>
 /* ==================================================================== 工具 */
@@ -11867,8 +11885,21 @@ $('#btnBackups').onclick=async()=>{
    「上一页 / 下一页」按版本翻页，翻页自动收起详情并回到顶部。
    数据按 新 → 旧 排；正文沿用原来的 .changelog h4 / h5 / ul 结构，详情里的表格用 .cld-body table。 */
 const CHANGELOG_PAGES=[
+  {v:'v3.6.4', body:`
+    <h4>v3.6.4 · 2026-12-06 <span class="tag ok">最新</span></h4>
+    <div class="announce">
+      <p class="announce-t">【更新通告】</p>
+      <p>新增<b>日文界面</b>（完整本地化，术语对齐日本官方本地化与真实军事术语）。</p>
+    </div>
+    <h5>日文界面</h5>
+    <ul>
+      <li>右上角可切换 <b>中文 / 日本語</b>，或访问 <code>?lang=ja</code>。</li>
+      <li>日文模式使用日文字体渲染，汉字字形符合日文规范。</li>
+      <li>术语按日本官方 WT 本地化（35,637 条对照）与日本军事文献校准。</li>
+      <li>中文界面完全不变。</li>
+    </ul>`},
   {v:'v3.6.3', body:`
-    <h4>v3.6.3 · 2026-12-06 <span class="tag ok">最新</span></h4>
+    <h4>v3.6.3 · 2026-12-06</h4>
     <div class="announce">
       <p class="announce-t">【更新通告】</p>
       <p>本次为<b>问题修复版本</b>：修正陆战载具、舰船、设备注入与界面状态相关问题；同时保留此前的界面与操作改版内容（见下）。</p>

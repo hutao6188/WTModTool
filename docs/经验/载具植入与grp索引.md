@@ -482,3 +482,44 @@ PermissionError: [Errno 13] Permission denied
 8. **changelog 里写「怎么回滚」，比写「做了什么」更重要。** 这次能安全退回来，
    靠的是每次改动前都把 aces / char / lang / client-build.json / base aces 备份到
    **工具目录**（不是游戏目录），以及每一步都记下「回滚要恢复哪几个文件 + 要不要重跑重建」。
+
+---
+
+## mod_loader 校验规则与命名约束（2026-12-06 实测）
+
+### ① 载具 id 规则：`mod_<模组id>_<载具>`，**总长 ≤ 48 字符**
+
+- 超限 = **整包拒载**（`prepare_mods` 只打印汇总 `errors: 1`，看不到原因）
+- 详细拒载原文在：`work/mod-runtime/registry.json` → `"report": [{id, error, ...}]`
+  （`mod_loader.prepare()` 把每条 `error` 写进 registry，`prepare_mods.py` 只 sum 成 errors 计数）
+- 实例：`mod_wt_newvehicles_fr_destroyer_jurien_de_la_graviere_class_duchaffault` = 72 字符
+  → 报 `'载具 id 必须以 mod_模组id_ 开头，最长 48 位'`。前缀 `mod_wt_newvehicles_` 已占 20，
+  **载具段最多 28 字符**。
+
+### ② 改名（缩短 id）必须**同步 4 处**，否则必有一处对不上
+
+```
+1) mod_entries.json 的 id / nativeFile 文件名
+2) payload/units/<id>.blk 文件名
+3) manifest.units[].aces 路径（gamedata/flightmodels/<id>.blk）
+4) payload/data/char_wpcost.bin、char_unittags.bin、lang_rows.txt 的键名
+```
+本次只改 1)+2)+3) 时，char 校验报 `char wpcost 33/41`；补上 4) 才到 40/41。
+
+### ③ `mod.json` 必需字段
+
+```json
+{ "apiVersion": 1, "id": "<目录名>", "name": "...", "version": "1.0.0",
+  "description": "...", "defaultEnabled": true, "vehicles": "vehicles.json" }
+```
+- 缺 `apiVersion` → 直接拒（`不支持的模组 API 版本（当前为 1）`）
+- 缺 `vehicles` → 读不到载具列表
+- `"enabled"` 不是合法键，正确键是 **`defaultEnabled`**
+
+### ④ 打包分发包必须排除 `backup/` 与 `work/`
+
+安装器在包目录里生成 `backup/<时间戳>/`（每份 ~700 MB，保留 8 份 ≈ 6 GB）。
+`Compress-Archive -Path 包\*` 会把它一起打进去 → **zip 从 692 MB 膨胀到 6.3 GB**。
+打包时只取：脚本 + README + `lib/` + `payload/`。
+
+---
