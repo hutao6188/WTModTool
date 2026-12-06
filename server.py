@@ -649,7 +649,17 @@ PLACEHOLDER_PREFIXES = ("nt_", "ucav_")
 
 # 视觉残骸/装饰物：不是可编辑载具，出现在列表里点开必然 404（玩家反馈「点开就报错」）。
 # debris_preset_*（沉船残骸）、ships_debris_*、fishboat*（渔船装饰）、buoy*（浮标）、giftbox（礼盒）。
-JUNK_UNIT_PREFIXES = ("debris_preset_", "ships_debris_", "fishboat", "buoy", "mooring_buoy", "giftbox")
+# 场景道具前缀（2.62 起 unit 目录里混进了铁路车厢/有轨电车/AI 岸基发射车/运输卡车）：
+# 它们也在 gamedata/units/tankmodels/，但没有 shop 条目、没有 wpcost，被当成「载具」列出来
+# 玩家点开只有一堆结构件、没有武器。这里按前缀先滤掉一批（P0-5）。
+JUNK_UNIT_PREFIXES = ("debris_preset_", "ships_debris_", "fishboat", "buoy", "mooring_buoy",
+                      "giftbox", "germ_railway_", "ussr_railway_", "ussr_ural_")
+# 不带国家前缀的道具命名（us_ai_coastal_asm_* / ussr_ai_tbm_* 等）→ 用「包含」判定。
+# railway / freight_car 也走包含：除了 germ_/ussr_ 前缀，还有 us_railway_*、
+# railway_covered_bcna / railway_wam_4_locomotive（无国家前缀）、ussr_freight_car_1926_a。
+# 这 34 台全是 exp_zero 的铁路车辆/车厢（数据见 work/_devprobe/p0_scan.log），
+# 唯独 germ_panzerzug_* 不在此列（装甲列车，有乘员+75mm 炮+改装，按隐藏载具保留）。
+JUNK_UNIT_SUBSTR = ("_ai_coastal_asm_", "_ai_tbm_", "railway", "freight_car")
 
 
 def is_placeholder_unit(uid):
@@ -657,7 +667,8 @@ def is_placeholder_unit(uid):
 
 
 def is_junk_unit(uid):
-    return str(uid or "").lower().startswith(JUNK_UNIT_PREFIXES)
+    low = str(uid or "").lower()
+    return low.startswith(JUNK_UNIT_PREFIXES) or any(s in low for s in JUNK_UNIT_SUBSTR)
 
 
 def _disambiguate_unit_names(units):
@@ -762,6 +773,7 @@ TOOL_DIR = Path(__file__).resolve().parent
 CACHE_DIR = TOOL_DIR / "cache"        # 只读产物缓存（.gitignore 已忽略）
 CACHE_VER = 2                          # 改了任一视图的构建逻辑就 +1（强制全量重建一次；2 = 弹药目录加 twin 字段）
 MEMBER_VER = 1                         # 单个炮文件解析结果（按成员内容 sha1 存）的格式版本
+ITEM_VER = 1                           # 弹药目录「单个弹药条目」增量缓存（路径+内容 sha1）的格式版本
 
 # ---------------------------------------------------------------- API 内部错误：日志 + 短错误码
 # 500 不再把完整 traceback 塞回前端（会泄露本地绝对路径/源码片段，也没人看得懂）：
@@ -908,16 +920,23 @@ def _archive_readable(path=None):
 
 
 def _cache_load_any(name):
-    """读 cache/<name>.json 的 data，**忽略指纹**（降级时拿上一次成功的结果救急用）。"""
-    p = CACHE_DIR / (name + ".json")
-    if not p.is_file():
-        return None
-    try:
-        blob = json.loads(p.read_text(encoding="utf-8"))
-        if isinstance(blob, dict):
-            return blob.get("data")
-    except Exception:
-        pass
+    """读 cache/<name>.json 的 data，**忽略指纹**（降级时拿上一次成功的结果救急用）。
+
+    依次尝试：
+      1. `cache/<name>.json`      —— 最近一次成功落盘的结果（可能指纹已过期）；
+      2. `cache/<name>.prev.json` —— 装机/回滚时 `_cache_drop()` 保留的上一份。
+    这样「装机把缓存删掉」不再等于「没有旧数据可用」。
+    """
+    for fn in (name + ".json", name + ".prev.json"):
+        p = CACHE_DIR / fn
+        if not p.is_file():
+            continue
+        try:
+            blob = json.loads(p.read_text(encoding="utf-8"))
+            if isinstance(blob, dict) and blob.get("data") is not None:
+                return blob.get("data")
+        except Exception:
+            pass
     return None
 
 
@@ -931,10 +950,20 @@ def _is_edited(pkg, rel):
 
 
 def _cache_drop(*names):
-    """删掉指定缓存文件（内存里改了数据、归档还没变时用：逼下一次重新构建）。"""
+    """删掉指定缓存文件（内存里改了数据、归档还没变时用：逼下一次重新构建）。
+
+    删之前先复制一份 `<name>.prev.json`：装机后第一次打开界面时，
+    `_cache_load_any()` 还能拿它先顶上（stale-while-revalidate），玩家不用干等重建。
+    """
     for n in names:
         try:
-            (CACHE_DIR / (n + ".json")).unlink()
+            src = CACHE_DIR / (n + ".json")
+            if src.is_file():
+                try:
+                    shutil.copyfile(src, CACHE_DIR / (n + ".prev.json"))
+                except Exception:
+                    pass
+            src.unlink()
         except Exception:
             pass
 
@@ -997,6 +1026,8 @@ class _SyncState:
         self.last = ""
 
     def begin(self, key, label, total=0):
+        if _in_bg_sync():
+            return                      # 后台重建不弹「正在同步」模态（不打扰玩家操作）
         with self._lk:
             self.key, self.label = key, label
             self.done, self.total = 0, int(total or 0)
@@ -1004,10 +1035,14 @@ class _SyncState:
             self.started = time.time()
 
     def step(self, n=1):
+        if _in_bg_sync():
+            return
         with self._lk:
             self.done += n
 
     def set(self, done=None, total=None):
+        if _in_bg_sync():
+            return
         with self._lk:
             if done is not None:
                 self.done = done
@@ -1015,6 +1050,8 @@ class _SyncState:
                 self.total = total
 
     def finish(self, label=""):
+        if _in_bg_sync():
+            return
         with self._lk:
             if label:
                 self.last = label
@@ -1037,6 +1074,15 @@ class _SyncState:
                             if self.started else 0),
                 "last": self.last,
             }
+
+
+# 线程级「我是后台重建线程」标记：后台线程里 SYNC 的 begin/set/finish 一律不生效，
+# 免得后台重建把前端的「正在同步数据中」模态弹出来（玩家在装机后打开界面那一刻正是这样被挡住的）。
+_SYNC_BG = threading.local()
+
+
+def _in_bg_sync():
+    return bool(getattr(_SYNC_BG, "on", False))
 
 
 SYNC = _SyncState()
@@ -1560,22 +1606,159 @@ def _cls_from_catalog(uid):
     return EXP_CLASS_CN.get(str(cat.get("class")))
 
 
-def ship_classify(uid, cat=None):
+# ---------------------------------------------------------------- 图鉴数据 unittags（P0-1 / P0-2）
+# char/config/unittags.blk：每台一张卡（2.61 就有，3604 条；以前工具完全没用过）
+#   "f_35a" { "type":t="aircraft"  "hangar_place":t="aircraft"
+#             "operatorCountry":t="country_usa_modern"  "releaseDate":t="2026-12-15 00:00:00"
+#             "tags" { country_usa air type_fighter type_jet_fighter … }
+#             "Shop" { maxSpeed / climbSpeed / turnTime … } }
+# 价值：**新载具还没进 catalog 时，这里照样有类别标签和发布日**，用来
+#   1) 补舰船类别（P0-2：PCE-842 / Mark VI / Marder / TK-1003 都不在 catalog、id 也没关键词）
+#   2) 补国别（文件名前缀和 catalog 都查不到时，用 operatorCountry / country_* 标签）
+#   3) 标「新载具」（releaseDate 距今 ≤ NEW_UNIT_DAYS 天，含未来日期）
+# 顺序 = 优先级：先具体船型，最后才是泛化的 type_boat。
+UNITTAG_TYPE_CN = (
+    ("type_submarine", "潜艇", "ship"),
+    ("type_submarine_chaser", "猎潜艇", "boat"),
+    ("type_aircraft_carrier", "航空母舰", "ship"),
+    ("type_battleship", "战列舰", "ship"),
+    ("type_battlecruiser", "战列巡洋舰", "ship"),
+    ("type_heavy_cruiser", "重巡洋舰", "ship"),
+    ("type_light_cruiser", "轻巡洋舰", "ship"),
+    ("type_cruiser", "巡洋舰", "ship"),
+    ("type_destroyer", "驱逐舰", "ship"),
+    ("type_frigate", "护卫舰", "ship"),
+    ("type_torpedo_gun_boat", "鱼雷炮艇", "boat"),
+    ("type_torpedo_boat", "鱼雷艇", "boat"),
+    ("type_gun_boat", "炮艇", "boat"),
+    ("type_minesweeper", "扫雷舰", "boat"),
+    ("type_minelayer", "布雷舰", "boat"),
+    ("type_landing_craft", "登陆艇", "boat"),
+    ("type_heavy_boat", "重型快艇", "boat"),
+    ("type_boat", "快艇", "boat"),
+)
+NEW_UNIT_DAYS = 60            # 发布日在此天数内（含未来）→ 列表里标「新」
+
+
+def _unittag_classify(utt):
+    """unittags 一条 → (中文类别, 水域) 或 None。只给 ship_classify 兜底用。"""
+    if not isinstance(utt, dict):
+        return None
+    low = {str(t).lower() for t in (utt.get("tags") or ())}
+    for tag, cn, water in UNITTAG_TYPE_CN:
+        if tag in low:
+            return cn, water
+    return None
+
+
+def _unittag_country(utt):
+    """unittags 一条 → 中文国别 或 None（operatorCountry 优先，其次 country_* 标签）。"""
+    if not isinstance(utt, dict):
+        return None
+    cands = [utt.get("operator") or ""] + list(utt.get("tags") or ())
+    for raw in cands:
+        low = str(raw or "").lower()
+        if not low:
+            continue
+        for cid, cn in COUNTRY_CN.items():
+            if low == cid or low.startswith(cid + "_"):
+                return cn
+    return None
+
+
+def _unittag_ts(s):
+    try:
+        return time.mktime(time.strptime(str(s or "")[:19], "%Y-%m-%d %H:%M:%S"))
+    except Exception:
+        return None
+
+
+def _is_new_unit(utt):
+    """发布日在最近 NEW_UNIT_DAYS 天内（含未来日期，dev 会提前放数据）→ 标「新」。"""
+    ts = _unittag_ts((utt or {}).get("releaseDate"))
+    if ts is None:
+        return False
+    return ts >= time.time() - NEW_UNIT_DAYS * 86400
+
+
+# ---------------------------------------------------------------- 潜艇判定（P0-1）
+# 权威标记在 unit blk 里：`subclass=warShip` + `type=typeSubmarine` / `isSubmarine=true`
+# （实测 germ_sub_type_7 / germ_sub_type_21 / us_sub_tang 全有）。
+# **不能只看 catalog**：catalog 把 germ_sub_type_7 的 class 写成 exp_destroyer，旧逻辑
+# 「先查 catalog → EXP_CLASS_CN[exp_destroyer]」把整条潜艇线判成「驱逐舰」。
+# **也不能只看 ID**：us_*_sub_chaser（猎潜艇）这类 id 含 sub 但不是潜艇。
+# 性能：给 700+ 艘船每台解一次 blk 会让开机的载具索引多花十几秒（Package 归档锁 ~16ms/次），
+# 所以先用 ID 里的 "sub" 收窄候选（WT 现有潜艇 id 都含 sub），再读 blk 复核；
+# blk 读不到时退回 ID 判定（不比旧逻辑差）。
+SUB_ID_HINTS = ("sub",)
+
+
+def _ship_blk_flags(aces, unit):
+    """unit blk → (type_lower, isSubmarine)；读不到返回 (None, None)。"""
+    if aces is None:
+        return None, None
+    try:
+        rel = aces.resolve("gamedata/units/ships/%s.blk" % unit)
+        if not rel:
+            return None, None
+        t = aces.load(rel)
+        return str(W.gvt(t, "type") or "").lower(), W.gv(t, "isSubmarine")
+    except Exception:
+        return None, None
+
+
+def unit_is_submarine(unit, aces=None):
+    """该舰是不是潜艇 → True / False / None（None=没证据，交回原 catalog/关键字逻辑）。
+
+    结果缓存在「归档句柄」上（`aces._sub_flags`）：装机/回滚后 Package 重开，缓存自然失效，
+    不会把旧容器的结论留在内存里。
+    """
+    low = str(unit or "").lower()
+    if not low or not any(h in low for h in SUB_ID_HINTS):
+        return None
+    cache = getattr(aces, "_sub_flags", None)
+    if isinstance(cache, dict) and low in cache:
+        return cache[low]
+    ty, issub = _ship_blk_flags(aces, low)
+    if ty is not None:
+        verdict = ty == "typesubmarine" or bool(issub)
+    else:
+        verdict = "sub" in low      # blk 读不到：ID 兜底
+    if aces is not None and not isinstance(cache, dict):
+        try:
+            aces._sub_flags = cache = {}
+        except Exception:
+            cache = None
+    if isinstance(cache, dict):
+        cache[low] = verdict
+    return verdict
+
+
+def ship_classify(uid, cat=None, aces=None, unittags=None):
     """舰船 → (中文类别, 水域)。水域：远洋/绿水/None（道具无水域）。
 
     catalog 的 rankType（Ship/Boat）是权威水域；老格式舰（不在 catalog）靠 ID 关键字。
+    **潜艇单独判**（unit_is_submarine：blk 的 type=typeSubmarine / isSubmarine=true 优先），
+    因为 catalog 的 class 对潜艇是错的（exp_destroyer）；水域沿用原逻辑，不动树位置。
+    **最后兜底走 unittags 的类别标签**（2.62：PCE-842 / Mark VI / Marder / TK-1003 这类新舰
+    不在 catalog、id 也没有 gun_boat/destroyer 关键词，以前一律显示「其他」）。
     """
     low = uid.lower()
     if cat is None:
         cat = _load_catalog().get(low)
+    is_sub = unit_is_submarine(uid, aces)
     if cat:
         rt = str(cat.get("rankType"))
         if rt == "Ship":
+            if is_sub:
+                return "潜艇", "远洋"
             for kw, cn in SHIP_OCEAN_KW:
                 if kw in low:
                     return cn, "远洋"
             return EXP_CLASS_CN.get(str(cat.get("class")), "舰船"), "远洋"
         if rt == "Boat":
+            if is_sub:
+                return "潜艇", "绿水"
             for kw, cn in SHIP_COASTAL_KW:
                 if kw in low:
                     return cn, "绿水"
@@ -1583,10 +1766,16 @@ def ship_classify(uid, cat=None):
     # 不在 catalog（老格式舰 / 道具）：ID 关键字
     for kw, cn in SHIP_OCEAN_KW:
         if kw in low:
-            return cn, "远洋"
+            return ("潜艇" if is_sub else cn), "远洋"
     for kw, cn in SHIP_COASTAL_KW:
         if kw in low:
-            return cn, "绿水"
+            return ("潜艇" if is_sub else cn), "绿水"
+    # 兜底：unittags 的类别标签（新舰）
+    hit = _unittag_classify(unittags)
+    if hit:
+        return hit
+    if is_sub:
+        return "潜艇", None
     return "其他", None
 
 
@@ -1874,6 +2063,7 @@ class Store:
         self._ammo_lib = None     # 全局弹药库缓存（/api/ammo-library，按 bulletType 分类）
         self._rack_lib = None     # 挂架库缓存（/api/rack-library，containers/*.blk 分类）
         self._ammo_cat = None     # 全局弹药管理视图缓存（/api/ammo-catalog，按 weapon_category 分类）
+        self._slope_eff = None    # 游戏 slope_effect.blk 表缓存（对比器转正模型用）
         self._mod_mounts = None   # 自制武器 → 游戏内已挂载挂点数（按 wpcost 账本统计；None=未算）
         self._shop_tree = None    # 科技树真身（char.vromfs.bin/config/shop.blk 解析结果）
         self._shop_groups = None  # 组显示名（lang/units.csv → shop/group/*）
@@ -1905,6 +2095,7 @@ class Store:
         self._pending_lock = threading.RLock()   # 只保护「明细/撤销」，不与长时间构建（弹药库等）互相卡住
         self._unit_by_id = None     # unit id(lower) → unit dict（明细里标「所属载具」用）
         self._unit_by_blk = None    # 载具 blk 路径(lower) → unit dict
+        self._utt = None            # char/config/unittags.blk 索引（图鉴类别/国别/发布日）
 
     # ---------------- 启动
     def boot(self):
@@ -1912,6 +2103,7 @@ class Store:
         self._ammo_lib = None     # 重开归档后弹药库缓存作废
         self._rack_lib = None     # 挂架库缓存作废
         self._ammo_cat = None     # 弹药管理视图缓存作废
+        self._slope_eff = None    # 斜穿/转正表缓存作废（重开归档后要重读）
         self._bt = None           # 弹种/装药下拉选项缓存作废（P1-9：以前漏了这个）
         self._ammo_defs_cache = None   # 弹种定义映射（belt2keys/key2def）作废
         self._ammo_donors = None       # 弹种母车映射作废
@@ -1929,6 +2121,7 @@ class Store:
             self._pending_cache = {}
         self._unit_by_id = None
         self._unit_by_blk = None
+        self._utt = None          # unittags 索引随 char 重开作废
         # 免费声明防篡改自检：水印被删/被改 → 进入“文件已损坏”状态
         self.integrity_ok, self.integrity_msg = INTEG.check_html_file(ROOT / "index.html")
         if not self.integrity_ok:
@@ -1977,7 +2170,18 @@ class Store:
             except Exception:
                 pass
             if _units_warm_needed:
+                # 跨指纹复用：装机/回滚后 `units` 缓存指纹对不上，但**载具 id 基本没变**
+                # （只是 aces.vromfs.bin 被重写）。按 id 把上一份的 cls/kind 搬过来，
+                # 后台 _warm_meta 就只剩新增/未分类的少数几台要真解析 —— 实测 101s → ~0s。
+                try:
+                    _reused = self._reuse_units_classification()
+                except Exception as _re_exc:
+                    _reused = 0
+                    note("载具分类沿用旧缓存失败（不影响启动）：%r" % (_re_exc,))
                 threading.Thread(target=self._warm_meta, daemon=True).start()
+                if _reused:
+                    note("载具分类沿用旧缓存 %d 台，只补算新增（剩余 %d 台）"
+                         % (_reused, len(self.units) - _reused))
             else:
                 note("载具分类命中缓存（跳过逐台解析 %d 台，省约 1 分钟后台 CPU）" % len(self.units))
             # 重活（弹药库 195s / 挂架库 / 弹种选项 / 航电目录 …）不再开机预跑：
@@ -1987,8 +2191,41 @@ class Store:
             self.err = traceback.format_exc()
             note("启动失败：" + self.err.splitlines()[-1])
 
+    def _unittags(self):
+        """char/config/unittags.blk → {unit_lower: {type,hangar,operator,releaseDate,tags}}。
+
+        惰性解析一次（81KB blk，实测 <0.2s），随 char 归档重开作废（见 boot）。
+        读不到时返回空 dict，所有调用方都按「没有图鉴数据」退化处理。
+        """
+        if self._utt is not None:
+            return self._utt
+        idx = {}
+        try:
+            rel = self.char.resolve("config/unittags.blk")
+            tree = self.char.load(rel) if rel else None
+            if isinstance(tree, dict):
+                # 直接遍历 items（3600 条用 W.first(tree,k) 会退化成 O(n²)，实测 6s → 0.15s）
+                for k, vlist in tree.items():
+                    node = vlist[0] if isinstance(vlist, (list, tuple)) and vlist else vlist
+                    if not isinstance(node, dict):
+                        continue
+                    tags = W.first(node, "tags")
+                    idx[str(k).lower()] = {
+                        "type": W.gvt(node, "type") or "",
+                        "hangar": W.gvt(node, "hangar_place") or "",
+                        "operator": W.gvt(node, "operatorCountry") or "",
+                        "releaseDate": W.gvt(node, "releaseDate") or "",
+                        "tags": tuple(str(x) for x in tags.keys()) if isinstance(tags, dict) else (),
+                    }
+        except Exception as e:
+            note(f"unittags 索引失败（新载具类别/发布日退化为旧逻辑）：{e!r}")
+            idx = {}
+        self._utt = idx
+        return idx
+
     def _index_units(self):
         cat = _load_catalog()
+        utt_all = self._unittags()
         out, seen = [], set()
         for p in self.aces.paths():
             low = p.lower()
@@ -2054,17 +2291,26 @@ class Store:
                     gold = None
                 # 高级/金币/礼包/活动载具：normalResearch 为 false（非正常研发线）
                 premium = cat_entry.get("normalResearch") is False
+            utt = utt_all.get(uid.lower()) or {}
+            country = country_of(uid)
+            if country == "其他国家":                       # P0-1：图鉴兜底国别
+                country = _unittag_country(utt) or country
             entry = {"id": uid, "name": N.display(uid), "kind": kind,
-                     "country": country_of(uid), "cls": "", "water": None, "blk": rel,
+                     "country": country, "cls": "", "water": None, "blk": rel,
                      "rank": rank, "shopGroup": shop_group, "shopOrder": shop_order,
                      "previousUnit": prev_unit, "battleRating": br, "premium": premium,
                      "silver": silver, "gold": gold,
+                     # P0-1：图鉴发布日 + 「新载具」标记（60 天内/未来）
+                     "releaseDate": utt.get("releaseDate") or "",
+                     "isNew": _is_new_unit(utt),
                      # 占位/变体条目（nt_ 核雷霆活动机 / ucav_ 无人机变体）：与正式单位同名，
                      # UI 可据此分组或标注，避免玩家点到同名占位条目。
                      "placeholder": is_placeholder_unit(uid)}
             if kind == "ship":
-                # 舰船类别 + 水域纯靠 catalog/ID，不用读 blk（舰船 blk type 不可靠）
-                entry["cls"], entry["water"] = ship_classify(uid, cat_entry)
+                # 舰船类别 + 水域：catalog 给水域和类别，但**潜艇必须读 blk 复核**
+                # （catalog 把潜艇 class 写成 exp_destroyer，只查 catalog 会全判成驱逐舰）
+                # 新舰（不在 catalog）再兜底 unittags 的 type_* 标签（P0-2）
+                entry["cls"], entry["water"] = ship_classify(uid, cat_entry, self.aces, utt)
             elif kind == "air" and isinstance(cat_entry, dict) \
                     and str(cat_entry.get("class")) == "exp_helicopter":
                 # 直升机从「飞机」里分出来：catalog class=exp_helicopter（实测 119 台，
@@ -2141,6 +2387,37 @@ class Store:
                 return cn
         return [ammo_country(stem)]
 
+    def _reuse_units_classification(self):
+        """跨指纹复用载具分类（cls/kind）：按 unit id 搬上一份 units 缓存里的值。
+
+        只搬「分类结果」，不搬整条 unit（名称/权重等仍以本次索引为准）。
+        返回实际复用的台数；没有任何可复用数据时返回 0。
+        """
+        old = _cache_load_any("units")
+        if not isinstance(old, dict) or not isinstance(old.get("units"), list):
+            return 0
+        known = {}
+        for u in old["units"]:
+            if isinstance(u, dict) and u.get("id"):
+                known[u["id"]] = u
+        if not known:
+            return 0
+        reused = 0
+        for u in self.units:
+            o = known.get(u.get("id"))
+            if not o:
+                continue
+            if not u.get("cls") and o.get("cls"):
+                u["cls"] = o["cls"]
+                reused += 1
+            # 直升机在索引期可能先被登记成 air，warm_meta 会用 blk 复核；这里直接沿用结论
+            if o.get("kind") == "helicopter" and u.get("kind") == "air":
+                u["kind"] = "helicopter"
+        if reused:
+            self.meta["total"] = len(self.units)
+            self.meta["done"] = sum(1 for u in self.units if u.get("cls"))
+        return reused
+
     def _warm_meta(self):
         """后台读坦克/飞机的 blk type 补全分类（舰船已在索引期按 catalog/ID 定好）。
 
@@ -2150,6 +2427,7 @@ class Store:
         后台任务，晚几秒不影响任何操作。
         """
         self.meta["running"] = True
+        _fp0 = _archive_fp()          # 记住开工时的数据指纹
         try:
             for i, u in enumerate(self.units):
                 if u["cls"]:
@@ -2173,11 +2451,15 @@ class Store:
         finally:
             self.meta["running"] = False
             note("载具分类已就绪")
-            # 全部算完才落盘（中途被杀就下次重算，绝不把半成品写成"完整"缓存）
+            # 全部算完才落盘（中途被杀就下次重算，绝不把半成品写成"完整"缓存）；
+            # 算的过程中归档又变了（玩家又装了一次）→ 不写，避免把旧数据标成新指纹。
             try:
                 if self.meta.get("total", 0) > 0 and self.meta.get("done", 0) >= self.meta["total"]:
-                    _cache_save("units", _archive_fp(),
-                                {"units": self.units, "complete": True})
+                    if _archive_fp() == _fp0:
+                        _cache_save("units", _fp0,
+                                    {"units": self.units, "complete": True})
+                    else:
+                        note("载具分类：计算期间归档又变了 → 本次结果不落盘（下次启动重建）")
             except Exception:
                 pass
 
@@ -2753,6 +3035,89 @@ class Store:
             return spec
         return self._cross_mod_spec(ent)
 
+    def _cross_mod_ensure_alias(self, src, page, country, rank, anchor=""):
+        """给飞机/直升机母体建一个「宿主别名」（catalog only），让 modregistry 跳过 wpcost/unittags 克隆。
+
+        别名不写 wpcost/unittags、inShop=False：科技树/AI 都不会把它当可见载具；
+        它只负责让 mod 的 base 通过 mod_loader 校验，从而 wpcost 用我们写进 char 的母体克隆。
+        """
+        src = str(src or "").strip().lower()
+        if not src or page not in ("aviation", "helicopters"):
+            return ""
+        alias = src + "_modbase"
+        path = W.GAME / "data" / "unit-catalog.json"
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            units = data["units"]
+        except Exception as exc:
+            note("跨国复制：读 unit-catalog.json 失败（别名跳过）：%r" % (exc,))
+            return ""
+        if alias in units:
+            return alias
+        base = units.get(src)
+        if not isinstance(base, dict):
+            return ""
+        bak = path.with_suffix(".json.bak-wttool-alias")
+        if not bak.exists():
+            try:
+                bak.write_bytes(path.read_bytes())
+            except Exception:
+                pass
+        ent = copy.deepcopy(base)
+        ent.update(country=str(country or base.get("country") or ""),
+                   shopGroup=str(page), inShop=False, normalResearch=False,
+                   masterUnit="", slaveUnits=[], gold=0, gift="", event="",
+                   requiredUnlock="", starter=False, marketplaceItemdefId=0, bundleGroup="")
+        if anchor:
+            ent["previousUnit"] = str(anchor).lower()
+        ent["modAliasFor"] = src          # 标记（backend 不读，仅本工具辨识）
+        units[alias] = ent
+        tmp = path.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, path)
+        note("跨国复制：catalog 别名已建 %s ← %s（%s/%s）" % (alias, src, country, page))
+        return alias
+
+    def _cross_mod_sync_char(self, entries):
+        """把母体的 wpcost/unittags 克隆进 char（别名宿主的前提），走正式安装落盘。"""
+        pairs = []
+        for ent in entries or []:
+            if not isinstance(ent, dict):
+                continue
+            base = str(ent.get("base") or "")
+            if not base.endswith("_modbase"):
+                continue
+            mother = base[: -len("_modbase")]
+            pairs.append((str(ent.get("id")), mother))
+        if not pairs:
+            return {"ok": True, "count": 0}
+        try:
+            wc = self.char.load(W.WPC)
+            ut = self.char.load("config/unittags.blk")
+            written = 0
+            for mod_id, mother in pairs:
+                src = W.first(wc, mother)
+                if src is None:
+                    continue
+                wc[W.Name.of(mod_id)] = [copy.deepcopy(src)]
+                usrc = W.first(ut, mother)
+                if usrc is not None:
+                    ublk = copy.deepcopy(usrc)
+                    for f in ("country", "operatorCountry"):
+                        if W.first(ublk, f) is not None:
+                            W.set_str(ublk, f, "country_usa")
+                    ut[W.Name.of(mod_id)] = [ublk]
+                written += 1
+            if not written:
+                return {"ok": True, "count": 0}
+            self.char.put(W.WPC, wc)
+            self.char.put("config/unittags.blk", ut)
+            rep = self.install("crossair-alias")
+            return {"ok": bool(rep.get("ok")), "count": written,
+                    "error": rep.get("error")}
+        except Exception as exc:
+            return {"ok": False, "count": 0, "error": repr(exc)}
+
     def _cross_mod_render(self, ent, info=None):
         """任意一版条目（或内部 spec）→ 目标版 mod_loader 认的字段集合（0.9.5 / 0.9.5+ 双向可转）。
 
@@ -2837,6 +3202,14 @@ class Store:
                 out["exclusiveText"] = label
             if spec.get("new_release_badge") is True:
                 out["newReleaseBadge"] = True
+            # 飞机/直升机：base 写「宿主别名」，让客户端 modregistry 跳过 wpcost 克隆，
+            # 直接用工具写进 char 的母体 wpcost（挂载/经济全继承母体）。
+            if page in ("aviation", "helicopters") and src:
+                alias = self._cross_mod_ensure_alias(
+                    src, page, country, out.get("rank") or rank or 0,
+                    out.get("techTreeFolderWith") or out.get("previousUnit") or "")
+                if alias:
+                    out["base"] = alias
         else:
             src = spec["src"]
             in_cat = str(src).lower() in _load_catalog()
@@ -2880,6 +3253,28 @@ class Store:
         d = self._cross_mod_dir()
         d.mkdir(parents=True, exist_ok=True)
         new = info.get("schema") == "new"
+        # 0.9.5+ 白名单没有 country/gold/shopAnchor：混进去会让 mod_loader 直接报
+        # 「未知载具字段」→ **整个 wt_cross_nation 包加载失败**（实测 2026-12-06 的
+        # mod_wt_cross_nation_j_35_china 就是这么把整包弄挂的）。写盘前强校验：
+        dropped_bad = []
+        kept = []
+        legacy_keys = ("country", "gold", "shopAnchor")
+        for ent in rendered:
+            if not isinstance(ent, dict):
+                continue
+            if new:
+                for k in legacy_keys:
+                    ent.pop(k, None)
+                native = str(ent.get("nativeFile") or "")
+                if native and not (d / native).is_file():
+                    dropped_bad.append((ent.get("id"), "nativeFile 不存在：" + native))
+                    continue
+            kept.append(ent)
+        rendered = kept
+        if dropped_bad:
+            note("跨国复制：丢弃 %d 个无效条目（否则整包加载失败）：%s"
+                 % (len(dropped_bad), dropped_bad[:6]))
+        self._cross_mod_save_dropped = dropped_bad
         mod_json = {
             "apiVersion": 1,
             "id": self.CROSS_MOD_ID,
@@ -2911,6 +3306,14 @@ class Store:
         note("跨国复制：mod_loader 探测 = %s，按%s写入 %d 条（%s）%s"
              % (info["version"], "0.9.5+ 新格式" if new else "0.9.5 旧格式", len(rendered),
                 info["note"], legacy_note))
+        if new:
+            try:
+                info["charSync"] = self._cross_mod_sync_char(rendered)
+            except Exception as exc:
+                info["charSync"] = {"ok": False, "error": repr(exc)}
+            if not info["charSync"].get("ok", True):
+                note("跨国复制：char 克隆同步失败（挂载可能继承宿主）：%s"
+                     % str(info["charSync"].get("error"))[:200])
         return info
 
     # ---------------------------------------------------------------- Mod 改动的「待生效」标记
@@ -3156,7 +3559,8 @@ class Store:
                     score += 2000
                 score += min(_common_prefix_len(uid, base.lower()), 40) * 10
                 if kind == "ship":
-                    hcls, hwater = ship_classify(base, entry)
+                    hcls, hwater = ship_classify(base, entry, self.aces,
+                                                 self._unittags().get(str(base).lower()))
                     if hcls and cls and hcls == cls:
                         score += 300
                     if hwater and water and hwater == water:
@@ -3792,7 +4196,8 @@ class Store:
             with self.lock:
                 if self._mats is None:
                     self._mats = self._cached_view(
-                        "materials", self._build_armor_materials, "装甲材质表")
+                        "materials", self._build_armor_materials, "装甲材质表",
+                        attr="_mats")
         return self._mats
 
     def _build_armor_materials(self):
@@ -3815,7 +4220,7 @@ class Store:
             with self.lock:
                 if getattr(self, "_wn", None) is None:
                     self._wn = self._cached_view(
-                        "weaponnames", N.weapon_map, "武器名表")
+                        "weaponnames", N.weapon_map, "武器名表", attr="_wn")
         return self._wn
 
     def explosives_page(self):
@@ -3868,7 +4273,8 @@ class Store:
             if self._bt is not None:
                 return self._bt
             self._bt = self._cached_view(
-                "fieldoptions", self._build_bullet_field_options, "弹种/装药下拉选项")
+                "fieldoptions", self._build_bullet_field_options, "弹种/装药下拉选项",
+                attr="_bt")
             return self._bt
 
     def _build_bullet_field_options(self):
@@ -3958,6 +4364,16 @@ class Store:
         if isinstance(hit, dict) and hit.get("groups") is not None:
             self._ammo_lib = hit
             return hit
+        # ①-b stale-while-revalidate：装机/回滚/工具更新后指纹必然对不上。
+        #     这时立刻返回上一份（毫秒级），后台按新指纹重建 —— 玩家不再卡 60~70 秒。
+        old = _cache_load_any("ammo_library")
+        if isinstance(old, dict) and old.get("groups") is not None:
+            self._stale_serve(
+                "ammo_library", fp,
+                lambda: self._build_ammo_library_uncached(fp, self._gun_paths(), save=False),
+                "弹药库", attr="_ammo_lib")
+            self._ammo_lib = old
+            return old
         # ② 构建：整段都包在降级出口里 —— 归档读不了（游戏运行中独占 aces.vromfs.bin）时
         #    返回 200 + 明确说明，绝不再抛成 500（见 _server_errors.log 的 PermissionError）。
         try:
@@ -4002,7 +4418,7 @@ class Store:
                                         else "archive_unreadable"),
                 "message": why, "groups": [], "bulletTypes": {}, "error": None}
 
-    def _build_ammo_library_uncached(self, fp, gun_paths):
+    def _build_ammo_library_uncached(self, fp, gun_paths, save=True):
         # ② 成员级缓存：按「成员内容 sha1」复用上次的解析结果。
         #    装机/回滚会重打包 aces.vromfs.bin（容器指纹变），但里面绝大多数炮 blk 字节没变，
         #    所以这里能命中 → 不再是「装一台车就 30 秒重建」。
@@ -4149,22 +4565,90 @@ class Store:
         # ⑤ 落盘（下次启动直接读，<1s）；写失败不影响本次返回。
         # P1-9：内存里有未装机的改动（self.aces.edited）时**不写**整库盘缓存 ——
         # 否则会把没装进游戏的数据固化成「缓存命中」，装机/回滚后看到的是假数据。
-        if not getattr(self.aces, "edited", None):
+        # save=False：后台重建线程会自己在「指纹复核通过」之后落盘（避免把过期结果写回去）。
+        if save and not getattr(self.aces, "edited", None):
             _cache_save("ammo_library", fp, lib)
         return lib
 
-    def _cached_view(self, name, builder, label, extra=None):
+    def _stale_serve(self, name, fp, builder, label, extra=None, attr=None):
+        """stale-while-revalidate 的「先给旧值 + 后台重建」半边。
+
+        指纹对不上（装机/回滚/工具更新/游戏更新）时**不再**让玩家干等重建：
+          1. 立刻返回上一次成功落盘的结果（`_cache_load_any`，毫秒级）；
+          2. 后台线程按新指纹重建并落盘；
+          3. 重建期间若指纹又变了（玩家又装了一次 / 游戏更新）→ **丢弃本次结果**，
+             绝不用过期数据覆盖缓存；
+          4. `attr` 给内存缓存属性名：重建成功后把它置 None，下一次请求就会重新读盘
+             拿到新值（同一会话里也能在后台建完后自动变新）。
+        返回 True 表示已接手（调用方应直接返回旧值）；重复请求不会重复建。
+        """
+        if builder is None:
+            return False
+        lock = getattr(self, "_reval_lock", None)
+        if lock is None:
+            lock = self._reval_lock = threading.RLock()
+        with lock:
+            busy = getattr(self, "_revalidating", None)
+            if busy is None:
+                busy = self._revalidating = set()
+            if name in busy:
+                return True                     # 已有同视图在后台重建
+            busy.add(name)
+
+        def _bg():
+            _SYNC_BG.on = True
+            _t0 = time.time()
+            try:
+                # 前台还有别的构建在跑（用户正在正常等待的那个）→ 先让路，别抢归档锁
+                while SYNC.running:
+                    time.sleep(0.2)
+                val = builder()
+                now = _archive_fp(extra)
+                if now != fp:
+                    note("%s：后台重建期间归档/代码又变了，本次结果丢弃（下次请求再建）" % label)
+                    return
+                # 内存里还有未装机的改动时不落盘（否则会把临时态固化成缓存）
+                if not (getattr(self.aces, "edited", None)
+                        or getattr(self.char, "edited", None)):
+                    _cache_save(name, fp, val)
+                if attr:
+                    setattr(self, attr, None)   # 下次请求重新读盘 → 自动用上新值
+                note("%s：后台重建完成，用时 %.1fs（下次读取即为最新）"
+                     % (label, time.time() - _t0))
+            except Exception as e:
+                note("%s：后台重建失败（沿用旧缓存，不影响使用）：%r" % (label, e))
+            finally:
+                _SYNC_BG.on = False
+                with lock:
+                    busy.discard(name)
+
+        try:
+            threading.Thread(target=_bg, daemon=True).start()
+        except Exception as e:
+            with lock:
+                busy.discard(name)
+            note("%s：后台重建线程创建失败（改为前台构建）：%r" % (label, e))
+            return False
+        return True
+
+    def _cached_view(self, name, builder, label, extra=None, stale_ok=True, attr=None):
         """只读视图的统一缓存入口（/api/ammo-catalog、rack-library、units …）。
 
         * 命中：直接读 `cache/<name>.json`（实测 5~20ms）→ 秒开，不解析归档；
-        * 没命中：调用 builder() 构建（可用 SYNC 报进度），完成后原子落盘；
-        * 指纹里含 server.py 代码哈希 + 归档 mtime/size → 数据或代码一变自动重建，
-          玩家**不需要**手动清缓存。
+        * 指纹不匹配但**有旧缓存**：立刻返回旧值 + 后台按新指纹重建（stale-while-revalidate）；
+          玩家装机后重新打开界面不再卡 60~70 秒，只是先看到上一次的数据，后台建完自动更新；
+        * 完全没有缓存（首次运行）：前台构建（可用 SYNC 报进度），完成后原子落盘；
+        * `attr`：内存缓存属性名（如 "_ammo_cat"），后台重建成功后置 None 让下次读盘取新值。
         """
         fp = _archive_fp(extra)
         hit = _cache_load(name, fp)
         if hit is not None:
             return hit
+        if stale_ok:
+            old = _cache_load_any(name)
+            if old is not None:
+                if self._stale_serve(name, fp, builder, label, extra, attr):
+                    return old
         SYNC.begin(name, label, 0)
         try:
             val = builder()
@@ -4234,7 +4718,7 @@ class Store:
             self._ammo_cat = self._annotate_mod_mount_states(self._cached_view(
                 "ammo_catalog", self._build_ammo_catalog, "全局弹药目录",
                 {"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json"),
-                 "variants": _variants_sig(self._ammo_variants)}))
+                 "variants": _variants_sig(self._ammo_variants)}, attr="_ammo_cat"))
             return self._ammo_cat
 
     def _annotate_mod_mount_states(self, view):
@@ -4618,20 +5102,67 @@ class Store:
                       or ("/equipment/" in p.lower() and "targeting_pod" in p.lower()
                           and "_fov" not in p.lower())
                       or (p.lower().count("/") == 2 and ("gunpod" in p.lower() or "gun_pod" in p.lower() or "pod_gun" in p.lower())))]
+        # 成员级增量缓存：装机/回滚只重写 aces.vromfs.bin，弹药文件字节基本没变 →
+        # 按「路径 + 成员内容 sha1」复用上一条结果，装机后的重建从 ~32s 降到 ~2s。
+        # 国别/自制标记依赖 wpcost 与自制清单 → 这两个变了整份缓存失效。
+        _hdr = {"v": ITEM_VER,
+                "char": _stat_sig(W.CHAR),
+                "cw": _stat_sig(TOOL_DIR / "_custom_weapons.json")}
+        _cached_items = _cache_load("ammocat_items", _hdr)
+        if not isinstance(_cached_items, dict):
+            _cached_items = {}
+        _cache_dirty = False
+        try:
+            self._weapon_content_index()      # 先把孪生索引建好（1~2s，之后就只是字典命中）
+        except Exception:
+            pass
         items = []
         SYNC.set(total=len(paths))
         for i, rel in enumerate(paths):
             if i % 40 == 0:
                 SYNC.set(done=i)
+            it = None
+            _sha = None
+            if not _is_edited(self.aces, rel):
+                try:
+                    _sha = self._weapon_sha(rel)      # 走内容索引，不解压成员
+                except Exception:
+                    _sha = None
+                if _sha:
+                    _rec = _cached_items.get(rel)
+                    if isinstance(_rec, dict) and _rec.get("sha") == _sha \
+                            and isinstance(_rec.get("item"), dict):
+                        it = dict(_rec["item"])
+                        it["blk"] = rel
+            if it is None:
+                try:
+                    gun = self.aces.load(rel)
+                except Exception:
+                    continue
+                try:
+                    it = self._ammo_item(rel, gun)
+                except Exception:
+                    continue
+                if _sha:
+                    try:
+                        _cached_items[rel] = {"sha": _sha, "item": it}
+                        _cache_dirty = True
+                    except Exception:
+                        pass
+            # 孪生依赖整个归档的字节内容（别的文件也可能变）→ 每次重建都重算，不跟 item 缓存走
             try:
-                gun = self.aces.load(rel)
+                it["twin"] = [t.rsplit("/", 1)[-1] for t in self._twin_weapon_rels(rel)]
             except Exception:
-                continue
-            it = self._ammo_item(rel, gun)
+                it.setdefault("twin", [])
             # 干扰物（箔条/热焰弹，非吊舱形态）不进弹药管理视图——它在载具的「干扰物发射器」里单独展示。
             if it["category"] == "countermeasure":
                 continue
             items.append(it)
+        if _cache_dirty:
+            try:
+                _cache_save("ammocat_items", _hdr, _cached_items)
+            except Exception:
+                pass
 
         # 子弹药变体：折叠到父弹药下（变体不在顶层并列列表里重复出现）
         by_blk = {it["blk"].lower(): it for it in items}
@@ -4850,7 +5381,7 @@ class Store:
             if self._rack_lib is not None:
                 return self._rack_lib
             self._rack_lib = self._cached_view(
-                "rack_library", self._build_rack_library, "挂架库")
+                "rack_library", self._build_rack_library, "挂架库", attr="_rack_lib")
             return self._rack_lib
 
     def _build_rack_library(self):
@@ -4983,7 +5514,7 @@ class Store:
         弹量 = char/wpcost/<unit>/modifications/<sectionId>/ammoCount + maxCount。
         """
         wpns = W.weapons_of_unit(t, self.aces)
-        groups, order = {}, []
+        groups, order, dsv = {}, [], {}
         for w in wpns:
             key = (w["blk"] or "").lower() or f"#{w['i']}"
             g = groups.get(key)
@@ -5001,6 +5532,10 @@ class Store:
             g["mounts"] += 1
             if w["bullets"] is not None:
                 g["bullets"] = w["bullets"]
+            # dropSpeed = 投放/发射初速（深弹、迫击炮这类预设里逐具写的数值，炮文件里没有）
+            ds = w.get("dropSpeed")
+            if isinstance(ds, (int, float)):
+                dsv.setdefault(key, []).append(float(ds))
             for pn in (w.get("presets") or ([w["preset"]] if w.get("preset") else [])):
                 if pn and pn not in g["presets"]:
                     g["presets"].append(pn)
@@ -5016,6 +5551,10 @@ class Store:
             g["bomb"] = d.get("bomb")
             g["rocket"] = d.get("rocket")
             g["stats"] = d.get("stats") or {}
+            ds = dsv.get((g["blk"] or "").lower())
+            if ds:
+                g["stats"]["dropSpeedMin"] = round(min(ds), 2)
+                g["stats"]["dropSpeed"] = round(max(ds), 2)
             g["error"] = d.get("error")
             for src in (d.get("belts") or []):
                 g["shells"].append({
@@ -5270,7 +5809,8 @@ class Store:
         n_no3d = sum(1 for p in parts if p.get("in3d") is False)
         eng = W.first(W.first(t, "VehiclePhys"), "engine")
         wpn = W.first(W.first(t, "commonWeapons"), "Weapon")
-        gsum = [{"group": g["group"], "defaults": g["defaults"],
+        gsum = [{"group": g["group"], "groupCn": W.group_cn(g["group"]),
+                 "defaults": g["defaults"],
                  "own": g.get("own") or {},
                  "topDefaults": g.get("top") or {},
                  "internal": g["group"].lower() in W.INTERNAL_GROUPS
@@ -5499,6 +6039,51 @@ class Store:
             out = None
         self._proj_cache[bt] = out
         return out
+
+    def slope_effect(self):
+        """游戏 gamedata/damage_model/slope_effect.blk → JSON（只读）。
+
+        {presets:{<preset>:[{x:<caliberToArmor>, points:[[表角, 厚度倍率M], …]}]}}
+        表角是相对装甲表面的角度（0°=掠射、90°=垂直）；着角 = 90° − 表角。
+        """
+        if getattr(self, "_slope_eff", None) is not None:
+            return self._slope_eff
+        with self.lock:
+            if getattr(self, "_slope_eff", None) is not None:
+                return self._slope_eff
+            rel = self.aces.resolve("gamedata/damage_model/slope_effect.blk")
+            if not rel:
+                self._slope_eff = {"ok": False, "presets": {}, "error": "归档里没有 slope_effect.blk"}
+                return self._slope_eff
+            tree = self.aces.load(rel)
+            presets = {}
+            for pname in tree.keys():
+                sec = W.first(tree, str(pname))
+                if not isinstance(sec, dict):
+                    continue
+                groups = []
+                for gname in sec.keys():
+                    g = W.first(sec, str(gname))
+                    if not isinstance(g, dict):
+                        continue
+                    x = W.num_plain(W.gv(g, "caliberToArmor"))
+                    pts = []
+                    for k in g.keys():
+                        if not str(k).startswith("slopeEffect"):
+                            continue
+                        pair = W.first(g, str(k))
+                        try:
+                            ang = float(pair[0])
+                            m = float(pair[1])
+                        except Exception:
+                            continue
+                        pts.append([ang, m])
+                    if x is not None and pts:
+                        groups.append({"x": float(x), "points": sorted(pts)})
+                if groups:
+                    presets[str(pname)] = sorted(groups, key=lambda z: z["x"])
+            self._slope_eff = {"ok": True, "presets": presets}
+            return self._slope_eff
 
     def ammo_detail(self, blk):
         """单份武器 blk 的完整明细（「弹药 / 弹道对比器」用，**严格只读**）。
@@ -6330,7 +6915,7 @@ class Store:
                                 "bullets": w["bullets"], "preset": w["preset"],
                                 "slotIndex": w["slotIndex"], "tier": w["tier"],
                                 "external": w["external"], "separate": w["separate"],
-                                "order": w["order"]})
+                                "order": w["order"], "dropSpeed": w["dropSpeed"]})
         for g in out:
             d = self._weapon_detail(g["blk"])
             mounts = g["mounts"]
@@ -7039,16 +7624,93 @@ class Store:
         self._wsize_idx = idx
         return idx
 
+    def _weapon_content_index(self):
+        """{内容 sha1: [成员路径…]} —— gamedata/weapons/**/*.blk 的全库内容索引，惰性建一次。
+
+        为什么要它：原来 `_twin_weapon_rels()` 对**每一发弹药**都要扫「同尺寸候选 + 逐个解压
+        逐字节比对」，弹药目录 1319 条 → O(n²)：实测光这一项 **69~124 秒**（整份
+        /api/ammo-catalog 冷建的绝大部分）。
+        改成一次建「内容哈希 → 同内容文件列表」倒排索引（4651 份武器 blk，约 1s），之后每次
+        查询只是一次字典命中。结果与逐字节比对**完全等价**（同字节 ⇔ 同 sha1）。
+        同时保留 `_wcontent_rel2sha`（路径→sha），调用方可直接查而不用再解压一遍成员字节。
+        """
+        idx = getattr(self, "_wcontent_idx", None)
+        if idx is not None:
+            return idx
+        idx = {}
+        rel2sha = {}
+        try:
+            for p in self.aces.paths():
+                low = p.lower()
+                if not low.startswith("gamedata/weapons/") or not low.endswith(".blk"):
+                    continue
+                try:
+                    sha = hashlib.sha1(self.aces.raw(p)).hexdigest()
+                except Exception:
+                    continue
+                idx.setdefault(sha, []).append(p)
+                rel2sha[p] = sha
+        except Exception:
+            idx = {}
+            rel2sha = {}
+        self._wcontent_idx = idx
+        self._wcontent_rel2sha = rel2sha
+        return idx
+
+    def _weapon_sha(self, rel):
+        """成员路径 → 内容 sha1（走索引；不在索引里再退回读成员字节）。"""
+        self._weapon_content_index()
+        sha = getattr(self, "_wcontent_rel2sha", {}).get(rel)
+        if sha:
+            return sha
+        try:
+            return hashlib.sha1(self.aces.member_bytes(rel)).hexdigest()
+        except Exception:
+            return None
+
     def _twin_weapon_rels(self, rel, limit=64):
         """和 rel **内容完全相同**的武器文件（不含自己）——改动要一起写才真的生效。
 
         两类孪生：
-          ① 命名孪生：`<name>.blk` 与 `<name>_default.blk`（游戏按挂载/预设各挑一个用；
-             实测 166 个 *_default.blk 里 121 个与母体字节相同）；
-          ② **异名孪生**：文件名毫不相干但字节完全相同（实测 236 组 / 789 个文件，
-             如 cannonm39.blk ≡ cannonm39a1.blk、100mm_d10s_user_cannon ≡ 100mm_d10t_user_cannon）。
-             老逻辑只看 ①，所以这些永远漏。
-        ②按「归档解压后大小」先筛候选（只读 vromfs 元数据），再逐字节比对，不做整包扫描。
+          ① 命名孪生：`<name>.blk` 与 `<name>_default.blk`（游戏按挂载/预设各挑一个用）；
+          ② 异名孪生：文件名毫不相干但字节完全相同（实测 236 组 / 789 个文件）。
+        实现：查 `_weapon_content_index()` 的 sha1 倒排索引（等价于逐字节比对，快约 70 倍）；
+        内存里改过的成员退回 `_twin_weapon_rels_slow()`，保持「改过就不再算孪生」的语义。
+        """
+        low = rel.lower()
+        if not low.startswith("gamedata/weapons/") or not low.endswith(".blk"):
+            return []
+        if _is_edited(self.aces, rel):
+            return self._twin_weapon_rels_slow(rel, limit)
+        sha = self._weapon_sha(rel)
+        if not sha:
+            return self._twin_weapon_rels_slow(rel, limit)
+        group = self._weapon_content_index().get(sha)
+        if not group:                       # 索引不可用 / 成员不在索引里 → 退回慢路径
+            return self._twin_weapon_rels_slow(rel, limit)
+        stem = rel[:-4]
+        name_twin = (stem[:-len("_default")] + ".blk"
+                     if stem.lower().endswith("_default") else stem + "_default.blk")
+        out = []
+        # ① 命名孪生优先（与老逻辑的返回顺序一致）
+        for p in group:
+            if p.lower() == name_twin.lower():
+                out.append(p)
+                break
+        # ② 其余同内容成员（排序，结果稳定）
+        for p in sorted(group):
+            if len(out) >= limit:
+                break
+            if p.lower() == low or p in out:
+                continue
+            out.append(p)
+        return out[:limit]
+
+    def _twin_weapon_rels_slow(self, rel, limit=64):
+        """和 rel **内容完全相同**的武器文件（慢路径：同尺寸候选 + 逐字节比对）。
+
+        只在「该成员被内存改动过」时使用（改动后就不再与其它文件同字节，语义必须保守）。
+        正常查询走 `_twin_weapon_rels()` 的内容 sha1 倒排索引。
         """
         low = rel.lower()
         if not low.startswith("gamedata/weapons/") or not low.endswith(".blk"):
@@ -7439,6 +8101,7 @@ class Store:
         self._mod_mounts = None         # 挂载/删挂载会改 wpcost → 自制武器「已挂载」状态作废
         if self.aces.edited:
             self._ammo_cat = None   # aces 有改动 → 弹药管理视图缓存作废（当量等已变）
+            self._slope_eff = None  # aces 有改动 → 斜穿表缓存作废（虽然一般不会改它）
             self._ammo_lib = None   # 同样作废弹药库（新增/自制武器要立刻出现在「+弹药」里）
             # 磁盘缓存也要删：归档指纹没变（改动还在内存），不删就会读回旧结果
             _cache_drop("ammo_library", "ammo_catalog")
@@ -12100,12 +12763,15 @@ def _bomb_node(gun):
 
 
 def _bomb_category(gun, rel, cat):
-    """深水炸弹并入铁炸弹（wtlib 的 weapon_category 按文件名把它们归成 other/rocket）。
+    """深水炸弹并入铁炸弹（wtlib 的 weapon_category 把它们归成 depth_charge/rocket/other）。
 
     注意：反潜深弹里有 5 条（bomb_de_375mm_erika 等）是 **rocket 节点** 不是 bomb 节点，
     按文件名会被归进「火箭」；这里按 isDepthCharge 字段统一并回炸弹。
+    （2.61.0.65 起 wtlib 新增了 depth_charge 分类：舰船武器页/弹药卡片显示「深弹」，
+      但玩家反馈过的「深水炸弹要能在炸弹目录里按深水炸弹筛出来」这条呈现方式不变，
+      所以这里把 depth_charge 也并回 bomb。）
     """
-    if cat in ("other", "rocket", "missile_agm"):
+    if cat in ("other", "rocket", "missile_agm", "depth_charge"):
         for node in (W.first(gun, "bomb"), W.rocket_of(gun)):
             if isinstance(node, dict) and bool(W.gv(node, "isDepthCharge")):
                 return "bomb"
@@ -12651,6 +13317,13 @@ class Handler(BaseHTTPRequestHandler):
                 if not _blk:
                     return self._send(400, {"error": "缺少 blk 参数"})
                 return self._send(200, STORE.ammo_detail(_blk), gzip_ok=True)
+            if p == "/api/slope-effect":
+                # 只读：游戏 slope_effect.blk（对比器「转正」模型用）
+                if not STORE.ready:
+                    return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
+                if STORE.busy:
+                    return self._send(503, {"error": "正在安装，稍等（打包中不能读归档）"})
+                return self._send(200, STORE.slope_effect(), gzip_ok=True)
             if p == "/api/rack-library":
                 if STORE.busy:
                     return self._send(503, {"error": "正在安装，稍等（打包中不能读归档）"})
@@ -12949,7 +13622,14 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError as e:
                     # 备份校验不通过（版本不符 / 摘要不符 / 缺校验信息）——拒绝回滚，别写坏客户端
                     return self._send(422, {"error": str(e)})
-                note(("回滚成功 " if rep["ok"] else "回滚后完整性异常 ") + (payload.get("dir") or ""))
+                if rep.get("rolledBack"):
+                    # 恢复过程/恢复后校验失败 → restore() 已自动回滚整单，客户端保持恢复前状态
+                    note("恢复失败，已自动回滚整单：" + str(rep.get("error") or "")[:300]
+                         + " ← " + (payload.get("dir") or ""))
+                else:
+                    note(("回滚成功 " if rep["ok"] else "回滚后完整性异常 ")
+                         + (payload.get("dir") or "")
+                         + (("（" + rep["note"] + "）") if rep.get("note") else ""))
                 for pk in STORE.packages:
                     pk.close()
                     pk.edited.clear()

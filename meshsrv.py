@@ -994,6 +994,8 @@ def clear():
         _cache.clear()
     with _resp_lock:
         _resp_cache.clear()
+    with _GEO_LOCK:
+        _GEO_CACHE.clear()
 
 
 # ------------------------------------------------------------------ 挂点俯视图
@@ -1038,13 +1040,97 @@ def _concave_hull(points, bins=180):
     return [buckets[i][0] for i in sorted(buckets.keys())]
 
 
-def _project_silhouette(verts, indices, axis, res=160, max_tris=20000):
+def _silhouette_components(grid, res):
+    """栅格里的 8 连通填充块 → [cells...]，按块大小降序（cells = [(X,Y), ...]）。"""
+    seen = [[False] * (res + 1) for _ in range(res + 1)]
+    comps = []
+    for Y in range(res + 1):
+        row = grid[Y]
+        for X in range(res + 1):
+            if not row[X] or seen[Y][X]:
+                continue
+            q = collections.deque([(X, Y)])
+            seen[Y][X] = True
+            cells = []
+            while q:
+                x, y = q.popleft()
+                cells.append((x, y))
+                for dx in (-1, 0, 1):
+                    nx = x + dx
+                    if nx < 0 or nx > res:
+                        continue
+                    for dy in (-1, 0, 1):
+                        if dx == 0 and dy == 0:
+                            continue
+                        ny = y + dy
+                        if 0 <= ny <= res and grid[ny][nx] and not seen[ny][nx]:
+                            seen[ny][nx] = True
+                            q.append((nx, ny))
+            comps.append(cells)
+    comps.sort(key=len, reverse=True)
+    return comps
+
+
+def _grid_close(grid, res):
+    """1 格闭运算（先膨胀后腐蚀）：桥接栅格化留下的 ≤2 格细缝，整体外形基本不变。"""
+    def dilate(g):
+        out = [[False] * (res + 1) for _ in range(res + 1)]
+        for Y in range(res + 1):
+            row = g[Y]
+            for X in range(res + 1):
+                if not row[X]:
+                    continue
+                for dx in (-1, 0, 1):
+                    nx = X + dx
+                    if nx < 0 or nx > res:
+                        continue
+                    for dy in (-1, 0, 1):
+                        ny = Y + dy
+                        if 0 <= ny <= res:
+                            out[ny][nx] = True
+        return out
+
+    def erode(g):
+        out = [[False] * (res + 1) for _ in range(res + 1)]
+        for Y in range(1, res):
+            row = g[Y]
+            for X in range(1, res):
+                if not row[X]:
+                    continue
+                ok = True
+                for dx in (-1, 0, 1):
+                    for dy in (-1, 0, 1):
+                        if dx == 0 and dy == 0:
+                            continue
+                        if not g[Y + dy][X + dx]:
+                            ok = False
+                            break
+                    if not ok:
+                        break
+                if ok:
+                    out[Y][X] = True
+        return out
+
+    return erode(dilate(grid))
+
+
+def _project_silhouette(verts, indices, axis, res=320, max_tris=None):
     """真正的正投影轮廓：网格三角形栅格化到平面，再用 Moore 邻域追踪外边界。
 
     栅格化保留真实投影形状（含凹陷），Moore 追踪按邻接顺序输出边界链（不炸毛）。
     axis='top'   → XZ 平面（顶面俯视，投影方向 Y）
     axis='front' → YZ 平面（正面：从机头向机尾看，投影方向 X）
+    axis='side'  → XY 平面（右视图：x=机头方向, y=向上，投影方向 Z）
     返回 [[x,y]...] 轮廓顶点（米）。
+
+    —— 2026-12-06 根治「俯视图退化」（Su-27 顶视 7 点 / Su-30SM2 侧视 3 点）：
+      1) 以前默认按 max_tris=20000 抽样三角形（Su-27 16.5 万面 → 每 8 个只画 1 个），
+         大模型的栅格出现成片空洞，轮廓碎成十几块；Moore 追踪从「最上一行最左的填充格」
+         起步，经常踩到 3~7 像素的碎片 → 返回 3~7 个点的退化轮廓，前端只能显示挂点。
+         现在默认**逐三角形全画**（实测 320 分辨率、22 万面单视图约 0.5s）。
+      2) 追踪前先找 **最大连通块**，只追它（碎块/挂件不再抢起始点）；
+         若还剩多块且最大块不足 90%，做一次 1 格闭运算把细缝桥接后再追。
+      3) 分辨率 160 → 320：轮廓点更多、拐角更顺（前端还有一层平滑兜底）。
     """
     n = len(verts) // 3
     if n == 0 or not indices:
@@ -1095,7 +1181,9 @@ def _project_silhouette(verts, indices, axis, res=160, max_tris=20000):
                     row[X] = True
 
     ntris = len(indices) // 3
-    step = max(1, ntris // max_tris)
+    step = 1
+    if max_tris and ntris > max_tris:
+        step = max(1, ntris // max_tris)
     for ti in range(0, ntris, step):
         i = ti * 3
         a, b, c = indices[i], indices[i + 1], indices[i + 2]
@@ -1103,22 +1191,25 @@ def _project_silhouette(verts, indices, axis, res=160, max_tris=20000):
                  (px[b] - minx) * sx, (py[b] - miny) * sy,
                  (px[c] - minx) * sx, (py[c] - miny) * sy)
 
+    # ---- 追踪前的连通块处理：只追最大的那块 ----
+    comps = _silhouette_components(grid, res)
+    if not comps:
+        return []
+    total = sum(len(c) for c in comps)
+    if len(comps) > 1 and len(comps[0]) < total * 0.9:
+        grid = _grid_close(grid, res)
+        comps = _silhouette_components(grid, res)
+        if not comps:
+            return []
+    cells = comps[0]
+    start = min(cells, key=lambda c: (c[1], c[0]))   # 该块里最上一行最左
+
     # Moore 邻域追踪外边界（8 方向，顺时针，Y 向下）
     dirs = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)]
 
     def filled(X, Y):
         return 0 <= X <= res and 0 <= Y <= res and grid[Y][X]
 
-    start = None
-    for Y in range(res + 1):
-        for X in range(res + 1):
-            if grid[Y][X]:
-                start = (X, Y)
-                break
-        if start:
-            break
-    if not start:
-        return []
     boundary = [start]
     c = start
     b = (start[0] - 1, start[1])
@@ -1149,7 +1240,9 @@ def _project_silhouette(verts, indices, axis, res=160, max_tris=20000):
     # 平滑（滑动平均，减轻栅格阶梯毛刺）
     m = len(pts)
     if m > 12:
-        k = 2
+        # 320 分辨率下栅格阶梯已经细到 ~0.07m，再做 5 点滑动平均会把细节磨平，
+        # 所以高分辨率只做 3 点平均（前端还有一层 Chaikin 平滑兜底）。
+        k = 1 if res >= 240 else 2
         sm = []
         for i in range(m):
             sxx = syy = 0.0
@@ -1159,7 +1252,7 @@ def _project_silhouette(verts, indices, axis, res=160, max_tris=20000):
                 syy += y
             sm.append((sxx / (2 * k + 1), syy / (2 * k + 1)))
         pts = sm
-    return _simplify(pts, 0.06)
+    return _simplify(pts, 0.01)
 
 
 def _simplify(points, eps):
@@ -1184,15 +1277,28 @@ def _simplify(points, eps):
     return [points[0], points[-1]]
 
 
+# 俯视/侧视/正视轮廓的缓存：320 分辨率 + 逐三角形栅格化，单机首次 ~2~4s（大头是网格解码），
+# 同样一台飞机反复打开武器挂载页不该每次都重算；安装/回滚后 server 会调 MESH.clear() 统一失效。
+_GEO_CACHE = collections.OrderedDict()
+_GEO_LOCK = threading.RLock()
+GEO_CACHE_MAX = 8
+
+
 def air_hardpoint_geo(unit, model):
     """飞机正投影轮廓（顶面 + 正面）+ 骨架节点世界坐标（给「挂点标记」用）。
 
     返回 {outline: [[x,z]...] 顶面轮廓(米), front: [[z,y]...] 正面轮廓(米),
-          nodes: {节点名: [x,y,z]}}。
+          side: [[x,y]...] 侧视轮廓(米), nodes: {节点名: [x,y,z]}}。
     轮廓来自网格三角形栅格化后的边界（真正的正投影，非点云包络）。
     只读、不改游戏；骨架里 named 节点（bomb*/rocket*/aim_*/agm_*/mer_*/cannon*_dm…）
     才有真实坐标，pylon_* 空锚点多为原点（前端按需要过滤）。
     """
+    _ckey = (str(unit or "").lower(), str(model or "").lower())
+    with _GEO_LOCK:
+        _hit = _GEO_CACHE.get(_ckey)
+        if _hit is not None:
+            _GEO_CACHE.move_to_end(_ckey)
+            return dict(_hit)
     g = grp.open_unit(unit, model)
     skel, _ = _node_transforms(g, model, "")
     if not skel:
@@ -1202,6 +1308,7 @@ def air_hardpoint_geo(unit, model):
         nodes[name] = [round(wtm[12], 4), round(wtm[13], 4), round(wtm[14], 4)]
     outline = []
     outline_front = []
+    outline_side = []
     try:
         body_name = g.dynamic_model(model=model, prefer="")
         if body_name:
@@ -1211,12 +1318,19 @@ def air_hardpoint_geo(unit, model):
             mesh = dynmodel.build_mesh(bm, lod, node_tm=bskel or skel)
             verts = mesh["vertices"]
             inds = mesh["indices"]
-            # 真正的正投影轮廓（栅格化网格 → 提取边界）：
-            #   顶面 = XZ 平面；正面 = YZ 平面（机头 → 机尾）
+            # 真正的正投影轮廓（栅格化网格 → 提取边界）：顶面 XZ / 正面 YZ / 侧视 XY
             outline = _project_silhouette(verts, inds, "top")
             outline_front = _project_silhouette(verts, inds, "front")
             outline_side = _project_silhouette(verts, inds, "side")
     except Exception:
         outline = []
         outline_front = []
-    return {"outline": outline, "front": outline_front, "side": outline_side, "nodes": nodes}
+        outline_side = []
+    _result = {"outline": outline, "front": outline_front,
+               "side": outline_side, "nodes": nodes}
+    with _GEO_LOCK:
+        _GEO_CACHE[_ckey] = _result
+        _GEO_CACHE.move_to_end(_ckey)
+        while len(_GEO_CACHE) > GEO_CACHE_MAX:
+            _GEO_CACHE.popitem(last=False)
+    return dict(_result)

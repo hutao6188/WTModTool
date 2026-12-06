@@ -140,7 +140,7 @@ BASE_ACES = _base_aces()
 
 # 工具自身版本号：**必须跟发行号一致**（/api/status 的 toolVersion 直接透出它，
 # 玩家反馈问题时靠它定位构建；历史上停在 1.1.2 导致"发行 v3.1.0、接口报 1.1.2"）
-TOOL_VERSION = "3.5.7"
+TOOL_VERSION = "3.6.1"
 
 
 def work_dir(tag="tool", keep=2):
@@ -376,23 +376,29 @@ def roundtrip_diffs(tree, raw):
     return diffs
 
 
-def fast_repack(arch, edited, extended=False, checked=False):
+def fast_repack(arch, edited, extended=False, checked=False, drop=None):
     """内存重打包 vromfs：从原容器按成员读字节（内存解压，约 0.2s）+
     edited 覆盖 → 直接组装新容器字节，**不经过磁盘 tree**。
     原 VromfsFile.pack_into 需要先 unpack_all 到 26343 个磁盘小文件再读回来，
     Windows 上光磁盘 IO 就要 2 分钟；这里全程内存，把安装从 4 分钟降到几秒。
     默认 extended=False/checked=False（与原版 _build 的 pack_into 默认一致，游戏可读）。
     注意：extended=True 时 digests_header 的 begin 是 Int16ul，容器大了会溢出——不要开。
+
+    drop：要**剔除**的成员路径集合（大小写不敏感），用于把 Mod 运行时覆盖成员
+    从 client-base 基准包里摘掉（pinned base 只能是原厂 + 工具改动）。
     """
     import hashlib
     from pathlib import Path as _Path
     from vromfs.vromfs.common import NamesData
 
+    drop = {str(x).replace("\\", "/").lower() for x in (drop or ())}
     items = []
     seen = set()
     for info in arch.info_map.values():
         rel = _Path(str(info.path))
         key = rel.as_posix()
+        if key.lower() in drop:
+            continue
         seen.add(key)
         if key in edited:
             t = edited[key]
@@ -414,7 +420,7 @@ def fast_repack(arch, edited, extended=False, checked=False):
     # 只进了 edited，不在 arch.info_map 里。这里必须补进来，否则装机时被静默丢弃
     # →「实装成功、重新读不到、游戏内不生效」。
     for key, t in edited.items():
-        if key in seen:
+        if key in seen or str(key).replace("\\", "/").lower() in drop:
             continue
         rel = _Path(key)
         if isinstance(t, (bytes, bytearray)):
@@ -493,6 +499,92 @@ def fast_repack(arch, edited, extended=False, checked=False):
     ct.stream_seek(ostream, 0, 2)
     wanted = {p.as_posix(): hashlib.sha1(dmap[p.as_posix()]).hexdigest() for p in rpaths}
     return ostream.getvalue(), wanted
+
+
+# ------------------------------------------------------------------ client-base 洁净包
+# Mod 系统（backend/mod_loader.py）把 Mod/ 里的载具/武器生成为
+#   gamedata/units/{tankmodels,ships,flightmodels}/mod_<模组id>_*.blk
+#   gamedata/weapons/mod_<模组id>/*.blk
+# 这些是**运行时覆盖成员**：每次启动由 tools/rebuild_mod_resources.py 用
+# 「pinned base + 覆盖」重新生成进 client/aces.vromfs.bin。
+# 它们绝不能出现在 data/client-base 的基准包里，否则每次重建都会把它们当原厂内容带回来。
+_MOD_OVERLAY_MARK = "mod_"
+
+
+def is_mod_overlay_member(rel):
+    """该成员是否由 Mod 系统生成（路径里有以 `mod_` 开头的目录/文件名）。"""
+    parts = str(rel or "").replace("\\", "/").lower().split("/")
+    return any(p.startswith(_MOD_OVERLAY_MARK) for p in parts)
+
+
+def overlay_members(container_path):
+    """列出容器里属于 Mod 运行时覆盖的成员（保持原大小写）。"""
+    with BinFile(container_path) as bp, VromfsFile(bp) as ap:
+        return [str(i.path).replace("\\", "/") for i in ap.info_map.values()
+                if is_mod_overlay_member(str(i.path))]
+
+
+def make_stripped_container(src, dst, drop):
+    """把 src 容器里 drop 集合命中的成员剔掉，写出一个新容器到 dst。
+
+    用于：① 装机时把「client aces（含 Mod 覆盖）」转成**干净 base**；
+          ② 一次性清理被污染的 client-base。
+    返回 (剔除的成员列表, 新文件 sha256)。新容器会重新校验：成员集合与摘要必须与预期一致。
+    """
+    src, dst = Path(src), Path(dst)
+    drop = {str(x).replace("\\", "/").lower() for x in (drop or ())}
+    with BinFile(src) as bp, VromfsFile(bp) as ap:
+        kept = []
+        for info in ap.info_map.values():
+            rel = str(info.path).replace("\\", "/")
+            if rel.lower() not in drop:
+                kept.append(rel)
+        raw_bytes, wanted = fast_repack(ap, {}, extended=False, checked=False, drop=drop)
+    raw = io.BytesIO(raw_bytes)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    with dst.open("wb") as f:
+        BinFile.pack_into(raw, f, PlatformType.PC, VERSION, True, True, len(raw_bytes))
+        with src.open("rb") as tr:          # 末尾 256 字节原样追加（少了游戏不认）
+            tr.seek(-256, 2)
+            f.write(tr.read(256))
+    # 自检：成员集合 + 每个成员 sha1 都要对得上
+    with BinFile(dst) as bp, VromfsFile(bp) as ap:
+        actual = {}
+        for info in ap.info_map.values():
+            rp = Path(str(info.path))
+            buf = io.BytesIO()
+            ap.unpack_into(rp, buf)
+            actual[rp.as_posix()] = hashlib.sha1(buf.getvalue()).hexdigest()
+    if actual != wanted:
+        diff = [k for k in set(actual) | set(wanted) if actual.get(k) != wanted.get(k)]
+        raise RuntimeError(f"剔除成员后摘要不一致，拒绝使用：{diff[:8]}")
+    removed = sorted(drop)
+    return removed, _sha256_file(dst)
+
+
+def clean_container_to(src, dst, mode="mod"):
+    """按用途生成"该有的成员"的容器：
+      * mode="mod"  → 去掉 Mod 运行时覆盖成员（client-base 用）
+      * mode="test" → 去掉 selftest 测试成员（client / base 都该去掉）
+      * mode="base" → 两者都去掉
+    """
+    src = Path(src)
+    with BinFile(src) as bp, VromfsFile(bp) as ap:
+        names = [str(i.path).replace("\\", "/") for i in ap.info_map.values()]
+    drop = set()
+    for rel in names:
+        low = rel.lower()
+        if mode in ("mod", "base") and is_mod_overlay_member(rel):
+            drop.add(low)
+        if mode in ("test", "base") and "selftest" in low.rsplit("/", 1)[-1]:
+            drop.add(low)
+    if not drop:
+        # 没有要剔的：不做无意义重打包（保持字节一致）
+        if src.resolve() != Path(dst).resolve():
+            Path(dst).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dst)
+        return [], _sha256_file(dst)
+    return make_stripped_container(src, dst, drop)
 
 
 def txt(tree):
@@ -1030,14 +1122,34 @@ def native_integrity_text(manifest=None):
 
 
 def _integ_label(raw):
-    """把脚本输出里的一项名字归一化（"基础 aces: <路径>" → 固定标签）。"""
+    """把脚本输出里的一项名字归一化成固定标签。
+
+    兼容三种写法（不同版本客户端自带的 Check-ClientIntegrity.ps1 输出格式不同）：
+      * 老版（本机 0.9.5 自带）：`[OK]   client\\win64\\aces.exe`、`[OK]   基础 aces (client-base)`
+      * 玩家改好的参考脚本 / 内置校验：`[OK] client/gui.vromfs.bin sha256=…`
+      * 路径版基础 aces：`[OK] data/client-base/2.61.0.11/aces.vromfs.bin sha256=…`
+        —— 这种**不带「基础 aces」文字**，必须按路径认出来，否则会被当成
+        "应校验但输出里整行都没有"，把装好的客户端误判成失败（v3.5.7 的玩家报告）。
+    """
     raw = str(raw or "").strip()
-    if "基础 aces" in raw:              # [不符] 基础 aces: F:\...\aces.vromfs.bin
+    if "基础 aces" in raw:              # 老脚本：[不符] 基础 aces: F:\…\aces.vromfs.bin
         return BASE_ACES_LABEL
-    # 附录 A 的脚本 / 内置校验会在同一行追加 " sha256=…"、" 期望=…"、" 实际=…"，
-    # 标签只取前面的路径部分（否则会被当成"没校验过的新项"）。
-    raw = re.split(r"\s+(?:sha256=|期望=|实际=)", raw, 1)[0]
-    return raw.strip().replace("/", "\\")
+    # 去掉行尾的 sha256=… / 期望=… / 实际=… / （清单无此哈希）
+    s = re.split(r"\s+(?:sha256=|期望=|实际=)", raw, 1)[0]
+    s = re.sub(r"\s*[（(][^）)]*[）)]\s*$", "", s)
+    low = s.strip().replace("/", "\\").lower()
+    if low.endswith("aces.vromfs.bin") and "client-base" in low:
+        return BASE_ACES_LABEL            # data\client-base\…\aces.vromfs.bin
+    for _key, label in INTEGRITY_ITEMS + NATIVE_EXTRA_ITEMS:
+        ll = label.lower()
+        if low == ll or low.endswith("\\" + ll):
+            return label
+    tail = low.rsplit("\\", 1)[-1]
+    if tail == "aces.vromfs.bin":         # 光一个文件名分不清 client / base，别乱认
+        return low
+    hits = [label for _k, label in INTEGRITY_ITEMS + NATIVE_EXTRA_ITEMS
+            if label.lower().rsplit("\\", 1)[-1] == tail]
+    return hits[0] if len(hits) == 1 else low
 
 
 def expected_integrity_items(manifest=None):
@@ -1074,21 +1186,26 @@ def _unchecked_items(manifest):
 
 
 def parse_integrity_log(text, manifest=None):
-    """逐项解析 Check-ClientIntegrity.ps1 的输出。
+    """逐项解析 Check-ClientIntegrity.ps1 / 内置校验的输出。
 
-    返回 {ok, ok_lines, bad_lines, expected, ok_items, mismatch, missing,
-          unchecked, absent}：
-      * mismatch  = 脚本标 [不符] 的项
+    返回 {ok, ok_lines, ok_all, bad_lines, expected, ok_items, mismatch, missing,
+          unchecked, absent, skipped_by_script, extra}：
+      * mismatch  = 脚本标 [不符] 的项（哈希不符 → 真问题）
       * missing   = 脚本标 [缺失] 的项
       * unchecked = 清单缺键、脚本根本没校验的项（不能算通过）
-      * absent    = 应该校验、但输出里整行都没有的项（脚本提前崩/漏项 → 计数不足）
+      * absent    = 应该校验、但输出里整行都没有的项（脚本提前崩/版本不同 → 输出缺项）
+      * skipped_by_script = 脚本自己打了 [跳过]（清单无此哈希）的项，不算失败
+      * extra     = 脚本多校验的项（内置校验多查 langSHA256 等），只作参考
     """
-    items = {}
+    items, skipped_by_script = {}, []
     for line in str(text or "").splitlines():
-        m = re.search(r"\[(OK|不符|缺失)\]\s*(.+?)\s*$", line)
+        m = re.search(r"\[(OK|不符|缺失|跳过)\]\s*(.+?)\s*$", line)
         if not m:
             continue
-        label, state = _integ_label(m.group(2)), m.group(1)
+        state, label = m.group(1), _integ_label(m.group(2))
+        if state == "跳过":
+            skipped_by_script.append(label)
+            continue
         # 同一项若同时出现 OK 和 不符，以「不符」为准（宁可误报，不可漏报）
         if items.get(label) in (None, "OK"):
             items[label] = state
@@ -1097,19 +1214,23 @@ def parse_integrity_log(text, manifest=None):
     ok_items = sorted(k for k, v in items.items() if v == "OK")
     mismatch = sorted(k for k, v in items.items() if v == "不符")
     missing = sorted(k for k, v in items.items() if v == "缺失")
-    unchecked = [l for l in _unchecked_items(m) if l not in items]
-    absent = [l for l in want if l not in items]
+    ok_required = [w for w in want if items.get(w) == "OK"]
+    absent = [w for w in want if w not in items]
+    # 清单缺键 + 脚本没给任何交代 = 未校验；脚本自己打了 [跳过] 的，按"脚本主动跳过"算，不算失败
+    unchecked = [l for l in _unchecked_items(m)
+                 if l not in items and l not in skipped_by_script]
     # 超出"应校验"范围的 [OK]（内置校验多查的 langSHA256 等）算加分项，不算异常：
-    # 校验了更多文件且全对，当然比少校验更绿。
+    # 校验了更多文件且全对，当然比少校验更绿。**但不能把它算进 expected**，
+    # 否则 7 个必备项 + 1 个额外项全 OK 会显示成 "8/9"，看着像少了什么。
     extra = [k for k in ok_items if k not in want]
-    res = {"ok_lines": len(ok_items), "bad_lines": len(mismatch) + len(missing),
-           "expected": len(want) + len(extra), "required": len(want),
-           "ok_items": ok_items, "mismatch": mismatch,
+    res = {"ok_lines": len(ok_required), "ok_all": len(ok_items),
+           "bad_lines": len(mismatch) + len(missing), "expected": len(want),
+           "required": len(want), "ok_items": ok_items, "mismatch": mismatch,
            "missing": missing, "unchecked": unchecked, "absent": absent,
-           "extra": extra}
+           "skipped_by_script": skipped_by_script, "extra": extra}
     res["skipped"] = unchecked + absent          # 兼容旧字段名
     res["ok"] = (not mismatch and not missing and not unchecked and not absent
-                 and len(want) > 0 and all(w in ok_items for w in want))
+                 and len(want) > 0 and not (set(want) - set(ok_items)))
     return res
 
 
@@ -1138,20 +1259,25 @@ def integrity_key_lines(res, limit=6, width=200):
 
 
 def integrity_error(res):
-    """把解析结果翻成一句能直接定位的中文（给 UI / 日志）。"""
+    """把解析结果翻成一句能直接定位的中文（给 UI / 日志）。
+
+    关键：把「哈希不符/文件缺失」与「校验输出缺项」分开说清楚 —— 后者通常是
+    游戏自带脚本的版本/输出格式不同，**不是装机写坏**，不能让玩家据此回滚正确安装。
+    """
     res = res or {}
     parts = []
     if res.get("mismatch"):
-        parts.append("不符：" + "、".join(res["mismatch"]))
+        parts.append("哈希不符：" + "、".join(res["mismatch"]))
     if res.get("missing"):
-        parts.append("缺失：" + "、".join(res["missing"]))
+        parts.append("文件缺失：" + "、".join(res["missing"]))
     if res.get("unchecked"):
         parts.append("未校验（清单缺键）：" + "、".join(res["unchecked"]))
     if not parts:
         msg = "计数不足（[OK] %s/%s）" % (res.get("ok_lines", 0),
                                           res.get("expected", 0))
         if res.get("absent"):
-            msg += "；输出里没有：" + "、".join(res["absent"])
+            msg += "；脚本输出缺项：" + "、".join(res["absent"])
+        msg += "（这是校验脚本的版本/输出格式不同，不代表装机写坏）"
         parts.append(msg)
     msg = "完整性校验未通过：" + "；".join(parts)
     lines = integrity_key_lines(res)
@@ -1394,18 +1520,36 @@ class Installer:
             if not out.is_file():
                 raise RuntimeError(f"打包结果不存在：{out}")
             sha[pkg.key] = hashlib.sha256(out.read_bytes()).hexdigest()
+        # client-base 是「原厂 + 工具改动」的洁净基准包，**不能**把 client aces 里由 Mod 系统
+        # 运行时生成的覆盖成员（gamedata/.../mod_*、selftest_*）一起写进去：
+        #   * 离线端每次启动用 pinned base + Mod/ 覆盖重建 client aces，
+        #     基准包里带着副本 → 副本被当原厂内容反复带回，还能进玩家的载具/武器列表；
+        #   * 玩家的「恢复原版」也就永远回不到干净状态。
+        base_out, base_sha, base_dropped = None, None, []
+        if "aces" in sha:
+            out = Path(built["aces"])
+            base_out = out.with_name(out.name + ".base")
+            try:
+                base_dropped, base_sha = clean_container_to(out, base_out, mode="base")
+            except Exception as e:
+                raise RuntimeError(
+                    f"生成 client-base 洁净包失败（装机已中止，客户端未改动）：{e!r}") from e
+            self.report["baseClean"] = {"dropped": len(base_dropped), "sha256": base_sha}
         m = _manifest()
         if "aces" in sha:
-            # 关键：aces 会双写 client/ 与 data/client-base/，所以**必须同时**把新哈希写进
-            # resourceBuild.baseAcesSHA256 —— 离线端的 Mod 重封工具（tools/rebuild_mod_resources.py）
-            # 把 client-base 当 pinned base，校验 `digest(base) == baseAcesSHA256`；
-            # 只写 base 不同步清单 → 玩家之后加任何 Mod 都会 "Pinned base ACES hash differs"。
+            # aces 双写 client/ 与 data/client-base/，两个文件内容不同，必须分别写各自的哈希：
+            # client/  = 原厂 + 工具改动 + 当前 Mod 覆盖（acesSHA256）
+            # client-base = 原厂 + 工具改动，去掉 Mod 覆盖/测试成员（baseAcesSHA256）
             _set_manifest(m, "acesSHA256", sha["aces"])
-            _set_manifest(m, "resourceBuild.baseAcesSHA256", sha["aces"])
+            _set_manifest(m, "resourceBuild.baseAcesSHA256", base_sha)
         if "char" in sha:
             _set_manifest(m, "charSHA256", sha["char"])
         tmp = MANIFEST.with_suffix(".tmp")
         tmp.write_text(json.dumps(m, ensure_ascii=False, indent=2), encoding="utf-8")
+        if "aces" in sha:
+            self._step("client-base 洁净包：剔除 %d 个 Mod 覆盖/测试成员"
+                       "（base=%s… / client=%s…）"
+                       % (len(base_dropped), str(base_sha)[:12], sha["aces"][:12]))
 
         # 1) 替换容器：每次替换前先有改前副本，替换成功才登记回滚
         undo = []
@@ -1419,31 +1563,34 @@ class Installer:
                     saved_base = self._preinstall_copy(BASE_ACES, bak,
                                                        "aces.base.vromfs.bin")
                     try:
-                        self._stage_replace(BASE_ACES, out)   # aces 必须双写
+                        self._stage_replace(BASE_ACES, base_out)   # base 写洁净包
                     except Exception as e:
                         raise RuntimeError(
                             f"base aces 写不进去（权限）：{BASE_ACES}（{e}）") from e
                     undo.append((BASE_ACES, saved_base))
-                    self._step("aces 双写：client/ + data/client-base/"
-                               "（清单 resourceBuild.baseAcesSHA256 已同步，离线端 Mod 重封不会因"
-                               " pinned base 失配而失败）")
-                    # P0-6：双写必须字节一致。不一致说明「只写了一份」或写坏的 base，
-                    # 会导致游戏 Mod 重封 pinned base 失配；这里补写一次 + 硬校验。
+                    self._step("aces 双写：client/（原厂+工具改动+Mod 覆盖）与 "
+                               "data/client-base/（洁净基准包），清单两个 SHA 已分别同步")
+                    # 硬校验：client == 构建结果；base == 洁净包；base 里不得再有覆盖/测试成员
                     for _attempt in (1, 2):
                         h_client = _sha256_file(pkg.container)
                         h_base = _sha256_file(BASE_ACES)
-                        if h_client == h_base:
+                        if h_client == sha["aces"] and h_base == base_sha:
                             break
-                        self._step("⚠ 双写不一致（client=%s… / base=%s…），重写 base（第 %d 次）"
-                                   % (h_client[:12], h_base[:12], _attempt))
-                        self._stage_replace(BASE_ACES, out)
+                        self._step("⚠ 双写校验不符（client=%s…/%s… base=%s…/%s…），重写（第 %d 次）"
+                                   % (h_client[:12], sha["aces"][:12],
+                                      h_base[:12], str(base_sha)[:12], _attempt))
+                        self._stage_replace(pkg.container, out)
+                        self._stage_replace(BASE_ACES, base_out)
                     else:
                         h_client = _sha256_file(pkg.container)
                         h_base = _sha256_file(BASE_ACES)
-                        if h_client != h_base:
-                            raise RuntimeError(
-                                "aces 双写不一致：client=%s… / base=%s…（重写 base 后仍不同，已拒绝装机）"
-                                % (h_client[:12], h_base[:12]))
+                        raise RuntimeError(
+                            "aces 双写校验失败：client=%s… base=%s…（重写后仍不符，已拒绝装机）"
+                            % (h_client[:12], h_base[:12]))
+                    leftovers = overlay_members(BASE_ACES)
+                    if leftovers:
+                        raise RuntimeError(
+                            "client-base 里仍残留 Mod 覆盖成员（已拒绝装机）：%s" % leftovers[:5])
                     self.report["dualWrite"] = "ok"
             # 2) 容器全部就位后才原子替换清单
             os.replace(tmp, MANIFEST)
@@ -1502,13 +1649,21 @@ class Installer:
         log = wd / "integrity.log"
         text = ""
         source = "ps1"
+        ps1_res = None
         if INTEGRITY.is_file():
             text = self._run_integrity_script(log)
-            res = parse_integrity_log(text, _manifest())
-            if not res["ok_items"] and not res["bad_lines"]:
-                # 脚本在、但一条 [OK]/[不符]/[缺失] 都没有：PowerShell 被策略拦、
-                # 输出编码乱码、或脚本本身崩了 → 不能凭"0 项"判失败，改用内置校验。
-                self._step(f"完整性脚本没有产出任何结果（见 {log.name}），改用内置 SHA-256 校验")
+            ps1_res = parse_integrity_log(text, _manifest())
+            unusable = (not ps1_res["ok_items"] and not ps1_res["bad_lines"])
+            # 「输出缺项」（脚本少打了几项）≠「哈希不符」：玩家机器上的脚本版本不同，
+            # 输出的是路径标签（data/client-base/…/aces.vromfs.bin），v3.5.7 会把它当成
+            # "应校验但输出里没有"直接判安装失败。这种情况先用内置 SHA-256 复核，以它为准。
+            incomplete = (not ps1_res["ok"] and not ps1_res["mismatch"]
+                          and not ps1_res["missing"]
+                          and bool(ps1_res["absent"] or ps1_res["unchecked"]))
+            if unusable or incomplete:
+                why = ("没有产出任何结果" if unusable else
+                       "输出缺项（" + "、".join(ps1_res["absent"] + ps1_res["unchecked"]) + "）")
+                self._step(f"完整性脚本{why}（见 {log.name}），改用内置 SHA-256 校验复核")
                 source = "native"
         else:
             # WOP 0.9.5+ 的发布包不带这个脚本（游戏启动器用独立校验）。
@@ -1523,14 +1678,25 @@ class Installer:
             except Exception as e:
                 self._step(f"写 {log.name} 失败：{e!r}")
             res = parse_integrity_log(text, _manifest())
+            res["ps1_text"] = (ps1_res or {}).get("text") or ""
+            if ps1_res and not res["ok"] and (ps1_res["mismatch"] or ps1_res["missing"]):
+                # 脚本报的是真哈希不符/缺失，内置校验也没过 → 用脚本的明细更贴近现场
+                res = ps1_res
+                text = ps1_res.get("text") or text
+                source = "ps1"
+        else:
+            res = ps1_res
         res["source"] = source
         res["log"] = str(log)
         res["text"] = text
         self.report["integrity"] = res
         detail = "；".join(x for x in (
-            ("不符 " + "、".join(res["mismatch"])) if res["mismatch"] else "",
+            ("哈希不符 " + "、".join(res["mismatch"])) if res["mismatch"] else "",
             ("缺失 " + "、".join(res["missing"])) if res["missing"] else "",
             ("未校验 " + "、".join(res["skipped"])) if res["skipped"] else "",
+            ("脚本主动跳过 " + "、".join(res.get("skipped_by_script") or ""))
+            if res.get("skipped_by_script") else "",
+            ("另校验 " + "%d 项" % len(res["extra"])) if res.get("extra") else "",
         ) if x)
         self._step(f"完整性校验（{'内置 SHA-256' if source == 'native' else 'PS1 脚本'}）："
                    f"[OK] {res['ok_lines']} 项 / 异常 {res['bad_lines']} 项"
@@ -1624,6 +1790,18 @@ INTERNAL_GROUPS = {
 # （实测 germ_battleship_bismarck / jp_battleship_yamato 的 DamageParts 40 组里，
 #   armor=ship_RHA/ship_RGA 的才是真装甲带：citadel_armor / belt_armor_plates / turret_armor /
 #   gun_masks / hull_armor / superstructures / bulkheads / cover / hull_construction / bulges。）
+# P0-2（2.61.0.65 测试服潜艇/反潜上线后补）：整组舰船里全库统计过的「纯结构钢、无 RHA/RGA」
+# 组。582~782 艘舰船逐组扫出来的（armorClass/厚度分布见 work/_devprobe_groups.py）：
+#   depth_charges    527 艘 / 5315 件，全 ship_structural_steel 2mm   ← 新反潜系统，单艘最多 68 件
+#   torpedos         412 艘 / 1740 件，全 2mm（注意是 torpedos，旧的 "torpedoes" 是另一种拼写）
+#   mines            529 艘 /  947 件，全 2mm
+#   asw_mounts       326 艘 /  656 件，全 4mm（反潜炮架）
+#   explosives_mounts 201 艘 / 611 件，全 3~10mm
+#   pressure_hull/air_tanks/ballast_tanks/batteries/periscope/engines/transmissions
+#                    潜艇专用舱段，全 ship_structural_steel 4~26mm
+# 没有加进来的（保持显示，属实车/装甲语义，需要时玩家自己判断）：bulkheads（673 艘 5271 件、
+# 结构钢+木，旧注释里当装甲）、superstructures（670 艘、结构钢为主，少数 ship_RHA 13 件）、
+# cover / hull_construction（同上）。
 SHIP_INTERNAL_GROUPS = {
     "crew_compartments", "control_compartments",
     "ammo_storages_shells", "ammo_storages_charges", "ammo_storages_auxiliary",
@@ -1633,6 +1811,10 @@ SHIP_INTERNAL_GROUPS = {
     "turrets_main_caliber", "turrets_aux_caliber", "turrets_aa_caliber",
     "gun_main_caliber", "gun_aux_caliber", "gun_aa_caliber", "gun_barrels",
     "torpedoes",
+    # ---- 2.61.0.65 起：潜艇舱段 + 反潜/水雷舱段（全结构钢，见上面实测统计）
+    "torpedos", "mines", "depth_charges", "asw_mounts", "explosives_mounts",
+    "pressure_hull", "air_tanks", "ballast_tanks", "batteries", "periscope",
+    "engines", "transmissions",
 }
 
 # 非装甲件前缀：改了会污染 X 光显示/没有实际抗穿
@@ -1779,6 +1961,42 @@ GROUP_CN = {
     "mask": "炮盾",
     "gun_mask": "炮盾",
     "era": "爆炸反应装甲",
+    # ---- 舰船（2.61.0.65 潜艇/反潜上线后补；此前这些组在界面上只剩英文原名）
+    "control_compartments": "控制舱",
+    "superstructures": "上层建筑",
+    "pressure_hull": "耐压壳体",
+    "air_tanks": "高压气瓶",
+    "ballast_tanks": "压载水舱",
+    "batteries": "蓄电池组",
+    "periscope": "潜望镜",
+    "shafts": "传动轴",
+    "funnels": "烟囱",
+    "pumps": "水泵",
+    "radiolocation": "雷达设备",
+    "fire_control": "火控设备",
+    "steering_gear": "操舵装置",
+    "mines": "水雷舱",
+    "torpedos": "鱼雷舱",
+    "torpedo_tubes": "鱼雷发射管",
+    "depth_charges": "深弹架",
+    "asw_mounts": "反潜炮架",
+    "explosives_mounts": "爆破装置架",
+    "bulkheads": "舱壁",
+    "compartments": "舱室",
+    # 战列舰/重巡的真装甲带组（P0-3：2.62 新舰与现役战列舰一直显示英文原名）
+    "belt_armor_plates": "装甲带板",
+    "citadel_armor": "核心区装甲",
+    "citadel_armor_plates": "核心区装甲板",
+    "bulges": "防雷突出部",
+    "coal_bunkers": "煤舱",
+    "boiler_rooms": "锅炉舱",
+    "engine_rooms": "轮机舱",
+    "elevators": "升降机",
+    "aircrafts": "舰载机设施",
+    "ammo_first_stage": "弹药架（待发弹）",
+    "ammo_storages_shells": "弹药架（炮弹）",
+    "ammo_storages_charges": "弹药架（发射药）",
+    "ammo_storages_auxiliary": "弹药架（副炮）",
 }
 
 # 部件「在车上哪个位置」的提示（给用户看「具体对应车上哪」）
@@ -3029,6 +3247,7 @@ WEAPON_CATEGORY_CN = {
     "container": "挂载容器",
     "drop_tank": "副油箱",
     "torpedo": "鱼雷",
+    "depth_charge": "深弹",
     "countermeasure": "干扰物",
     "countermeasure_pod": "干扰物吊舱",
     "targeting_pod": "瞄准吊舱",
@@ -3131,7 +3350,8 @@ def guidance_kinds(gun, blk=""):
     return [k for k in GUIDANCE_ORDER if k in kinds]
 
 
-# 反潜深弹/深水炸弹/反潜刺猬弹：文件名（stem）里这些词 → 归「其他」，不当炸弹。
+# 反潜深弹/深水炸弹/反潜刺猬弹：文件名（stem）里这些词 → 独立分类 depth_charge（深弹），
+# 不当「炸弹」；全局弹药管理视图再由 server._bomb_category 按 isDepthCharge 并回铁炸弹。
 _DEPTH_CHARGE_WORDS = ("depth_charge", "hedgehog", "limbo", "erika", "_bas", "mbu",
                        "rbm", "rgb", "rku", "guiraud", "btg", "bb1", "bm1", "wbd",
                        "wbf", "wbg", "flower", "mk_vii")
@@ -3157,10 +3377,12 @@ def weapon_category(gun, blk=""):
     if ("countermeasure" in bl or "chaff" in bl or "flare" in bl) and "pod" in bl:
         return "countermeasure_pod"
     if "/bombguns/" in bl:
-        # 反潜深弹/深水炸弹 → 其他武器（不是炸弹）。
+        # 反潜深弹/深水炸弹/反潜刺猬弹 → 独立一类「深弹」（以前归 other，舰船武器页/弹药卡片
+        # 显示成「其他」，玩家看不出这是深弹）。注：全局弹药管理视图另有 _bomb_category()
+        # 按 isDepthCharge 把它们并回「铁炸弹」并打 depth 标记（那条是玩家要求的呈现方式）。
         stem = bl.rsplit("/", 1)[-1][:-4]
         if "depth_charge" in stem or any(k in stem for k in _DEPTH_CHARGE_WORDS):
-            return "other"
+            return "depth_charge"
         # SRBOC 等舰载诱饵发射系统 → 干扰物（不是炸弹）。
         if "srboc" in stem or "decoy" in stem:
             return "countermeasure"
@@ -4616,17 +4838,26 @@ def _backup_expected(backup_dir):
 def verify_backup(backup_dir):
     """校验备份能不能安全回滚：版本对得上 + 每个容器 sha256 与记录一致。
 
-    返回 {"ok": bool, "errors": [str], "checked": [名], "source": str}。
+    返回 {"ok": bool, "errors": [str], "checked": [名], "present": [名],
+          "missing": [名], "source": str}。
     任何不符都拒绝回滚（以前是拷完才报完整性异常，客户端已经坏了）。
+    missing = 备份里没有的容器（gui/game 本来就不在备份里；aces/char/lang 可能缺）。
     """
     bak = Path(backup_dir)
+    if not bak.is_dir():
+        return {"ok": False, "errors": ["备份目录不存在：%s" % bak], "checked": [],
+                "present": [], "missing": [], "source": "-"}
     exp = _backup_expected(bak)
     errs, checked = [], []
-    if not bak.is_dir():
-        return {"ok": False, "errors": ["备份目录不存在：%s" % bak], "checked": [], "source": "-"}
+    names = ("aces.vromfs.bin", "char.vromfs.bin", "lang.vromfs.bin",
+             "client-build.json", "unit-catalog.json")
+    present = [n for n in names if (bak / n).is_file()]
+    missing = [n for n in ("aces.vromfs.bin", "char.vromfs.bin", "lang.vromfs.bin")
+               if not (bak / n).is_file()]
+    common = {"present": present, "missing": missing}
     cur_ver = str(_manifest().get("clientVersion") or "")
     if exp is None:
-        return {"ok": False, "source": "-",
+        return {"ok": False, "source": "-", **common,
                 "errors": ["备份里没有 backup.json / client-build.json，无法校验（为了不写坏客户端，拒绝回滚）"],
                 "checked": []}
     if exp.get("clientVersion") and cur_ver and exp["clientVersion"] != cur_ver:
@@ -4648,7 +4879,191 @@ def verify_backup(backup_dir):
             errs.append("%s 摘要不符（备份里 %s…，记录 %s…）" % (name, got[:12], want[:12]))
         else:
             checked.append(name)
-    return {"ok": not errs, "errors": errs, "checked": checked, "source": exp.get("source", "-")}
+    return {"ok": not errs, "errors": errs, "checked": checked,
+            "source": exp.get("source", "-"), **common}
+
+
+# 回滚时清单里"必须按实际文件重算"的键（备份里没有 gui/game/可执行文件，
+# 整份回滚清单会让它们退回到备份时刻的旧哈希 → 启动器拒绝启动）
+_RESTORE_CONTAINER_KEYS = {"aces.vromfs.bin": "acesSHA256",
+                          "char.vromfs.bin": "charSHA256",
+                          "lang.vromfs.bin": "langSHA256"}
+
+
+def _manifest_after_restore(bak_manifest, restored_containers):
+    """按"备份清单为底 + 磁盘实际文件重算哈希"生成回滚后的 client-build.json。
+
+    为什么不能整份写回备份的 client-build.json（玩家报告 2026-12-06 第三节）：
+    备份只含被改过的容器（aces/char/lang），gui / game / aces.exe / cefprocess
+    从来不在备份里。原样写回旧清单，这几个键就成了备份时刻的旧哈希，与实际文件不符，
+    启动器 `tools\\Start-IsolatedProbe.ps1` 会直接拒绝启动
+    （`Unexpected independent resource archive: gui`，游戏打不开）。
+
+    返回 (新清单 dict, 重算明细 {键: 哈希})。
+    """
+    cur = _manifest()
+    src = bak_manifest if isinstance(bak_manifest, dict) and bak_manifest else cur
+    m = copy.deepcopy(src) if isinstance(src, dict) else {}
+    if not isinstance(m, dict):
+        m = {}
+    # 老备份可能没有 resourceBuild：沿用当前清单的（启动器 archive_config 要求这两个键）
+    if not isinstance(m.get("resourceBuild"), dict) and isinstance(cur.get("resourceBuild"), dict):
+        m["resourceBuild"] = copy.deepcopy(cur["resourceBuild"])
+    keep = {_RESTORE_CONTAINER_KEYS[n] for n in restored_containers
+            if n in _RESTORE_CONTAINER_KEYS}
+    recalc = {}
+    for key, label in INTEGRITY_ITEMS + NATIVE_EXTRA_ITEMS:
+        if not m.get(key) and key not in keep:
+            continue
+        p = GAME / label.replace("\\", "/")
+        if not p.is_file():
+            continue
+        try:
+            m[key] = _sha256_file(p)
+            recalc[key] = m[key]
+        except Exception:
+            continue
+    rb = m.get("resourceBuild")
+    if isinstance(rb, dict):
+        rel = str(rb.get("baseAcesArchive") or "").strip()
+        if not rel:
+            rel = "data/client-base/%s/aces.vromfs.bin" % (
+                str(m.get("clientVersion") or "").strip() or "2.61.0.11")
+            rb["baseAcesArchive"] = rel
+        bp = GAME / rel
+        if bp.is_file():
+            try:
+                rb["baseAcesSHA256"] = _sha256_file(bp)
+                recalc["resourceBuild.baseAcesSHA256"] = rb["baseAcesSHA256"]
+            except Exception:
+                pass
+    return m, recalc
+
+
+def _restore_rollback(safety, catalog, had_catalog):
+    """把 restore 中途失败的状态整单还原（用 safety 备份）。返回还原成功的文件名。"""
+    done = []
+    pairs = [("aces.vromfs.bin", ACES), ("char.vromfs.bin", CHAR),
+             ("lang.vromfs.bin", LANG), ("aces.base.vromfs.bin", BASE_ACES),
+             ("client-build.json", MANIFEST)]
+    for name, target in pairs:
+        src = Path(safety) / name
+        if not src.is_file():
+            continue
+        try:
+            stage_replace(target, src)
+            done.append(name)
+        except Exception:
+            pass
+    if had_catalog:
+        src = Path(safety) / "unit-catalog.json"
+        if src.is_file():
+            try:
+                stage_replace(catalog, src)
+                done.append("unit-catalog.json")
+            except Exception:
+                pass
+    return done
+
+
+def restore(backup_dir):
+    """把备份目录里的容器拷回客户端 + 恢复清单（回滚）。
+
+    顺序：校验备份（版本 + sha256）→ 扫描备份完整性（缺文件要明说）→ 备份"当前"状态
+    → 原子替换容器 → **清单按实际文件重算后再写**（不再整份写回旧清单）
+    → 内置 SHA-256 整单校验；不通过就**自动回滚整单**，绝不把客户端留在启动不了的状态。
+
+    返回 {"ok", "restored", "safety_backup", "verify", "integrity", "note",
+          "rolledBack", "error", "manifestRecalc"}。
+    """
+    bak = Path(backup_dir)
+    if not bak.is_dir():
+        raise FileNotFoundError(bak)
+    chk = verify_backup(bak)
+    if not chk["ok"]:
+        raise ValueError("备份校验不通过，拒绝回滚：" + "；".join(chk["errors"]))
+    containers = [(name, target) for name, target in
+                  (("aces.vromfs.bin", ACES), ("char.vromfs.bin", CHAR),
+                   ("lang.vromfs.bin", LANG)) if (bak / name).is_file()]
+    man_src = bak / "client-build.json"
+    cat_src = bak / "unit-catalog.json"
+    has_man, has_cat = man_src.is_file(), cat_src.is_file()
+    if not containers and not has_cat:
+        # 只有清单的备份：只回滚清单而不回滚任何文件 = 必坏
+        raise ValueError("备份里没有任何可恢复的文件（缺 aces/char/lang 与 unit-catalog.json），"
+                         "只回滚 client-build.json 会把客户端留在不可启动状态，已拒绝")
+    catalog = GAME / "data/unit-catalog.json"
+    safety = GAME / f"work/_before-restore-{time.strftime('%Y%m%d-%H%M%S')}"
+    safety.mkdir(parents=True, exist_ok=True)
+    # 注意：ACES 与 BASE_ACES 同名（aces.vromfs.bin），base 那份必须换个名存，
+    # 否则两份互相覆盖，回滚时就还原不回去了。
+    for p in (ACES, CHAR, LANG, MANIFEST):
+        if p.exists():
+            shutil.copy2(p, safety / p.name)
+    if BASE_ACES.is_file():
+        shutil.copy2(BASE_ACES, safety / "aces.base.vromfs.bin")
+    if catalog.exists():
+        shutil.copy2(catalog, safety / catalog.name)
+    note = ("已恢复 " + "、".join([n for n, _ in containers] +
+                                  (["unit-catalog.json"] if has_cat else [])) +
+            "；清单里其余项（gui/game/可执行文件等未恢复的文件）的哈希按磁盘实际文件重算")
+    if chk.get("missing"):
+        note += "；备份里没有这些文件，保持当前内容不覆盖：" + "、".join(chk["missing"])
+
+    done, integ = [], None
+    try:
+        wd = work_dir("restore")
+        for name, target in containers:
+            stage_replace(target, bak / name)
+            if name == "aces.vromfs.bin" and BASE_ACES.parent.exists():
+                # aces 回滚到 base 时也要写「洁净基准包」：备份里存的是 client aces
+                # （含 Mod 运行时覆盖成员），直接写进 base 会再次污染 pinned base。
+                base_tmp = wd / "restore.aces.base.next"
+                dropped, _ = clean_container_to(bak / name, base_tmp, mode="base")
+                stage_replace(BASE_ACES, base_tmp)
+                if dropped:
+                    note += "；base 洁净包已剔除 %d 个 Mod 覆盖/测试成员" % len(dropped)
+            done.append(name)
+        if has_cat:
+            stage_replace(catalog, cat_src)
+            done.append("unit-catalog.json")
+        # 清单：以备份清单为底，但所有被校验文件的哈希按磁盘实际文件重算
+        bak_manifest = None
+        if has_man:
+            try:
+                bak_manifest = json.loads(man_src.read_text(encoding="utf-8-sig"))
+            except Exception:
+                bak_manifest = None
+        new_m, recalc = _manifest_after_restore(
+            bak_manifest, [n for n in done if n.endswith(".vromfs.bin")])
+        tmp = MANIFEST.with_suffix(".tmp")
+        tmp.write_text(json.dumps(new_m, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp, MANIFEST)
+        done.append("client-build.json")
+        # 门禁：用内置 SHA-256（不依赖 PowerShell / 游戏自带脚本）整单校验
+        log = wd / "integrity.log"
+        text = native_integrity_text(new_m)
+        try:
+            log.write_text(text, encoding="utf-8-sig")
+        except Exception:
+            pass
+        integ = parse_integrity_log(text, new_m)
+        integ["source"] = "native"
+        integ["log"] = str(log)
+        integ["text"] = text
+        if not integ["ok"]:
+            raise RuntimeError(integrity_error(integ))
+    except Exception as e:
+        restored_back = _restore_rollback(safety, catalog, catalog.exists())
+        return {"ok": False, "rolledBack": True, "restored": done,
+                "safety_backup": str(safety), "verify": chk, "integrity": integ,
+                "note": note, "manifestRecalc": {},
+                "error": "%s —— 已自动回滚整单（%s 已还原），客户端保持恢复前状态"
+                         % (e, "、".join(restored_back) or "无")}
+    return {"ok": bool(integ and integ["ok"]), "restored": done,
+            "safety_backup": str(safety), "verify": chk, "integrity": integ,
+            "note": note,
+            "manifestRecalc": {k: (v or "")[:12] + "…" for k, v in recalc.items()}}
 
 
 def backups(limit=40):
@@ -4671,52 +5086,6 @@ def backups(limit=40):
                       "has_catalog": "unit-catalog.json" in files})
     items.sort(key=lambda x: x["time"], reverse=True)
     return items[:limit]
-
-
-def restore(backup_dir):
-    """把备份目录里的容器拷回客户端 + 恢复清单（回滚）。
-
-    顺序：校验备份（版本 + sha256，P0-5）→ 备份"当前"状态 → 原子替换容器
-    （stage_replace，中途被杀不会留半截）→ 恢复 client-build.json → 七项完整性。
-    """
-    bak = Path(backup_dir)
-    if not bak.is_dir():
-        raise FileNotFoundError(bak)
-    chk = verify_backup(bak)
-    if not chk["ok"]:
-        raise ValueError("备份校验不通过，拒绝回滚：" + "；".join(chk["errors"]))
-    safety = GAME / f"work/_before-restore-{time.strftime('%Y%m%d-%H%M%S')}"
-    safety.mkdir(parents=True, exist_ok=True)
-    for p in (ACES, CHAR, LANG, MANIFEST):
-        if p.exists():
-            shutil.copy2(p, safety / p.name)
-    catalog = GAME / "data/unit-catalog.json"
-    if catalog.exists():
-        shutil.copy2(catalog, safety / catalog.name)
-    done = []
-    for name, target in (("aces.vromfs.bin", ACES), ("char.vromfs.bin", CHAR),
-                         ("lang.vromfs.bin", LANG)):
-        src = bak / name
-        if not src.is_file():
-            continue
-        stage_replace(target, src)
-        if name == "aces.vromfs.bin" and BASE_ACES.parent.exists():
-            stage_replace(BASE_ACES, src)
-        done.append(name)
-    man = bak / "client-build.json"
-    if man.is_file():
-        stage_replace(MANIFEST, man)
-        done.append("client-build.json")
-    cat = bak / "unit-catalog.json"
-    if cat.is_file():
-        if catalog.parent.exists():
-            stage_replace(catalog, cat)
-        done.append("unit-catalog.json")
-    inst = Installer([], tag="restore")
-    wd = work_dir("restore")
-    integ = inst._integrity(wd)
-    return {"ok": bool(integ and integ["ok"]), "restored": done,
-            "safety_backup": str(safety), "verify": chk, "integrity": integ}
 
 
 # ------------------------------------------------------------------ 旧接口兼容
@@ -4890,8 +5259,9 @@ def main(argv):
         rep = restore(argv[2])
         print(json.dumps({k: v for k, v in rep.items() if k != "integrity"},
                          ensure_ascii=False, indent=2))
-        print(f"完整性 [OK] {rep['integrity']['ok_lines']} 项 / 异常 {rep['integrity']['bad_lines']} 项")
-        print(rep["integrity"]["text"][-800:])
+        integ = rep.get("integrity") or {}
+        print(f"完整性 [OK] {integ.get('ok_lines', '?')} 项 / 异常 {integ.get('bad_lines', '?')} 项")
+        print((integ.get("text") or "")[-800:])
         return 0 if rep["ok"] else 1
     print("未知命令:", cmd)
     return 1

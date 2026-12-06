@@ -389,6 +389,19 @@ tr.hide{display:none}
 .kv input{width:100%}
 .kv select{width:100%;min-width:0}
 .kv>div{min-width:0}
+/* 数值微调（0.01% / 0.1% / 1% 百分比步长）+ Delta 差值（原值 → 新值 (变化%)） */
+.kv .numx{display:flex;align-items:center;gap:3px;margin-top:2px;font-size:10px;line-height:1.2;
+  color:var(--dim);flex-wrap:wrap}
+.kv .numx button{flex:none;border:1px solid var(--line);background:var(--card2);color:var(--txt);
+  border-radius:5px;padding:0 5px;font-size:10px;line-height:15px;cursor:pointer;min-width:16px}
+.kv .numx button:hover{border-color:var(--acc);color:var(--acc)}
+.kv .numx select{flex:none;width:auto;min-width:52px;font-size:10px;padding:0 2px;height:17px;line-height:15px}
+.kv .numx-delta{margin-left:2px;font-variant-numeric:tabular-nums;white-space:nowrap;display:none;
+  padding:0 5px;border-radius:6px;font-size:10px;background:var(--color-status-warning-bg);
+  color:var(--color-status-warning)}
+.kv .numx-delta.on{display:inline-block}
+.kv .numx-delta.up{background:var(--color-status-success-bg);color:var(--color-status-success)}
+.kv .numx-delta.down{background:var(--color-status-warning-bg);color:var(--color-status-warning)}
 /* 弹种编辑器里的字段：列更宽、允许换行，避免标签/下拉互相压叠 */
 .seg-fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px 16px;margin:6px 0}
 .seg-fields>div{min-width:0}
@@ -904,6 +917,35 @@ td input:not([data-f="class"]):not([data-f="name"]){text-align:right}
 .cmp-bar input[type=text]{flex:1 1 260px;min-width:180px}
 .cmp-bar input[type=range]{flex:0 0 220px;width:220px;padding:0;border:0;background:transparent;
   accent-color:var(--color-brand-primary);height:18px}
+/* 距离 / 入射角：常驻顶部（滚动图表时也能随手调），两项同一行省空间 */
+.cmp-sticky{position:sticky;top:0;z-index:30;display:flex;gap:var(--sp-6);flex-wrap:wrap;align-items:center;
+  margin:0 0 var(--sp-4);padding:6px 0 8px;background:var(--color-bg-surface);
+  border-bottom:1px solid var(--color-border-subtle);box-shadow:0 6px 14px -14px rgba(0,0,0,.5)}
+.cmp-sticky .cmp-bar{flex:1 1 480px;min-width:320px;margin:0!important;flex-wrap:nowrap;gap:10px;
+  border-top:0!important;padding-top:0!important}
+.cmp-sticky .cmp-bar .hint{display:none}
+.cmp-sticky .cmp-bar input[type=range]{flex:1 1 160px;width:auto;min-width:110px;max-width:320px}
+.cmp-sticky .cmp-bar input[type=number]{flex:0 0 86px;width:86px;padding:3px 6px;font-size:12px}
+.cmp-sticky .cmp-bar b{font-size:12.5px;white-space:nowrap}
+/* 3D 曲面：鼠标悬停读数 */
+.cmp-surf3d{position:relative}
+.cmp-surf3d svg{cursor:crosshair}
+.cmp-surf3d .cmp-surf3d-tip{position:absolute;z-index:5;pointer-events:none;display:none;
+  max-width:260px;padding:6px 9px;border-radius:7px;border:1px solid var(--color-border-default);
+  background:var(--color-bg-surface);color:var(--color-text-primary);font-size:11.5px;line-height:1.5;
+  box-shadow:0 6px 18px rgba(0,0,0,.25)}
+.cmp-surf3d .cmp-surf3d-tip b{color:var(--color-brand-primary)}
+/* 普通折线 / K 线：鼠标悬停读数 */
+.cmp-chart{position:relative}
+.cmp-chart svg{cursor:crosshair}
+.cmp-chart .cmp-chart-tip{position:absolute;z-index:5;pointer-events:none;display:none;
+  max-width:280px;padding:6px 9px;border-radius:7px;border:1px solid var(--color-border-default);
+  background:var(--color-bg-surface);color:var(--color-text-primary);font-size:11.5px;line-height:1.5;
+  box-shadow:0 6px 18px rgba(0,0,0,.25)}
+.cmp-chart .cmp-chart-tip b{color:var(--color-brand-primary)}
+/* 曲面图轴自由范围（距离 / 角度上限） */
+.cmp-axctl{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:var(--dim)}
+.cmp-axctl input[type=number]{width:72px;padding:2px 5px;font-size:11.5px}
 .cmp-cand{max-height:238px;overflow:auto;border:1px solid var(--line);border-radius:var(--radius-md);
   background:var(--card2);padding:var(--sp-2) var(--sp-3)}
 .cmp-pick{display:flex;gap:var(--sp-4);align-items:center;flex-wrap:wrap;padding:3px 2px;
@@ -950,9 +992,23 @@ td input:not([data-f="class"]):not([data-f="name"]){text-align:right}
 .cmp-sect svg{display:block;width:100%;height:auto;color:var(--color-text-primary)}
 .cmp-note{color:var(--dim);font-size:11.5px;margin-top:var(--sp-3);line-height:1.6}
 .cmp-surf-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:var(--sp-4)}
+/* 叠加图占两列（与两发对比的宽度一致）；窗口很窄时退成一列 */
+.cmp-surf-wide{grid-column:span 2}
+@media (max-width:760px){.cmp-surf-wide{grid-column:1/-1}}
 .cmp-surf{border:1px solid var(--color-border-subtle);border-radius:8px;padding:var(--sp-3) var(--sp-4);
   background:var(--card)}
-.cmp-surf-t{font-size:11.5px;font-weight:600;margin-bottom:2px;color:var(--color-text-primary)}
+.cmp-surf-t{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;margin-bottom:2px;color:var(--color-text-primary)}
+.cmp-surf-t .sp{flex:1}
+/* 3D 图「放大」独立大窗口 */
+.cmp-big-mask{position:fixed;inset:0;z-index:120;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;padding:20px}
+.cmp-big-mask[hidden]{display:none!important}
+.cmp-big-dlg{width:min(96vw,1220px);max-height:94vh;overflow:auto;background:var(--color-bg-surface);
+  border:1px solid var(--color-border-default);border-radius:12px;box-shadow:0 24px 70px rgba(0,0,0,.5)}
+.cmp-big-head{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);
+  position:sticky;top:0;background:var(--color-bg-surface);z-index:2}
+.cmp-big-head b{font-size:13px}
+.cmp-big-head .sp{flex:1}
+.cmp-big-body{padding:10px 14px 16px}
 .cmp-surf svg{display:block;width:100%;height:auto}
 .cmp-hm-na{color:var(--dim);font-size:11.5px;padding:var(--sp-4) 2px}
 /* ===== 对比器第 1 步：国家卡片（国旗为主视觉 + 国名 + 载具数）===== */
@@ -1274,7 +1330,7 @@ html.dark .ammo-card:hover{background:var(--color-bg-surface)}
 </head>
 <body>
 <script>
-window.__WTV='v3.5.7';
+window.__WTV='v3.6.1';
 /* 把 JS 报错直接显示在页面上（排查用，不影响正常使用） */
 (function(){
   function show(msg){
@@ -1299,7 +1355,7 @@ window.__WTV='v3.5.7';
   <!-- ===== 第一行：浏览区（品牌 | 浏览 | 工具 | 声明）===== -->
   <div class="hdr-row hdr-main" role="group" aria-label="顶栏浏览区">
     <div class="hdr-grp">
-      <h1>WT 改模工具 <span class="badge">v3.5.7</span></h1>
+      <h1>WT 改模工具 <span class="badge">v3.6.1</span></h1>
       <span id="st" class="badge warn">连接中…</span>
       <span id="cnt" class="badge"></span>
     </div>
@@ -1423,6 +1479,10 @@ window.__WTV='v3.5.7';
 <script>
 /* ==================================================================== 工具 */
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+/* 异步回填前先确认节点还在：弹窗可能在请求返回前被关掉/换成别的弹窗，
+   直接 el.innerHTML=… 会抛「Cannot set properties of null」把整段渲染中断（玩家报的 bug）。 */
+const setHtml=(sel,html)=>{const el=(typeof sel==='string')?$(sel):sel; if(el) el.innerHTML=html; return !!el;};
+const setText=(sel,text)=>{const el=(typeof sel==='string')?$(sel):sel; if(el) el.textContent=text; return !!el;};
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const num=v=>{
   if(v===null||v===undefined||v==='') return '';
@@ -2640,7 +2700,7 @@ async function renderAmmoCatalog(){
   for(const g of (lib.groups||[])) html+=renderGroup(g,0);
   box.innerHTML=(MOD_ONLY?'':`<div class="card" style="margin-top:14px"><h3>全局弹药管理 <span class="sub">按武器类型 · 当量排序 · 点卡片展开编辑</span>
       <span class="sp"></span><span class="tag">共 ${lib.total} 种</span>
-      <button type="button" class="sm" id="btnCmpAmmo" title="只读：选 2~4 发弹药并排对比弹道 / 穿深 / 装药，可拖入射角；正好 2 发时出 K 线图。不会修改任何游戏数据">弹道对比器</button></h3>
+      <button type="button" class="sm" id="btnCmpAmmo" title="只读：选 2~4 发弹药并排对比弹道 / 穿深 / 装药，可拖入射角；正好 2 发时出柱状对比。不会修改任何游戏数据">弹道对比器</button></h3>
     <div class="alert info">大类按 <code>weapon_category</code> 分类（炸弹 → 铁炸弹/制导炸弹 → 空空导弹 → 空地导弹 → 反坦克导弹 → 火箭 → 鱼雷 → 吊舱）；炸弹目录顶部可再按<b>铁炸弹 / 制导炸弹 / 集束弹 / 火箭助推 / 核弹 / 深水炸弹</b>筛选；<b>不分国别</b>，每类一张卡片。火箭/炸弹按<b>当量</b>排序。
       点卡片展开编辑（复用导弹/炸弹编辑器），每条可点<b>「＋子弹药」</b>复制生成变体。改完点右上角「保存并安装到游戏」。</div></div>`)+(MOD_ONLY?'':nav)+(html||(MOD_ONLY?'<div class="hint" style="padding:10px">还没有自制武器。点上面的「＋ 自制武器」创建一个。</div>':'<div class="hint" style="padding:10px">没有匹配的弹药</div>'));
   bindAmmoCatalog();
@@ -2925,7 +2985,7 @@ async function flushAmmoEdits(){
 }
 
 /* ==================================================================== 弹药 / 弹道对比器（只读）
- * 用户需求：把 2~4 发弹药的弹道/穿深并排对比（不改任何数据），能拖入射角；正好 2 发时出 K 线图。
+ * 用户需求：把 2~4 发弹药的弹道/穿深并排对比（不改任何数据），能拖入射角；正好 2 发时出柱状对比。
  * 数据来源全是 GET（只读）：
  *   /api/ammo-library       → 全局炮弹（炮文件按 bulletType 归类：口径/弹重/初速/装药）
  *   /api/ammo-catalog       → 导弹/炸弹/火箭/鱼雷/吊舱（国别、dragCx、装药）
@@ -2933,8 +2993,13 @@ async function flushAmmoEdits(){
  * 本区块绝不调 /api/save、不产生任何 change kind、不写 aces —— 纯查询。 */
 let CMP_LIB=null;                 // /api/ammo-library 缓存（炮弹全集）
 let CMP_POOL=[];                  // 可选弹药池（炮弹 + 目录弹药）
+let CMP_CHARTS=[];                // 本次渲染的折线图数据（悬停读数用，renderCmpBody 每次重建）
+let CMP_LINEDIFFS=[];             // 本次渲染的折线差值图数据
+let CMP_SLOPE=null;             // /api/slope-effect 游戏斜穿表
+let CMP_DIFF_ON={};               // 折线图「显示差值 A−B」勾选状态（按图标题持久）
+let CMP_KLINE=null;               // 本次渲染的 K 线数据（A/B/距离/系数）
 const CMP_MAX=4;
-let CMP={sel:[],angle:0,q:'',dist:0,recs:new Map(),loading:new Set(),penMixed:false,surf3d:false,kline:true,
+let CMP={sel:[],angle:0,q:'',dist:0,recs:new Map(),loading:new Set(),penMixed:false,surfMode:'3d',gridN:13,barW:4,yaw3d:null,targetArmor:100,kline:true,
   step:'country',ccode:'',ccn:'',vq:'',vkind:'all',vsort:'rank',vlimit:48,
   unit:null,unitFilter:null,unitAll:false};
 const CMP_DIST_CAP=10000;         // 距离滑块上限（m）：再远 hitpower 也只有 10km 档
@@ -3137,15 +3202,34 @@ function cmpCandList(){
   // 第 3 步若已选定载具：默认只列该车弹药（/api/ammo/<unit> 反查；拿不到或不匹配就不过滤）
   const uf=(CMP.unitFilter&&!CMP.unitAll)?CMP.unitFilter:null;
   const out=[];
-  for(const e of CMP_POOL){
-    if(uf && uf.hit && !uf.hit.has(e.key)) continue;   // 该车实际能用的弹药（含「弹名+口径」认领）
-    if(terms.length){
-      const hay=(e.label+' '+e.name+' '+e.bulletType+' '+e.country+' '+(e.subCn||'')+' '+
-        (e.groupCn||'')+' '+(e.belt||'')+' '+(e.blk||'')).toLowerCase();
-      if(!terms.every(t=>hay.indexOf(t)>=0)) continue;
+  const seenId=new Set();                 // 该车弹药视图去重：同一种弹在多条弹链/多个弹位里重复出现时只出一条
+  const kk=e=>String(e.blk||'').toLowerCase()+'|'+String(e.belt==null?'<default>':e.belt)+'|'+String(e.index==null?0:e.index);
+  // 该车自己的炮文件精确命中优先（同一种弹可能也在别的炮文件里按弹名+口径被认领；
+  // 直接选到别的炮文件会让 /api/ammo-detail 读错 blk），第二轮才放「弹名+口径」认领项。
+  const passes=(uf&&uf.hit&&uf.keys)?[true,false]:[false];
+  const hitTerms=e=>{
+    if(!terms.length) return true;
+    const hay=(e.label+' '+e.name+' '+e.bulletType+' '+e.country+' '+(e.subCn||'')+' '+
+      (e.groupCn||'')+' '+(e.belt||'')+' '+(e.blk||'')).toLowerCase();
+    return terms.every(t=>hay.indexOf(t)>=0);
+  };
+  for(const exactPass of passes){
+    for(const e of CMP_POOL){
+      if(uf && uf.hit && !uf.hit.has(e.key)) continue;   // 该车实际能用的弹药（含「弹名+口径」认领）
+      if(uf && uf.hit && uf.keys){
+        const exact=(e.type!=='catalog') && uf.keys.has(kk(e));
+        if(exact!==exactPass) continue;
+      }
+      if(uf && uf.hit){
+        const id=(e.type==='catalog') ? ('c:'+e.key)
+          : ('s:'+String(e.name||'')+'|'+String(e.caliber==null?'':e.caliber)+'|'+String(e.bulletType||''));
+        if(seenId.has(id)) continue;
+        seenId.add(id);
+      }
+      if(!hitTerms(e)) continue;
+      out.push(e);
+      if(out.length>=80) return out;   // 只渲染前 80 条，继续输入缩小范围
     }
-    out.push(e);
-    if(out.length>=80) break;          // 只渲染前 80 条，继续输入缩小范围
   }
   return out;
 }
@@ -3207,19 +3291,26 @@ function renderCmpSel(){
   if(cnt) cnt.textContent='已选 '+CMP.sel.length+'/'+CMP_MAX;
 }
 function cmpAngleBar(){
-  return '<div class="cmp-bar">'+
-    '<b style="font-size:12.5px">入射角</b>'+
-    '<input type="range" id="cmp_ang" min="0" max="90" step="1" value="'+CMP.angle+'" aria-label="入射角（度）">'+
+  return '<div class="cmp-bar cmp-ctl">'+
+    '<b style="font-size:12.5px" title="着角从法线算；斜穿按游戏 slope_effect 表（有目标厚度）">入射角</b>'+
+    '<input type="range" id="cmp_ang" min="0" max="90" step="0.5" value="'+CMP.angle+'" aria-label="入射角（度）">'+
+    '<input type="number" id="cmp_angn" min="0" max="90" step="0.5" value="'+CMP.angle+'" aria-label="入射角（可直接输入，0~90 度）" title="可直接输入任意角度（0~90°，支持小数）">'+
     '<b id="cmp_angv" style="font-size:13px;color:var(--acc);min-width:36px;display:inline-block">'+CMP.angle+'°</b>'+
-    '<span class="hint" style="font-size:11.5px">等效穿深 ≈ 标称穿深 × cos(入射角)，几何近似（游戏内各弹种还有自己的角度归一化）</span>'+
+    '<span style="width:1px;height:18px;background:var(--line);margin:0 4px"></span>'+
+    '<b style="font-size:12.5px" title="目标 RHA 厚度：决定口径/厚度比 x；斜穿/转正表按它取">目标装甲</b>'+
+    '<input type="number" id="cmp_armor" min="10" max="500" step="5" value="'+(cmpNum(CMP.targetArmor)||100)+'" aria-label="目标装甲厚度（毫米）" title="目标装甲 RHA 厚度（10~500mm），自调；x=口径/厚度">'+
+    '<span style="font-size:11.5px;color:var(--dim)">mm</span>'+
+    '<span class="hint" style="font-size:11.5px">斜穿走游戏 <b>slope_effect</b> 表（没有该表的弹回退 cos）；目标厚度决定口径/厚度比</span>'+
     '</div>';
 }
 /* 距离滑块（0 ~ 该组弹药的最大有效距离）：驱动「当前距离」穿深、角度折线、K 线柱高。
- * 初始上限先给 10000，选中弹药后由 syncCmpDistUI() 改成这组弹药的实际最远距离。 */
+ * 初始上限先给 10000，选中弹药后由 syncCmpDistUI() 改成这组弹药的实际最远距离；
+ * 右边的数字框可直接输入任意距离（滑块按 25m 步进只是方便拖）。 */
 function cmpDistBar(){
-  return '<div class="cmp-bar" style="margin-top:8px;border-top:1px solid var(--line);padding-top:8px">'+
-    '<b style="font-size:12.5px">距离</b>'+
-    '<input type="range" id="cmp_dist" min="0" max="'+CMP_DIST_CAP+'" step="25" value="'+Math.round(CMP.dist||0)+'" aria-label="交战距离（米）">'+
+  return '<div class="cmp-bar cmp-ctl" style="margin-top:8px;border-top:1px solid var(--line);padding-top:8px">'+
+    '<b style="font-size:12.5px" title="按每发弹的 hitpower 命中威力系数沿距离折减">距离</b>'+
+    '<input type="range" id="cmp_dist" min="0" max="'+CMP_DIST_CAP+'" step="10" value="'+Math.round(CMP.dist||0)+'" aria-label="交战距离（米）">'+
+    '<input type="number" id="cmp_distn" min="0" max="'+CMP_DIST_CAP+'" step="10" value="'+Math.round(CMP.dist||0)+'" aria-label="交战距离（可直接输入，米）" title="可直接输入任意距离（0~'+CMP_DIST_CAP+' m）">'+
     '<b id="cmp_distv" style="font-size:13px;color:var(--acc);min-width:56px;display:inline-block">'+Math.round(CMP.dist||0)+' m</b>'+
     '<span class="hint" style="font-size:11.5px">按每发弹的 hitpower 命中威力系数沿距离折减（0m = 标称穿深；没有 hitpower 的弹按不衰减处理并标注）</span>'+
     '</div>';
@@ -3231,6 +3322,8 @@ function syncCmpDistUI(dmax){
     el.max=String(dmax);
     el.value=String(Math.round(CMP.dist));
   }
+  const num=$('#cmp_distn');
+  if(num){ num.max=String(dmax); num.value=String(Math.round(CMP.dist)); }
   const lbl=$('#cmp_distv');
   if(lbl) lbl.textContent=Math.round(CMP.dist)+' m';
 }
@@ -3314,13 +3407,13 @@ function delCmpSel(key){
  * 距离滑块会重画整块（图表都跟距离有关），所以这里只需读已经写进 td 的 base/coef。 */
 function updateCmpAngle(){
   const cells=$$('#tabbox td[data-cmp-base]');
-  const cos=Math.cos(CMP.angle*Math.PI/180);
   let max=null;
   cells.forEach(td=>{
     const base=cmpNum(td.dataset.cmpBase);
     if(base==null) return;
     const coef=td.dataset.cmpCoef!=null?cmpNum(td.dataset.cmpCoef):1;
-    const v=base*(coef==null?1:coef)*cos;
+    const rec=CMP.recs.get(td.dataset.cmpKey);
+    const v=cmpPenAt(rec,base*(coef==null?1:coef),CMP.angle);
     td.dataset.cmpVal=String(v);
     td.textContent=cmpN(v,1);
     if(max==null||v>max) max=v;
@@ -3331,6 +3424,7 @@ function updateCmpAngle(){
     td.classList.toggle('cmp-max',!mixed&&max!=null&&v!=null&&Math.abs(v-max)<1e-9);
   });
   const lbl=$('#cmp_angv'); if(lbl) lbl.textContent=CMP.angle+'°';
+  const num=$('#cmp_angn'); if(num) num.value=String(CMP.angle);
   const row=$('#cmp_angrow');
   if(row) row.textContent='等效穿深（'+Math.round(CMP.dist)+'m · '+CMP.angle+'°）';
 }
@@ -3362,7 +3456,7 @@ function cmpTextRow(label,list){
 }
 /* K 线图（纯 SVG，无第三方库）：横轴入射角 0~90°（每 10° 一组），纵轴参考穿深；
  * 每组两根柱（左=A 蓝 / 右=B 橙），更高的那根上方标 ▲。
- * 用户要求：区块**常驻**，区块里有「显示 K 线图」勾选框（默认勾上）；
+ * 用户要求：区块**常驻**，区块里有「显示柱状对比」勾选框（默认勾上）；
  * 只有正好 2 发时才画图，其它情况在区块里给提示，不报错、不留空白。
  * 下面 cmpKlineBody() 只画图与说明，cmpKlineSection() 负责外框 + 勾选框 + 门槛提示。 */
 /* 纵轴上限取「好看」的整刻度（4 等分），免得出现 0/237/475/712 这种怪刻度 */
@@ -3377,7 +3471,72 @@ function cmpNiceMax(v){
   }
   return step*4;
 }
-/* K 线图区块（常驻）：勾选框 + 条件提示 + 图 */
+/* 柱状对比区块（常驻）：勾选框 + 条件提示 + 图 */
+
+/* ---------- 转正 / 斜穿：游戏 slope_effect 表 ----------
+ * 表角是相对装甲表面的角度（0°=掠射、90°=垂直），着角 θ = 90° − 表角；
+ * x = 弹体口径(mm) / 目标 RHA 厚度(mm)，clamp 0.5~2.5；x>=7 过穿 M=1。
+ * M = 装甲厚度倍率；θ_eff = acos(1/M)；Δθ = θ−θ_eff；k = (1/M)/cosθ。 */
+async function ensureCmpSlope(){
+  if(CMP_SLOPE) return;
+  try{
+    const j=await api('/api/slope-effect');
+    if(j && j.ok && j.presets) CMP_SLOPE=j;
+  }catch(e){ /* 老服务没有这个接口 → 回退 cos */ }
+}
+function cmpSlopePreset(rec){ return (rec&&rec.proj&&rec.proj.slopeEffectPreset)||''; }
+function cmpSlopeGroups(preset){ return (CMP_SLOPE&&CMP_SLOPE.presets)?CMP_SLOPE.presets[preset]:null; }
+function cmpSlopeM(rec,thetaDeg){
+  const groups=cmpSlopeGroups(cmpSlopePreset(rec));
+  if(!groups||!groups.length) return null;
+  const th=Math.max(0,Math.min(90,cmpNum(thetaDeg)||0));
+  const surf=90-th;
+  const armor=Math.max(1,cmpNum(CMP.targetArmor)||100);
+  const cal=(cmpNum(rec&&rec.caliber)||0)*1000;
+  if(!(cal>0)) return null;
+  let x=cal/armor;
+  if(x>=7) return 1;                         // 过穿
+  x=Math.max(0.5,Math.min(2.5,x));
+  const at=pts=>{
+    if(!pts||!pts.length) return null;
+    if(surf<=pts[0][0]) return pts[0][1];
+    if(surf>=pts[pts.length-1][0]) return pts[pts.length-1][1];
+    for(let i=1;i<pts.length;i++){
+      const a0=pts[i-1], a1=pts[i];
+      if(surf<=a1[0]){
+        const f=(surf-a0[0])/((a1[0]-a0[0])||1);
+        return a0[1]+(a1[1]-a0[1])*f;
+      }
+    }
+    return pts[pts.length-1][1];
+  };
+  if(x<=groups[0].x) return at(groups[0].points);
+  if(x>=groups[groups.length-1].x) return at(groups[groups.length-1].points);
+  for(let i=1;i<groups.length;i++){
+    const g0=groups[i-1], g1=groups[i];
+    if(x<=g1.x){
+      const f=(x-g0.x)/((g1.x-g0.x)||1);
+      const m0=at(g0.points), m1=at(g1.points);
+      return m0+(m1-m0)*f;
+    }
+  }
+  return at(groups[groups.length-1].points);
+}
+function cmpSlopeModel(rec,thetaDeg){
+  const M=cmpSlopeM(rec,thetaDeg);
+  if(!(M>0)) return null;
+  const th=Math.max(0,Math.min(90,cmpNum(thetaDeg)||0));
+  const eff=Math.acos(Math.min(1,1/M))*180/Math.PI;
+  return {M,eff,delta:th-eff,k:(1/M)/Math.max(1e-9,Math.cos(th*Math.PI/180)),
+          preset:cmpSlopePreset(rec)};
+}
+/* 某个记录在着角 θ 下的穿深（游戏表 M）；没有 slopeEffectPreset 时回退纯几何 cos */
+function cmpPenAt(rec,basePen,thetaDeg){
+  const m=cmpSlopeModel(rec,thetaDeg);
+  if(m&&m.M>0) return basePen/m.M;
+  return basePen*Math.cos((cmpNum(thetaDeg)||0)*Math.PI/180);
+}
+
 function cmpKlineSection(cols,dist){
   const two=(cols||[]).length===2;
   const on=!!CMP.kline;
@@ -3385,17 +3544,17 @@ function cmpKlineSection(cols,dist){
   if(!two){
     body='<div class="cmp-note">只有两种炮弹对比时可用（当前 '+(cols||[]).length+' 发）。'+
       '再多选/少选都会切到对比表，那里照样能看穿深。'+
-      (on?'':' 另外「显示 K 线图」现在是关闭状态。')+'</div>';
+      (on?'':' 另外「显示柱状对比」现在是关闭状态。')+'</div>';
   }else if(!on){
-    body='<div class="cmp-note">已关闭「显示 K 线图」——勾上右上角的复选框即可画图（其余图表不受影响）。</div>';
+    body='<div class="cmp-note">已关闭「显示柱状对比」——勾上右上角的复选框即可画图（其余图表不受影响）。</div>';
   }else{
     body=cmpKlineBody(cols[0],cols[1],dist);
   }
-  return '<div class="cmp-sect"><h4>K 线图（入射角） <span class="sub">'+
-    ((two&&on)?('当前距离 '+Math.round(dist)+' m · 每 10° 一组'):'两种炮弹对比时可用')+
+  return '<div class="cmp-sect"><h4>柱状对比 · 差值（入射角） <span class="sub">'+
+    ((two&&on)?('当前距离 '+Math.round(dist)+' m · 每 10° 一组 · 下附 A − B 差值曲线'):'两种炮弹对比时可用')+
     '</span><span class="sp"></span>'+
-    '<label class="cmp-kl" title="勾选后，正好选 2 发对比时才画 K 线图"><input type="checkbox" data-cmp-kl="1"'+
-    (on?' checked':'')+'> 显示 K 线图</label></h4>'+body+'</div>';
+    '<label class="cmp-kl" title="勾选后，正好选 2 发对比时才画柱状对比"><input type="checkbox" data-cmp-kl="1"'+
+    (on?' checked':'')+'> 显示柱状对比</label></h4>'+body+'</div>';
 }
 function cmpKlineBody(a,b,dist){
   const pa0=cmpPen(a),pb0=cmpPen(b);
@@ -3408,7 +3567,7 @@ function cmpKlineBody(a,b,dist){
   if(!pa||!pb){
     const who=[!pa?esc(a.label):'',!pb?esc(b.label):''].filter(Boolean).join('、');
     return legend+
-      '<div class="cmp-note">K 线图跳过：'+who+
+      '<div class="cmp-note">柱状对比跳过：'+who+
       ' 没有可算的参考穿深（钢针 LO 参数或德马尔系数），上面的对比表照常看。</div>';
   }
   const angles=[];
@@ -3428,7 +3587,7 @@ function cmpKlineBody(a,b,dist){
   }
   angles.forEach((x,i)=>{
     const cx=ml+slot*i+slot/2;
-    const va=pa.v*Math.cos(x*Math.PI/180), vb=pb.v*Math.cos(x*Math.PI/180);
+    const va=cmpPenAt(a,pa.v,x), vb=cmpPenAt(b,pb.v,x);
     const xa=cx-bw-1, xb=cx+1;
     // 90° 时几何近似正好 0；给 1.2px 底座，避免整组「消失」看不出有这个角度档
     const hA=Math.max(1.2,mt+ph-Y(va)), hB=Math.max(1.2,mt+ph-Y(vb));
@@ -3448,16 +3607,84 @@ function cmpKlineBody(a,b,dist){
   });
   g+='<line x1="'+ml+'" y1="'+(mt+ph)+'" x2="'+(W-mr)+'" y2="'+(mt+ph)+
     '" stroke="currentColor" stroke-opacity=".4"/>';
+  // 当前入射角标记（拖角度滑块时这根线会跟着动）
+  const cang=Math.max(0,Math.min(90,CMP.angle||0));
+  const cangX=ml+(cang/90)*pw;
+  g+='<line x1="'+cangX.toFixed(1)+'" y1="'+mt+'" x2="'+cangX.toFixed(1)+'" y2="'+(mt+ph)+
+    '" stroke="#ef4444" stroke-opacity=".85" stroke-dasharray="4 3"/>'+
+    '<text x="'+cangX.toFixed(1)+'" y="'+(mt-4)+'" text-anchor="middle" font-size="9" fill="#ef4444">'+
+    '当前 '+cmpN(cang,1)+'°</text>';
   g+='<text x="'+(ml+pw/2).toFixed(1)+'" y="'+(H-5)+
     '" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity=".7">入射角（每组两根：左=A 右=B，▲ = 该角度更强者）</text>';
   const cym=(mt+ph/2).toFixed(1);
   g+='<text x="12" y="'+cym+'" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity=".7" transform="rotate(-90 12 '+cym+')">参考穿深</text>';
   const note=(pa.src===pb.src)
-    ? '几何近似：等效穿深 = 标称穿深 × hitpower系数('+Math.round(dist)+'m) × cos(入射角)。两发弹的比值不随角度变，角度只把两者的绝对值一起压小。'
+    ? ('斜穿按 '+(CMP_SLOPE?'游戏 <b>slope_effect</b> 表（目标装甲 '+cmpN(CMP.targetArmor,0)+'mm）':'几何 cos')+
+       '：等效穿深 = 标称 × hitpower系数('+Math.round(dist)+'m) ÷ M(角度)。M 随角度/口径-厚度比变化，'+
+       '所以两发弹的比值会随角度变，不是简单一起乘 cos。')
     : '⚠ 两发弹的穿深来源不同（一发是 LO 估算毫米、一发是德马尔相对指数），柱高不能直接当毫米互比，只看同一发随角度的下降趋势。';
+  CMP_KLINE={pa,pb,dist,labelA:a.label,labelB:b.label,W,H,ml,mr,mt,mb,ymax,
+    recA:a,recB:b,
+    srcA:pa.src,srcB:pb.src,
+    coefA:ca.coef,coefB:cb.coef};
   return legend+
-    '<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="入射角与参考穿深 K 线图（A/B 两种颜色并排柱）">'+g+'</svg>'+
+    '<div class="cmp-chart cmp-kline" data-cmp-kline="1">'+
+      '<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="入射角与参考穿深柱状对比（A/B 两种颜色并排柱）">'+g+'</svg>'+
+      '<div class="cmp-chart-tip"></div>'+
+    '</div>'+
+    cmpKlineDiffHtml(a,b,dist)+
     '<div class="cmp-note">'+esc(note)+'</div>';
+}
+/* K 线图下方附加：A − B 差值曲线（两条曲线接近时看差异用）。
+ * 纵轴按最大差值自动放大，0 线以上 = A 更厚、0 线以下 = B 更厚；同源穿深才有单位意义。 */
+function cmpKlineDiffHtml(a,b,dist){
+  const pa0=cmpPen(a), pb0=cmpPen(b);
+  if(!pa0||!pb0) return '';
+  const ca=cmpCoefAt(a,dist).coef, cb=cmpCoefAt(b,dist).coef;
+  const va0=pa0.v*ca, vb0=pb0.v*cb;
+  const pts=[];
+  let maxAbs=0;
+  for(let ang=0;ang<=90;ang+=5){
+    const va=cmpPenAt(a,va0,ang), vb=cmpPenAt(b,vb0,ang);
+    const dv=va-vb;
+    pts.push({x:ang,y:dv});
+    maxAbs=Math.max(maxAbs,Math.abs(dv));
+  }
+  const ymax=cmpNiceMax(Math.max(maxAbs,1e-6));
+  const W=720,H=168,ml=52,mr=14,mt=14,mb=32;
+  const pw=W-ml-mr, ph=H-mt-mb;
+  const X=v=>ml+(v/90)*pw;
+  const Y=v=>mt+ph/2-(v/ymax)*(ph/2);
+  let g='';
+  [-ymax,0,ymax].forEach(v=>{
+    g+='<line x1="'+ml+'" y1="'+Y(v).toFixed(1)+'" x2="'+(W-mr)+'" y2="'+Y(v).toFixed(1)+
+      '" stroke="currentColor" stroke-opacity="'+(v===0?'.35':'.13')+'"/>'+
+      '<text x="'+(ml-6)+'" y="'+(Y(v)+3).toFixed(1)+'" text-anchor="end" font-size="9" fill="currentColor" fill-opacity=".6">'+
+      cmpN(v,Math.abs(v)<10?2:(Math.abs(v)<100?1:0))+'</text>';
+  });
+  [0,22.5,45,67.5,90].forEach(v=>{
+    g+='<line x1="'+X(v).toFixed(1)+'" y1="'+mt+'" x2="'+X(v).toFixed(1)+'" y2="'+(mt+ph)+
+      '" stroke="currentColor" stroke-opacity=".06"/>'+
+      '<text x="'+X(v).toFixed(1)+'" y="'+(mt+ph+13)+'" text-anchor="middle" font-size="9" fill="currentColor" fill-opacity=".68">'+v+'°</text>';
+  });
+  const d='M'+pts.map(p=>X(p.x).toFixed(1)+' '+Y(p.y).toFixed(1)).join(' L');
+  g+='<path d="'+d+'" fill="none" stroke="#a855f7" stroke-width="1.8" stroke-linejoin="round"/>';
+  // 当前角度的差值点
+  const cang=Math.max(0,Math.min(90,CMP.angle||0));
+  const cva=cmpPenAt(a,va0,cang), cvb=cmpPenAt(b,vb0,cang);
+  const cdv=cva-cvb;
+  g+='<line x1="'+X(cang).toFixed(1)+'" y1="'+mt+'" x2="'+X(cang).toFixed(1)+'" y2="'+(mt+ph)+
+    '" stroke="#ef4444" stroke-opacity=".8" stroke-dasharray="4 3"/>'+
+    '<circle cx="'+X(cang).toFixed(1)+'" cy="'+Y(cdv).toFixed(1)+'" r="2.8" fill="#a855f7" stroke="#fff" stroke-width="1"/>'+
+    '<text x="'+(X(cang)+5).toFixed(1)+'" y="'+(Y(cdv)-5).toFixed(1)+'" font-size="9" fill="#a855f7">当前 '+cmpN(cdv,1)+'</text>';
+  const cym=(mt+ph/2).toFixed(1);
+  g+='<text x="12" y="'+cym+'" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity=".7" transform="rotate(-90 12 '+cym+')">A − B</text>';
+  return '<div class="cmp-chart cmp-kdiff" data-cmp-kdiff="1" data-w="'+W+'" data-h="'+H+
+    '" data-ml="'+ml+'" data-mr="'+mr+'" data-mt="'+mt+'" data-mb="'+mb+'" data-ymax="'+ymax+'">'+
+    '<div class="cmp-legend" style="margin:6px 0 2px"><span><i style="background:#a855f7"></i>差值曲线 A − B（0 以上 = A 更厚，0 以下 = B 更厚）</span>'+
+      '<span style="color:var(--dim)">纵轴按最大差值放大到 ±'+cmpN(ymax,1)+'</span></div>'+
+    '<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="A−B 穿深差值曲线（入射角）">'+g+'</svg>'+
+    '<div class="cmp-chart-tip"></div></div>';
 }
 /* ---------------- 折线图 / 曲面（全部纯 SVG，无第三方库）---------------- */
 /* 通用折线画法：series=[{label,color,pts:[{x,y}],dash}] */
@@ -3496,6 +3723,14 @@ function cmpLineSvg(series,opt){
     const last=s.pts[s.pts.length-1];
     g+='<circle cx="'+X(last.x).toFixed(1)+'" cy="'+Y(last.y).toFixed(1)+'" r="2.1" fill="'+s.color+'"/>';
   }
+  // 当前值标记线（入射角 / 距离滑块变化时能看到图里对应位置真的动了）
+  if(opt.markX!=null&&isFinite(opt.markX)){
+    const mx=X(opt.markX);
+    g+='<line x1="'+mx.toFixed(1)+'" y1="'+mt+'" x2="'+mx.toFixed(1)+'" y2="'+(mt+ph)+
+      '" stroke="#ef4444" stroke-opacity=".8" stroke-dasharray="4 3"/>'+
+      '<text x="'+mx.toFixed(1)+'" y="'+(mt-4)+'" text-anchor="middle" font-size="9" fill="#ef4444">'+
+      esc(opt.markLabel||('当前 '+cmpN(opt.markX,1)))+'</text>';
+  }
   g+='<line x1="'+ml+'" y1="'+(mt+ph)+'" x2="'+(W-mr)+'" y2="'+(mt+ph)+
     '" stroke="currentColor" stroke-opacity=".4"/>';
   const cym=(mt+ph/2).toFixed(1);
@@ -3512,10 +3747,93 @@ function cmpLegendHtml(series,sub){
 function cmpChartCard(title,sub,series,opt,note){
   if(!series.length) return '';
   const sv=cmpLineSvg(series,opt);
-  return '<div class="cmp-sect"><h4>'+esc(title)+' <span class="sub">'+esc(sub)+'</span></h4>'+
+  const idx=CMP_CHARTS.length;
+  CMP_CHARTS.push({title,series,opt:opt||{},w:sv.W,h:sv.H});
+  const key=title;
+  const diffOn=!!CMP_DIFF_ON[key];
+  const diffToggle=(series.length===2)
+    ?'<span class="sp"></span><label class="cmp-kl" title="在这张图下方追加 A − B 差值曲线（纵轴按最大差值放大，两发接近时也能看出差异）">'+
+      '<input type="checkbox" data-cmp-diff="1" data-cmp-diff-key="'+esc(key)+'"'+(diffOn?' checked':'')+'> 显示差值 A−B</label>'
+    :'';
+  return '<div class="cmp-sect"><h4>'+esc(title)+' <span class="sub">'+esc(sub)+'</span>'+diffToggle+'</h4>'+
     cmpLegendHtml(series)+
-    '<svg viewBox="0 0 '+sv.W+' '+sv.H+'" role="img" aria-label="'+esc(title)+'">'+sv.g+'</svg>'+
+    '<div class="cmp-chart" data-cmp-chart-idx="'+idx+'">'+
+      '<svg viewBox="0 0 '+sv.W+' '+sv.H+'" role="img" aria-label="'+esc(title)+'">'+sv.g+'</svg>'+
+      '<div class="cmp-chart-tip"></div></div>'+
+    (diffOn?cmpLineDiffHtml(series,opt||{},title):'')+
     (note?'<div class="cmp-note">'+note+'</div>':'')+'</div>';
+}
+/* 折线图的差值曲线（同一张图的两条线 A−B）：纵轴按最大差值对称放大，0 线以上 A 更大 */
+function cmpLineDiffHtml(series,opt,title){
+  if(!series||series.length!==2) return '';
+  const interp=(pts,x)=>{
+    const ps=(pts||[]).slice().sort((a,b)=>a.x-b.x);
+    if(!ps.length) return null;
+    if(x<=ps[0].x) return ps[0].y;
+    if(x>=ps[ps.length-1].x) return ps[ps.length-1].y;
+    for(let i=1;i<ps.length;i++){
+      if(x<=ps[i].x){
+        const a0=ps[i-1],a1=ps[i];
+        const t=(x-a0.x)/((a1.x-a0.x)||1);
+        return a0.y+(a1.y-a0.y)*t;
+      }
+    }
+    return null;
+  };
+  const xmax=opt.xmax>0?opt.xmax:1;
+  const N=60, pts=[];
+  let maxAbs=0;
+  for(let k=0;k<=N;k++){
+    const x=xmax*k/N;
+    const a=interp(series[0].pts,x), b=interp(series[1].pts,x);
+    if(a==null||b==null) continue;
+    const dv=a-b;
+    pts.push({x,y:dv,a,b});
+    maxAbs=Math.max(maxAbs,Math.abs(dv));
+  }
+  if(!pts.length) return '';
+  const ymax=cmpNiceMax(Math.max(maxAbs,1e-6));
+  const W=opt.w||720,H=150,ml=52,mr=14,mt=14,mb=32;
+  const pw=W-ml-mr, ph=H-mt-mb;
+  const X=v=>ml+(Math.max(0,Math.min(xmax,v))/xmax)*pw;
+  const Y=v=>mt+ph/2-(v/ymax)*(ph/2);
+  let g='';
+  [-ymax,0,ymax].forEach(v=>{
+    g+='<line x1="'+ml+'" y1="'+Y(v).toFixed(1)+'" x2="'+(W-mr)+'" y2="'+Y(v).toFixed(1)+
+      '" stroke="currentColor" stroke-opacity="'+(v===0?'.35':'.13')+'"/>'+
+      '<text x="'+(ml-6)+'" y="'+(Y(v)+3).toFixed(1)+'" text-anchor="end" font-size="9" fill="currentColor" fill-opacity=".6">'+
+      cmpN(v,Math.abs(v)<10?2:(Math.abs(v)<100?1:0))+'</text>';
+  });
+  for(let k=0;k<=4;k++){
+    const v=xmax*k/4;
+    g+='<line x1="'+X(v).toFixed(1)+'" y1="'+mt+'" x2="'+X(v).toFixed(1)+'" y2="'+(mt+ph)+
+      '" stroke="currentColor" stroke-opacity=".06"/>'+
+      '<text x="'+X(v).toFixed(1)+'" y="'+(mt+ph+13)+'" text-anchor="middle" font-size="9" fill="currentColor" fill-opacity=".68">'+
+      cmpN(v,xmax<10?2:(xmax<100?1:0))+'</text>';
+  }
+  const d='M'+pts.map(p=>X(p.x).toFixed(1)+' '+Y(p.y).toFixed(1)).join(' L');
+  g+='<path d="'+d+'" fill="none" stroke="#a855f7" stroke-width="1.8" stroke-linejoin="round"/>';
+  // 当前值标记（距离/入射角滑块位置）
+  if(opt.markX!=null&&isFinite(opt.markX)){
+    const cx=Math.max(0,Math.min(xmax,opt.markX));
+    const ca=interp(series[0].pts,cx), cb=interp(series[1].pts,cx);
+    if(ca!=null&&cb!=null){
+      g+='<line x1="'+X(cx).toFixed(1)+'" y1="'+mt+'" x2="'+X(cx).toFixed(1)+'" y2="'+(mt+ph)+
+        '" stroke="#ef4444" stroke-opacity=".75" stroke-dasharray="4 3"/>'+
+        '<circle cx="'+X(cx).toFixed(1)+'" cy="'+Y(ca-cb).toFixed(1)+'" r="2.8" fill="#a855f7" stroke="#fff" stroke-width="1"/>'+
+        '<text x="'+(X(cx)+5).toFixed(1)+'" y="'+(Y(ca-cb)-5).toFixed(1)+'" font-size="9" fill="#a855f7">当前 '+cmpN(ca-cb,1)+'</text>';
+    }
+  }
+  const cym=(mt+ph/2).toFixed(1);
+  g+='<text x="12" y="'+cym+'" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity=".7" transform="rotate(-90 12 '+cym+')">A − B</text>';
+  const idx=CMP_LINEDIFFS.length;
+  CMP_LINEDIFFS.push({series,opt,title,xmax,ymax,W,H,ml,mr,mt,mb});
+  return '<div class="cmp-chart cmp-kdiff" data-cmp-lindiff="'+idx+'" data-w="'+W+'" data-h="'+H+
+    '" data-ml="'+ml+'" data-mr="'+mr+'" data-mt="'+mt+'" data-mb="'+mb+'" data-ymax="'+ymax+
+    '"><div class="cmp-legend" style="margin:6px 0 2px"><span><i style="background:#a855f7"></i>'+
+    esc(title)+' 差值 A − B（0 以上 = A 更大）</span><span style="color:var(--dim)">纵轴按最大差值放大到 ±'+cmpN(ymax,1)+'</span></div>'+
+    '<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+esc(title)+' A−B 差值曲线">'+g+'</svg>'+
+    '<div class="cmp-chart-tip"></div></div>';
 }
 /* ① 穿深随距离（真实 hitpower 折减） */
 function cmpDistChart(cols){
@@ -3530,17 +3848,19 @@ function cmpDistChart(cols){
     const N=48;
     for(let k=0;k<=N;k++){
       const d=dmax*k/N;
-      pts.push({x:d,y:p.v*cmpCoefAt(r,d).coef});
+      pts.push({x:d,y:cmpPenAt(r,p.v*cmpCoefAt(r,d).coef,CMP.angle)});
     }
     series.push({label:r.label,color:cmpSeriesColor(i),pts:pts,dash:!hp.length});
   });
   if(!series.length){
     return '<div class="cmp-sect"><h4>穿深随距离</h4><div class="cmp-note">选中的弹药都没有可算的参考穿深，跳过。</div></div>';
   }
-  const note='按 <b>hitpower</b> 命中威力系数线性插值：穿深(d) = 标称穿深 × 系数(d)'+
+  const note='按 <b>hitpower</b> 距离系数线性插值，再按当前入射角 '+cmpN(CMP.angle,1)+'° 算斜穿：'+
+    (CMP_SLOPE?('游戏 <b>slope_effect</b> 表（目标装甲 '+cmpN(CMP.targetArmor,0)+'mm；等效厚度 ×M）'):'几何 cos 近似（游戏斜穿表未加载）')+
     (noHit.length?'；虚线 = 没有 hitpower 距离数据（'+esc(noHit.join('、'))+'），只能按 0m 值画平线':'')+'。';
-  return cmpChartCard('穿深随距离','0~'+Math.round(dmax)+' m',series,
-    {xmax:dmax,xlabel:'距离（m）',ylabel:'参考穿深'},note);
+  return cmpChartCard('穿深随距离','0~'+Math.round(dmax)+' m · 当前角度 '+cmpN(CMP.angle,1)+'°',series,
+    {xmax:dmax,xlabel:'距离（m）',ylabel:'参考穿深',markX:Math.max(0,Math.min(dmax,CMP.dist||0)),
+     markLabel:'当前 '+Math.round(CMP.dist||0)+' m'},note);
 }
 /* ② 当前距离下：穿深随入射角 */
 function cmpAngChart(cols,dist){
@@ -3550,14 +3870,49 @@ function cmpAngChart(cols,dist){
     if(!p) return;
     const coef=cmpCoefAt(r,dist).coef;
     const pts=[];
-    for(let a=0;a<=90;a+=5) pts.push({x:a,y:p.v*coef*Math.cos(a*Math.PI/180)});
+    for(let a=0;a<=90;a+=5) pts.push({x:a,y:cmpPenAt(r,p.v*coef,a)});
     series.push({label:r.label,color:cmpSeriesColor(i),pts:pts});
   });
   if(!series.length) return '';
   return cmpChartCard('穿深随入射角','当前距离 '+Math.round(dist)+' m',series,
-    {xmax:90,xlabel:'入射角（°）',ylabel:'参考穿深'},
-    '几何近似：穿深(θ) = 当前距离穿深 × cos(θ)。对面斜置装甲的<b>等效厚度 ≈ 厚度 ÷ cos(θ)</b>，'+
-    '所以「能穿多厚」随角度一起缩。');
+    {xmax:90,xlabel:'入射角（°）',ylabel:'参考穿深',markX:CMP.angle,markLabel:'当前 '+CMP.angle+'°'},
+    (CMP_SLOPE
+      ?('<b>按游戏 slope_effect 表</b>（目标装甲 '+cmpN(CMP.targetArmor,0)+'mm，x=口径/厚度），不是纯 cos；图中拐点就是转正/偏转变化。')
+      :'几何近似：穿深(θ) = 当前距离穿深 × cos(θ)（游戏斜穿表未加载）。'));
+}
+/* 转正 / 斜穿表：游戏 slope_effect 表 → M / θ_eff / Δθ / k / 斜穿后穿深 */
+function cmpNormSection(cols,dist){
+  if(!CMP_SLOPE) return '';
+  const armor=Math.max(1,cmpNum(CMP.targetArmor)||100);
+  const rows=cols.map(r=>{
+    const p=cmpPen(r);
+    const base=p?p.v*cmpCoefAt(r,dist).coef:null;
+    const m=cmpSlopeModel(r,CMP.angle);
+    const preset=cmpSlopePreset(r);
+    const cal=(cmpNum(r.caliber)||0)*1000;
+    const x=cal>0?cal/armor:null;
+    if(!m){
+      return '<tr><td>'+esc(r.label)+'</td><td class="mono">'+(preset?esc(preset):'—')+
+        '</td><td>'+(x!=null?cmpN(x,2):'—')+'</td><td colspan="4" style="color:var(--dim)">无 slopeEffect 数据（HE/HEAT/ATGM 等），用几何 cos</td></tr>';
+    }
+    return '<tr><td>'+esc(r.label)+'</td><td class="mono">'+esc(m.preset||'—')+
+      '</td><td>'+(x!=null?cmpN(x,2):'—')+'</td><td>'+cmpN(m.M,2)+
+      '</td><td>'+cmpN(m.eff,1)+'°</td><td style="color:'+(m.delta>=0?'var(--ok)':'var(--warn)')+'">'+
+      (m.delta>=0?'+':'')+cmpN(m.delta,1)+'°'+
+      '</td><td>'+cmpN(m.k,2)+
+      '</td><td>'+(base!=null?cmpN(base/m.M,1):'—')+'</td></tr>';
+  }).join('');
+  return '<div class="cmp-sect"><h4>转正 / 斜穿（游戏 slope_effect 表） <span class="sub">目标装甲 '+
+    cmpN(armor,0)+' mm · 当前 '+cmpN(CMP.angle,1)+'° · 距离 '+Math.round(dist)+' m</span></h4>'+
+    '<div class="cmp-table-wrap"><table class="cmp-table"><thead><tr>'+
+    '<th>弹</th><th>slopeEffectPreset</th><th>x=口径/厚度</th><th>M（厚度倍率）</th>'+
+    '<th>θ_eff</th><th>Δθ（转正角）</th><th>转正系数 k</th><th>斜穿后穿深</th></tr></thead><tbody>'+
+    rows+'</tbody></table></div>'+
+    '<div class="cmp-note">M = 游戏装甲厚度倍率（表角 0°=掠射、90°=垂直；着角 θ=90°−表角）；'+
+    'θ_eff = acos(1/M)；Δθ = θ−θ_eff（<b>正=转正、负=转正损失/偏转</b>）；'+
+    'k = (1/M)/cosθ（&gt;1 转正占优，&lt;1 转正损失）；斜穿后穿深 = 距离穿深 ÷ M。'+
+    'x≥7（过穿）按 M=1；目标厚度可在顶部「目标装甲」里自调。'+
+    '不同弹种的实际斜率不同，所以这里按每发的 slopeEffectPreset 分别查表，不是统一公式。</div></div>';
 }
 /* ③ 弹道示意（简化质点模型 → 相对炮线下坠；只比平直度） */
 function cmpTrajChart(cols){
@@ -3573,7 +3928,8 @@ function cmpTrajChart(cols){
     '<b>只用来比较谁更平直</b>，不是游戏内弹道'+
     (skip.length?'；数据缺失跳过：'+esc(skip.join('、')):'')+'。';
   return cmpChartCard('弹道示意（相对炮线下坠）','0~'+Math.round(dmax)+' m · 下坠越小越平直',series,
-    {xmax:dmax,xlabel:'距离（m）',ylabel:'下坠（m）'},note);
+    {xmax:dmax,xlabel:'距离（m）',ylabel:'下坠（m）',markX:Math.max(0,Math.min(dmax,CMP.dist||0)),
+     markLabel:'当前 '+Math.round(Math.max(0,Math.min(dmax,CMP.dist||0)))+' m'},note);
 }
 /* ④ 穿深曲面：热力图（默认）/ 3D 线框（同一组数的等距投影） */
 function cmpHeatColor(t){
@@ -3586,11 +3942,13 @@ function cmpHeatColor(t){
   return 'rgb('+c.join(',')+')';
 }
 function cmpHeatText(t){ return t>0.62?'#ffffff':'#1b1b1b'; }
-function cmpHeatmap(rec,dmax,scaleMax){
+function cmpHeatmap(rec,dmax,scaleMax,amax){
   const p0=cmpPen(rec);
   if(!p0) return '<div class="cmp-hm-na">这发没有可算的穿深，跳过曲面</div>';
+  amax=cmpNum(amax); if(!(amax>0)) amax=90;
   const angs=[];
-  for(let a=0;a<=90;a+=10) angs.push(a);
+  for(let a=0;a<amax-1e-9;a+=10) angs.push(Math.round(a));
+  angs.push(Math.round(amax));
   const rows=6, cw=32, ch=22, ml=54, mt=18, mb=26, mr=8;
   const W=ml+angs.length*cw+mr, H=mt+rows*ch+mb;
   let g='';
@@ -3601,7 +3959,7 @@ function cmpHeatmap(rec,dmax,scaleMax){
     g+='<text x="'+(ml-6)+'" y="'+(y+ch/2+3)+'" text-anchor="end" font-size="8.5" fill="currentColor" fill-opacity=".7">'+
       Math.round(d)+'m</text>';
     angs.forEach((a,i)=>{
-      const v=p0.v*coef*Math.cos(a*Math.PI/180);
+      const v=cmpPenAt(rec,p0.v*coef,a);
       const t=scaleMax>0?v/scaleMax:0;
       const x=ml+i*cw;
       g+='<rect x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+cw+'" height="'+ch+
@@ -3619,78 +3977,256 @@ function cmpHeatmap(rec,dmax,scaleMax){
     ' transform="rotate(-90 12 '+cym+')">距离（上 0m → 下 '+Math.round(dmax)+'m）</text>';
   g+='<text x="'+(ml+angs.length*cw/2).toFixed(1)+'" y="'+(H-3)+
     '" text-anchor="middle" font-size="9.5" fill="currentColor" fill-opacity=".75">入射角 →</text>';
+  // 当前「距离 / 角度」所在格子描红（拖滑块时能看到位置跟着变）
+  const hj=Math.max(0,Math.min(rows-1,Math.round((CMP.dist||0)/dmax*(rows-1))));
+  let hi=0;
+  angs.forEach((a,i)=>{ if(Math.abs(a-(CMP.angle||0))<Math.abs(angs[hi]-(CMP.angle||0))) hi=i; });
+  g+='<rect x="'+(ml+hi*cw).toFixed(1)+'" y="'+(mt+hj*ch).toFixed(1)+'" width="'+cw+'" height="'+ch+
+    '" fill="none" stroke="#ef4444" stroke-width="1.8" stroke-dasharray="3 2"/>';
   return '<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="角度×距离穿深热力图">'+g+'</svg>';
 }
-function cmpSurface3d(rec,dmax,scaleMax){
+/* ---------- 3D 曲面 / 柱状图 / 热力图：公共投影参数 ---------- */
+const CMP_YAW0=Math.atan2(0.34,0.30);   // 默认方位角（等距投影）
+function cmp3dGeom(opts){
+  opts=opts||{};
+  const big=!!opts.big;
+  const W=opts.w||(big?980:392), H=opts.h||(big?620:262);
+  const ml=big?64:46, mr=big?26:16, mt=big?26:20, mb=big?40:28;
+  const n=Math.max(5,Math.min(30,parseInt(CMP.gridN||13,10)||13));
+  const na=n, nd=Math.max(4,Math.round(n*0.75));
+  const pw=W-ml-mr, ph=H-mt-mb;
+  const dx=pw*0.58/(na-1);
+  const djx0=pw*0.30/(nd-1), djy0=ph*0.34/(nd-1);
+  const R=Math.hypot(djx0,djy0);
+  const az=(CMP.yaw3d!=null)?CMP.yaw3d:Math.atan2(djy0,djx0);
+  const dcx=R*Math.cos(az), dcy=R*Math.sin(az);
+  return {W,H,ml,mr,mt,mb,na,nd,pw,ph,dx,az,dcx,dcy,big};
+}
+function cmp3dAttrs(g,dmax,scaleMax,amax){
+  return 'data-na="'+g.na+'" data-nd="'+g.nd+'" data-yaw="'+g.az+'" data-w="'+g.W+'" data-h="'+g.H+
+    '" data-ml="'+g.ml+'" data-mr="'+g.mr+'" data-mt="'+g.mt+'" data-mb="'+g.mb+
+    '" data-dmax="'+dmax+'" data-smax="'+scaleMax+'" data-amax="'+amax+'"';
+}
+function cmpSurface3d(rec,dmax,scaleMax,amax,opts){
   const p0=cmpPen(rec);
   if(!p0) return '<div class="cmp-hm-na">这发没有可算的穿深，跳过曲面</div>';
-  const na=10, nd=8;
-  const W=392,H=262,ml=46,mr=16,mt=20,mb=28;
-  const pw=W-ml-mr, ph=H-mt-mb;
-  const dx=pw*0.58/(na-1), djx=pw*0.30/(nd-1), djy=ph*0.34/(nd-1);
+  amax=cmpNum(amax); if(!(amax>0)) amax=90;
+  const g0=cmp3dGeom(opts);
+  const {W,H,ml,mr,mt,mb,na,nd,dx,dcx,dcy,az}=g0;
+  const pw=W-ml-mr, ph=H-mt-mb, baseY=mt+ph;
   const sz=ph*0.56/(scaleMax>0?scaleMax:1);
-  const baseY=mt+ph;
-  const X=(i,j)=>ml+i*dx+j*djx;
-  const Y=(i,j,v)=>baseY-j*djy-v*sz;
+  const X=(i,j)=>ml+i*dx+j*dcx;
+  const Y=(i,j,v)=>baseY-j*dcy-v*sz;
   const vals=[];
   for(let j=0;j<nd;j++){
     const d=dmax*j/(nd-1);
     const coef=cmpCoefAt(rec,d).coef;
     const row=[];
-    for(let i=0;i<na;i++) row.push(p0.v*coef*Math.cos((i*90/(na-1))*Math.PI/180));
+    for(let i=0;i<na;i++) row.push(cmpPenAt(rec,p0.v*coef,amax*i/(na-1)));
     vals.push(row);
   }
   let g='';
-  /* 底面网格（z=0 平面） */
-  for(let j=0;j<nd;j++){
+  for(let j=0;j<nd;j++)
     g+='<path d="M'+X(0,j).toFixed(1)+' '+Y(0,j,0).toFixed(1)+' L'+X(na-1,j).toFixed(1)+' '+Y(na-1,j,0).toFixed(1)+
       '" stroke="currentColor" stroke-opacity=".10" fill="none"/>';
-  }
-  for(let i=0;i<na;i++){
+  for(let i=0;i<na;i++)
     g+='<path d="M'+X(i,0).toFixed(1)+' '+Y(i,0,0).toFixed(1)+' L'+X(i,nd-1).toFixed(1)+' '+Y(i,nd-1,0).toFixed(1)+
       '" stroke="currentColor" stroke-opacity=".10" fill="none"/>';
-  }
-  /* 曲面：沿角度（蓝）= 同一距离的 cos 衰减；沿距离（橙）= 同一角度的 hitpower 折减 */
   for(let j=0;j<nd;j++){
     let d='M';
     for(let i=0;i<na;i++) d+=(i?' L':'')+X(i,j).toFixed(1)+' '+Y(i,j,vals[j][i]).toFixed(1);
-    g+='<path d="'+d+'" fill="none" stroke="#3b82f6" stroke-opacity=".9" stroke-width="1.3"/>';
+    g+='<path d="'+d+'" fill="none" stroke="#3b82f6" stroke-opacity=".9" stroke-width="1.2"/>';
   }
   for(let i=0;i<na;i++){
     let d='M';
     for(let j=0;j<nd;j++) d+=(j?' L':'')+X(i,j).toFixed(1)+' '+Y(i,j,vals[j][i]).toFixed(1);
-    g+='<path d="'+d+'" fill="none" stroke="#f97316" stroke-opacity=".55" stroke-width="1"/>';
+    g+='<path d="'+d+'" fill="none" stroke="#f97316" stroke-opacity=".35" stroke-width=".9"/>';
   }
-  /* 轴标签：都放到网格外侧，别压在曲面上 */
   g+='<text x="'+(X(0,0)+2).toFixed(1)+'" y="'+(Y(0,0,0)+15).toFixed(1)+'" text-anchor="start" font-size="9" fill="currentColor" fill-opacity=".75">0°</text>';
-  g+='<text x="'+(X(na-1,0)+2).toFixed(1)+'" y="'+(Y(na-1,0,0)+15).toFixed(1)+'" text-anchor="start" font-size="9" fill="currentColor" fill-opacity=".75">90°</text>';
+  g+='<text x="'+(X(na-1,0)+2).toFixed(1)+'" y="'+(Y(na-1,0,0)+15).toFixed(1)+'" text-anchor="start" font-size="9" fill="currentColor" fill-opacity=".75">'+
+    (Math.round(amax*10)/10)+'°</text>';
   g+='<text x="'+(X(0,0)-7).toFixed(1)+'" y="'+(Y(0,0,0)+4).toFixed(1)+'" text-anchor="end" font-size="9" fill="currentColor" fill-opacity=".75">0m</text>';
   g+='<text x="'+(X(0,nd-1)-7).toFixed(1)+'" y="'+(Y(0,nd-1,0)-2).toFixed(1)+'" text-anchor="end" font-size="9" fill="currentColor" fill-opacity=".75">'+
     Math.round(dmax)+'m</text>';
   g+='<text x="'+(X(0,0)).toFixed(1)+'" y="'+(Y(0,0,scaleMax)-8).toFixed(1)+'" text-anchor="middle" font-size="9" fill="currentColor" fill-opacity=".75">穿深</text>';
-  return '<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="角度×距离穿深 3D 线框曲面">'+g+'</svg>';
+  // 当前值红点
+  const cj=Math.max(0,Math.min(1,(CMP.dist||0)/dmax));
+  const ci=Math.max(0,Math.min(1,(CMP.angle||0)/amax));
+  const dc=dmax*cj, cc=cmpCoefAt(rec,dc).coef;
+  const vc=cmpPenAt(rec,p0.v*cc,CMP.angle);
+  const px=ml+ci*(na-1)*dx+cj*(nd-1)*dcx;
+  const py=baseY-cj*(nd-1)*dcy-vc*sz;
+  g+='<circle cx="'+px.toFixed(1)+'" cy="'+py.toFixed(1)+'" r="3.2" fill="#ef4444" stroke="#ffffff" stroke-width="1"/>'+
+    '<text x="'+(px+5).toFixed(1)+'" y="'+(py-5).toFixed(1)+'" font-size="8.5" fill="#ef4444">当前</text>';
+  return '<div class="cmp-surf3d" data-cmp3d-key="'+esc(rec.key)+'" '+cmp3dAttrs(g0,dmax,scaleMax,amax)+'>'+
+    '<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="角度×距离穿深 3D 线框曲面（可旋转，鼠标悬停读数）">'+g+'</svg>'+
+    '<div class="cmp-surf3d-tip"></div></div>';
+}
+function cmpSurface3dOverlay(cols,dmax,scaleMax,amax,opts){
+  const list=(cols||[]).filter(r=>cmpPen(r));
+  if(list.length<2) return '';
+  opts=opts||{};
+  const big=!!opts.big;
+  const W=opts.w||(big?1100:520), H=opts.h||(big?680:300);
+  const ml=big?64:46, mr=big?26:16, mt=big?26:22, mb=big?40:30;
+  const n=Math.max(5,Math.min(30,parseInt(CMP.gridN||13,10)||13));
+  const na=n, nd=Math.max(4,Math.round(n*0.75));
+  const pw=W-ml-mr, ph=H-mt-mb;
+  const dx=pw*0.58/(na-1);
+  const djx0=pw*0.30/(nd-1), djy0=ph*0.34/(nd-1);
+  const R=Math.hypot(djx0,djy0);
+  const az=(CMP.yaw3d!=null)?CMP.yaw3d:Math.atan2(djy0,djx0);
+  const dcx=R*Math.cos(az), dcy=R*Math.sin(az);
+  const baseY=mt+ph;
+  const sz=ph*0.56/(scaleMax>0?scaleMax:1);
+  const X=(i,j)=>ml+i*dx+j*dcx;
+  const Y=(i,j,v)=>baseY-j*dcy-v*sz;
+  let g='', legend=[];
+  for(let j=0;j<nd;j++)
+    g+='<path d="M'+X(0,j).toFixed(1)+' '+Y(0,j,0).toFixed(1)+' L'+X(na-1,j).toFixed(1)+' '+Y(na-1,j,0).toFixed(1)+
+      '" stroke="currentColor" stroke-opacity=".10" fill="none"/>';
+  for(let i=0;i<na;i++)
+    g+='<path d="M'+X(i,0).toFixed(1)+' '+Y(i,0,0).toFixed(1)+' L'+X(i,nd-1).toFixed(1)+' '+Y(i,nd-1,0).toFixed(1)+
+      '" stroke="currentColor" stroke-opacity=".10" fill="none"/>';
+  const curA=Math.max(0,Math.min(90,CMP.angle||0));
+  const curD=Math.max(0,Math.min(dmax,CMP.dist||0));
+  list.forEach((rec,idx)=>{
+    const p0=cmpPen(rec), col=cmpSeriesColor(idx);
+    legend.push('<span><i style="background:'+col+'"></i>'+esc(rec.label)+'</span>');
+    const rows=[];
+    for(let j=0;j<nd;j++){
+      const d=dmax*j/(nd-1), coef=cmpCoefAt(rec,d).coef;
+      const vals=[];
+      for(let i=0;i<na;i++) vals.push(cmpPenAt(rec,p0.v*coef,amax*i/(na-1)));
+      rows.push(vals);
+      let path='M';
+      for(let i=0;i<na;i++) path+=(i?' L':'')+X(i,j).toFixed(1)+' '+Y(i,j,vals[i]).toFixed(1);
+      g+='<path d="'+path+'" fill="none" stroke="'+col+'" stroke-opacity=".9" stroke-width="1.15"/>';
+    }
+    for(let i=0;i<na;i+=2){
+      let path='M';
+      for(let j=0;j<nd;j++) path+=(j?' L':'')+X(i,j).toFixed(1)+' '+Y(i,j,rows[j][i]).toFixed(1);
+      g+='<path d="'+path+'" fill="none" stroke="'+col+'" stroke-opacity=".22" stroke-width=".8"/>';
+    }
+    const cj=dmax>0?curD/dmax:0, ci=amax>0?curA/amax:0;
+    const dc=dmax*cj, cc=cmpCoefAt(rec,dc).coef;
+    const vc=cmpPenAt(rec,p0.v*cc,curA);
+    const px=ml+ci*(na-1)*dx+cj*(nd-1)*dcx;
+    const py=baseY-cj*(nd-1)*dcy-vc*sz;
+    g+='<circle cx="'+px.toFixed(1)+'" cy="'+py.toFixed(1)+'" r="3" fill="'+col+'" stroke="#ffffff" stroke-width="1"/>';
+  });
+  g+='<text x="'+(X(0,0)+2).toFixed(1)+'" y="'+(Y(0,0,0)+15).toFixed(1)+'" text-anchor="start" font-size="9" fill="currentColor" fill-opacity=".75">0°</text>';
+  g+='<text x="'+(X(na-1,0)+2).toFixed(1)+'" y="'+(Y(na-1,0,0)+15).toFixed(1)+'" text-anchor="start" font-size="9" fill="currentColor" fill-opacity=".75">'+
+    (Math.round(amax*10)/10)+'°</text>';
+  g+='<text x="'+(X(0,0)-7).toFixed(1)+'" y="'+(Y(0,0,0)+4).toFixed(1)+'" text-anchor="end" font-size="9" fill="currentColor" fill-opacity=".75">0m</text>';
+  g+='<text x="'+(X(0,nd-1)-7).toFixed(1)+'" y="'+(Y(0,nd-1,0)-2).toFixed(1)+'" text-anchor="end" font-size="9" fill="currentColor" fill-opacity=".75">'+
+    Math.round(dmax)+'m</text>';
+  g+='<text x="'+(X(0,0)).toFixed(1)+'" y="'+(Y(0,0,scaleMax)-8).toFixed(1)+'" text-anchor="middle" font-size="9" fill="currentColor" fill-opacity=".75">穿深</text>';
+  const curRows=list.map((rec,idx)=>{
+    const p0=cmpPen(rec), col=cmpSeriesColor(idx);
+    const coef=cmpCoefAt(rec,curD).coef;
+    const v=cmpPenAt(rec,p0.v*coef,curA);
+    return '<span style="color:'+col+'">●</span> '+esc(rec.label)+' <b>'+cmpN(v,1)+'</b>';
+  }).join(' &nbsp;·&nbsp; ');
+  return '<div class="cmp-surf3d" data-cmp3d-keys="'+esc(JSON.stringify(list.map(r=>r.key)))+'" '+
+    cmp3dAttrs({W,H,ml,mr,mt,mb,na,nd,az},dmax,scaleMax,amax)+'>'+
+    '<div class="cmp-legend" style="margin:2px 0 4px">'+legend.join('')+'</div>'+
+    '<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="多枚弹药穿深曲面叠加 3D 线框（可旋转，鼠标悬停读数）">'+g+'</svg>'+
+    '<div class="cmp-note" style="margin:4px 0 0">当前 <b>距离 '+Math.round(curD)+' m · 入射角 '+cmpN(curA,1)+'°</b> 下：'+curRows+'</div>'+
+    '<div class="cmp-surf3d-tip"></div></div>';
+}
+/* 柱状图模式：每个 (角度,距离) 采样点画一根竖柱，柱宽可调 */
+function cmpSurfaceBars(rec,dmax,scaleMax,amax,opts){
+  const p0=cmpPen(rec);
+  if(!p0) return '<div class="cmp-hm-na">这发没有可算的穿深，跳过柱状图</div>';
+  amax=cmpNum(amax); if(!(amax>0)) amax=90;
+  const g0=cmp3dGeom(opts);
+  const {W,H,ml,mr,mt,mb,na,nd,dx,dcx,dcy}=g0;
+  const pw=W-ml-mr, ph=H-mt-mb, baseY=mt+ph;
+  const sz=ph*0.56/(scaleMax>0?scaleMax:1);
+  const bw=Math.max(1,Math.min(16,cmpNum(CMP.barW)||4))*(g0.big?2:1);
+  const X=(i,j)=>ml+i*dx+j*dcx;
+  const Y=(i,j,v)=>baseY-j*dcy-v*sz;
+  let g='';
+  for(let j=0;j<nd;j++)
+    g+='<path d="M'+X(0,j).toFixed(1)+' '+Y(0,j,0).toFixed(1)+' L'+X(na-1,j).toFixed(1)+' '+Y(na-1,j,0).toFixed(1)+
+      '" stroke="currentColor" stroke-opacity=".08" fill="none"/>';
+  for(let j=0;j<nd;j++){
+    const d=dmax*j/(nd-1), coef=cmpCoefAt(rec,d).coef;
+    for(let i=0;i<na;i++){
+      const a=amax*i/(na-1);
+      const v=cmpPenAt(rec,p0.v*coef,a);
+      const px=X(i,j), py0=Y(i,j,0), py1=Y(i,j,v);
+      g+='<line x1="'+px.toFixed(1)+'" y1="'+py0.toFixed(1)+'" x2="'+px.toFixed(1)+'" y2="'+py1.toFixed(1)+
+        '" stroke="#3b82f6" stroke-opacity=".75" stroke-width="'+bw.toFixed(1)+'" stroke-linecap="butt"/>';
+    }
+  }
+  g+='<text x="'+(X(0,0)+2).toFixed(1)+'" y="'+(Y(0,0,0)+15).toFixed(1)+'" text-anchor="start" font-size="9" fill="currentColor" fill-opacity=".75">0°</text>';
+  g+='<text x="'+(X(na-1,0)+2).toFixed(1)+'" y="'+(Y(na-1,0,0)+15).toFixed(1)+'" text-anchor="start" font-size="9" fill="currentColor" fill-opacity=".75">'+
+    (Math.round(amax*10)/10)+'°</text>';
+  g+='<text x="'+(X(0,0)-7).toFixed(1)+'" y="'+(Y(0,0,0)+4).toFixed(1)+'" text-anchor="end" font-size="9" fill="currentColor" fill-opacity=".75">0m</text>';
+  g+='<text x="'+(X(0,nd-1)-7).toFixed(1)+'" y="'+(Y(0,nd-1,0)-2).toFixed(1)+'" text-anchor="end" font-size="9" fill="currentColor" fill-opacity=".75">'+
+    Math.round(dmax)+'m</text>';
+  g+='<text x="'+(X(0,0)).toFixed(1)+'" y="'+(Y(0,0,scaleMax)-8).toFixed(1)+'" text-anchor="middle" font-size="9" fill="currentColor" fill-opacity=".75">穿深</text>';
+  return '<div class="cmp-surf3d" data-cmp3d-key="'+esc(rec.key)+'" data-barmode="1" '+cmp3dAttrs(g0,dmax,scaleMax,amax)+'>'+
+    '<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="角度×距离穿深 柱状图（柱宽可调）">'+g+'</svg>'+
+    '<div class="cmp-surf3d-tip"></div></div>';
 }
 function cmpSurfSection(cols,dmax){
   const pens=cols.map(r=>cmpPen(r));
   let scaleMax=0;
   for(const p of pens) if(p) scaleMax=Math.max(scaleMax,p.v);
   if(!(scaleMax>0)) return '';
+  const mode=String(CMP.surfMode||'3d');
+  const dax0=cmpNum(CMP.surfD);
+  const aax0=cmpNum(CMP.surfA);
+  const dax=(dax0>0)?Math.min(CMP_DIST_CAP,Math.max(100,dax0)):dmax;
+  const aax=(aax0>=10)?Math.min(90,aax0):90;
+  const grid=Math.max(5,Math.min(30,parseInt(CMP.gridN||13,10)||13));
+  const bw=Math.max(1,Math.min(16,cmpNum(CMP.barW)||4));
   const panels=cols.map((r,i)=>{
-    const body=CMP.surf3d?cmpSurface3d(r,dmax,scaleMax):cmpHeatmap(r,dmax,scaleMax);
+    let body;
+    if(mode==='heat') body=cmpHeatmap(r,dax,scaleMax,aax);
+    else if(mode==='bar') body=cmpSurfaceBars(r,dax,scaleMax,aax);
+    else body=cmpSurface3d(r,dax,scaleMax,aax);
+    const big=(mode!=='heat')
+      ?'<button type="button" class="sm" data-cmp-big="'+esc(r.key)+'" title="在独立大窗口中查看这张图">放大</button>'
+      :'';
     return '<div class="cmp-surf"><div class="cmp-surf-t">'+esc(r.label)+
       (pens[i]?' <span class="tag">'+esc(pens[i].src==='LO'?'LO mm':'德马尔指数')+'</span>':'')+
+      '<span class="sp"></span>'+big+
       '</div>'+body+'</div>';
   }).join('');
-  return '<div class="cmp-sect"><h4>穿深曲面（角度 × 距离） <span class="sub">'+
-    (CMP.surf3d?'3D 线框（等距投影，蓝=同距离随角度，橙=同角度随距离）':'热力图：颜色 = 该角度+距离的等效穿深')+
+  const overlay=(mode==='3d'&&cols.length>1)
+    ? '<div class="cmp-surf cmp-surf-wide"><div class="cmp-surf-t">叠加对比（全部选中弹药 · 同一坐标系）'+
+      '<span class="sp"></span><button type="button" class="sm" data-cmp-big="__overlay__" title="在独立大窗口中查看">放大</button></div>'+
+      cmpSurface3dOverlay(cols,dax,scaleMax,aax)+'</div>'
+    : '';
+  const modeBtn=(m,label)=>'<button type="button" class="sm'+(mode===m?' on':'')+'" data-cmp-mode="'+m+'">'+label+'</button>';
+  return '<div class="cmp-sect"><h4>穿深曲面 / 柱状图（角度 × 距离） <span class="sub">'+
+    (mode==='heat'?'热力图':(mode==='bar'?'柱状图（柱宽可调）':'3D 线框'))+
     '</span><span class="sp"></span>'+
-    '<button type="button" class="sm" data-cmp-surf="1">切换 '+(CMP.surf3d?'热力图':'3D 线框')+'</button></h4>'+
-    '<div class="cmp-surf-grid">'+panels+'</div>'+
-    '<div class="cmp-note">z = 等效穿深，x = 入射角（0°~90°，每 10°），y = 距离（最上面一行 / 原点 = 0m）。'+
-    '本模型是<b>可分离</b>的：穿深 = 标称 × hitpower系数(距离) × cos(角度)，所以曲面就是两条一维曲线相乘；'+
-    '3D 线框只是同一组数的等距投影，读数不如热力图直观。</div></div>';
+    modeBtn('3d','3D 线框')+modeBtn('bar','柱状图')+modeBtn('heat','热力图')+
+    (mode!=='heat'?('<span class="cmp-axctl" title="采样格栅密度（角度×距离的采样点数）">格栅 '+
+      '<input type="number" data-cmp-grid min="5" max="30" step="1" value="'+grid+'" aria-label="格栅密度"></span>'):'')+
+    (mode==='bar'?('<span class="cmp-axctl" title="柱宽（SVG 像素）">柱宽 '+
+      '<input type="number" data-cmp-barw min="1" max="16" step="1" value="'+bw+'" aria-label="柱宽"></span>'):'')+
+    (mode!=='heat'?('<span class="cmp-axctl" title="绕竖直轴旋转视图（也可用按钮）">视角 '+
+      '<button type="button" class="sm" data-cmp-rotate="ccw" aria-label="向左转">↺</button>'+
+      '<button type="button" class="sm" data-cmp-rotate="cw" aria-label="向右转">↻</button>'+
+      '<button type="button" class="sm" data-cmp-rotate="reset">重置</button></span>'):'')+
+    '<span class="cmp-axctl" title="图轴范围可自由调整（只影响这张曲面图；距离 100~'+CMP_DIST_CAP+'m，角度 10~90°）">图轴：'+
+      '距离 0~<input type="number" data-cmp-axd min="100" max="'+CMP_DIST_CAP+'" step="100" value="'+Math.round(dax)+'" aria-label="曲面图距离上限（米）">m · '+
+      '角度 0~<input type="number" data-cmp-axa min="10" max="90" step="5" value="'+Math.round(aax*10)/10+'" aria-label="曲面图角度上限（度）">°'+
+    '</span></h4>'+
+    '<div class="cmp-surf-grid">'+panels+overlay+'</div>'+
+    '<div class="cmp-note">z = 等效穿深，x = 入射角（0°~'+cmpN(aax,0)+'°），y = 距离（上限 '+Math.round(dax)+'m）。'+
+    '穿深 = 标称 × hitpower系数(距离) ÷ M(角度；M 来自游戏 slope_effect 表，没有该表的弹回退 cos)。'+
+    (mode==='heat'?'':'<b>鼠标悬停可读点值</b>（读数固定在右上角）；「放大」开大窗口，↺/↻ 旋转视角。')+
+    '</div></div>';
 }
 function renderCmpBody(){
+  CMP_CHARTS=[]; CMP_LINEDIFFS=[]; CMP_KLINE=null;
   const box=$('#cmp_body');
   if(!box) return;
   const cols=CMP.sel.map(k=>CMP.recs.get(k)).filter(Boolean);
@@ -3698,7 +4234,7 @@ function renderCmpBody(){
     box.innerHTML='<div style="padding:10px 2px;color:var(--dim);font-size:12.5px">'+
       '在上面搜索并「＋ 加入」2~4 发弹药：会并排对比 <b>名称 / 国别 / 弹种 · 初速 · 弹重 · 口径 · 阻力 Cx · 参考穿深 · 装药</b>；'+
       '选完会出现「<b>穿深随距离</b>」「<b>穿深随入射角（当前距离）</b>」「<b>弹道示意</b>」「<b>角度×距离穿深曲面</b>」四张图，'+
-      '「<b>K 线图</b>」区块常驻，勾上「显示 K 线图」且正好选 2 发时才画。用上面的「距离 / 入射角」滑块调。</div>'+
+      '「<b>柱状对比</b>」区块常驻，勾上「显示柱状对比」且正好选 2 发时才画。用上面的「距离 / 入射角」滑块调。</div>'+
       // 一发都没选时 K 线区块也不消失（用户要求：区块一直存在，只是给提示）
       '<div class="cmp-charts">'+cmpKlineSection(cols,CMP.dist)+'</div>';
     return;
@@ -3744,9 +4280,9 @@ function renderCmpBody(){
       const p=pens[i];
       if(!p) return {html:'—',val:null};
       const c=coefs[i];
-      const v=p.v*c.coef*Math.cos(CMP.angle*Math.PI/180);
+      const v=cmpPenAt(r,p.v*c.coef,CMP.angle);
       return {html:cmpN(v,1),val:v,
-        attr:' data-cmp-base="'+p.v+'" data-cmp-coef="'+c.coef+'"'};
+        attr:' data-cmp-key="'+esc(r.key)+'" data-cmp-base="'+p.v+'" data-cmp-coef="'+c.coef+'"'};
     })});
   if(cols.some(r=>r.hitpower&&r.hitpower.length)){
     rows.push(cmpTextRow('命中威力 hitpower（距离→系数）',cols.map(r=>{
@@ -3804,15 +4340,404 @@ function renderCmpBody(){
     ?'<div style="margin-top:6px;color:var(--warn);font-size:11.5px">'+
      '服务端没有返回明细（<code>/api/ammo-detail</code> 不可用，重启服务后即可读 Cx / 德马尔系数 / 钢针穿深）；'+
      '当前只显示弹药库里的基础字段（口径 / 弹重 / 初速 / 装药）。</div>':'';
-  // K 线图区块常驻（内部门槛：正好 2 发 + 勾选了「显示 K 线图」）
+  // 柱状对比区块常驻（内部门槛：正好 2 发 + 勾选了「显示柱状对比」）
   const chart=cmpKlineSection(cols,dist);
   const charts='<div class="cmp-charts">'+chart+
-    cmpDistChart(cols)+cmpAngChart(cols,dist)+cmpTrajChart(cols)+cmpSurfSection(cols,dmax)+'</div>';
+    cmpDistChart(cols)+cmpAngChart(cols,dist)+cmpTrajChart(cols)+cmpSurfSection(cols,dmax)+cmpNormSection(cols,dist)+'</div>';
   box.innerHTML='<div class="cmp-table-wrap"><table class="cmp-table"><thead>'+head+'</thead><tbody>'+
     rows.map(cmpRowHtml).join('')+'</tbody></table></div>'+
     '<div style="margin-top:6px;color:var(--dim);font-size:11.5px">底色 = 该行更优（穿深 / 初速 / 距离系数取最大，阻力取最小）。'+
-    '穿深是<b>工具内估算值</b>（钢针 LO / 普通 AP 德马尔，再乘 hitpower 距离系数与 cos 角度），不是游戏内实测。</div>'+
+    '穿深是<b>工具内估算值</b>（钢针 LO / 普通 AP 德马尔，再乘 hitpower 距离系数，并按游戏 <b>slope_effect</b> 表算斜穿），不是游戏内实测。</div>'+
     noDetail+extra+charts;
+  bindCmp3dHover();
+  bindCmpChartHover();
+  bindCmpLineDiffHover();
+  bindCmpKlineHover();
+  bindCmpKlineDiffHover();
+}
+/* 3D 曲面鼠标读数：把等距投影反解到最近的网格点，显示该点 距离 / 入射角 / 等效穿深。
+ * 投影参数与 cmpSurface3d 保持一致（W/H/ml/mr/mt/mb/na/nd + dx/djx/djy/sz）。 */
+function bindCmp3dHover(){
+  const wraps=$$('.cmp-surf3d');
+  for(const wrap of wraps){
+    if(wrap.dataset.cmp3dBound) continue;
+    wrap.dataset.cmp3dBound='1';
+    const svg=wrap.querySelector('svg');
+    const tip=wrap.querySelector('.cmp-surf3d-tip');
+    // 单发：data-cmp3d-key；叠加：data-cmp3d-keys（JSON 数组）
+    let keys=[];
+    try{
+      if(wrap.dataset.cmp3dKeys) keys=JSON.parse(wrap.dataset.cmp3dKeys)||[];
+    }catch(e){ keys=[]; }
+    if(!keys.length&&wrap.dataset.cmp3dKey) keys=[wrap.dataset.cmp3dKey];
+    const items=keys.map((k,i)=>{
+      const rec=CMP.recs.get(k), p0=rec?cmpPen(rec):null;
+      return (rec&&p0)?{rec,p0,color:cmpSeriesColor(i)}:null;
+    }).filter(Boolean);
+    if(!svg||!tip||!items.length) continue;
+    const dmax=cmpNum(wrap.dataset.dmax)||1;
+    const smax=cmpNum(wrap.dataset.smax)||1;
+    const amax=cmpNum(wrap.dataset.amax)||90;
+    const W=cmpNum(wrap.dataset.w)||392, H=cmpNum(wrap.dataset.h)||262;
+    const ml=cmpNum(wrap.dataset.ml)||46, mr=cmpNum(wrap.dataset.mr)||16;
+    const mt=cmpNum(wrap.dataset.mt)||20, mb=cmpNum(wrap.dataset.mb)||28;
+    const na=cmpNum(wrap.dataset.na)||17, nd=cmpNum(wrap.dataset.nd)||13;
+    const yaw=cmpNum(wrap.dataset.yaw);
+    const pw=W-ml-mr, ph=H-mt-mb;
+    const dx=pw*0.58/(na-1), djx0=pw*0.30/(nd-1), djy0=ph*0.34/(nd-1);
+    const R=Math.hypot(djx0,djy0);
+    const az=isFinite(yaw)?yaw:Math.atan2(djy0,djx0);
+    const djx=R*Math.cos(az), djy=R*Math.sin(az);
+    const sz=ph*0.56/(smax>0?smax:1);
+    const baseY=mt+ph;
+    const pick=ev=>{
+      const r=svg.getBoundingClientRect();
+      if(!r.width||!r.height) return null;
+      const vb=svg.viewBox.baseVal;
+      const mx=vb.x+(ev.clientX-r.left)*vb.width/r.width;
+      const my=vb.y+(ev.clientY-r.top)*vb.height/r.height;
+      let best=null;
+      for(const item of items){
+        for(let j=0;j<nd;j++){
+          const d=dmax*j/(nd-1);
+          const coef=cmpCoefAt(item.rec,d).coef;
+          for(let i=0;i<na;i++){
+            const a=amax*i/(na-1);
+            const v=cmpPenAt(item.rec,item.p0.v*coef,a);
+            const px=ml+i*dx+j*djx, py=baseY-j*djy-v*sz;
+            const dd=(px-mx)*(px-mx)+(py-my)*(py-my);
+            if(!best||dd<best.dd) best={dd,a,d,coef,v,item};
+          }
+        }
+      }
+      if(!best||best.dd>24*24) return null;
+      return best;
+    };
+    const move=ev=>{
+      const best=pick(ev);
+      if(!best){ tip.style.display='none'; return; }
+      if(items.length>1){
+        // 叠加图：同一个 (距离, 角度) 坐标下，把所有选中弹药的穿深一起列出来
+        const rows=items.map(it=>{
+          const cf=cmpCoefAt(it.rec,best.d).coef;
+          return {it,cf,v:cmpPenAt(it.rec,it.p0.v*cf,best.a)};
+        }).sort((a,b)=>b.v-a.v);
+        tip.innerHTML='<b>叠加对比 · '+items.length+' 发</b><br>'+
+          '距离 '+Math.round(best.d)+' m · 入射角 '+cmpN(best.a,1)+'°<br>'+
+          rows.map(rw=>{
+            const u=(rw.it.p0.src==='LO')?' mm':'（德马尔）';
+            return '<span style="color:'+(rw.it.color||'#3b82f6')+'">●</span> '+esc(rw.it.rec.label)+
+              '：<b>'+cmpN(rw.v,1)+u+'</b>';
+          }).join('<br>')+
+          '<br><span style="color:var(--dim)">点击可把「距离 / 入射角」设为该点</span>';
+      }else{
+        const it=best.item;
+        const unit=(it.p0.src==='LO')?' mm':'（德马尔指数）';
+        tip.innerHTML='<b>'+esc(it.rec.label)+'</b><br>'+
+          '距离 '+Math.round(best.d)+' m · 入射角 '+cmpN(best.a,1)+'°<br>'+
+          '等效穿深 <b>'+cmpN(best.v,1)+unit+'</b>'+
+          '<br><span style="color:var(--dim)">＝ 标称 '+cmpN(it.p0.v,1)+' × 距离系数 '+cmpN(best.coef,2)+' ÷ M(角度)'+
+          '<br>点击可把「距离 / 入射角」设为该点</span>';
+      }
+      // 读数框固定在图表右上角，不跟着鼠标走（否则会挡住正在看的曲面点）
+      tip.style.left='auto';
+      tip.style.right='6px';
+      tip.style.top='6px';
+      tip.style.display='block';
+    };
+    svg.addEventListener('mousemove',move);
+    svg.addEventListener('mouseleave',()=>{ tip.style.display='none'; });
+    // 点击曲面点 = 直接把当前距离 / 入射角设成该点（“用鼠标调坐标”）
+    svg.addEventListener('click',ev=>{
+      const best=pick(ev);
+      if(!best) return;
+      CMP.dist=Math.max(0,Math.min(dmax,Math.round(best.d)));
+      CMP.angle=Math.max(0,Math.min(90,Math.round(best.a*10)/10));
+      const dst=$('#cmp_dist'); if(dst) dst.value=String(Math.round(CMP.dist));
+      const dn=$('#cmp_distn'); if(dn) dn.value=String(Math.round(CMP.dist));
+      const an=$('#cmp_angn'); if(an) an.value=String(CMP.angle);
+      const al=$('#cmp_ang'); if(al) al.value=String(CMP.angle);
+      updateCmpAngle();
+      scheduleCmpBody();
+      tip.style.display='none';
+    });
+  }
+}
+function bindCmpChartHover(){
+  $$('#cmp_body .cmp-chart[data-cmp-chart-idx]').forEach(el=>{
+    if(el.dataset.cmpChartBound) return;
+    el.dataset.cmpChartBound='1';
+    const data=CMP_CHARTS[+el.dataset.cmpChartIdx];
+    const svg=el.querySelector('svg'), tip=el.querySelector('.cmp-chart-tip');
+    if(!data||!svg||!tip) return;
+    const series=data.series||[];
+    const opt=data.opt||{};
+    const W=data.w||opt.w||720, H=data.h||opt.h||220;
+    const ml=52, mr=14, mt=14, mb=38;                 // 与 cmpLineSvg 一致
+    const pw=W-ml-mr, ph=H-mt-mb;
+    const xmax=opt.xmax>0?opt.xmax:1;
+    let ymax=0;
+    for(const s of series) for(const p of s.pts||[]) if(p.y>ymax) ymax=p.y;
+    ymax=cmpNiceMax(ymax);
+    if(!(ymax>0)) return;
+    const X=v=>ml+(Math.max(0,Math.min(xmax,v))/xmax)*pw;
+    const Y=v=>mt+ph-(Math.max(0,Math.min(ymax,v))/ymax)*ph;
+    const guide=document.createElementNS('http://www.w3.org/2000/svg','g');
+    guide.setAttribute('pointer-events','none');
+    svg.appendChild(guide);
+    const interp=(pts,x)=>{
+      const ps=(pts||[]).slice().sort((a,b)=>a.x-b.x);
+      if(!ps.length) return null;
+      if(x<=ps[0].x) return ps[0].y;
+      if(x>=ps[ps.length-1].x) return ps[ps.length-1].y;
+      for(let i=1;i<ps.length;i++){
+        if(x<=ps[i].x){
+          const a0=ps[i-1],a1=ps[i];
+          const t=(x-a0.x)/((a1.x-a0.x)||1);
+          return a0.y+(a1.y-a0.y)*t;
+        }
+      }
+      return null;
+    };
+    const move=ev=>{
+      const r=svg.getBoundingClientRect();
+      if(!r.width||!r.height) return;
+      const mx=(ev.clientX-r.left)*W/r.width;
+      if(mx<ml-2||mx>W-mr+2){ tip.style.display='none'; guide.innerHTML=''; return; }
+      const xv=Math.max(0,Math.min(xmax,(mx-ml)/pw*xmax));
+      const gx=X(xv);
+      const rows=series.map(s=>({label:s.label,color:s.color,y:interp(s.pts,xv)}));
+      guide.innerHTML='<line x1="'+gx.toFixed(1)+'" y1="'+mt+'" x2="'+gx.toFixed(1)+'" y2="'+(mt+ph)+
+        '" stroke="#ef4444" stroke-opacity=".75" stroke-dasharray="4 3"/>';
+      rows.forEach(rw=>{
+        if(rw.y==null) return;
+        const c=document.createElementNS('http://www.w3.org/2000/svg','circle');
+        c.setAttribute('cx',gx.toFixed(1)); c.setAttribute('cy',Y(rw.y).toFixed(1));
+        c.setAttribute('r','2.8'); c.setAttribute('fill',rw.color||'#3b82f6');
+        c.setAttribute('stroke','#ffffff'); c.setAttribute('stroke-width','1');
+        guide.appendChild(c);
+      });
+      tip.innerHTML='<b>'+esc(data.title||'')+'</b><br>'+
+        esc(opt.xlabel||'x')+' <b>'+cmpN(xv, xmax<10?2:(xmax<100?1:0))+'</b><br>'+
+        rows.map(rw=>'<span style="color:'+(rw.color||'#3b82f6')+'">●</span> '+esc(rw.label)+
+          '：<b>'+(rw.y==null?'—':cmpN(rw.y,2))+'</b>'+(opt.ylabel?(' '+esc(opt.ylabel)):'')).join('<br>');
+      const wr=el.getBoundingClientRect();
+      const tw=tip.offsetWidth||240;
+      let lx=(ev.clientX-wr.left)+14;
+      if(lx+tw>wr.width-4) lx=Math.max(4,(ev.clientX-wr.left)-tw-14);
+      tip.style.left=lx+'px';
+      tip.style.top=Math.max(4,(ev.clientY-wr.top)-8)+'px';
+      tip.style.display='block';
+    };
+    svg.addEventListener('mousemove',move);
+    svg.addEventListener('mouseleave',()=>{ tip.style.display='none'; guide.innerHTML=''; });
+  });
+}
+function bindCmpLineDiffHover(){
+  $$('#cmp_body .cmp-chart[data-cmp-lindiff]').forEach(el=>{
+    if(el.dataset.cmpLineDiffBound) return;
+    el.dataset.cmpLineDiffBound='1';
+    const data=CMP_LINEDIFFS[+el.dataset.cmpLindiff];
+    const svg=el.querySelector('svg'), tip=el.querySelector('.cmp-chart-tip');
+    if(!data||!svg||!tip) return;
+    const W=cmpNum(el.dataset.w)||720, H=cmpNum(el.dataset.h)||150;
+    const ml=cmpNum(el.dataset.ml)||52, mr=cmpNum(el.dataset.mr)||14;
+    const mt=cmpNum(el.dataset.mt)||14, mb=cmpNum(el.dataset.mb)||32;
+    const ymax=cmpNum(el.dataset.ymax)||1;
+    const xmax=data.xmax>0?data.xmax:1;
+    const pw=W-ml-mr, ph=H-mt-mb;
+    const X=v=>ml+(Math.max(0,Math.min(xmax,v))/xmax)*pw;
+    const Y=v=>mt+ph/2-(v/ymax)*(ph/2);
+    const interp=(pts,x)=>{
+      const ps=(pts||[]).slice().sort((a,b)=>a.x-b.x);
+      if(!ps.length) return null;
+      if(x<=ps[0].x) return ps[0].y;
+      if(x>=ps[ps.length-1].x) return ps[ps.length-1].y;
+      for(let i=1;i<ps.length;i++){
+        if(x<=ps[i].x){
+          const a0=ps[i-1],a1=ps[i];
+          const t=(x-a0.x)/((a1.x-a0.x)||1);
+          return a0.y+(a1.y-a0.y)*t;
+        }
+      }
+      return null;
+    };
+    const guide=document.createElementNS('http://www.w3.org/2000/svg','g');
+    guide.setAttribute('pointer-events','none');
+    svg.appendChild(guide);
+    const move=ev=>{
+      const r=svg.getBoundingClientRect();
+      if(!r.width||!r.height) return;
+      const mx=(ev.clientX-r.left)*W/r.width;
+      if(mx<ml-2||mx>W-mr+2){ tip.style.display='none'; guide.innerHTML=''; return; }
+      const xv=Math.max(0,Math.min(xmax,(mx-ml)/pw*xmax));
+      const a=interp(data.series[0].pts,xv), b=interp(data.series[1].pts,xv);
+      if(a==null||b==null){ tip.style.display='none'; return; }
+      const dv=a-b;
+      const gx=X(xv);
+      guide.innerHTML='<line x1="'+gx.toFixed(1)+'" y1="'+mt+'" x2="'+gx.toFixed(1)+'" y2="'+(mt+ph)+
+        '" stroke="#ef4444" stroke-opacity=".8" stroke-dasharray="4 3"/>'+
+        '<circle cx="'+gx.toFixed(1)+'" cy="'+Y(dv).toFixed(1)+'" r="2.8" fill="#a855f7" stroke="#fff" stroke-width="1"/>';
+      const pct=(b!==0)?(dv/Math.abs(b)*100):null;
+      const xl=(data.opt&&data.opt.xlabel)||'x';
+      const yl=(data.opt&&data.opt.ylabel)||'';
+      tip.innerHTML='<b>'+esc(data.title)+' · A − B</b><br>'+esc(xl)+' '+cmpN(xv,xmax<10?2:(xmax<100?1:0))+'<br>'+
+        '<span style="color:#3b82f6">●</span> A '+esc(data.series[0].label)+'：<b>'+cmpN(a,2)+'</b>'+(yl?(' '+esc(yl)):'')+'<br>'+
+        '<span style="color:#f97316">●</span> B '+esc(data.series[1].label)+'：<b>'+cmpN(b,2)+'</b>'+(yl?(' '+esc(yl)):'')+'<br>'+
+        '差值 <b>'+cmpN(dv,2)+'</b>'+(pct!=null?('（相对 B '+(pct>=0?'+':'')+cmpN(pct,1)+'%）'):'')+
+        (dv>0?'<br>该点 <b>A 更大</b>':(dv<0?'<br>该点 <b>B 更大</b>':'<br>两者相同'));
+      const wr=el.getBoundingClientRect();
+      const tw=tip.offsetWidth||240;
+      let lx=(ev.clientX-wr.left)+14;
+      if(lx+tw>wr.width-4) lx=Math.max(4,(ev.clientX-wr.left)-tw-14);
+      tip.style.left=lx+'px';
+      tip.style.top=Math.max(4,(ev.clientY-wr.top)-8)+'px';
+      tip.style.display='block';
+    };
+    svg.addEventListener('mousemove',move);
+    svg.addEventListener('mouseleave',()=>{ tip.style.display='none'; guide.innerHTML=''; });
+  });
+}
+function bindCmpKlineHover(){
+  const el=document.querySelector('#cmp_body .cmp-chart[data-cmp-kline]');
+  if(!el||el.dataset.cmpKlineBound) return;
+  const k=CMP_KLINE;
+  const svg=el.querySelector('svg'), tip=el.querySelector('.cmp-chart-tip');
+  if(!k||!svg||!tip) return;
+  el.dataset.cmpKlineBound='1';
+  const W=k.W, H=k.H, ml=k.ml, mr=k.mr, mt=k.mt, mb=k.mb;
+  const pw=W-ml-mr, ph=H-mt-mb;
+  const slot=pw/10;                              // 0..90° 每 10° 一组
+  const ymax=k.ymax||1;
+  const phY=v=>mt+ph-(Math.max(0,Math.min(ymax,v))/ymax)*ph;
+  const guide=document.createElementNS('http://www.w3.org/2000/svg','g');
+  guide.setAttribute('pointer-events','none');
+  svg.appendChild(guide);
+  const move=ev=>{
+    const r=svg.getBoundingClientRect();
+    if(!r.width||!r.height) return;
+    const mx=(ev.clientX-r.left)*W/r.width;
+    if(mx<ml-2||mx>W-mr+2){ tip.style.display='none'; guide.innerHTML=''; return; }
+    const a0=Math.max(0,Math.min(90,(mx-ml)/pw*90));
+    const i=Math.max(0,Math.min(9,Math.round(a0/10)));
+    const a=i*10;
+    const gx=ml+slot*i+slot/2;
+    const va=cmpPenAt(k.recA,k.pa.v,a);
+    const vb=cmpPenAt(k.recB,k.pb.v,a);
+    guide.innerHTML='<line x1="'+gx.toFixed(1)+'" y1="'+mt+'" x2="'+gx.toFixed(1)+'" y2="'+(mt+ph)+
+      '" stroke="#ef4444" stroke-opacity=".8" stroke-dasharray="4 3"/>'+
+      '<circle cx="'+(gx-slot*0.15).toFixed(1)+'" cy="'+phY(va).toFixed(1)+'" r="2.6" fill="#3b82f6" stroke="#fff" stroke-width="1"/>'+
+      '<circle cx="'+(gx+slot*0.15).toFixed(1)+'" cy="'+phY(vb).toFixed(1)+'" r="2.6" fill="#f97316" stroke="#fff" stroke-width="1"/>';
+    const unit=(k.srcA===k.srcB)?(k.srcA==='LO'?' mm':'（德马尔指数）'):'';
+    tip.innerHTML='<b>柱状对比 · '+a+'°</b><br>'+
+      '<span style="color:#3b82f6">●</span> A '+esc(k.labelA)+'：<b>'+cmpN(va,1)+'</b>'+unit+'<br>'+
+      '<span style="color:#f97316">●</span> B '+esc(k.labelB)+'：<b>'+cmpN(vb,1)+'</b>'+unit+
+      (k.srcA===k.srcB?('<br><span style="color:var(--dim)">较强：'+(va>vb?'A':'B')+'（差 '+cmpN(Math.abs(va-vb),1)+'）</span>'):'');
+    const wr=el.getBoundingClientRect();
+    const tw=tip.offsetWidth||240;
+    let lx=(ev.clientX-wr.left)+14;
+    if(lx+tw>wr.width-4) lx=Math.max(4,(ev.clientX-wr.left)-tw-14);
+    tip.style.left=lx+'px';
+    tip.style.top=Math.max(4,(ev.clientY-wr.top)-8)+'px';
+    tip.style.display='block';
+  };
+  svg.addEventListener('mousemove',move);
+  svg.addEventListener('mouseleave',()=>{ tip.style.display='none'; guide.innerHTML=''; });
+}
+function bindCmpKlineDiffHover(){
+  const el=document.querySelector('#cmp_body .cmp-chart[data-cmp-kdiff]');
+  if(!el||el.dataset.cmpKdiffBound) return;
+  const k=CMP_KLINE;
+  const svg=el.querySelector('svg'), tip=el.querySelector('.cmp-chart-tip');
+  if(!k||!svg||!tip) return;
+  el.dataset.cmpKdiffBound='1';
+  const W=cmpNum(el.dataset.w)||720, H=cmpNum(el.dataset.h)||168;
+  const ml=cmpNum(el.dataset.ml)||52, mr=cmpNum(el.dataset.mr)||14;
+  const mt=cmpNum(el.dataset.mt)||14, mb=cmpNum(el.dataset.mb)||32;
+  const ymax=cmpNum(el.dataset.ymax)||1;
+  const pw=W-ml-mr, ph=H-mt-mb;
+  const X=v=>ml+(v/90)*pw;
+  const Y=v=>mt+ph/2-(v/ymax)*(ph/2);
+  const guide=document.createElementNS('http://www.w3.org/2000/svg','g');
+  guide.setAttribute('pointer-events','none');
+  svg.appendChild(guide);
+  const move=ev=>{
+    const r=svg.getBoundingClientRect();
+    if(!r.width||!r.height) return;
+    const mx=(ev.clientX-r.left)*W/r.width;
+    if(mx<ml-2||mx>W-mr+2){ tip.style.display='none'; guide.innerHTML=''; return; }
+    const ang=Math.max(0,Math.min(90,(mx-ml)/pw*90));
+    const va=cmpPenAt(k.recA,k.pa.v,ang);
+    const vb=cmpPenAt(k.recB,k.pb.v,ang);
+    const dv=va-vb;
+    const gx=X(ang);
+    guide.innerHTML='<line x1="'+gx.toFixed(1)+'" y1="'+mt+'" x2="'+gx.toFixed(1)+'" y2="'+(mt+ph)+
+      '" stroke="#ef4444" stroke-opacity=".8" stroke-dasharray="4 3"/>'+
+      '<circle cx="'+gx.toFixed(1)+'" cy="'+Y(dv).toFixed(1)+'" r="2.8" fill="#a855f7" stroke="#fff" stroke-width="1"/>';
+    const same=k.srcA===k.srcB;
+    const unit=same?(k.srcA==='LO'?' mm':'（德马尔指数）'):'（来源不同，仅参考）';
+    const pct=(vb!==0)?(dv/Math.abs(vb)*100):null;
+    tip.innerHTML='<b>A − B 差值</b><br>入射角 '+cmpN(ang,1)+'°<br>'+
+      '<span style="color:#3b82f6">●</span> A '+esc(k.labelA)+'：<b>'+cmpN(va,1)+'</b>'+unit+'<br>'+
+      '<span style="color:#f97316">●</span> B '+esc(k.labelB)+'：<b>'+cmpN(vb,1)+'</b>'+unit+'<br>'+
+      '差值 <b>'+cmpN(dv,1)+'</b>'+unit+(pct!=null?('（相对 B '+ (pct>=0?'+':'') + cmpN(pct,1)+'%）'):'')+
+      (dv>0?'<br>该角度 <b>A 更厚</b>':(dv<0?'<br>该角度 <b>B 更厚</b>':'<br>两者相同'));
+    const wr=el.getBoundingClientRect();
+    const tw=tip.offsetWidth||240;
+    let lx=(ev.clientX-wr.left)+14;
+    if(lx+tw>wr.width-4) lx=Math.max(4,(ev.clientX-wr.left)-tw-14);
+    tip.style.left=lx+'px';
+    tip.style.top=Math.max(4,(ev.clientY-wr.top)-8)+'px';
+    tip.style.display='block';
+  };
+  svg.addEventListener('mousemove',move);
+  svg.addEventListener('mouseleave',()=>{ tip.style.display='none'; guide.innerHTML=''; });
+}
+let CMP_BIG_KEY=null;
+/* 3D 图「放大」独立大窗口（不是页面内缩放）：渲染一张大尺寸同类型 3D 图 */
+function cmpSurfCtx(){
+  const cols=CMP.sel.map(k=>CMP.recs.get(k)).filter(Boolean);
+  let scaleMax=0;
+  for(const r of cols){ const p=cmpPen(r); if(p) scaleMax=Math.max(scaleMax,p.v); }
+  if(!(scaleMax>0)) return null;
+  const dmax=cmpDistMax(cols);
+  const dax0=cmpNum(CMP.surfD), aax0=cmpNum(CMP.surfA);
+  return {cols,dmax,
+    dax:(dax0>0)?Math.min(CMP_DIST_CAP,Math.max(100,dax0)):dmax,
+    aax:(aax0>=10)?Math.min(90,aax0):90,scaleMax};
+}
+function openCmpBig(key){
+  const c=cmpSurfCtx();
+  if(!c) return;
+  const mode=String(CMP.surfMode||'3d');
+  let html='', title='';
+  if(key==='__overlay__'){
+    if(c.cols.length<2) return;
+    html=cmpSurface3dOverlay(c.cols,c.dax,c.scaleMax,c.aax,{big:true});
+    title='叠加对比 · 全部选中弹药';
+  }else{
+    const rec=CMP.recs.get(key);
+    if(!rec) return;
+    title=rec.label;
+    html=(mode==='bar')?cmpSurfaceBars(rec,c.dax,c.scaleMax,c.aax,{big:true})
+                       :cmpSurface3d(rec,c.dax,c.scaleMax,c.aax,{big:true});
+  }
+  CMP_BIG_KEY=key;
+  const mask=$('#cmpBigMask'), body=$('#cmpBigBody'), t=$('#cmpBigTitle');
+  if(!mask||!body) return;
+  if(t) t.textContent=title+'（放大）';
+  body.innerHTML='<div class="cmp-surf">'+html+'</div>';
+  mask.hidden=false;
+  bindCmp3dHover();
+}
+function closeCmpBig(){ const m=$('#cmpBigMask'); if(m) m.hidden=true; CMP_BIG_KEY=null; }
+function cmpBigRotate(dir){
+  if(dir==='reset') CMP.yaw3d=null;
+  else {
+    const base=(CMP.yaw3d!=null)?CMP.yaw3d:CMP_YAW0;
+    CMP.yaw3d=Math.max(0.15,Math.min(1.45,base+(dir==='cw'?0.22:-0.22)));
+  }
+  if(CMP_BIG_KEY) openCmpBig(CMP_BIG_KEY); else renderCmpBody();
 }
 function bindAmmoCompare(){
   const back=$('#cmp_back');
@@ -3831,31 +4756,103 @@ function bindAmmoCompare(){
   };
   const ang=$('#cmp_ang');
   if(ang) ang.oninput=()=>{
-    CMP.angle=Math.max(0,Math.min(90,parseInt(ang.value,10)||0));
+    CMP.angle=Math.max(0,Math.min(90,parseFloat(ang.value)||0));
     updateCmpAngle();
+    scheduleCmpBody();          // 图表里的「当前角度」标记 / 曲面红点也要跟着动
+  };
+  // 角度数字框：自由输入（0~90°，支持小数），滑块跟着走
+  const angN=$('#cmp_angn');
+  if(angN) angN.oninput=()=>{
+    const v=parseFloat(angN.value);
+    if(!isFinite(v)) return;
+    CMP.angle=Math.max(0,Math.min(90,Math.round(v*10)/10));
+    if(ang) ang.value=String(CMP.angle);
+    updateCmpAngle();
+    scheduleCmpBody();
+  };
+  // 目标装甲厚度：只影响转正/斜穿模型（口径/厚度比 x），不影响 0° 标称穿深
+  const armorIn=$('#cmp_armor');
+  if(armorIn) armorIn.onchange=()=>{
+    const v=parseFloat(armorIn.value);
+    if(!isFinite(v)) return;
+    CMP.targetArmor=Math.max(10,Math.min(500,Math.round(v)));
+    armorIn.value=String(CMP.targetArmor);
+    updateCmpAngle();
+    scheduleCmpBody();
   };
   const dst=$('#cmp_dist');
   if(dst) dst.oninput=()=>{
-    const v=parseInt(dst.value,10)||0;
-    const cap=parseInt(dst.max,10)||v;
+    const v=parseFloat(dst.value)||0;
+    const cap=parseFloat(dst.max)||v;
     CMP.dist=Math.max(0,Math.min(cap,v));
     const lbl=$('#cmp_distv'); if(lbl) lbl.textContent=Math.round(CMP.dist)+' m';
+    const dn=$('#cmp_distn'); if(dn) dn.value=String(Math.round(CMP.dist));
     scheduleCmpBody();          // 距离影响所有图表 → 合并重绘（rAF）
   };
-  // 曲面视图切换（热力图 ⇄ 3D 线框）用事件委派：body 会整体重绘，按钮不能逐次绑定
+  // 距离数字框：自由输入（0~上限），滑块跟着走；超出上限时自动放宽到输入值，避免"10000m 太大/太小"卡死
+  const dstN=$('#cmp_distn');
+  if(dstN) dstN.oninput=()=>{
+    const v=parseFloat(dstN.value);
+    if(!isFinite(v)) return;
+    const cap=Math.max(parseFloat(dstN.max)||0,0)||CMP_DIST_CAP;
+    CMP.dist=Math.max(0,Math.min(cap,v));
+    if(dst){ dst.max=String(cap); dst.value=String(Math.round(CMP.dist)); }
+    const lbl=$('#cmp_distv'); if(lbl) lbl.textContent=Math.round(CMP.dist)+' m';
+    scheduleCmpBody();
+  };
+  // 曲面模式 / 旋转 / 放大：事件委派（body 会整体重绘，按钮不能逐次绑定）
   const body=$('#cmp_body');
   if(body) body.onclick=e=>{
-    const btn=e.target.closest('button[data-cmp-surf]');
-    if(!btn) return;
-    CMP.surf3d=!CMP.surf3d;
-    renderCmpBody();
+    const mbtn=e.target.closest('button[data-cmp-mode]');
+    if(mbtn){ CMP.surfMode=mbtn.dataset.cmpMode||'3d'; renderCmpBody(); return; }
+    const rbtn=e.target.closest('button[data-cmp-rotate]');
+    if(rbtn){
+      const a=rbtn.dataset.cmpRotate;
+      if(a==='reset') CMP.yaw3d=null;
+      else {
+        const base=(CMP.yaw3d!=null)?CMP.yaw3d:CMP_YAW0;
+        CMP.yaw3d=Math.max(0.15,Math.min(1.45,base+(a==='cw'?0.22:-0.22)));
+      }
+      renderCmpBody();
+      return;
+    }
+    const bbtn=e.target.closest('button[data-cmp-big]');
+    if(bbtn){ openCmpBig(bbtn.dataset.cmpBig); return; }
   };
-  // 「显示 K 线图」勾选框：常驻区块，勾掉只是不画图，其它图表不受影响
+  // 「显示柱状对比」勾选框：常驻区块，勾掉只是不画图，其它图表不受影响
   if(body) body.onchange=e=>{
     const cb=e.target.closest('input[data-cmp-kl]');
-    if(!cb) return;
-    CMP.kline=!!cb.checked;
-    renderCmpBody();
+    if(cb){ CMP.kline=!!cb.checked; renderCmpBody(); return; }
+    // 折线图「显示差值 A−B」勾选框（每张图独立记忆）
+    const dc=e.target.closest('input[data-cmp-diff]');
+    if(dc){
+      CMP_DIFF_ON[dc.dataset.cmpDiffKey]=!!dc.checked;
+      renderCmpBody();
+      return;
+    }
+    // 3D/柱状图的格栅密度、柱宽
+    const gi=e.target.closest('input[data-cmp-grid]');
+    if(gi){
+      const v=parseInt(gi.value,10);
+      if(isFinite(v)) CMP.gridN=Math.max(5,Math.min(30,v));
+      renderCmpBody();
+      return;
+    }
+    const bi=e.target.closest('input[data-cmp-barw]');
+    if(bi){
+      const v=parseFloat(bi.value);
+      if(isFinite(v)) CMP.barW=Math.max(1,Math.min(16,v));
+      renderCmpBody();
+      return;
+    }
+    // 曲面图轴上限：change（失焦/回车）时重画，避免逐字重建让输入框丢焦点
+    const axd=e.target.closest('input[data-cmp-axd]');
+    const axa=e.target.closest('input[data-cmp-axa]');
+    if(axd||axa){
+      if(axd){ const v=parseFloat(axd.value); if(isFinite(v)) CMP.surfD=Math.min(CMP_DIST_CAP,Math.max(100,v)); }
+      if(axa){ const v=parseFloat(axa.value); if(isFinite(v)) CMP.surfA=Math.min(90,Math.max(10,v)); }
+      renderCmpBody();
+    }
   };
 }
 /* ---------------- 选弹流程：① 选国家（整页上半） → ② 选中那国的载具（整页下半） → ③ 选该车弹药
@@ -4315,7 +5312,16 @@ async function cmpLoadUnitAmmoFilter(){
     const c=cmpNum(cal);
     return n? n+'|'+(c==null?'':Math.round(c*1000)) : '';
   };
-  for(const w of (j.weapons||[])){
+  /* 坦克只列「主炮」弹药（stats.cannon>0）：同轴/车体机枪（7.92mm AP ball 等）不是游戏里
+     可选的弹种；而且它们很多没有 bulletName（只有 bulletType），按「弹名+口径」兜底会把
+     全库所有同口径同类型弹（7.62/7.92mm 各家 AP）都算进来 —— 玩家看到的「三号 L 怎么这么
+     多穿甲弹」就是这个原因。飞机/直升机保留机枪弹（对比机枪弹道有意义）。
+     没有主炮的单位（纯机枪车、导弹车等）退回原来的全武器列表。 */
+  const allW=(j.weapons||[]);
+  const cannonW=allW.filter(w=>Number((w.stats||{}).cannon)>0);
+  const isTank=String((CMP.unit&&CMP.unit.kind)||'').toLowerCase()==='tank';
+  const useW=(isTank&&cannonW.length)?cannonW:allW;
+  for(const w of useW){
     const blkRaw=String(w.path||w.blk||'');      // 用 path（小写、服务端已解析）→ /api/ammo-detail 能读
     const b=blkRaw.toLowerCase();
     if(b) blks.add(b);
@@ -4326,8 +5332,9 @@ async function cmpLoadUnitAmmoFilter(){
         const k=b+'|'+bid+'|'+(bullet.i==null?0:bullet.i);
         keys.add(k);
         beltLocked.set(k, unlocked?'ok':'locked');
-        // 有些炮文件的弹没有 bulletName（只有 bulletType）→ 与弹药库同规则：用 bulletType 当弹名
-        const sk=shellKey(bullet.bulletName || bullet.bulletType, bullet.caliber);
+        // 只有「真实弹名」才参与「弹名+口径」兜底匹配；没有 bulletName 的（如机枪弹）
+        // 只用精确 blk|belt|index 命中，避免按 bulletType 误拉全库同型弹。
+        const sk=bullet.bulletName ? shellKey(bullet.bulletName, bullet.caliber) : '';
         if(sk){
           shells.add(sk);
           if(stated.get(sk)!=='ok') stated.set(sk, unlocked?'ok':'locked');
@@ -4445,7 +5452,7 @@ function renderCmpPickPage(box){
     '已选弹药会<b>追加保留</b>（跨载具 / 跨系都行），下面的对比随选随更新。'+
     (CMP.sel.length?'':' 现在还没选弹药。')+'</div>'+
     '<div class="cmp-sel" id="cmp_sel"></div>'+
-    cmpDistBar()+cmpAngleBar()+
+    '<div class="cmp-sticky" id="cmp_sticky">'+cmpDistBar()+cmpAngleBar()+'</div>'+
     '<div id="cmp_body"></div></div>';
   bindAmmoCompare();
   const g=$('#cmp_gotree');
@@ -4453,6 +5460,7 @@ function renderCmpPickPage(box){
   renderCmpSel();
   renderCmpBody();
   ensureCmpPool().then(()=>{ renderCmpSel(); renderCmpBody(); }).catch(()=>{});
+  ensureCmpSlope().then(()=>renderCmpBody()).catch(()=>{});
 }
 function renderCmpAmmoPicker(){
   const box=$('#tabbox');
@@ -4482,9 +5490,11 @@ function renderCmpAmmoPicker(){
       '：下面列的是全库弹药（含其他载具的炮弹/挂载），请按名称自行核对。</div>'
     :'';
   const unitTag=un?'<span class="tag ok" title="当前选中的载具">载具：'+esc(un.name)+'</span>':'';
+  // 切换按钮上的「N 发」用当前实际列表（去重后），别用 hit 键数（会把同一发弹的多条弹链/弹位算多次）
+  const unitAmmoCnt=(un&&CMP.unitFilter)?cmpCandList().length:0;
   const unitToggle=(un&&CMP.unitFilter)
     ?'<button type="button" class="sm" id="cmp_uvtoggle" title="切换：只看该车弹药 / 全部弹药">'+
-      (CMP.unitAll?'只看该车弹药（'+CMP.unitFilter.count+' 发）':'显示全部弹药')+'</button>':'';
+      (CMP.unitAll?'只看该车弹药（'+unitAmmoCnt+' 发）':'显示全部弹药')+'</button>':'';
   box.innerHTML='<div class="card">'+
     '<h3>弹药 / 弹道对比器 <span class="sub">第 3 步：选弹药'+(un?'':' · 全库（按弹药查）')+'（勾选 2~4 发 → 确定选择）</span>'+unitTag+
     '<span class="tag ok">只读</span><span class="sp"></span>'+unitToggle+
@@ -4519,11 +5529,12 @@ function renderCmpAmmoPicker(){
   renderCmpSel();
 }
 function openAmmoCompare(){
-  CMP={sel:[],angle:0,q:'',dist:0,recs:new Map(),loading:new Set(),penMixed:false,surf3d:false,kline:true,
+  CMP={sel:[],angle:0,q:'',dist:0,recs:new Map(),loading:new Set(),penMixed:false,surfMode:'3d',gridN:13,barW:4,yaw3d:null,targetArmor:100,kline:true,
     step:'pick',ccode:(CMP_COUNTRIES[0]||{}).code||'',ccn:(CMP_COUNTRIES[0]||{}).cn||'',
     vq:'',vkind:'all',vsort:'rank',vlimit:48,
     unit:null,unitFilter:null,unitAll:false};
   renderAmmoCompare();
+  ensureCmpSlope().then(()=>renderCmpBody()).catch(()=>{});
 }
 
 /* ==================================================================== 状态轮询 */
@@ -4540,6 +5551,15 @@ async function poll(){
   try{
     const bnr=document.getElementById('notReadyBanner');
     if(bnr && j.ready) bnr.hidden=true;
+  }catch(e){}
+  // 页面是旧版本时明确提示刷新：改了前端但用户一直看旧页面，会以为「修了个寂寞」
+  try{
+    const sv=String(j.toolVersion||'').replace(/^v/i,'').trim();
+    const pv=String(window.__WTV||'').replace(/^v/i,'').trim();
+    if(sv && pv && sv!==pv && !window.__verDriftShown){
+      window.__verDriftShown=true;
+      toast('检测到服务已更新到 v'+esc(sv)+'，当前页面还是 v'+esc(pv)+' —— 请按 Ctrl+F5 刷新页面（或关掉标签重开 8850）',20000,true);
+    }
   }catch(e){}
   if(!dirtySeeded && (j.ready || j.dirty)){
     // B5：初始播种改用服务端字段级条数（/api/pending.count）——dirty 里的「文件数」会被
@@ -4919,9 +5939,9 @@ function openGroupPopup(cellEl, groupId){
   const pop=document.createElement('div');
   pop.className='tt-grp-pop';
   pop.innerHTML=`<div class="tt-grp-h">${esc(gname||'折叠载具')} · ${kids.length} 台</div>`
-    +kids.map(u=>`<div class="ttv ${u.premium?'prem':''}" data-gu="${esc(u.id)}" title="${esc(u.id)}">
+    +kids.map(u=>`<div class="ttv ${u.premium?'prem':''}" data-gu="${esc(u.id)}" title="${esc(u.id)}${u.releaseDate?' · 发布 '+esc(u.releaseDate.slice(0,10)):''}">
       <img class="tt-ico" src="/api/unitimg/${encodeURIComponent(u.kind)}/${encodeURIComponent(u.id)}" loading="lazy" onerror="this.style.visibility='hidden'">
-      <div class="tt-info"><div class="ttn">${esc(u.name)}</div><div class="tti">${rankLabel(u.rank)}${u.battleRating!=null?' · BR '+num(u.battleRating):''}</div></div></div>`).join('');
+      <div class="tt-info"><div class="ttn">${esc(u.name)}${u.isNew?' <span class="tag ok">新</span>':''}</div><div class="tti">${rankLabel(u.rank)}${u.battleRating!=null?' · BR '+num(u.battleRating):''}</div></div></div>`).join('');
   document.body.appendChild(pop);
   /* 尺寸按内容自适应（用户反馈：展开后应刚好装下全部成员，不要内部滚动条）。
      之前用 kids.length*54+12 硬估高度 + 常驻 overflow-y:auto —— 实际每条成员约 54px 还要加
@@ -5099,10 +6119,11 @@ function techTreeHtml(lay){
     const grp=c.group && (c.children||[]).length>1;
     const dr=dispOf[c.row];
     const cl=connLen[dr+':'+c.col];
-    const title=(grp?(c.name||u.name):u.name)+(grp?`（组：${c.children.length} 台，点击展开）`:'');
+    const title=(grp?(c.name||u.name):u.name)+(grp?`（组：${c.children.length} 台，点击展开）`:'')
+      +(u.releaseDate?` · 发布 ${u.releaseDate.slice(0,10)}`:'');
     cellHtml+=`<div class="ttv ${c.premium?'prem':''} ${u.id===curUnit?'on':''} ${grp?'isgrp':''} ${cl?`hasup`:''}" data-u="${esc(u.id)}" data-grp="${grp?esc(c.id):''}" style="grid-column:${c.col+2};grid-row:${dr+2}${cl?`;--conn:${cl}px`:''}" title="${esc(title)}">
       <img class="tt-ico" src="/api/unitimg/${encodeURIComponent(u.kind)}/${encodeURIComponent(u.id)}" loading="lazy" alt="" onerror="if(this.dataset.fb){this.style.visibility='hidden'}else{this.dataset.fb='1';this.src='/api/icon/${encodeURIComponent(u.id)}_ico'}">
-      <div class="tt-info"><div class="ttn">${esc(grp&&c.name?c.name:u.name)}${grp?`<span class="ttg" data-grp="${esc(c.id)}" title="展开该组">+${c.children.length-1}</span>`:''}</div><div class="tti">${u.cls?esc(u.cls):''}${u.battleRating!=null?' · BR '+num(u.battleRating):''}</div></div></div>`;
+      <div class="tt-info"><div class="ttn">${esc(grp&&c.name?c.name:u.name)}${u.isNew?'<span class="tag ok" style="margin-left:3px">新</span>':''}${grp?`<span class="ttg" data-grp="${esc(c.id)}" title="展开该组">+${c.children.length-1}</span>`:''}</div><div class="tti">${u.cls?esc(u.cls):''}${u.battleRating!=null?' · BR '+num(u.battleRating):''}</div></div></div>`;
     }catch(_e){ /* 单个格子渲染失败不影响整棵树 */ }
   });
   // ---- 折叠带：一排小图标（对应游戏 collapsed_icons） ----
@@ -5168,7 +6189,7 @@ function unitListHtml(list){
     const us=groups[r].slice().sort((a,b)=>a.name.localeCompare(b.name,'zh'));
     html+=`<details class="rk-group" open><summary class="rk-head">${esc(rankLabel(r))}<span class="tag">${us.length} 台</span></summary>`;
     html+=us.map(u=>`<div class="u ${u.id===curUnit?'on':''}" data-u="${esc(u.id)}">
-        <div class="n">${esc(u.name)}${u.premium?' <span class="tag">高级</span>':''}</div>
+        <div class="n">${esc(u.name)}${u.isNew?' <span class="tag ok" title="发布日 '+(esc(u.releaseDate||'')||'未知')+'（60 天内/未来）">新</span>':''}${u.premium?' <span class="tag">高级</span>':''}</div>
         <div class="i">${esc(u.id)}${u.cls?' · '+esc(u.cls):''}${u.battleRating!=null?' · BR '+num(u.battleRating):''}</div></div>`).join('');
     html+='</details>';
   });
@@ -5297,6 +6318,95 @@ $('#tabs').onclick=async e=>{
     _saveState();
   } else _saveState();
 };
+/* ===== 数值输入框增强：百分比微调按钮 + Delta 差值 =====
+ * 需求（玩家 PRD）：气动这类「不敢调」的数值框，希望有 0.01% / 0.1% / 1% 的百分比步长微调；
+ * 聚焦/悬停时显示「原值 → 新值 (变化%)」。百分比而不是绝对值 —— 气动字段量级差很大
+ * （OswaldsEfficiencyNumber 0.8 ↔ Wingspan 11.2 ↔ FlowInertia 几万），百分比才通用。
+ *
+ * 实现要点：
+ *  · 只增强 .kv > div > input（label+input 的字段格）；表格里的输入框不动，避免撑坏列宽。
+ *  · 跳过 checkbox/radio/file、data-bool、向量（data-vec2/3）、非数字（原值和现值都解析不出）。
+ *  · 整数（data-int，如某些计数/备弹）不给百分比按钮（0.1% 会被取整吞掉），但保留 Delta 显示。
+ *  · 步进：v × (1 ± pct/100)，精度先按「当前输入的小数位」保留；若百分比太小被取整吞掉，
+ *    再自动多留 1~3 位小数（保证点一下一定有变化）。
+ *  · 改值后派发 input/change 事件，沿用现有的 changed 标记 / collectChanges / 脏计数逻辑。
+ *  · 原值取 input.dataset.orig（该字段当前内存值，重渲染后由 A 刷新），不是默认值。
+ */
+function numDecimals(s){
+  const m=String(s==null?'':s).trim().match(/\.(\d+)$/);
+  return m?m[1].length:0;
+}
+function enhanceNumInputs(root){
+  if(!root||!root.querySelectorAll) return;
+  const inputs=[...root.querySelectorAll('.kv > div > input')];
+  for(const inp of inputs){
+    if(inp.dataset.numx) continue;
+    if(inp.type==='checkbox'||inp.type==='radio'||inp.type==='file'||inp.type==='range') continue;
+    if(inp.hasAttribute('data-bool')||inp.hasAttribute('data-vec2')||inp.hasAttribute('data-vec3')) continue;
+    const s0=String(inp.value==null?'':inp.value).trim(), o0=String(inp.dataset.orig==null?'':inp.dataset.orig).trim();
+    if(s0!=='' && !isFinite(parseFloat(s0))) continue;
+    if(o0!=='' && !isFinite(parseFloat(o0))) continue;
+    if(s0==='' && o0==='') continue;
+    inp.dataset.numx='1';
+    const isInt=inp.hasAttribute('data-int');
+    const wrap=document.createElement('span');
+    wrap.className='numx';
+    wrap.innerHTML=(isInt?'':'<button type="button" data-numx="dn" title="按步长 −pct%（当前值 × (1−pct%)）">−</button>'
+        +'<select class="numx-step" title="微调步长（百分比）：0.01% / 0.1% / 1%">'
+        +'<option value="0.01">0.01%</option><option value="0.1" selected>0.1%</option><option value="1">1%</option></select>'
+        +'<button type="button" data-numx="up" title="按步长 +pct%（当前值 × (1+pct%)）">+</button>')
+      +'<span class="numx-delta" title="该字段：内存原值 → 现在输入框里的值（变化率）"></span>';
+    inp.after(wrap);
+    const dlt=wrap.querySelector('.numx-delta');
+    const step=dir=>{
+      const pct=parseFloat(wrap.querySelector('.numx-step').value)||0.1;
+      const curS=String(inp.value||'').trim();
+      const cur=parseFloat(curS);
+      if(!isFinite(cur)) return;
+      const target=cur*(1+dir*pct/100);
+      let dec=Math.min(8,Math.max(numDecimals(curS),2));
+      let nv=+target.toFixed(dec);
+      if(nv===cur){                       // 值太小/步子太小被取整吞掉 → 多留几位小数，保证一定变化
+        for(let d=dec+1;d<=8;d++){ const t=+target.toFixed(d); if(t!==cur){ dec=d; nv=t; break; } }
+      }
+      if(nv===cur) return;
+      inp.value=String(nv);
+      inp.dispatchEvent(new Event('input',{bubbles:true}));
+      inp.dispatchEvent(new Event('change',{bubbles:true}));
+      updateDelta();
+    };
+    const updateDelta=()=>{
+      const s=String(inp.value==null?'':inp.value).trim();
+      const o=String(inp.dataset.orig==null?'':inp.dataset.orig).trim();
+      const a=parseFloat(o), b=parseFloat(s);
+      if(o===''||s===''||!isFinite(a)||!isFinite(b)||Math.abs(b-a)<=1e-12){
+        dlt.textContent=''; dlt.classList.remove('on','up','down'); return;
+      }
+      const pct=((b-a)/Math.abs(a||1))*100;
+      dlt.textContent=o+' → '+s+' ('+(pct>0?'+':'')+pct.toFixed(1)+'%)';
+      dlt.classList.add('on'); dlt.classList.toggle('up',b>a); dlt.classList.toggle('down',b<a);
+    };
+    if(!isInt){
+      wrap.querySelector('[data-numx="dn"]').onclick=()=>step(-1);
+      wrap.querySelector('[data-numx="up"]').onclick=()=>step(1);
+    }
+    inp.addEventListener('input',updateDelta);
+    inp.addEventListener('change',updateDelta);
+    inp.addEventListener('focus',updateDelta);
+    inp.addEventListener('mouseenter',updateDelta);
+    updateDelta();
+  }
+}
+/* 异步渲染（懒加载/弹窗）也能增强：监听 #tabbox 结构变化，合并到一次微任务里跑 */
+(function(){
+  const box=document.getElementById('tabbox');
+  if(!box||typeof MutationObserver!=='function') return;
+  let queued=false;
+  const run=()=>{ queued=false; try{ enhanceNumInputs(box); }catch(e){} };
+  new MutationObserver(()=>{ if(queued) return; queued=true; setTimeout(run,0); })
+    .observe(box,{childList:true,subtree:true});
+})();
+
 function renderTab(){ if(!A)return;
   if(tab==='armor')renderArmor(); else if(tab==='ammo')renderAmmo();
   else if(tab==='mesh')renderMesh();
@@ -5309,7 +6419,9 @@ function renderTab(){ if(!A)return;
   else if(tab==='br')renderBR();
   else if(tab==='overview')renderOverview();
   else if(tab==='smoke')renderSmoke();
-  else renderPower(); }
+  else renderPower();
+  try{ enhanceNumInputs($('#tabbox')); }catch(e){}   // 数值框微调 + Delta（渲染后统一增强）
+}
 
 /* ==================================================================== 装甲页 */
 const ALERT_ARMOR = `<div class="alert"><b>实际抗穿由「装甲质量」决定；X 光里的「厚度」只影响显示的『该处装甲参数』</b>
@@ -7692,7 +8804,7 @@ function addAmmoDialog(){
 
   api('/api/ammo-library').then(lib=>{
     state.lib=lib;
-    if(lib.error){ $('#aa_groups').innerHTML='<div class="alert">'+esc(lib.error)+'</div>'; return; }
+    if(lib.error){ setHtml('#aa_groups','<div class="alert">'+esc(lib.error)+'</div>'); return; }
     /* 分批渲染：全局弹药库有 2700+ 发弹，一次性画全部 chip 会卡住主线程几百毫秒。
        每个子类先画前 40 个，其余点「显示更多」再按帧追加（追加的 chip 由 #aa_groups 上的
        事件委托处理，不用逐个绑 onclick）。 */
@@ -7763,7 +8875,7 @@ function addAmmoDialog(){
         renderEditor();
       }
     };
-  }).catch(e=>{$('#aa_groups').innerHTML='<div class="alert">弹药库读取失败：'+esc(e.message||e)+'</div>'});
+  }).catch(e=>{setHtml('#aa_groups','<div class="alert">弹药库读取失败：'+esc(e.message||e)+'</div>')});
 
   $('#aa_q').oninput=()=>{
     const q=$('#aa_q').value.trim().toLowerCase();
@@ -8631,7 +9743,7 @@ function shipGroupRow(g, parts){
   if(g.withArmor) bad.push(`<span class="tag ok">${g.withArmor} 件自带值</span>`);
   const gg=(f,v,ph,wide)=>`<input ${wide?'class="wide"':''} data-gg="${esc(g.group)}" data-f="${f}" value="${v==null?'':esc(num(v))}" data-orig="${v==null?'':esc(num(v))}" placeholder="${esc(ph)}">`;
   return `<div class="agrp" data-group="${esc(g.group)}">
-    <div class="agrp-head"><b class="mono">${esc(g.group)}</b>
+    <div class="agrp-head"><b class="mono" title="${esc(g.group)}">${esc(g.groupCn||g.group)}</b>
       <span class="tag">${parts.length} 件</span>${bad.join('')}
       <span class="sp"></span>
       <span class="hint">组默认值（子件没写自己的值就继承它）</span></div>
@@ -8695,6 +9807,7 @@ function shipWeaponsHtml(d){
         ${g.bomb&&g.bomb.explosiveMass!=null?`<span class="tag mis" title="装药 explosiveMass">当量 ${num(g.bomb.explosiveMass)}</span>`:''}
         ${(g.presets||[]).length>1?`<span class="tag" title="${esc(g.presets.join(' / '))}">出现于 ${g.presets.length} 个预设</span>`:''}
         ${g.stats.shotFreq?`<span class="tag">${g.stats.shotFreq} 发/秒</span>`:''}
+        ${g.stats.dropSpeed!=null?`<span class="tag" title="投放初速 dropSpeed（weaponPresets 里逐具写的数值）">投深 ${g.stats.dropSpeedMin!=null&&g.stats.dropSpeedMin!==g.stats.dropSpeed?`${num(g.stats.dropSpeedMin)}~`:''}${num(g.stats.dropSpeed)} m/s</span>`:''}
         ${g.error?`<span class="tag bad">${esc(g.error)}</span>`:''}</div>
       <div class="bb">${g.shells.map(s=>shipShellRowHtml(g,s)).join('')||`<div class="hint">${g.category==='torpedo'?'鱼雷没有弹链，当量/口径见上方标签':'无可编辑弹种'}</div>`}</div></div>`).join('');
     return `<div class="agrp"><div class="agrp-head"><b>${esc(gn)}</b><span class="tag">${gs.reduce((a,g)=>a+g.mounts,0)} 门 / ${gs.reduce((a,g)=>a+g.shells.length,0)} 弹种</span></div>${guns}</div>`;
@@ -9410,7 +10523,7 @@ async function renderHardpointMap(unit,hs){
   if(!topOK && ms.length) notes.push('该机俯视轮廓数据不足，只显示挂点位置');
   box.innerHTML=`<div class="hp-map-tools"><b>挂点投影</b>
       <span class="hint">滚轮缩放（以光标为中心）· 拖动平移 · 双击放大 · 点圆点跳到对应预设编组</span>
-      <span class="sp"></span><span class="hint">轮廓已平滑（原始为 160×160 栅格边界）</span>
+      <span class="sp"></span><span class="hint">轮廓已平滑（服务端 320×320 栅格正投影）</span>
       ${notes.length?`<span class="hint" style="color:var(--color-status-warning)">⚠ ${esc(notes.join('；'))}</span>`:''}</div>
     <div class="hp-views${((side?1:0)+(top?1:0))===1?' single':''}">${side}${top}</div>`+(conflict.size
     ? `<div class="alert" style="margin-top:8px">⚠ <b>挂点冲突</b>：${[...conflict].map(i=>esc(ms[i].index!=null?('挂点 '+ms[i].index):ms[i].name)).join('、')}
@@ -9483,11 +10596,11 @@ function newHardpointAmmoDialog(slotIndex){
         <summary>${c.icon} ${c.cn} <span class="cnt">${items.length} 个</span></summary>
         <div class="ammo-shells">${rows}</div></details>`;
     }).join('');
-    $('#ha_list').innerHTML=boxes||'<div class="hint">没有匹配的弹药</div>';
+    setHtml('#ha_list', boxes||'<div class="hint">没有匹配的弹药</div>');
     $$('#ha_list details.ammo-drawer').forEach(dt=>{
       dt.querySelector('summary').addEventListener('click',e=>{e.stopPropagation();},true);
     });
-    $('#ha_cnt').textContent=`共 ${shown.length} 条`;
+    setText('#ha_cnt', `共 ${shown.length} 条`);
     $$('#ha_list button[data-pick]').forEach(b=>b.onclick=()=>{
       sel=allItems.find(x=>x.blk===b.dataset.pick);
       $$('#ha_list button[data-pick]').forEach(x=>x.classList.toggle('on',x===b));
@@ -9520,7 +10633,7 @@ function newHardpointAmmoDialog(slotIndex){
   };
   walk(cat.groups||[], '');
   renderList();
-}).catch(e=>{$('#ha_list').innerHTML='<div class="alert">弹药库读取失败：'+esc(e.message||e)+'</div>'});
+}).catch(e=>{setHtml('#ha_list','<div class="alert">弹药库读取失败：'+esc(e.message||e)+'</div>')});
   $('#ha_q').oninput=()=>renderList();
   $('#ha_go').onclick=async()=>{
     if(!sel){toast('先选一个弹药');return}
@@ -9606,8 +10719,8 @@ function replaceAmmoDialog(oldBlk, slot, kind){
       }).join('');
       return `<details class="ammo-drawer" ${q?'open':''}><summary>${c.icon} ${c.cn} <span class="cnt">${items.length} 个</span></summary><div class="ammo-shells">${rows}</div></details>`;
     }).join('');
-    $('#rp_list').innerHTML=boxes||'<div class="hint">没有匹配的弹药</div>';
-    $('#rp_cnt').textContent=`共 ${shown.length} 条`;
+    setHtml('#rp_list', boxes||'<div class="hint">没有匹配的弹药</div>');
+    setText('#rp_cnt', `共 ${shown.length} 条`);
     $$('#rp_list button[data-pick]').forEach(b=>b.onclick=()=>{sel=allItems.find(x=>x.blk===b.dataset.pick);$$('#rp_list button[data-pick]').forEach(x=>x.classList.toggle('on',x===b));$('#rp_go').disabled=!sel;});
   };
   api('/api/ammo-catalog').then(cat=>{
@@ -9627,7 +10740,7 @@ function replaceAmmoDialog(oldBlk, slot, kind){
     };
     _walk(cat.groups||[]);
     renderList();
-  }).catch(e=>{$('#rp_list').innerHTML='<div class="alert">弹药库读取失败：'+esc(e.message||e)+'</div>'});
+  }).catch(e=>{setHtml('#rp_list','<div class="alert">弹药库读取失败：'+esc(e.message||e)+'</div>')});
   $('#rp_q').oninput=()=>renderList();
   $('#rp_go').onclick=async()=>{
     if(!sel){toast('先选一个弹药');return}
@@ -9671,8 +10784,8 @@ function rackSetAmmoDialog(rackBlk){
       }).join('');
       return `<details class="ammo-drawer" ${q?'open':''}><summary>${c.icon} ${c.cn} <span class="cnt">${items.length} 个</span></summary><div class="ammo-shells">${rows}</div></details>`;
     }).join('');
-    $('#rs_list').innerHTML=boxes||'<div class="hint">没有匹配的弹药</div>';
-    $('#rs_cnt').textContent=`共 ${shown.length} 条`;
+    setHtml('#rs_list', boxes||'<div class="hint">没有匹配的弹药</div>');
+    setText('#rs_cnt', `共 ${shown.length} 条`);
     $$('#rs_list button[data-pick]').forEach(b=>b.onclick=()=>{sel=allItems.find(x=>x.blk===b.dataset.pick);$$('#rs_list button[data-pick]').forEach(x=>x.classList.toggle('on',x===b));$('#rs_go').disabled=!sel;});
   };
   api('/api/ammo-catalog').then(cat=>{
@@ -9692,7 +10805,7 @@ function rackSetAmmoDialog(rackBlk){
     };
     _walk(cat.groups||[]);
     renderList();
-  }).catch(e=>{$('#rs_list').innerHTML='<div class="alert">弹药库读取失败：'+esc(e.message||e)+'</div>'});
+  }).catch(e=>{setHtml('#rs_list','<div class="alert">弹药库读取失败：'+esc(e.message||e)+'</div>')});
   $('#rs_q').oninput=()=>renderList();
   $('#rs_go').onclick=async()=>{
     if(!sel){toast('先选一个弹药');return}
@@ -10087,7 +11200,9 @@ function renderAirAero(){
     <div class="alert info">本页<b>只放气动数据</b>。发动机（功率/推力/转速/油耗）与质量（空重/满油/起飞重量）
       已统一归到 <b>「动力」页签</b>（问题 9：以前直升机在「气动」里调引擎，归组不合理）。</div>
     <div class="hint">来源 <code>${esc(d.fmBlk)}</code>；每项带原值，改了会标黄。气动面坐标（Arm）是三个数的向量，按
-      <code>x, y, z</code> 用逗号分隔填。</div>
+      <code>x, y, z</code> 用逗号分隔填。<br>
+      <b>微调</b>：数值框下方 <b>− / +</b> 按钮按 <b>0.01% / 0.1% / 1%</b> 百分比步长增减（当前值 ×(1±步长)），
+      旁边会显示 <b>原值 → 新值 (变化%)</b>，不用再手算该改多少。</div>
     ${body?`<details class="fold" open><summary>展开气动系数（舵面 · 安定面 · 面积 · 焦点 · 机身）</summary>
     ${body}
     </details>`
@@ -10748,8 +11863,8 @@ $('#btnBackups').onclick=async()=>{
    「上一页 / 下一页」按版本翻页，翻页自动收起详情并回到顶部。
    数据按 新 → 旧 排；正文沿用原来的 .changelog h4 / h5 / ul 结构，详情里的表格用 .cld-body table。 */
 const CHANGELOG_PAGES=[
-  {v:'v3.5.7', body:`
-    <h4>v3.5.7 · 2026-12-06 <span class="tag ok">最新</span></h4>
+  {v:'v3.6.1', body:`
+    <h4>v3.6.1 · 2026-12-06 <span class="tag ok">最新</span></h4>
     <div class="announce">
       <p class="announce-t">【更新通告】</p>
       <p>本次为<b>问题修复版本</b>：修正陆战载具、舰船、设备注入与界面状态相关问题；同时保留此前的界面与操作改版内容（见下）。</p>
@@ -10777,6 +11892,10 @@ const CHANGELOG_PAGES=[
       <li>修复快速切换载具时显示与修改目标不一致的问题。</li>
       <li>修复快速连点载具时缓存串数据的问题。</li>
       <li>修复修改计数重复累计、装机后界面缓存未刷新、部分读取失败无提示等问题。</li>
+    </ul>
+    <h5>体验优化（2026-12-06）</h5>
+    <ul>
+      <li><b>弹道对比器</b>：「距离 / 入射角」改为顶部常驻、两项同一行，并支持直接输入任意值（不必受滑块上限限制）；所有曲线 / 3D 曲面都支持鼠标悬停读出该点数值（距离 / 角度 / 穿深、A/B 对比）；「穿深随距离 / 入射角」不再用 cos 近似，改为按游戏 <b>slope_effect</b> 表算斜穿（目标装甲厚度可调）；图表与曲面标出当前距离 / 角度位置；选中 2 发及以上时额外提供「叠加对比」3D 图（两列宽，4 发对比排版整齐）；「柱状对比」下方新增 A − B 差值曲线，穿深随距离 / 入射角 / 弹道示意也可各自勾选差值曲线（纵轴按最大差值放大）；3D 图支持「放大」按钮开独立大窗口、↺/↻ 旋转视角、柱状图模式（柱宽可调）与格栅密度调整；读数固定在右上角不挡图；叠加图的当前值/悬停读数会同时列出所有选中弹药在该坐标下的穿深；新增「转正 / 斜穿」表：目标装甲厚度自调，按每发弹的 slopeEffectPreset 查表显示 x / M / θ_eff / Δθ / k / 斜穿后穿深，所有角度曲线、柱状对比与 3D/柱状图统一改用这张表。</li>
     </ul>
     <h5 class="notice-red">一、重要提示：后续更新以 0.9.5+ 为主</h5>
     <ul class="notice-red">
@@ -10833,7 +11952,7 @@ const CHANGELOG_PAGES=[
     </ul>
     <p class="sign">发布：爱发电-无名氏 · 2026-12-06</p>
   `, detail:`
-    <h5>v3.5.7 问题修复（2026-12-06）</h5>
+    <h5>v3.6.1 问题修复（2026-12-06）</h5>
     <h5 class="cld-sub">陆战载具</h5>
     <ul>
       <li>修复部分坦克装甲材质与结构强度显示为空（约 2.4 万处）。</li>
@@ -10850,6 +11969,10 @@ const CHANGELOG_PAGES=[
     <ul>
       <li>修复取消勾选设备后残留、误删原厂设备；原厂设备可一键恢复。</li>
       <li>修复保存失败时修改被丢弃、快速切车显示不一致、连点缓存串数据、修改计数重复累计、装机后缓存未刷新等状态问题。</li>
+    </ul>
+    <h5 class="cld-sub">弹道对比器（体验优化）</h5>
+    <ul>
+      <li>距离 / 入射角常驻顶部同一行，可直接输入任意值；3D 穿深曲面鼠标悬停读点值，曲面距离 / 角度轴范围可自由调整。</li>
     </ul>
     <h5>一、新增功能（此前版本）</h5>
     <h5 class="cld-sub">1. 待改动预览与逐条撤销</h5>
@@ -11742,6 +12865,19 @@ window.apiSync=async function(url,opt,fn){
   }
 }
 </script>
+<div id="cmpBigMask" class="cmp-big-mask" hidden onclick="if(event.target===this)closeCmpBig()">
+  <div class="cmp-big-dlg" role="dialog" aria-modal="true" aria-label="3D 图放大查看">
+    <div class="cmp-big-head"><b id="cmpBigTitle">3D 图放大查看</b><span class="sp"></span>
+      <span class="cmp-axctl" title="旋转视角（绕竖直轴）">视角
+        <button type="button" class="sm" onclick="cmpBigRotate('ccw')">↺</button>
+        <button type="button" class="sm" onclick="cmpBigRotate('cw')">↻</button>
+        <button type="button" class="sm" onclick="cmpBigRotate('reset')">重置</button>
+      </span>
+      <button type="button" class="sm" onclick="closeCmpBig()">关闭</button>
+    </div>
+    <div class="cmp-big-body" id="cmpBigBody"></div>
+  </div>
+</div>
 </body>
 </html>
 

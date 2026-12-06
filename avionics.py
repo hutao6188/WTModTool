@@ -181,12 +181,55 @@ def is_eo_tracker(tree, stem="", name=""):
     return False
 
 
+def is_esm_sensor(tree):
+    """被动电子侦察（ESM/电子支援）：游戏里同样写 `type=radar`，但不是雷达，不能当雷达注入。
+
+    判定（P0-4，实测 2.62 全库 23 个命中）：
+      * 任一收发通道 `targetSignatureType = radarIntercept`（= 只收雷达信号），或
+      * 所有通道**显式** `active=false` + 只有 `receiver`、没有 `transmitter`（纯接收机）。
+    样本：`us_an_apg_81_esm`（F-35 的 ESM，与 APG-81 雷达同名不同文件）、`su_spo_150_esm`、
+    `cn_rwr_esm`、`fr_as37_*_esm`、`su_kh_31p/58_*_esm`（反辐射导引头）、`us_harm_*_esm`。
+    注意：光电跟踪器（`*_tracker*`）也满足第二条，但 build_meta 里先被 is_eo_tracker 接走；
+    实测 459 个 type=radar 里第二条只命中那 7 个 tracker，不会误伤真雷达。
+    """
+    tr = W.first(tree, "transivers")
+    if not isinstance(tr, dict):
+        return False
+    active_seen = False
+    passive_seen = False
+    active_some = False
+    receiver_seen = False
+    transmitter_seen = False
+    for k in tr.keys():
+        ch = W.first(tr, k)
+        if not isinstance(ch, dict):
+            continue
+        ts = (W.gvt(ch, "targetSignatureType") or "").lower()
+        if "radarintercept" in ts:
+            return True
+        a = W.gv(ch, "active")
+        if a is not None:
+            active_seen = True
+            if bool(getattr(a, "value", a)):
+                active_some = True
+            else:
+                passive_seen = True
+        if isinstance(W.first(ch, "receiver"), dict):
+            receiver_seen = True
+        if isinstance(W.first(ch, "transmitter"), dict):
+            transmitter_seen = True
+    return (active_seen and passive_seen and not active_some
+            and receiver_seen and not transmitter_seen)
+
+
 # ------------------------------------------------------------------ 传感器目录（惰性，server 端缓存）
 def build_meta(aces):
     """扫 gamedata/sensors/*.blk → {stem_lower: {"stem","type","name","band"}}。
 
-    光电/自动跟踪器（ir_tracker/tv_tracker/auto_target_tracker 等，游戏里 type=radar）
-    会在这里把 type 重映射成 "eo_tracker"，从而不进雷达注入下拉、不显示成雷达。"""
+    游戏里 `type=radar` 有两种名不副实的传感器，这里都重映射掉，避免出现在雷达注入下拉里：
+      * 光电/自动跟踪器（ir_tracker/tv_tracker/auto_target_tracker…）→ `eo_tracker`
+      * 被动电子侦察（*_esm，仅有接收机 / radarIntercept）→ `esm`（P0-4）
+    """
     meta = {}
     for p in aces.paths():
         low = p.lower()
@@ -201,6 +244,8 @@ def build_meta(aces):
         name = W.gvt(t, "name") or ""
         if ty == "radar" and is_eo_tracker(t, stem, name):
             ty = "eo_tracker"
+        elif ty == "radar" and is_esm_sensor(t):
+            ty = "esm"
         meta[stem.lower()] = {
             "stem": stem, "type": ty,
             "name": name, "band": W.num_plain(W.gv(t, "band")),

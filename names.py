@@ -24,9 +24,15 @@ _cache = None
 # 中文名里夹带的零宽字符（零宽空格 / 零宽不连字 / BOM）去掉，否则表格里会冒问号
 _ZERO = re.compile(r"[\u200b\u200c\u200d\ufeff]")
 
+# 游戏把「国家旗」直接画在载具名前：▀(U+2580) ▄(U+2584) ▅(U+2585) ◘(U+25D8) ◄(U+25C4) …
+# 全都在「方块元素 U+2580–U+259F」「几何图形 U+25A0–U+25FF」两个区段里。
+# 不清掉的话界面会显示「◄F-35A」「▀加福德」（2.62 的 7 台多国 F-35 变体全是这样）。
+# 只剥**开头**的旗形串，中间的同区段字符不动（万一某国文字里真用到）。
+_FLAG_GLYPH = re.compile(r"^[\u2580-\u259f\u25a0-\u25ff\u2b00-\u2bff\ufe0f\s]+")
+
 
 def _clean(s):
-    return _ZERO.sub("", str(s or "")).strip()
+    return _FLAG_GLYPH.sub("", _ZERO.sub("", str(s or ""))).strip()
 
 
 def _load_json(p):
