@@ -140,7 +140,7 @@ BASE_ACES = _base_aces()
 
 # 工具自身版本号：**必须跟发行号一致**（/api/status 的 toolVersion 直接透出它，
 # 玩家反馈问题时靠它定位构建；历史上停在 1.1.2 导致"发行 v3.1.0、接口报 1.1.2"）
-TOOL_VERSION = "3.6.2"
+TOOL_VERSION = "3.6.3"
 
 
 def work_dir(tag="tool", keep=2):
@@ -1544,6 +1544,11 @@ class Installer:
             _set_manifest(m, "resourceBuild.baseAcesSHA256", base_sha)
         if "char" in sha:
             _set_manifest(m, "charSHA256", sha["char"])
+        if "lang" in sha:
+            # 本工具会改 client/lang.vromfs.bin（补新弹种的键/译文），安装后必须同步
+            # langSHA256 + langSize，否则内置完整性校验会拿旧哈希比新语言档，误报 [不符]。
+            _set_manifest(m, "langSHA256", sha["lang"])
+            _set_manifest(m, "langSize", Path(built["lang"]).stat().st_size)
         tmp = MANIFEST.with_suffix(".tmp")
         tmp.write_text(json.dumps(m, ensure_ascii=False, indent=2), encoding="utf-8")
         if "aces" in sha:

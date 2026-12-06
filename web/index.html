@@ -1330,7 +1330,7 @@ html.dark .ammo-card:hover{background:var(--color-bg-surface)}
 </head>
 <body>
 <script>
-window.__WTV='v3.6.2';
+window.__WTV='v3.6.3';
 /* 把 JS 报错直接显示在页面上（排查用，不影响正常使用） */
 (function(){
   function show(msg){
@@ -1355,7 +1355,7 @@ window.__WTV='v3.6.2';
   <!-- ===== 第一行：浏览区（品牌 | 浏览 | 工具 | 声明）===== -->
   <div class="hdr-row hdr-main" role="group" aria-label="顶栏浏览区">
     <div class="hdr-grp">
-      <h1>WT 改模工具 <span class="badge">v3.6.2</span></h1>
+      <h1>WT 改模工具 <span class="badge">v3.6.3</span></h1>
       <span id="st" class="badge warn">连接中…</span>
       <span id="cnt" class="badge"></span>
     </div>
@@ -6293,12 +6293,13 @@ $('#tabGroups').onclick=async e=>{
   const gk=b.dataset.g;
   const kind=curKind||currentKind();
   const list=groupTabs(kind,gk); if(!list.length)return;
-  tabGroup=gk;
   const first=list[0][0];
   if(first!==tab){
-    if((await flushPendingEdits())===false) return;   // B1：写失败 → 不切页签（输入保留）
+    // B1：先 flush 再改导航状态——失败就直接返回，tabGroup 也不能提前改（否则回退时状态已脏）
+    if((await flushPendingEdits())===false) return;
     tab=first;
   }
+  tabGroup=gk;
   renderTabs(kind);
   if(curUnit){ renderTab(); updateCrumbs(); }
   _saveState();
@@ -7576,6 +7577,9 @@ function newBeltDialog(blk, gunName){
   if(!m){ toast('找不到这门炮的数据'); return; }
   const belts=m.belts||[];
   if(!belts.length){ toast('这门炮没有可用的弹链'); return; }
+  // 源弹链必须是具名 section：<default> 只是顶层 bullet 的虚拟 id，不能直接当 section 复制
+  const srcBelt=belts.find(b=>b.kind==='section')||belts[0];
+  const beltDefault=!!(m.stats&&(m.stats.isBulletBelt===true||m.stats.isBulletBelt===1));
   const bullets=[];
   const seen=new Set();
   belts.forEach(b=>(b.bullets||[]).forEach(x=>{
@@ -7587,9 +7591,9 @@ function newBeltDialog(blk, gunName){
   const rows=bullets.map((b,i)=>`<tr><td class="mono">${esc(b.key)}</td><td>${esc(b.type)}</td>
     <td><input data-nb-cnt="${i}" type="number" min="0" step="1" value="10"></td></tr>`).join('');
   $('#dlg').innerHTML=`<h3>新建弹链 <span class="badge">${esc(gunName||m.name||'')}</span></h3>
-    <div class="hint">弹链就是「按顺序发射预定的单发炮弹」。填名字、给每种弹填数量，工具会复制源弹链结构并按这些数量重建。</div>
+    <div class="hint">弹链就是「按顺序发射预定的单发炮弹」。填名字、给每种弹填数量，工具会复制源弹链结构并按这些数量重建。源 section：<b>${esc(srcBelt.id)}</b>（自动取第一条具名 section，避免 &lt;default&gt; 虚拟弹链）</div>
     <div class="kv"><div><label>新弹链名</label><input id="nb_name" placeholder="例如 88mm_kwk43_chain_user"></div>
-      <div><label>设为弹链供弹</label><label class="rwr-switch"><input type="checkbox" id="nb_belt" checked> isBulletBelt</label></div></div>
+      <div><label>设为弹链供弹</label><label class="rwr-switch"><input type="checkbox" id="nb_belt"${beltDefault?' checked':''}> isBulletBelt</label></div></div>
     <div style="max-height:38vh;overflow:auto"><table style="width:100%"><thead><tr><th>弹种（bulletName）</th><th>类型</th><th>数量</th></tr></thead><tbody>${rows}</tbody></table></div>
     <div class="foot"><button class="ghost" data-close>取消</button><button class="primary" id="nb_go">创建弹链</button></div>`;
   $('#dlg').classList.add('open'); $('#dlg').classList.remove('wide'); $('#mask').classList.add('open');
@@ -7605,7 +7609,7 @@ function newBeltDialog(blk, gunName){
     });
     if(!order.length){ toast('至少给一种弹填数量'); return; }
     const j=await post('/api/save',{changes:[{kind:'new_belt',blk,unit:curUnit,name:nm,
-      source:(belts[0]||{}).id, order, isBulletBelt:$('#nb_belt').checked,
+      source:srcBelt.id, order, isBulletBelt:$('#nb_belt').checked,
       register:true, label:nm}]});   // 默认登记进 wpcost（否则游戏里看不到新弹链）
     const r=(j.results||[])[0]||{};
     if(!j.ok||!r.ok){ toast('失败：'+esc(r.error||''),8000); return; }
@@ -8705,8 +8709,8 @@ function newBulletDialog(){
       <div><label>新 id（留空=源名_user）</label><input id="nb_id" class="wide" style="width:100%"></div>
       <div><label>显示名（中文）</label><input id="nb_label" class="wide" style="width:100%"></div>
       <div><label>短名</label><input id="nb_short" style="width:100%"></div>
-      <div><label>并在哪个弹链里也来一份</label><select id="nb_belt" style="width:100%"><option value="">不合并</option></select></div>
-      <div><label>子弹数 bulletCount</label><input id="nb_cnt" style="width:100%" value="160"></div>
+      <div><label>放到哪条弹链（留空＝自动新建同名 section）</label><select id="nb_belt" style="width:100%"><option value="">不合并</option></select></div>
+      <div><label>子弹数 bulletCount</label><input id="nb_cnt" style="width:100%" placeholder="留空＝沿用源弹"></div>
     </div>
     <div class="foot"><button class="ghost" data-close>取消</button>
       <button class="primary" id="nb_go">创建</button></div>`;
@@ -11863,8 +11867,8 @@ $('#btnBackups').onclick=async()=>{
    「上一页 / 下一页」按版本翻页，翻页自动收起详情并回到顶部。
    数据按 新 → 旧 排；正文沿用原来的 .changelog h4 / h5 / ul 结构，详情里的表格用 .cld-body table。 */
 const CHANGELOG_PAGES=[
-  {v:'v3.6.2', body:`
-    <h4>v3.6.2 · 2026-12-06 <span class="tag ok">最新</span></h4>
+  {v:'v3.6.3', body:`
+    <h4>v3.6.3 · 2026-12-06 <span class="tag ok">最新</span></h4>
     <div class="announce">
       <p class="announce-t">【更新通告】</p>
       <p>本次为<b>问题修复版本</b>：修正陆战载具、舰船、设备注入与界面状态相关问题；同时保留此前的界面与操作改版内容（见下）。</p>
@@ -11952,7 +11956,7 @@ const CHANGELOG_PAGES=[
     </ul>
     <p class="sign">发布：爱发电-无名氏 · 2026-12-06</p>
   `, detail:`
-    <h5>v3.6.2 问题修复（2026-12-06）</h5>
+    <h5>v3.6.3 问题修复（2026-12-06）</h5>
     <h5 class="cld-sub">陆战载具</h5>
     <ul>
       <li>修复部分坦克装甲材质与结构强度显示为空（约 2.4 万处）。</li>
@@ -11964,6 +11968,13 @@ const CHANGELOG_PAGES=[
     <ul>
       <li>补齐鱼雷、水雷、深水炸弹、迫击炮与反潜火箭的显示：解析 <code>units/ships/weaponPresets/*.blk</code> 的 <code>Weapon</code> 条目，按 <code>triggerGroup</code> 归入「鱼雷 / 水雷 / 深弹 / 迫击炮 / 火箭」；同一物理发射器在多个预设变体里只计一次。</li>
       <li>从载具列表移除残骸与装饰物（debris / fishboat / buoy / giftbox）等非载具条目，修复点开报错。</li>
+    </ul>
+    <h5 class="cld-sub">新建弹药</h5>
+    <ul>
+      <li>修复安装修改 lang 后完整性误报 <code>client\lang.vromfs.bin</code> 不符：安装清单同步 <code>langSHA256</code> / <code>langSize</code>。</li>
+      <li>修复「新建弹链」默认拿 <code>&lt;default&gt;</code> 当源导致失败：默认改用第一条具名 section，服务端也回退到 section。</li>
+      <li>修复单发弹注册只有 <code>additiveBulletMod</code>、炮文件没有同名 section，游戏报 <code>not found bullets</code>：注册时自动创建同名 section（内容为刚复制的新弹）。</li>
+      <li><code>bulletCount</code> 默认留空、沿用源弹；<code>isBulletBelt</code> 默认跟随原炮状态；修正「并入弹链」文案。</li>
     </ul>
     <h5 class="cld-sub">设备注入 / 界面状态</h5>
     <ul>

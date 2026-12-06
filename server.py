@@ -3427,10 +3427,12 @@ class Store:
             if new:
                 for k in legacy_keys:
                     ent.pop(k, None)
-                native = str(ent.get("nativeFile") or "")
-                if native and not (d / native).is_file():
-                    dropped_bad.append((ent.get("id"), "nativeFile 不存在：" + native))
-                    continue
+            # nativeFile 存在性：两版都校验（0.9.5 的 mod_loader 同样会因为
+            # nativeFile 指向的文件不存在而整包加载失败）。
+            native = str(ent.get("nativeFile") or "")
+            if native and not (d / native).is_file():
+                dropped_bad.append((ent.get("id"), "nativeFile 不存在：" + native))
+                continue
             kept.append(ent)
         rendered = kept
         if dropped_bad:
@@ -9497,8 +9499,13 @@ class Store:
         belts = W.gun_belts(gun)
         if not belts:
             raise KeyError("这把炮没有弹链")
-        src_belt = next((b for b in belts if b["id"] == ch.get("source")), belts[0])
-        snode = W.first(gun, src_belt["id"])
+        src_belt = next((b for b in belts if b["id"] == ch.get("source")), None)
+        # <default> 是顶层 bullet 的虚拟弹链，没有同名 section 可复制；一律回退到第一条具名 section。
+        if src_belt is None or src_belt.get("kind") == "default":
+            src_belt = next((b for b in belts if b.get("kind") == "section"), None)
+        if src_belt is None:
+            raise KeyError("这把炮没有具名 section 可作为源弹链（<default> 只是顶层 bullet，不能直接复制）")
+        snode = src_belt.get("node")
         if not isinstance(snode, dict):
             raise KeyError(f"找不到源弹链 {src_belt['id']}")
         by_type = {}
@@ -9538,8 +9545,12 @@ class Store:
             tbelts = W.gun_belts(t)
             if not tbelts:
                 return None
-            tsrc = next((b for b in tbelts if b["id"] == src_belt["id"]), tbelts[0])
-            tsnode = W.first(t, tsrc["id"])
+            tsrc = next((b for b in tbelts if b["id"] == src_belt["id"]), None)
+            if tsrc is None or tsrc.get("kind") == "default":
+                tsrc = next((b for b in tbelts if b.get("kind") == "section"), None)
+            if tsrc is None:
+                return None
+            tsnode = tsrc.get("node")
             if not isinstance(tsnode, dict):
                 return None
             tby = {}
@@ -9739,10 +9750,18 @@ class Store:
         shorts = ch.get("short") or labels
         from_index = ch.get("fromIndex")
         src = W.first(gun, src_id) if src_id and src_id != "<default>" else None
+        # 单发弹 + 自动注册：游戏靠 effects.additiveBulletMod 找**同名 section**，
+        # 只往源 section 里塞一发 bullet 会报 "not found bullets"。这里提前决定是否要建同名 section。
+        want_reg = ch.get("register")
+        if want_reg is None:
+            want_reg = bool(ch.get("unit"))
+        do_register = bool(want_reg and ch.get("unit"))
         # 给了 fromIndex = 只复制一发弹；否则 source 是 section = 复制整条弹链
         copy_section = (from_index in (None, "")) and isinstance(src, dict) \
             and Name.of("bullet") in src
         src_belt_id, src_index = None, 0     # 孪生镜像定位用（分支 B 才有）
+        created_section = False              # 单发 + register：是否自动建了同名 section
+        sec_src_id = None                    # 建 section 时复制自哪一条 section
 
         if copy_section:
             # ---------- A) 复制整条弹链（section）
@@ -9791,13 +9810,47 @@ class Store:
                 W.set_int(nb, "bulletCount", int(float(ch["bulletCount"])))
             tgt_id = ch.get("addToBelt") or belt["id"]
             tgt = next((b for b in belts if b["id"] == tgt_id), belt)
-            if tgt["kind"] == "default":
-                cur = list(gun.get(Name.of("bullet")) or [])
-                gun[Name.of("bullet")] = cur + [nb]
+            if do_register:
+                # 单发弹注册：优先复制一条真实 section 作为模板，新建「与新弹同名」的 section，
+                # 内容只放刚复制的这一发。这样 additiveBulletMod = new_id 才有节点可解析。
+                section_src = belt if belt["kind"] == "section" else \
+                    next((b for b in belts if b.get("kind") == "section"), None)
+                if section_src is not None and W.first(gun, new_id) is None:
+                    secnode = W.copy.deepcopy(section_src["node"])
+                    try:
+                        secnode[Name.of("bullet")] = [nb]
+                    except Exception:
+                        raise KeyError("源 section 结构异常，无法创建同名 section")
+                    gun[Name.of(new_id)] = [secnode]
+                    created_section = True
+                    sec_src_id = section_src["id"]
+                    # 用户明确指定「放到某条弹链」时，额外放一份副本；不指定则只建同名 section
+                    if ch.get("addToBelt"):
+                        if tgt["kind"] == "default":
+                            cur = list(gun.get(Name.of("bullet")) or [])
+                            gun[Name.of("bullet")] = cur + [W.copy.deepcopy(nb)]
+                        else:
+                            cur = list(tgt["node"].get(Name.of("bullet")) or [])
+                            tgt["node"][Name.of("bullet")] = cur + [W.copy.deepcopy(nb)]
+                        added_to = tgt["id"]
+                    else:
+                        added_to = new_id
+                else:
+                    if tgt["kind"] == "default":
+                        cur = list(gun.get(Name.of("bullet")) or [])
+                        gun[Name.of("bullet")] = cur + [nb]
+                    else:
+                        cur = list(tgt["node"].get(Name.of("bullet")) or [])
+                        tgt["node"][Name.of("bullet")] = cur + [nb]
+                    added_to = tgt["id"]
             else:
-                cur = list(tgt["node"].get(Name.of("bullet")) or [])
-                tgt["node"][Name.of("bullet")] = cur + [nb]
-            added_to = tgt["id"]
+                if tgt["kind"] == "default":
+                    cur = list(gun.get(Name.of("bullet")) or [])
+                    gun[Name.of("bullet")] = cur + [nb]
+                else:
+                    cur = list(tgt["node"].get(Name.of("bullet")) or [])
+                    tgt["node"][Name.of("bullet")] = cur + [nb]
+                added_to = tgt["id"]
             src_belt_id, src_index = belt["id"], idx
             lang_src = base or src_id or "bullet"
             lang_pairs_kind = "bullet"
@@ -9827,6 +9880,23 @@ class Store:
                         else:
                             cur = list(t.get(Name.of("bullet")) or [])
                             t[Name.of("bullet")] = cur + newb
+                return True
+            if created_section:
+                tsec = W.first(t, sec_src_id) if sec_src_id else None
+                if not isinstance(tsec, dict) or Name.of("bullet") not in tsec:
+                    return None
+                tsnode = W.copy.deepcopy(tsec)
+                tsnode[Name.of("bullet")] = [W.copy.deepcopy(nb)]
+                t[Name.of(new_id)] = [tsnode]
+                if ch.get("addToBelt"):
+                    tb = next((b for b in W.gun_belts(t) if b["id"] == added_to), None)
+                    if tb is not None:
+                        if tb["kind"] == "default":
+                            cur = list(t.get(Name.of("bullet")) or [])
+                            t[Name.of("bullet")] = cur + [W.copy.deepcopy(nb)]
+                        else:
+                            cur = list(tb["node"].get(Name.of("bullet")) or [])
+                            tb["node"][Name.of("bullet")] = cur + [W.copy.deepcopy(nb)]
                 return True
             if not src_belt_id:
                 return None
@@ -9862,19 +9932,18 @@ class Store:
         # 前端不传 register 时：有载具上下文就默认注册（老前端从不带这个字段 → 之前注册是死代码）。
         reg = None
         warn = None
-        want_reg = ch.get("register")
-        if want_reg is None:
-            want_reg = bool(ch.get("unit"))
-        if want_reg and ch.get("unit"):
+        if do_register:
             try:
-                reg = self._register_ammo(ch["unit"], src_id or "", new_id, labels, short=shorts)
+                reg_src = sec_src_id if created_section else (src_id or "")
+                reg = self._register_ammo(ch["unit"], reg_src, new_id, labels, short=shorts)
             except Exception as e:
                 warn = ("新弹种已写进炮文件，但没能登记进游戏改装表（%s）—— 游戏内可能看不到这发弹；"
                         "可到「弹药」页用「弹种解锁」手动加入。" % (e,))
         elif not want_reg:
             warn = ("只写了炮文件，没有登记 wpcost —— 游戏内弹药列表里不会出现这个新弹种。")
         out = {"blk": rel, "newId": new_id, "addToBelt": added_to,
-               "lang": langr, "register": reg, "mode": lang_pairs_kind}
+               "section": (new_id if created_section else None),
+               "lang": langr, "register": reg, "mode": ("bullet+section" if created_section else lang_pairs_kind)}
         if _tw2:
             out["twins"] = _tw2
         if warn:
