@@ -1,1379 +1,1752 @@
 {
- "note": "中文→预期日文；official_status=官方（実用術語）/官方/官方（与现译一致）/语境保留/官方未收录/tool-specific；official_rule=依据；count=原文出现次数，messages=引用条目数",
- "total": 149,
- "terms": [
-  {
-   "category": "火力",
-   "zh": "弹药",
-   "ja": "弾薬",
-   "count": 301,
-   "official_ja": "弾薬",
-   "official_status": "官方（与现译一致）"
-  },
-  {
-   "category": "载具",
-   "zh": "载具",
-   "ja": "ビークル（車両／機体）",
-   "count": 222,
-   "official_ja": "機体",
-   "official_status": "语境保留",
-   "official_note": "官方=機体（偏飞机；本工具车/机/舰通用，保留 ビークル）"
-  },
-  {
-   "category": "装甲",
-   "zh": "装甲",
-   "ja": "装甲",
-   "count": 175,
-   "official_ja": "装甲",
-   "official_status": "官方（与现译一致）"
-  },
-  {
-   "category": "火力",
-   "zh": "挂载",
-   "ja": "追加武装",
-   "count": 124,
-   "official_ja": "追加武装",
-   "official_status": "官方",
-   "official_rule": "搭載武装→追加武装",
-   "ja_old": "搭載武装"
-  },
-  {
-   "category": "火力",
-   "zh": "穿深",
-   "ja": "貫徹力",
-   "count": 102,
-   "official_ja": "貫徹力",
-   "official_status": "官方（実用術語）",
-   "official_note": "官方=貫通（与 貫通力 等价，保留）",
-   "ja_old": "貫通力",
-   "official_rule": "lead 查证的真实军事术语（自卫队/文献）"
-  },
-  {
-   "category": "火力",
-   "zh": "弹链",
-   "ja": "ベルト",
-   "count": 94,
-   "official_ja": "ベルト",
-   "official_status": "官方",
-   "official_rule": "弾薬ベルト→ベルト（前射弹链保留弾薬ベルト）",
-   "ja_old": "弾薬ベルト"
-  },
-  {
-   "category": "火力",
-   "zh": "炸弹",
-   "ja": "爆弾",
-   "count": 94,
-   "official_ja": "爆弾",
-   "official_status": "官方（与现译一致）"
-  },
-  {
-   "category": "载具",
-   "zh": "科技树",
-   "ja": "研究ツリー",
-   "count": 88,
-   "official_ja": "研究",
-   "official_status": "官方",
-   "official_rule": "テックツリー→研究ツリー（官方=研究，+ツリー；连线→技術ツリーのリンク）",
-   "ja_old": "テックツリー"
-  },
-  {
-   "category": "火力",
-   "zh": "装药",
-   "ja": "装薬",
-   "count": 84,
-   "official_ja": "装薬",
-   "official_status": "官方（実用術語）",
-   "ja_old": "爆薬",
-   "official_rule": "lead 查证的真实军事术语（自卫队/文献）"
-  },
-  {
-   "category": "界面",
-   "zh": "复制",
-   "ja": "コピー",
-   "count": 81,
-   "official_ja": "コピー",
-   "official_status": "官方（与现译一致）"
-  },
-  {
-   "category": "界面",
-   "zh": "安装",
-   "ja": "インストール",
-   "count": 80,
-   "official_ja": "取り\\t付ける",
-   "official_status": "语境保留",
-   "official_note": "官方=取り\\t付ける（语境不适用，保留现译）"
-  },
-  {
-   "category": "载具",
-   "zh": "列表",
-   "ja": "リスト",
-   "count": 80,
-   "official_ja": "リスト",
-   "official_status": "官方",
-   "ja_old": "リスト",
-   "official_rule": "好友列表→フレンドリスト、任务列表→タスク一覧"
-  },
-  {
-   "category": "火力",
-   "zh": "挂点",
-   "ja": "ハードポイント",
-   "count": 76,
-   "official_ja": "ハードポイント",
-   "official_status": "官方",
-   "ja_old": "ハードポイント",
-   "official_rule": "与挂架同源"
-  },
-  {
-   "category": "火力",
-   "zh": "弹种",
-   "ja": "弾種",
-   "count": 74,
-   "official_ja": "弾薬",
-   "official_status": "语境保留",
-   "official_note": "官方=弾薬（与「弹药」撞词；工具区分弹种/弹药，保留 弾種）"
-  },
-  {
-   "category": "装甲",
-   "zh": "厚度",
-   "ja": "厚さ",
-   "count": 72,
-   "official_ja": "厚さ",
-   "official_status": "官方",
-   "ja_old": "厚さ",
-   "official_rule": "厚度：→厚さ、等效厚度：→実質的な厚さ"
-  },
-  {
-   "category": "界面",
-   "zh": "默认",
-   "ja": "デフォルト",
-   "count": 69,
-   "official_ja": "デフォルト",
-   "official_status": "官方（与现译一致）"
-  },
-  {
-   "category": "火力",
-   "zh": "口径",
-   "ja": "口径",
-   "count": 65,
-   "official_ja": "口径",
-   "official_status": "官方（与现译一致）"
-  },
-  {
-   "category": "载具",
-   "zh": "飞机",
-   "ja": "航空機",
-   "count": 65,
-   "official_ja": "航空機",
-   "official_status": "官方（与现译一致）"
-  },
-  {
-   "category": "火力",
-   "zh": "预设",
-   "ja": "プリセット",
-   "count": 63,
-   "official_ja": "プリセット",
-   "official_status": "官方",
-   "ja_old": "プリセット",
-   "official_rule": "装备预设→装備プリセット"
-  },
-  {
-   "category": "载具",
-   "zh": "筛选",
-   "ja": "フィルター",
-   "count": 61,
-   "official_ja": "フィルター",
-   "official_status": "官方（与现译一致）"
-  },
-  {
-   "category": "火力",
-   "zh": "挂架",
-   "ja": "パイロン",
-   "count": 55,
-   "official_ja": "パイロン",
-   "official_status": "官方",
-   "ja_old": "パイロン",
-   "official_rule": "挂架损坏→パイロンが破損しました"
-  },
-  {
-   "category": "火力",
-   "zh": "母体",
-   "ja": "ベース",
-   "count": 52,
-   "official_ja": null,
-   "official_status": "tool-specific",
-   "official_note": "工具自造概念，游戏内无对应，保留现有日文"
-  },
-  {
-   "category": "界面",
-   "zh": "高亮",
-   "ja": "強調",
-   "count": 49,
-   "official_ja": "強調",
-   "official_status": "官方",
-   "ja_old": "ハイライト",
-   "official_rule": "高亮显示瞄准点→強調する"
-  },
-  {
-   "category": "装甲",
-   "zh": "炮塔",
-   "ja": "砲塔",
-   "count": 49,
-   "official_ja": "Turret",
-   "official_status": "语境保留",
-   "official_note": "官方=Turret（英文，UI 用 砲塔 更合适）"
-  },
-  {
-   "category": "载具",
-   "zh": "折叠",
-   "ja": "閉じる",
-   "count": 49,
-   "official_ja": "閉じる",
-   "official_status": "官方",
-   "ja_old": "折りたたみ",
-   "official_rule": "全部折叠→すべて閉じる"
-  },
-  {
-   "category": "界面",
-   "zh": "保存",
-   "ja": "保存",
-   "count": 48,
-   "official_ja": "保存",
-   "official_status": "官方（与现译一致）"
-  },
-  {
-   "category": "装甲",
-   "zh": "车体",
-   "ja": "車体",
-   "count": 47,
-   "official_ja": "車体",
-   "official_status": "官方",
-   "ja_old": "車体",
-   "official_rule": "车体装甲：→車体装甲:"
-  },
-  {
-   "category": "火力",
-   "zh": "备弹",
-   "ja": "搭載弾薬数",
-   "count": 46,
-   "official_ja": "搭載弾薬数",
-   "official_status": "官方",
-   "ja_old": "予備弾",
-   "official_rule": "备弹量→搭載弾薬数"
-  },
-  {
-   "category": "界面",
-   "zh": "修改",
-   "ja": "変更",
-   "count": 43,
-   "official_ja": "変更",
-   "official_status": "官方",
-   "ja_old": "変更",
-   "official_rule": "修改任务→ミッションを変更"
-  },
-  {
-   "category": "装甲",
-   "zh": "发动机",
-   "ja": "エンジン",
-   "count": 43,
-   "official_ja": "エンジン",
-   "official_status": "官方（与现译一致）"
-  },
-  {
-   "category": "界面",
-   "zh": "删除",
-   "ja": "削除",
-   "count": 40,
-   "official_ja": "削除",
-   "official_status": "官方（与现译一致）"
-  },
-  {
-   "category": "界面",
-   "zh": "提示",
-   "ja": "重要",
-   "count": 40,
-   "official_ja": "重要",
-   "official_status": "官方",
-   "ja_old": "ヒント",
-   "official_rule": "重要提示！→重要！"
-  },
-  {
-   "category": "装甲",
-   "zh": "抗穿",
-   "ja": "抗堪力（RHA換算）",
-   "count": 40,
-   "official_ja": "抗堪力（RHA換算）",
-   "official_status": "官方（実用術語）",
-   "official_note": "工具自造概念，游戏内无对应，保留现有日文",
-   "ja_old": "貫通抵抗（実効装甲）",
-   "official_rule": "lead 查证的真实军事术语（自卫队/文献）"
-  },
-  {
-   "category": "载具",
-   "zh": "坦克",
-   "ja": "戦車",
-   "count": 40,
-   "official_ja": "戦車",
-   "official_status": "官方（与现译一致）"
-  },
-  {
-   "category": "界面",
-   "zh": "关闭",
-   "ja": "閉じる",
-   "count": 38,
-   "official_ja": "オフ",
-   "official_status": "语境保留",
-   "official_note": "官方=オフ（语境不适用，保留现译）"
-  },
-  {
-   "category": "界面",
-   "zh": "取消",
-   "ja": "キャンセル",
-   "count": 38,
-   "official_ja": "キャンセル",
-   "official_status": "官方（与现译一致）"
-  },
-  {
-   "category": "界面",
-   "zh": "编辑",
-   "ja": "編集",
-   "count": 38,
-   "official_ja": "編集",
-   "official_status": "官方（与现译一致）"
-  },
-  {
-   "category": "载具",
-   "zh": "预览",
-   "ja": "プレビュー",
-   "count": 38,
-   "official_ja": "プレビュー",
-   "official_status": "官方（与现译一致）"
-  },
-  {
-   "category": "界面",
-   "zh": "错误",
-   "ja": "エラー",
-   "count": 37,
-   "official_ja": "エラー",
-   "official_status": "官方（与现译一致）"
-  },
-  {
-   "category": "界面",
-   "zh": "备份",
-   "ja": "バックアップ",
-   "count": 36,
-   "official_ja": null,
-   "official_status": "官方未收录"
-  },
-  {
-   "category": "载具",
-   "zh": "搜索",
-   "ja": "検索",
-   "count": 36,
-   "official_ja": "ロケーション",
-   "official_status": "语境保留",
-   "official_note": "官方=ロケーション（语境不适用，保留现译）"
-  },
-  {
-   "category": "装甲",
-   "zh": "入射角",
-   "ja": "攻撃角",
-   "count": 34,
-   "official_ja": "攻撃角",
-   "official_status": "官方",
-   "official_rule": "入射角→攻撃角",
-   "ja_old": "入射角"
-  },
-  {
-   "category": "火力",
-   "zh": "破片",
-   "ja": "破片",
-   "count": 31,
-   "official_ja": "破片",
-   "official_status": "官方（与现译一致）"
-  },
-  {
-   "category": "火力",
-   "zh": "钢针",
-   "ja": "装弾筒付翼安定徹甲弾（APFSDS）",
-   "count": 31,
-   "official_ja": "装弾筒付翼安定徹甲弾（APFSDS）",
-   "official_status": "官方（実用術語）",
-   "official_note": "工具自造概念，游戏内无对应，保留现有日文",
-   "ja_old": "APFSDS（装弾）",
-   "official_rule": "lead 查证的真实军事术语（自卫队/文献）"
-  },
-  {
-   "category": "火力",
-   "zh": "德马尔",
-   "ja": "ドマール式",
-   "count": 30,
-   "official_ja": null,
-   "official_status": "tool-specific",
-   "official_note": "工具自造概念，游戏内无对应，保留现有日文"
-  },
-  {
-   "category": "火力",
-   "zh": "自制武器",
-   "ja": "自作兵器",
-   "count": 30,
-   "official_ja": null,
-   "official_status": "tool-specific",
-   "official_note": "工具自造概念，游戏内无对应，保留现有日文"
-  },
-  {
-   "category": "界面",
-   "zh": "设置",
-   "ja": "設定",
-   "count": 30,
-   "official_ja": "設定",
-   "official_status": "官方（与现译一致）"
-  },
-  {
-   "category": "界面",
-   "zh": "恢复",
-   "ja": "復元",
-   "count": 29,
-   "official_ja": "復元",
-   "official_status": "官方",
-   "ja_old": "復元",
-   "official_rule": "恢复轴设置→軸を復元"
-  },
-  {
-   "category": "载具",
-   "zh": "舰船",
-   "ja": "艦艇",
-   "count": 28,
-   "official_ja": "艦艇",
-   "official_status": "官方（与现译一致）"
-  },
-  {
-   "category": "界面",
-   "zh": "中文",
-   "ja": "中国語",
-   "count": 27,
-   "official_ja": "中国語",
-   "official_status": "官方（与现译一致）"
-  },
-  {
-   "category": "界面",
-   "zh": "回滚",
-   "ja": "ロールバック",
-   "count": 27,
-   "official_ja": null,
-   "official_status": "tool-specific",
-   "official_note": "工具自造概念，游戏内无对应，保留现有日文"
-  },
-  {
-   "category": "载具",
-   "zh": "详情",
-   "ja": "詳細",
-   "count": 27,
-   "official_ja": "詳細",
-   "official_status": "官方",
-   "ja_old": "詳細",
-   "official_rule": "赛季详情→シーズンの詳細"
-  },
-  {
-   "category": "装甲",
-   "zh": "装甲质量",
-   "ja": "装甲品質",
-   "count": 25,
-   "official_ja": null,
-   "official_status": "tool-specific",
-   "official_note": "工具自造概念，游戏内无对应，保留现有日文"
-  },
-  {
-   "category": "界面",
-   "zh": "主题",
-   "ja": "テーマ",
-   "count": 23,
-   "official_ja": "テーマ",
-   "official_status": "官方",
-   "ja_old": "テーマ",
-   "official_rule": "专属主题奖励→ユニークなテーマの報酬"
-  },
-  {
-   "category": "火力",
-   "zh": "初速",
-   "ja": "初速",
-   "count": 22,
-   "official_ja": "初速",
-   "official_status": "官方（実用術語）",
-   "ja_old": "弾丸の速度",
-   "official_rule": "lead 查证的真实军事术语（自卫队/文献）"
-  },
-  {
-   "category": "载具",
-   "zh": "等级",
-   "ja": "レベル",
-   "count": 22,
-   "official_ja": "レベル",
-   "official_status": "官方",
-   "official_rule": "ランク→レベル",
-   "ja_old": "ランク"
-  },
-  {
-   "category": "载具",
-   "zh": "编组",
-   "ja": "プリセット",
-   "count": 22,
-   "official_ja": "プリセット",
-   "official_status": "官方",
-   "ja_old": "グループ",
-   "official_rule": "编组预设→プリセット"
-  },
-  {
-   "category": "电子",
-   "zh": "干扰弹",
-   "ja": "デコイ（フレア／チャフ）",
-   "count": 20,
-   "official_ja": "フレア",
-   "official_status": "语境保留",
-   "official_note": "官方=フレア（语境不适用，保留现译）"
-  },
-  {
-   "category": "火力",
-   "zh": "鱼雷",
-   "ja": "魚雷",
-   "count": 19,
-   "official_ja": "魚雷",
-   "official_status": "官方（与现译一致）"
-  },
-  {
-   "category": "火力",
-   "zh": "吊舱",
-   "ja": "ガンポッド",
-   "count": 18,
-   "official_ja": "ガンポッド",
-   "official_status": "官方",
-   "official_rule": "ポッド→ガンポッド（照準/ロケット/ポッド抗力 保留）",
-   "ja_old": "ポッド"
-  },
-  {
-   "category": "界面",
-   "zh": "应用",
-   "ja": "適用",
-   "count": 18,
-   "official_ja": "適用",
-   "official_status": "官方（与现译一致）"
-  },
-  {
-   "category": "载具",
-   "zh": "直升机",
-   "ja": "ヘリコプター",
-   "count": 18,
-   "official_ja": "ヘリコプター",
-   "official_status": "官方（与现译一致）"
-  },
-  {
-   "category": "火力",
-   "zh": "弹夹",
-   "ja": "マガジン",
-   "count": 16,
-   "official_ja": null,
-   "official_status": "tool-specific",
-   "official_note": "工具自造概念，游戏内无对应，保留现有日文"
-  },
-  {
-   "category": "火力",
-   "zh": "烟雾弹",
-   "ja": "スモークグレネード",
-   "count": 16,
-   "official_ja": "スモークグレネード",
-   "official_status": "官方",
-   "official_rule": "発煙弾→スモークグレネード（仅抛射/烟雾弹总数；炮射烟雾弹保留発煙弾）",
-   "ja_old": "発煙弾"
-  },
-  {
-   "category": "火力",
-   "zh": "携弹量",
-   "ja": "搭載弾数",
-   "count": 14,
-   "official_ja": null,
-   "official_status": "tool-specific",
-   "official_note": "工具自造概念，游戏内无对应，保留现有日文"
-  },
-  {
-   "category": "界面",
-   "zh": "重置",
-   "ja": "リセット",
-   "count": 14,
-   "official_ja": "リセット",
-   "official_status": "官方（与现译一致）"
-  },
-  {
-   "category": "装甲",
-   "zh": "传动",
-   "ja": "ギア比",
-   "count": 14,
-   "official_ja": "ギア比",
-   "official_status": "官方",
-   "ja_old": "トランスミッション",
-   "official_rule": "传动比→ギア比、传动轴→プロペラ軸"
-  },
-  {
-   "category": "装甲",
-   "zh": "炮盾",
-   "ja": "防盾",
-   "count": 14,
-   "official_ja": "防盾",
-   "official_status": "官方（与现译一致）"
-  },
-  {
-   "category": "装甲",
-   "zh": "炮管",
-   "ja": "砲身",
-   "count": 14,
-   "official_ja": "砲身",
-   "official_status": "官方（与现译一致）"
-  },
-  {
-   "category": "装甲",
-   "zh": "附加装甲",
-   "ja": "増加装甲",
-   "count": 14,
-   "official_ja": "増加装甲",
-   "official_status": "官方（実用術語）",
-   "official_rule": "lead 查证的真实军事术语（自卫队/文献）",
-   "ja_old": "追加装甲"
-  },
-  {
-   "category": "火力",
-   "zh": "机炮",
-   "ja": "機関砲",
-   "count": 13,
-   "official_ja": "機関砲",
-   "official_status": "官方（与现译一致）"
-  },
-  {
-   "category": "装甲",
-   "zh": "转正",
-   "ja": "ノーマリゼーション",
-   "count": 13,
-   "official_ja": null,
-   "official_status": "tool-specific",
-   "official_note": "工具自造概念，游戏内无对应，保留现有日文"
-  },
-  {
-   "category": "火力",
-   "zh": "制导炸弹",
-   "ja": "誘導爆弾",
-   "count": 12,
-   "official_ja": "誘導爆弾",
-   "official_status": "官方（与现译一致）"
-  },
-  {
-   "category": "界面",
-   "zh": "确定",
-   "ja": "OK",
-   "count": 12,
-   "official_ja": "確認",
-   "official_status": "语境保留",
-   "official_note": "官方=確認（语境不适用，保留现译）"
-  },
-  {
-   "category": "装甲",
-   "zh": "X 光",
-   "ja": "X線",
-   "count": 12,
-   "official_ja": null,
-   "official_status": "tool-specific",
-   "official_note": "工具自造概念，游戏内无对应，保留现有日文"
-  },
-  {
-   "category": "火力",
-   "zh": "弹道对比器",
-   "ja": "弾道比較ツール",
-   "count": 11,
-   "official_ja": null,
-   "official_status": "tool-specific",
-   "official_note": "工具自造概念，游戏内无对应，保留现有日文"
-  },
-  {
-   "category": "火力",
-   "zh": "机枪",
-   "ja": "機関銃",
-   "count": 11,
-   "official_ja": "機関銃",
-   "official_status": "官方（与现译一致）"
-  },
-  {
-   "category": "火力",
-   "zh": "铁炸弹",
-   "ja": "無誘導爆弾",
-   "count": 11,
-   "official_ja": null,
-   "official_status": "tool-specific",
-   "official_note": "工具自造概念，游戏内无对应，保留现有日文"
-  },
-  {
-   "category": "装甲",
-   "zh": "主装甲",
-   "ja": "主装甲",
-   "count": 11,
-   "official_ja": null,
-   "official_status": "tool-specific",
-   "official_note": "工具自造概念，游戏内无对应，保留现有日文"
-  },
-  {
-   "category": "载具",
-   "zh": "金币",
-   "ja": "ゴールデンイーグル（GE）",
-   "count": 11,
-   "official_ja": null,
-   "official_status": "官方未收录"
-  },
-  {
-   "category": "火力",
-   "zh": "深水炸弹",
-   "ja": "爆雷",
-   "count": 10,
-   "official_ja": "爆雷",
-   "official_status": "官方（与现译一致）"
-  },
-  {
-   "category": "界面",
-   "zh": "添加",
-   "ja": "追加",
-   "count": 10,
-   "official_ja": "追加",
-   "official_status": "官方（与现译一致）"
-  },
-  {
-   "category": "载具",
-   "zh": "跨国复制",
-   "ja": "国家間コピー",
-   "count": 10,
-   "official_ja": null,
-   "official_status": "tool-specific",
-   "official_note": "工具自造概念，游戏内无对应，保留现有日文"
-  },
-  {
-   "category": "火力",
-   "zh": "弹巢容量",
-   "ja": "装填数",
-   "count": 9,
-   "official_ja": null,
-   "official_status": "tool-specific",
-   "official_note": "工具自造概念，游戏内无对应，保留现有日文"
-  },
-  {
-   "category": "载具",
-   "zh": "高级载具",
-   "ja": "プレミアム車両",
-   "count": 9,
-   "official_ja": "プレミアム\\t機体",
-   "official_status": "语境保留",
-   "official_note": "官方=プレミアム機体（同上，保留 プレミアムビークル）"
-  },
-  {
-   "category": "电子",
-   "zh": "传感器",
-   "ja": "センサー",
-   "count": 8,
-   "official_ja": "センサー",
-   "official_status": "官方（与现译一致）"
-  },
-  {
-   "category": "电子",
-   "zh": "热焰弹",
-   "ja": "フレア",
-   "count": 8,
-   "official_ja": "フレア",
-   "official_status": "官方（与现译一致）"
-  },
-  {
-   "category": "界面",
-   "zh": "自检",
-   "ja": "自己診断",
-   "count": 8,
-   "official_ja": null,
-   "official_status": "tool-specific",
-   "official_note": "工具自造概念，游戏内无对应，保留现有日文"
-  },
-  {
-   "category": "电子",
-   "zh": "电子模块",
-   "ja": "電子モジュール",
-   "count": 7,
-   "official_ja": null,
-   "official_status": "tool-specific",
-   "official_note": "工具自造概念，游戏内无对应，保留现有日文"
-  },
-  {
-   "category": "电子",
-   "zh": "航电",
-   "ja": "アビオニクス",
-   "count": 7,
-   "official_ja": "アビオニクス",
-   "official_status": "官方",
-   "ja_old": "アビオニクス",
-   "official_rule": "航电模块→アビオニクスブロック"
-  },
-  {
-   "category": "火力",
-   "zh": "火箭弹",
-   "ja": "ロケット弾",
-   "count": 6,
-   "official_ja": "ロケット",
-   "official_status": "语境保留",
-   "official_note": "官方=ロケット（工具用 ロケット弾 更准确）"
-  },
-  {
-   "category": "火力",
-   "zh": "集束弹",
-   "ja": "クラスター爆弾",
-   "count": 6,
-   "official_ja": null,
-   "official_status": "tool-specific",
-   "official_note": "工具自造概念，游戏内无对应，保留现有日文"
-  },
-  {
-   "category": "装甲",
-   "zh": "渲染层",
-   "ja": "レンダーレイヤー",
-   "count": 6,
-   "official_ja": null,
-   "official_status": "tool-specific",
-   "official_note": "工具自造概念，游戏内无对应，保留现有日文"
-  },
-  {
-   "category": "载具",
-   "zh": "研发",
-   "ja": "研究",
-   "count": 6,
-   "official_ja": "研究",
-   "official_status": "官方（与现译一致）"
-  },
-  {
-   "category": "载具",
-   "zh": "飞行员",
-   "ja": "パイロット",
-   "count": 6,
-   "official_ja": "パイロット",
-   "official_status": "官方（与现译一致）"
-  },
-  {
-   "category": "电子",
-   "zh": "主动防御",
-   "ja": "アクティブ防護",
-   "count": 5,
-   "official_ja": "アクティブ防護",
-   "official_status": "官方",
-   "ja_old": "アクティブ防護",
-   "official_rule": "主动防御系统→アクティブ防護システム"
-  },
-  {
-   "category": "装甲",
-   "zh": "外部装甲",
-   "ja": "外部装甲",
-   "count": 5,
-   "official_ja": "外部装甲",
-   "official_status": "官方",
-   "ja_old": "外部装甲",
-   "official_rule": "展示外部装甲→外部装甲を表示する"
-  },
-  {
-   "category": "装甲",
-   "zh": "履带",
-   "ja": "履帯",
-   "count": 5,
-   "official_ja": "履帯",
-   "official_status": "官方（与现译一致）"
-  },
-  {
-   "category": "装甲",
-   "zh": "负重轮",
-   "ja": "転輪",
-   "count": 5,
-   "official_ja": null,
-   "official_status": "tool-specific",
-   "official_note": "工具自造概念，游戏内无对应，保留现有日文"
-  },
-  {
-   "category": "电子",
-   "zh": "箔条",
-   "ja": "チャフ",
-   "count": 4,
-   "official_ja": null,
-   "official_status": "tool-specific",
-   "official_note": "工具自造概念，游戏内无对应，保留现有日文"
-  },
-  {
-   "category": "电子",
-   "zh": "雷达告警",
-   "ja": "レーダー警報",
-   "count": 4,
-   "official_ja": "RWR",
-   "official_status": "语境保留",
-   "official_note": "官方=RWR（缩写；保留 レーダー警報（RWR） 更清晰）"
-  },
-  {
-   "category": "装甲",
-   "zh": "等效厚度",
-   "ja": "RHA換算",
-   "count": 4,
-   "official_ja": "RHA換算",
-   "official_status": "官方（実用術語）",
-   "ja_old": "実質的な厚さ",
-   "official_rule": "lead 查证的真实军事术语（自卫队/文献）"
-  },
-  {
-   "category": "电子",
-   "zh": "热成像",
-   "ja": "サーマル（熱画像）",
-   "count": 3,
-   "official_ja": "サーマル",
-   "official_status": "语境保留",
-   "official_note": "官方=サーマル（等价）"
-  },
-  {
-   "category": "界面",
-   "zh": "语言",
-   "ja": "言語",
-   "count": 3,
-   "official_ja": "言語",
-   "official_status": "官方（与现译一致）"
-  },
-  {
-   "category": "装甲",
-   "zh": "复合装甲",
-   "ja": "複合装甲",
-   "count": 3,
-   "official_ja": "複合装甲",
-   "official_status": "官方（与现译一致）"
-  },
-  {
-   "category": "装甲",
-   "zh": "弹药架",
-   "ja": "弾薬架",
-   "count": 3,
-   "official_ja": "弾薬架",
-   "official_status": "官方（実用術語）",
-   "ja_old": "弾薬庫",
-   "official_rule": "lead 查证的真实军事术语（自卫队/文献）"
-  },
-  {
-   "category": "装甲",
-   "zh": "装甲板",
-   "ja": "装甲帯",
-   "count": 3,
-   "official_ja": "装甲帯",
-   "official_status": "官方",
-   "ja_old": "装甲板",
-   "official_rule": "装甲板受损→右舷装甲帯が破損"
-  },
-  {
-   "category": "载具",
-   "zh": "自定义载具",
-   "ja": "カスタム車両",
-   "count": 3,
-   "official_ja": null,
-   "official_status": "tool-specific",
-   "official_note": "工具自造概念，游戏内无对应，保留现有日文"
-  },
-  {
-   "category": "火力",
-   "zh": "弹丸质量",
-   "ja": "弾丸重量",
-   "count": 2,
-   "official_ja": null,
-   "official_status": "tool-specific",
-   "official_note": "工具自造概念，游戏内无对应，保留现有日文"
-  },
-  {
-   "category": "界面",
-   "zh": "导出",
-   "ja": "エクスポート",
-   "count": 2,
-   "official_ja": "エクスポート",
-   "official_status": "官方",
-   "ja_old": "エクスポート",
-   "official_rule": "导出至文件→ファイルにエクスポート"
-  },
-  {
-   "category": "装甲",
-   "zh": "悬挂",
-   "ja": "サスペンション",
-   "count": 2,
-   "official_ja": "サスペンション",
-   "official_status": "官方",
-   "ja_old": "サスペンション",
-   "official_rule": "悬挂控制→サスペンションの操作"
-  },
-  {
-   "category": "装甲",
-   "zh": "损毁部件",
-   "ja": "損傷パーツ",
-   "count": 2,
-   "official_ja": null,
-   "official_status": "tool-specific",
-   "official_note": "工具自造概念，游戏内无对应，保留现有日文"
-  },
-  {
-   "category": "装甲",
-   "zh": "核心区",
-   "ja": "シタデル（CITADEL）",
-   "count": 2,
-   "official_ja": "シタデル（CITADEL）",
-   "official_status": "官方（実用術語）",
-   "official_note": "工具自造概念，游戏内无对应，保留现有日文",
-   "ja_old": "重要区画（クルー／弾薬）",
-   "official_rule": "lead 裁定：核心区=集中防御区画（CITADEL），非弹药库"
-  },
-  {
-   "category": "载具",
-   "zh": "分房权重",
-   "ja": "バトルレート（BR）",
-   "count": 2,
-   "official_ja": "バトルレート:",
-   "official_status": "官方",
-   "official_rule": "バトルレーティング→バトルレート",
-   "ja_old": "バトルレーティング（BR）"
-  },
-  {
-   "category": "载具",
-   "zh": "可研发载具",
-   "ja": "研究可能車両",
-   "count": 2,
-   "official_ja": "研究可能機体",
-   "official_status": "语境保留",
-   "official_note": "官方=研究可能機体（同上）"
-  },
-  {
-   "category": "载具",
-   "zh": "银狮",
-   "ja": "シルバーライオン（SL）",
-   "count": 2,
-   "official_ja": "SL",
-   "official_status": "语境保留",
-   "official_note": "官方=SL（语境不适用，保留现译）"
-  },
-  {
-   "category": "火力",
-   "zh": "破甲弹",
-   "ja": "成形炸薬弾（HEAT）",
-   "count": 1,
-   "official_ja": "成形炸薬弾（HEAT）",
-   "official_status": "官方（実用術語）",
-   "official_note": "官方=対戦車榴弾；UI 只出现「破甲/HEAT」缩写（官方同类也用 HEAT，如 黄金破甲弹→ゴールデン HEAT），不替换",
-   "ja_old": "HEAT",
-   "official_rule": "lead 查证的真实军事术语（自卫队/文献）"
-  },
-  {
-   "category": "电子",
-   "zh": "半主动",
-   "ja": "SARH",
-   "count": 1,
-   "official_ja": "SARH",
-   "official_status": "官方",
-   "ja_old": "セミアクティブ",
-   "official_rule": "半主动雷达寻的→SARH"
-  },
-  {
-   "category": "电子",
-   "zh": "激光测距仪",
-   "ja": "レーザー測遠機",
-   "count": 1,
-   "official_ja": "レーザー\\t測遠機",
-   "official_status": "官方",
-   "official_rule": "レーザー測距儀→レーザー測遠機",
-   "ja_old": "レーザー測距儀"
-  },
-  {
-   "category": "电子",
-   "zh": "红外制导",
-   "ja": "赤外線誘導",
-   "count": 1,
-   "official_ja": "赤外線誘導",
-   "official_status": "官方（実用術語）",
-   "ja_old": "赤外線シーカー",
-   "official_rule": "lead 查证的真实军事术语（自卫队/文献）"
-  },
-  {
-   "category": "界面",
-   "zh": "完整性校验",
-   "ja": "整合性チェック",
-   "count": 1,
-   "official_ja": null,
-   "official_status": "tool-specific",
-   "official_note": "工具自造概念，游戏内无对应，保留现有日文"
-  },
-  {
-   "category": "界面",
-   "zh": "日本語",
-   "ja": "日本語",
-   "count": 1,
-   "official_ja": null,
-   "official_status": "官方未收录"
-  },
-  {
-   "category": "装甲",
-   "zh": "乘员舱",
-   "ja": "乗員室",
-   "count": 1,
-   "official_ja": null,
-   "official_status": "tool-specific",
-   "official_note": "工具自造概念，游戏内无对应，保留现有日文"
-  },
-  {
-   "category": "装甲",
-   "zh": "内部装甲",
-   "ja": "内部装甲",
-   "count": 1,
-   "official_ja": null,
-   "official_status": "tool-specific",
-   "official_note": "工具自造概念，游戏内无对应，保留现有日文"
-  },
-  {
-   "category": "装甲",
-   "zh": "炮闩",
-   "ja": "尾栓（砲閉鎖機）",
-   "count": 1,
-   "official_ja": "尾栓（砲閉鎖機）",
-   "official_status": "官方（実用術語）",
-   "official_rule": "lead 查证的真实军事术语（自卫队/文献）",
-   "ja_old": "砲閉鎖機"
-  },
-  {
-   "category": "装甲",
-   "zh": "跳弹",
-   "ja": "跳弾",
-   "count": 1,
-   "official_ja": "跳弾",
-   "official_status": "官方",
-   "official_rule": "リコシェ→跳弾",
-   "ja_old": "リコシェ"
-  },
-  {
-   "category": "载具",
-   "zh": "商店",
-   "ja": "ストア",
-   "count": 1,
-   "official_ja": "ストア",
-   "official_status": "官方",
-   "official_rule": "ショップ→ストア",
-   "ja_old": "ショップ"
-  },
-  {
-   "category": "火力",
-   "zh": "半穿甲弹",
-   "ja": "半徹甲弾（SAP）",
-   "count": 0,
-   "official_ja": "半徹甲弾（SAP）",
-   "official_status": "官方（実用術語）",
-   "ja_old": "SAP",
-   "official_rule": "lead 查证的真实军事术语（自卫队/文献）"
-  },
-  {
-   "category": "火力",
-   "zh": "尾翼稳定脱壳穿甲弹",
-   "ja": "装弾筒付翼安定徹甲弾（APFSDS）",
-   "count": 0,
-   "official_ja": "装弾筒付翼安定徹甲弾（APFSDS）",
-   "official_status": "官方（実用術語）",
-   "official_note": "官方=装弾筒付翼安定徹甲弾（全称；UI 用代号 APFSDS 更紧凑）",
-   "ja_old": "APFSDS",
-   "official_rule": "lead 查证的真实军事术语（自卫队/文献）"
-  },
-  {
-   "category": "火力",
-   "zh": "引信",
-   "ja": "信管",
-   "count": 0,
-   "official_ja": "信管",
-   "official_status": "官方（与现译一致）"
-  },
-  {
-   "category": "火力",
-   "zh": "榴弹",
-   "ja": "榴弾（HE）",
-   "count": 0,
-   "official_ja": "榴弾（HE）",
-   "official_status": "官方（実用術語）",
-   "ja_old": "HE",
-   "official_rule": "lead 查证的真实军事术语（自卫队/文献）"
-  },
-  {
-   "category": "火力",
-   "zh": "脱壳穿甲弹",
-   "ja": "装弾筒付徹甲弾（APDS）",
-   "count": 0,
-   "official_ja": "装弾筒付徹甲弾（APDS）",
-   "official_status": "官方（実用術語）",
-   "official_note": "官方=離脱装弾筒付徹甲弾（全称；UI 用代号 APDS）",
-   "ja_old": "APDS",
-   "official_rule": "lead 查证的真实军事术语（自卫队/文献）"
-  },
-  {
-   "category": "火力",
-   "zh": "被帽穿甲弹",
-   "ja": "被帽付徹甲弾（APCBC）",
-   "count": 0,
-   "official_ja": "被帽付徹甲弾（APCBC）",
-   "official_status": "官方（実用術語）",
-   "ja_old": "APC",
-   "official_rule": "lead 查证的真实军事术语（自卫队/文献）"
-  },
-  {
-   "category": "火力",
-   "zh": "高爆弹",
-   "ja": "榴弾（HE）",
-   "count": 0,
-   "official_ja": "榴弾（HE）",
-   "official_status": "官方（実用術語）",
-   "ja_old": "HE",
-   "official_rule": "lead 查证的真实军事术语（自卫队/文献）"
-  },
-  {
-   "category": "电子",
-   "zh": "主动雷达",
-   "ja": "アクティブレーダー",
-   "count": 0,
-   "official_ja": "アクティブレーダー",
-   "official_status": "官方",
-   "ja_old": "アクティブレーダー",
-   "official_rule": "主动雷达寻的→アクティブレーダーホーミング"
-  },
-  {
-   "category": "电子",
-   "zh": "夜视",
-   "ja": "ナイトビジョン",
-   "count": 0,
-   "official_ja": "ナイトビジョン",
-   "official_status": "官方",
-   "ja_old": "暗視",
-   "official_rule": "精确=ナイトビジョン（Night Vision）"
-  },
-  {
-   "category": "电子",
-   "zh": "惯性制导",
-   "ja": "慣性誘導",
-   "count": 0,
-   "official_ja": "慣性誘導",
-   "official_status": "官方（実用術語）",
-   "official_note": "工具自造概念，游戏内无对应，保留现有日文",
-   "ja_old": "慣性誘導",
-   "official_rule": "lead 查证的真实军事术语（自卫队/文献）"
-  },
-  {
-   "category": "电子",
-   "zh": "激光制导",
-   "ja": "レーザー誘導",
-   "count": 0,
-   "official_ja": "レーザー誘導",
-   "official_status": "官方（実用術語）",
-   "ja_old": "レーザーシーカー",
-   "official_rule": "lead 查证的真实军事术语（自卫队/文献）"
-  },
-  {
-   "category": "电子",
-   "zh": "烟雾弹发射器",
-   "ja": "発煙弾発射筒",
-   "count": 0,
-   "official_ja": "発煙弾発射筒",
-   "official_status": "官方",
-   "official_rule": "発煙弾発射機→発煙弾発射筒",
-   "ja_old": "発煙弾発射機"
-  },
-  {
-   "category": "电子",
-   "zh": "电视制导",
-   "ja": "TV誘導",
-   "count": 0,
-   "official_ja": "TV誘導",
-   "official_status": "官方（実用術語）",
-   "ja_old": "TV シーカー",
-   "official_rule": "lead 查证的真实军事术语（自卫队/文献）"
-  },
-  {
-   "category": "电子",
-   "zh": "线控制导",
-   "ja": "有線誘導",
-   "count": 0,
-   "official_ja": "有線誘導",
-   "official_status": "官方（実用術語）",
-   "official_note": "工具自造概念，游戏内无对应，保留现有日文",
-   "ja_old": "有線誘導",
-   "official_rule": "lead 查证的真实军事术语（自卫队/文献）"
-  },
-  {
-   "category": "电子",
-   "zh": "雷达制导",
-   "ja": "レーダー誘導",
-   "count": 0,
-   "official_ja": "レーダー誘導",
-   "official_status": "官方（実用術語）",
-   "official_note": "工具自造概念，游戏内无对应，保留现有日文",
-   "ja_old": "レーダー誘導",
-   "official_rule": "lead 查证的真实军事术语（自卫队/文献）"
-  },
-  {
-   "category": "界面",
-   "zh": "工具箱",
-   "ja": "ツールボックス",
-   "count": 0,
-   "official_ja": null,
-   "official_status": "tool-specific",
-   "official_note": "工具自造概念，游戏内无对应，保留现有日文"
-  },
-  {
-   "category": "界面",
-   "zh": "警告",
-   "ja": "警告",
-   "count": 0,
-   "official_ja": "警告",
-   "official_status": "官方（与现译一致）"
-  },
-  {
-   "category": "装甲",
-   "zh": "倾斜",
-   "ja": "傾ける",
-   "count": 0,
-   "official_ja": "傾ける",
-   "official_status": "官方",
-   "ja_old": "傾斜",
-   "official_rule": "向后倾斜→後へ傾ける"
-  },
-  {
-   "category": "装甲",
-   "zh": "反应装甲",
-   "ja": "爆発反応装甲（ERA）",
-   "count": 0,
-   "official_ja": "爆発反応装甲",
-   "official_status": "语境保留",
-   "official_note": "官方=爆発反応装甲（等价；UI 未出现带 ERA 括注形式）"
-  },
-  {
-   "category": "装甲",
-   "zh": "均质钢",
-   "ja": "均質圧延鋼板（RHA）",
-   "count": 0,
-   "official_ja": "均質圧延鋼板（RHA）",
-   "official_status": "官方（実用術語）",
-   "official_note": "工具自造概念，游戏内无对应，保留现有日文",
-   "ja_old": "均質鋼",
-   "official_rule": "lead 查证的真实军事术语（自卫队/文献）"
-  },
-  {
-   "category": "装甲",
-   "zh": "防雷突出部",
-   "ja": "バルジ",
-   "count": 0,
-   "official_ja": "バルジ",
-   "official_status": "官方（実用術語）",
-   "official_note": "工具自造概念，游戏内无对应，保留现有日文",
-   "ja_old": "対地雷底板",
-   "official_rule": "lead 查证的真实军事术语（自卫队/文献）"
-  },
-  {
-   "category": "载具",
-   "zh": "缩略图",
-   "ja": "サムネイル",
-   "count": 0,
-   "official_ja": null,
-   "official_status": "tool-specific",
-   "official_note": "工具自造概念，游戏内无对应，保留现有日文"
-  }
- ]
+  "note": "中文→预期日文；official_status=官方（実用術語）/官方/官方（与现译一致）/语境保留/官方未收录/tool-specific；official_rule=依据；count=原文出现次数，messages=引用条目数",
+  "total": 190,
+  "terms": [
+    {
+      "category": "火力",
+      "zh": "弹药",
+      "ja": "弾薬",
+      "count": 301,
+      "official_ja": "弾薬",
+      "official_status": "官方（与现译一致）"
+    },
+    {
+      "category": "载具",
+      "zh": "载具",
+      "ja": "ビークル（車両／機体）",
+      "count": 222,
+      "official_ja": "機体",
+      "official_status": "语境保留",
+      "official_note": "官方=機体（偏飞机；本工具车/机/舰通用，保留 ビークル）"
+    },
+    {
+      "category": "装甲",
+      "zh": "装甲",
+      "ja": "装甲",
+      "count": 175,
+      "official_ja": "装甲",
+      "official_status": "官方（与现译一致）"
+    },
+    {
+      "category": "火力",
+      "zh": "挂载",
+      "ja": "追加武装",
+      "count": 124,
+      "official_ja": "追加武装",
+      "official_status": "官方",
+      "official_rule": "搭載武装→追加武装",
+      "ja_old": "搭載武装"
+    },
+    {
+      "category": "火力",
+      "zh": "穿深",
+      "ja": "貫徹力",
+      "count": 102,
+      "official_ja": "貫徹力",
+      "official_status": "官方（実用術語）",
+      "official_note": "官方=貫通（与 貫通力 等价，保留）",
+      "ja_old": "貫通力",
+      "official_rule": "lead 查证的真实军事术语（自卫队/文献）"
+    },
+    {
+      "category": "火力",
+      "zh": "弹链",
+      "ja": "ベルト",
+      "count": 94,
+      "official_ja": "ベルト",
+      "official_status": "官方",
+      "official_rule": "弾薬ベルト→ベルト（前射弹链保留弾薬ベルト）",
+      "ja_old": "弾薬ベルト"
+    },
+    {
+      "category": "火力",
+      "zh": "炸弹",
+      "ja": "爆弾",
+      "count": 94,
+      "official_ja": "爆弾",
+      "official_status": "官方（与现译一致）"
+    },
+    {
+      "category": "载具",
+      "zh": "科技树",
+      "ja": "研究ツリー",
+      "count": 88,
+      "official_ja": "研究",
+      "official_status": "官方",
+      "official_rule": "テックツリー→研究ツリー（官方=研究，+ツリー；连线→技術ツリーのリンク）",
+      "ja_old": "テックツリー"
+    },
+    {
+      "category": "火力",
+      "zh": "装药",
+      "ja": "装薬",
+      "count": 84,
+      "official_ja": "装薬",
+      "official_status": "官方（実用術語）",
+      "ja_old": "爆薬",
+      "official_rule": "lead 查证的真实军事术语（自卫队/文献）"
+    },
+    {
+      "category": "界面",
+      "zh": "复制",
+      "ja": "コピー",
+      "count": 81,
+      "official_ja": "コピー",
+      "official_status": "官方（与现译一致）"
+    },
+    {
+      "category": "界面",
+      "zh": "安装",
+      "ja": "インストール",
+      "count": 80,
+      "official_ja": "取り\\t付ける",
+      "official_status": "语境保留",
+      "official_note": "官方=取り\\t付ける（语境不适用，保留现译）"
+    },
+    {
+      "category": "载具",
+      "zh": "列表",
+      "ja": "リスト",
+      "count": 80,
+      "official_ja": "リスト",
+      "official_status": "官方",
+      "ja_old": "リスト",
+      "official_rule": "好友列表→フレンドリスト、任务列表→タスク一覧"
+    },
+    {
+      "category": "火力",
+      "zh": "挂点",
+      "ja": "ハードポイント",
+      "count": 76,
+      "official_ja": "ハードポイント",
+      "official_status": "官方",
+      "ja_old": "ハードポイント",
+      "official_rule": "与挂架同源"
+    },
+    {
+      "category": "火力",
+      "zh": "弹种",
+      "ja": "弾種",
+      "count": 74,
+      "official_ja": "弾薬",
+      "official_status": "语境保留",
+      "official_note": "官方=弾薬（与「弹药」撞词；工具区分弹种/弹药，保留 弾種）"
+    },
+    {
+      "category": "装甲",
+      "zh": "厚度",
+      "ja": "厚さ",
+      "count": 72,
+      "official_ja": "厚さ",
+      "official_status": "官方",
+      "ja_old": "厚さ",
+      "official_rule": "厚度：→厚さ、等效厚度：→実質的な厚さ"
+    },
+    {
+      "category": "界面",
+      "zh": "默认",
+      "ja": "デフォルト",
+      "count": 69,
+      "official_ja": "デフォルト",
+      "official_status": "官方（与现译一致）"
+    },
+    {
+      "category": "火力",
+      "zh": "口径",
+      "ja": "口径",
+      "count": 65,
+      "official_ja": "口径",
+      "official_status": "官方（与现译一致）"
+    },
+    {
+      "category": "载具",
+      "zh": "飞机",
+      "ja": "航空機",
+      "count": 65,
+      "official_ja": "航空機",
+      "official_status": "官方（与现译一致）"
+    },
+    {
+      "category": "火力",
+      "zh": "预设",
+      "ja": "プリセット",
+      "count": 63,
+      "official_ja": "プリセット",
+      "official_status": "官方",
+      "ja_old": "プリセット",
+      "official_rule": "装备预设→装備プリセット"
+    },
+    {
+      "category": "载具",
+      "zh": "筛选",
+      "ja": "フィルター",
+      "count": 61,
+      "official_ja": "フィルター",
+      "official_status": "官方（与现译一致）"
+    },
+    {
+      "category": "火力",
+      "zh": "挂架",
+      "ja": "パイロン",
+      "count": 55,
+      "official_ja": "パイロン",
+      "official_status": "官方",
+      "ja_old": "パイロン",
+      "official_rule": "挂架损坏→パイロンが破損しました"
+    },
+    {
+      "category": "火力",
+      "zh": "母体",
+      "ja": "ベース",
+      "count": 52,
+      "official_ja": null,
+      "official_status": "tool-specific",
+      "official_note": "工具自造概念，游戏内无对应，保留现有日文"
+    },
+    {
+      "category": "界面",
+      "zh": "高亮",
+      "ja": "強調",
+      "count": 49,
+      "official_ja": "強調",
+      "official_status": "官方",
+      "ja_old": "ハイライト",
+      "official_rule": "高亮显示瞄准点→強調する"
+    },
+    {
+      "category": "装甲",
+      "zh": "炮塔",
+      "ja": "砲塔",
+      "count": 49,
+      "official_ja": "Turret",
+      "official_status": "语境保留",
+      "official_note": "官方=Turret（英文，UI 用 砲塔 更合适）"
+    },
+    {
+      "category": "载具",
+      "zh": "折叠",
+      "ja": "閉じる",
+      "count": 49,
+      "official_ja": "閉じる",
+      "official_status": "官方",
+      "ja_old": "折りたたみ",
+      "official_rule": "全部折叠→すべて閉じる"
+    },
+    {
+      "category": "界面",
+      "zh": "保存",
+      "ja": "保存",
+      "count": 48,
+      "official_ja": "保存",
+      "official_status": "官方（与现译一致）"
+    },
+    {
+      "category": "装甲",
+      "zh": "车体",
+      "ja": "車体",
+      "count": 47,
+      "official_ja": "車体",
+      "official_status": "官方",
+      "ja_old": "車体",
+      "official_rule": "车体装甲：→車体装甲:"
+    },
+    {
+      "category": "火力",
+      "zh": "备弹",
+      "ja": "搭載弾薬数",
+      "count": 46,
+      "official_ja": "搭載弾薬数",
+      "official_status": "官方",
+      "ja_old": "予備弾",
+      "official_rule": "备弹量→搭載弾薬数"
+    },
+    {
+      "category": "界面",
+      "zh": "修改",
+      "ja": "変更",
+      "count": 43,
+      "official_ja": "変更",
+      "official_status": "官方",
+      "ja_old": "変更",
+      "official_rule": "修改任务→ミッションを変更"
+    },
+    {
+      "category": "装甲",
+      "zh": "发动机",
+      "ja": "エンジン",
+      "count": 43,
+      "official_ja": "エンジン",
+      "official_status": "官方（与现译一致）"
+    },
+    {
+      "category": "界面",
+      "zh": "删除",
+      "ja": "削除",
+      "count": 40,
+      "official_ja": "削除",
+      "official_status": "官方（与现译一致）"
+    },
+    {
+      "category": "界面",
+      "zh": "提示",
+      "ja": "重要",
+      "count": 40,
+      "official_ja": "重要",
+      "official_status": "官方",
+      "ja_old": "ヒント",
+      "official_rule": "重要提示！→重要！"
+    },
+    {
+      "category": "装甲",
+      "zh": "抗穿",
+      "ja": "抗堪力（RHA換算）",
+      "count": 40,
+      "official_ja": "抗堪力（RHA換算）",
+      "official_status": "官方（実用術語）",
+      "official_note": "工具自造概念，游戏内无对应，保留现有日文",
+      "ja_old": "貫通抵抗（実効装甲）",
+      "official_rule": "lead 查证的真实军事术语（自卫队/文献）"
+    },
+    {
+      "category": "载具",
+      "zh": "坦克",
+      "ja": "戦車",
+      "count": 40,
+      "official_ja": "戦車",
+      "official_status": "官方（与现译一致）"
+    },
+    {
+      "category": "界面",
+      "zh": "关闭",
+      "ja": "閉じる",
+      "count": 38,
+      "official_ja": "オフ",
+      "official_status": "语境保留",
+      "official_note": "官方=オフ（语境不适用，保留现译）"
+    },
+    {
+      "category": "界面",
+      "zh": "取消",
+      "ja": "キャンセル",
+      "count": 38,
+      "official_ja": "キャンセル",
+      "official_status": "官方（与现译一致）"
+    },
+    {
+      "category": "界面",
+      "zh": "编辑",
+      "ja": "編集",
+      "count": 38,
+      "official_ja": "編集",
+      "official_status": "官方（与现译一致）"
+    },
+    {
+      "category": "载具",
+      "zh": "预览",
+      "ja": "プレビュー",
+      "count": 38,
+      "official_ja": "プレビュー",
+      "official_status": "官方（与现译一致）"
+    },
+    {
+      "category": "界面",
+      "zh": "错误",
+      "ja": "エラー",
+      "count": 37,
+      "official_ja": "エラー",
+      "official_status": "官方（与现译一致）"
+    },
+    {
+      "category": "界面",
+      "zh": "备份",
+      "ja": "バックアップ",
+      "count": 36,
+      "official_ja": null,
+      "official_status": "官方未收录"
+    },
+    {
+      "category": "载具",
+      "zh": "搜索",
+      "ja": "検索",
+      "count": 36,
+      "official_ja": "ロケーション",
+      "official_status": "语境保留",
+      "official_note": "官方=ロケーション（语境不适用，保留现译）"
+    },
+    {
+      "category": "装甲",
+      "zh": "入射角",
+      "ja": "攻撃角",
+      "count": 34,
+      "official_ja": "攻撃角",
+      "official_status": "官方",
+      "official_rule": "入射角→攻撃角",
+      "ja_old": "入射角"
+    },
+    {
+      "category": "火力",
+      "zh": "破片",
+      "ja": "破片",
+      "count": 31,
+      "official_ja": "破片",
+      "official_status": "官方（与现译一致）"
+    },
+    {
+      "category": "火力",
+      "zh": "钢针",
+      "ja": "装弾筒付翼安定徹甲弾（APFSDS）",
+      "count": 31,
+      "official_ja": "装弾筒付翼安定徹甲弾（APFSDS）",
+      "official_status": "官方（実用術語）",
+      "official_note": "工具自造概念，游戏内无对应，保留现有日文",
+      "ja_old": "APFSDS（装弾）",
+      "official_rule": "lead 查证的真实军事术语（自卫队/文献）"
+    },
+    {
+      "category": "火力",
+      "zh": "德马尔",
+      "ja": "ドマール式",
+      "count": 30,
+      "official_ja": null,
+      "official_status": "tool-specific",
+      "official_note": "工具自造概念，游戏内无对应，保留现有日文"
+    },
+    {
+      "category": "火力",
+      "zh": "自制武器",
+      "ja": "自作兵器",
+      "count": 30,
+      "official_ja": null,
+      "official_status": "tool-specific",
+      "official_note": "工具自造概念，游戏内无对应，保留现有日文"
+    },
+    {
+      "category": "界面",
+      "zh": "设置",
+      "ja": "設定",
+      "count": 30,
+      "official_ja": "設定",
+      "official_status": "官方（与现译一致）"
+    },
+    {
+      "category": "界面",
+      "zh": "恢复",
+      "ja": "復元",
+      "count": 29,
+      "official_ja": "復元",
+      "official_status": "官方",
+      "ja_old": "復元",
+      "official_rule": "恢复轴设置→軸を復元"
+    },
+    {
+      "category": "载具",
+      "zh": "舰船",
+      "ja": "艦艇",
+      "count": 28,
+      "official_ja": "艦艇",
+      "official_status": "官方（与现译一致）"
+    },
+    {
+      "category": "界面",
+      "zh": "中文",
+      "ja": "中国語",
+      "count": 27,
+      "official_ja": "中国語",
+      "official_status": "官方（与现译一致）"
+    },
+    {
+      "category": "界面",
+      "zh": "回滚",
+      "ja": "ロールバック",
+      "count": 27,
+      "official_ja": null,
+      "official_status": "tool-specific",
+      "official_note": "工具自造概念，游戏内无对应，保留现有日文"
+    },
+    {
+      "category": "载具",
+      "zh": "详情",
+      "ja": "詳細",
+      "count": 27,
+      "official_ja": "詳細",
+      "official_status": "官方",
+      "ja_old": "詳細",
+      "official_rule": "赛季详情→シーズンの詳細"
+    },
+    {
+      "category": "装甲",
+      "zh": "装甲质量",
+      "ja": "装甲品質",
+      "count": 25,
+      "official_ja": null,
+      "official_status": "tool-specific",
+      "official_note": "工具自造概念，游戏内无对应，保留现有日文"
+    },
+    {
+      "category": "界面",
+      "zh": "主题",
+      "ja": "テーマ",
+      "count": 23,
+      "official_ja": "テーマ",
+      "official_status": "官方",
+      "ja_old": "テーマ",
+      "official_rule": "专属主题奖励→ユニークなテーマの報酬"
+    },
+    {
+      "category": "火力",
+      "zh": "初速",
+      "ja": "初速",
+      "count": 22,
+      "official_ja": "初速",
+      "official_status": "官方（実用術語）",
+      "ja_old": "弾丸の速度",
+      "official_rule": "lead 查证的真实军事术语（自卫队/文献）"
+    },
+    {
+      "category": "载具",
+      "zh": "等级",
+      "ja": "レベル",
+      "count": 22,
+      "official_ja": "レベル",
+      "official_status": "官方",
+      "official_rule": "ランク→レベル",
+      "ja_old": "ランク"
+    },
+    {
+      "category": "载具",
+      "zh": "编组",
+      "ja": "プリセット",
+      "count": 22,
+      "official_ja": "プリセット",
+      "official_status": "官方",
+      "ja_old": "グループ",
+      "official_rule": "编组预设→プリセット"
+    },
+    {
+      "category": "电子",
+      "zh": "干扰弹",
+      "ja": "デコイ（フレア／チャフ）",
+      "count": 20,
+      "official_ja": "フレア",
+      "official_status": "语境保留",
+      "official_note": "官方=フレア（语境不适用，保留现译）"
+    },
+    {
+      "category": "火力",
+      "zh": "鱼雷",
+      "ja": "魚雷",
+      "count": 19,
+      "official_ja": "魚雷",
+      "official_status": "官方（与现译一致）"
+    },
+    {
+      "category": "火力",
+      "zh": "吊舱",
+      "ja": "ガンポッド",
+      "count": 18,
+      "official_ja": "ガンポッド",
+      "official_status": "官方",
+      "official_rule": "ポッド→ガンポッド（照準/ロケット/ポッド抗力 保留）",
+      "ja_old": "ポッド"
+    },
+    {
+      "category": "界面",
+      "zh": "应用",
+      "ja": "適用",
+      "count": 18,
+      "official_ja": "適用",
+      "official_status": "官方（与现译一致）"
+    },
+    {
+      "category": "载具",
+      "zh": "直升机",
+      "ja": "ヘリコプター",
+      "count": 18,
+      "official_ja": "ヘリコプター",
+      "official_status": "官方（与现译一致）"
+    },
+    {
+      "category": "火力",
+      "zh": "弹夹",
+      "ja": "マガジン",
+      "count": 16,
+      "official_ja": null,
+      "official_status": "tool-specific",
+      "official_note": "工具自造概念，游戏内无对应，保留现有日文"
+    },
+    {
+      "category": "火力",
+      "zh": "烟雾弹",
+      "ja": "スモークグレネード",
+      "count": 16,
+      "official_ja": "スモークグレネード",
+      "official_status": "官方",
+      "official_rule": "発煙弾→スモークグレネード（仅抛射/烟雾弹总数；炮射烟雾弹保留発煙弾）",
+      "ja_old": "発煙弾"
+    },
+    {
+      "category": "火力",
+      "zh": "携弹量",
+      "ja": "搭載弾数",
+      "count": 14,
+      "official_ja": null,
+      "official_status": "tool-specific",
+      "official_note": "工具自造概念，游戏内无对应，保留现有日文"
+    },
+    {
+      "category": "界面",
+      "zh": "重置",
+      "ja": "リセット",
+      "count": 14,
+      "official_ja": "リセット",
+      "official_status": "官方（与现译一致）"
+    },
+    {
+      "category": "装甲",
+      "zh": "传动",
+      "ja": "トランスミッション",
+      "count": 14,
+      "official_ja": "ギア比",
+      "official_status": "官方",
+      "ja_old": "トランスミッション",
+      "official_rule": "传动比→ギア比、传动轴→プロペラ軸、传动装置/系统→トランスミッション"
+    },
+    {
+      "category": "装甲",
+      "zh": "炮盾",
+      "ja": "防盾",
+      "count": 14,
+      "official_ja": "防盾",
+      "official_status": "官方（与现译一致）"
+    },
+    {
+      "category": "装甲",
+      "zh": "炮管",
+      "ja": "砲身",
+      "count": 14,
+      "official_ja": "砲身",
+      "official_status": "官方（与现译一致）"
+    },
+    {
+      "category": "装甲",
+      "zh": "附加装甲",
+      "ja": "増加装甲",
+      "count": 14,
+      "official_ja": "増加装甲",
+      "official_status": "官方（実用術語）",
+      "official_rule": "lead 查证的真实军事术语（自卫队/文献）",
+      "ja_old": "追加装甲"
+    },
+    {
+      "category": "火力",
+      "zh": "机炮",
+      "ja": "機関砲",
+      "count": 13,
+      "official_ja": "機関砲",
+      "official_status": "官方（与现译一致）"
+    },
+    {
+      "category": "装甲",
+      "zh": "转正",
+      "ja": "ノーマリゼーション",
+      "count": 13,
+      "official_ja": null,
+      "official_status": "tool-specific",
+      "official_note": "工具自造概念，游戏内无对应，保留现有日文"
+    },
+    {
+      "category": "火力",
+      "zh": "制导炸弹",
+      "ja": "誘導爆弾",
+      "count": 12,
+      "official_ja": "誘導爆弾",
+      "official_status": "官方（与现译一致）"
+    },
+    {
+      "category": "界面",
+      "zh": "确定",
+      "ja": "OK",
+      "count": 12,
+      "official_ja": "確認",
+      "official_status": "语境保留",
+      "official_note": "官方=確認（语境不适用，保留现译）"
+    },
+    {
+      "category": "装甲",
+      "zh": "X 光",
+      "ja": "X線",
+      "count": 12,
+      "official_ja": null,
+      "official_status": "tool-specific",
+      "official_note": "工具自造概念，游戏内无对应，保留现有日文"
+    },
+    {
+      "category": "火力",
+      "zh": "弹道对比器",
+      "ja": "弾道比較ツール",
+      "count": 11,
+      "official_ja": null,
+      "official_status": "tool-specific",
+      "official_note": "工具自造概念，游戏内无对应，保留现有日文"
+    },
+    {
+      "category": "火力",
+      "zh": "机枪",
+      "ja": "機関銃",
+      "count": 11,
+      "official_ja": "機関銃",
+      "official_status": "官方（与现译一致）"
+    },
+    {
+      "category": "火力",
+      "zh": "铁炸弹",
+      "ja": "無誘導爆弾",
+      "count": 11,
+      "official_ja": null,
+      "official_status": "tool-specific",
+      "official_note": "工具自造概念，游戏内无对应，保留现有日文"
+    },
+    {
+      "category": "装甲",
+      "zh": "主装甲",
+      "ja": "主装甲",
+      "count": 11,
+      "official_ja": null,
+      "official_status": "tool-specific",
+      "official_note": "工具自造概念，游戏内无对应，保留现有日文"
+    },
+    {
+      "category": "载具",
+      "zh": "金币",
+      "ja": "ゴールデンイーグル（GE）",
+      "count": 11,
+      "official_ja": null,
+      "official_status": "官方未收录"
+    },
+    {
+      "category": "火力",
+      "zh": "深水炸弹",
+      "ja": "爆雷",
+      "count": 10,
+      "official_ja": "爆雷",
+      "official_status": "官方（与现译一致）"
+    },
+    {
+      "category": "界面",
+      "zh": "添加",
+      "ja": "追加",
+      "count": 10,
+      "official_ja": "追加",
+      "official_status": "官方（与现译一致）"
+    },
+    {
+      "category": "载具",
+      "zh": "跨国复制",
+      "ja": "国家間コピー",
+      "count": 10,
+      "official_ja": null,
+      "official_status": "tool-specific",
+      "official_note": "工具自造概念，游戏内无对应，保留现有日文"
+    },
+    {
+      "category": "火力",
+      "zh": "弹巢容量",
+      "ja": "装填数",
+      "count": 9,
+      "official_ja": null,
+      "official_status": "tool-specific",
+      "official_note": "工具自造概念，游戏内无对应，保留现有日文"
+    },
+    {
+      "category": "载具",
+      "zh": "高级载具",
+      "ja": "プレミアムビークル",
+      "count": 9,
+      "official_ja": "プレミアム\\t機体",
+      "official_status": "语境保留",
+      "official_note": "官方=プレミアム機体（同上，保留 プレミアムビークル）"
+    },
+    {
+      "category": "电子",
+      "zh": "传感器",
+      "ja": "センサー",
+      "count": 8,
+      "official_ja": "センサー",
+      "official_status": "官方（与现译一致）"
+    },
+    {
+      "category": "电子",
+      "zh": "热焰弹",
+      "ja": "フレア",
+      "count": 8,
+      "official_ja": "フレア",
+      "official_status": "官方（与现译一致）"
+    },
+    {
+      "category": "界面",
+      "zh": "自检",
+      "ja": "自己診断",
+      "count": 8,
+      "official_ja": null,
+      "official_status": "tool-specific",
+      "official_note": "工具自造概念，游戏内无对应，保留现有日文"
+    },
+    {
+      "category": "电子",
+      "zh": "电子模块",
+      "ja": "電子モジュール",
+      "count": 7,
+      "official_ja": null,
+      "official_status": "tool-specific",
+      "official_note": "工具自造概念，游戏内无对应，保留现有日文"
+    },
+    {
+      "category": "电子",
+      "zh": "航电",
+      "ja": "アビオニクス",
+      "count": 7,
+      "official_ja": "アビオニクス",
+      "official_status": "官方",
+      "ja_old": "アビオニクス",
+      "official_rule": "航电模块→アビオニクスブロック"
+    },
+    {
+      "category": "火力",
+      "zh": "火箭弹",
+      "ja": "ロケット弾",
+      "count": 6,
+      "official_ja": "ロケット",
+      "official_status": "语境保留",
+      "official_note": "官方=ロケット（工具用 ロケット弾 更准确）"
+    },
+    {
+      "category": "火力",
+      "zh": "集束弹",
+      "ja": "クラスター爆弾",
+      "count": 6,
+      "official_ja": null,
+      "official_status": "tool-specific",
+      "official_note": "工具自造概念，游戏内无对应，保留现有日文"
+    },
+    {
+      "category": "装甲",
+      "zh": "渲染层",
+      "ja": "レンダーレイヤー",
+      "count": 6,
+      "official_ja": null,
+      "official_status": "tool-specific",
+      "official_note": "工具自造概念，游戏内无对应，保留现有日文"
+    },
+    {
+      "category": "载具",
+      "zh": "研发",
+      "ja": "研究",
+      "count": 6,
+      "official_ja": "研究",
+      "official_status": "官方（与现译一致）"
+    },
+    {
+      "category": "载具",
+      "zh": "飞行员",
+      "ja": "パイロット",
+      "count": 6,
+      "official_ja": "パイロット",
+      "official_status": "官方（与现译一致）"
+    },
+    {
+      "category": "电子",
+      "zh": "主动防御",
+      "ja": "アクティブ防護",
+      "count": 5,
+      "official_ja": "アクティブ防護",
+      "official_status": "官方",
+      "ja_old": "アクティブ防護",
+      "official_rule": "主动防御系统→アクティブ防護システム"
+    },
+    {
+      "category": "装甲",
+      "zh": "外部装甲",
+      "ja": "外部装甲",
+      "count": 5,
+      "official_ja": "外部装甲",
+      "official_status": "官方",
+      "ja_old": "外部装甲",
+      "official_rule": "展示外部装甲→外部装甲を表示する"
+    },
+    {
+      "category": "装甲",
+      "zh": "履带",
+      "ja": "履帯",
+      "count": 5,
+      "official_ja": "履帯",
+      "official_status": "官方（与现译一致）"
+    },
+    {
+      "category": "装甲",
+      "zh": "负重轮",
+      "ja": "転輪",
+      "count": 5,
+      "official_ja": null,
+      "official_status": "tool-specific",
+      "official_note": "工具自造概念，游戏内无对应，保留现有日文"
+    },
+    {
+      "category": "电子",
+      "zh": "箔条",
+      "ja": "チャフ",
+      "count": 4,
+      "official_ja": null,
+      "official_status": "tool-specific",
+      "official_note": "工具自造概念，游戏内无对应，保留现有日文"
+    },
+    {
+      "category": "电子",
+      "zh": "雷达告警",
+      "ja": "レーダー警報",
+      "count": 4,
+      "official_ja": "RWR",
+      "official_status": "语境保留",
+      "official_note": "官方=RWR（缩写；保留 レーダー警報（RWR） 更清晰）"
+    },
+    {
+      "category": "装甲",
+      "zh": "等效厚度",
+      "ja": "RHA換算",
+      "count": 4,
+      "official_ja": "RHA換算",
+      "official_status": "官方（実用術語）",
+      "ja_old": "実質的な厚さ",
+      "official_rule": "lead 查证的真实军事术语（自卫队/文献）"
+    },
+    {
+      "category": "电子",
+      "zh": "热成像",
+      "ja": "サーマル（熱画像）",
+      "count": 3,
+      "official_ja": "サーマル",
+      "official_status": "语境保留",
+      "official_note": "官方=サーマル（等价）"
+    },
+    {
+      "category": "界面",
+      "zh": "语言",
+      "ja": "言語",
+      "count": 3,
+      "official_ja": "言語",
+      "official_status": "官方（与现译一致）"
+    },
+    {
+      "category": "装甲",
+      "zh": "复合装甲",
+      "ja": "複合装甲",
+      "count": 3,
+      "official_ja": "複合装甲",
+      "official_status": "官方（与现译一致）"
+    },
+    {
+      "category": "装甲",
+      "zh": "弹药架",
+      "ja": "弾薬架",
+      "count": 3,
+      "official_ja": "弾薬架",
+      "official_status": "官方（実用術語）",
+      "ja_old": "弾薬庫",
+      "official_rule": "lead 查证的真实军事术语（自卫队/文献）"
+    },
+    {
+      "category": "装甲",
+      "zh": "装甲板",
+      "ja": "装甲帯",
+      "count": 3,
+      "official_ja": "装甲帯",
+      "official_status": "官方",
+      "ja_old": "装甲板",
+      "official_rule": "装甲板受损→右舷装甲帯が破損"
+    },
+    {
+      "category": "载具",
+      "zh": "自定义载具",
+      "ja": "カスタム車両",
+      "count": 3,
+      "official_ja": null,
+      "official_status": "tool-specific",
+      "official_note": "工具自造概念，游戏内无对应，保留现有日文"
+    },
+    {
+      "category": "火力",
+      "zh": "弹丸质量",
+      "ja": "弾丸重量",
+      "count": 2,
+      "official_ja": null,
+      "official_status": "tool-specific",
+      "official_note": "工具自造概念，游戏内无对应，保留现有日文"
+    },
+    {
+      "category": "界面",
+      "zh": "导出",
+      "ja": "エクスポート",
+      "count": 2,
+      "official_ja": "エクスポート",
+      "official_status": "官方",
+      "ja_old": "エクスポート",
+      "official_rule": "导出至文件→ファイルにエクスポート"
+    },
+    {
+      "category": "装甲",
+      "zh": "悬挂",
+      "ja": "サスペンション",
+      "count": 2,
+      "official_ja": "サスペンション",
+      "official_status": "官方",
+      "ja_old": "サスペンション",
+      "official_rule": "悬挂控制→サスペンションの操作"
+    },
+    {
+      "category": "装甲",
+      "zh": "损毁部件",
+      "ja": "損傷パーツ",
+      "count": 2,
+      "official_ja": null,
+      "official_status": "tool-specific",
+      "official_note": "工具自造概念，游戏内无对应，保留现有日文"
+    },
+    {
+      "category": "装甲",
+      "zh": "核心区",
+      "ja": "シタデル（CITADEL）",
+      "count": 2,
+      "official_ja": "シタデル（CITADEL）",
+      "official_status": "官方（実用術語）",
+      "official_note": "工具自造概念，游戏内无对应，保留现有日文",
+      "ja_old": "重要区画（クルー／弾薬）",
+      "official_rule": "lead 裁定：核心区=集中防御区画（CITADEL），非弹药库"
+    },
+    {
+      "category": "载具",
+      "zh": "分房权重",
+      "ja": "バトルレート（BR）",
+      "count": 2,
+      "official_ja": "バトルレート:",
+      "official_status": "官方",
+      "official_rule": "バトルレーティング→バトルレート",
+      "ja_old": "バトルレーティング（BR）"
+    },
+    {
+      "category": "载具",
+      "zh": "可研发载具",
+      "ja": "研究可能ビークル",
+      "count": 2,
+      "official_ja": "研究可能機体",
+      "official_status": "语境保留",
+      "official_note": "官方=研究可能機体（同上）"
+    },
+    {
+      "category": "载具",
+      "zh": "银狮",
+      "ja": "シルバーライオン（SL）",
+      "count": 2,
+      "official_ja": "SL",
+      "official_status": "语境保留",
+      "official_note": "官方=SL（语境不适用，保留现译）"
+    },
+    {
+      "category": "火力",
+      "zh": "破甲弹",
+      "ja": "成形炸薬弾（HEAT）",
+      "count": 1,
+      "official_ja": "成形炸薬弾（HEAT）",
+      "official_status": "官方（実用術語）",
+      "official_note": "官方=対戦車榴弾；UI 只出现「破甲/HEAT」缩写（官方同类也用 HEAT，如 黄金破甲弹→ゴールデン HEAT），不替换",
+      "ja_old": "HEAT",
+      "official_rule": "lead 查证的真实军事术语（自卫队/文献）"
+    },
+    {
+      "category": "电子",
+      "zh": "半主动",
+      "ja": "SARH",
+      "count": 1,
+      "official_ja": "SARH",
+      "official_status": "官方",
+      "ja_old": "セミアクティブ",
+      "official_rule": "半主动雷达寻的→SARH"
+    },
+    {
+      "category": "电子",
+      "zh": "激光测距仪",
+      "ja": "レーザー測遠機",
+      "count": 1,
+      "official_ja": "レーザー\\t測遠機",
+      "official_status": "官方",
+      "official_rule": "レーザー測距儀→レーザー測遠機",
+      "ja_old": "レーザー測距儀"
+    },
+    {
+      "category": "电子",
+      "zh": "红外制导",
+      "ja": "赤外線誘導",
+      "count": 1,
+      "official_ja": "赤外線誘導",
+      "official_status": "官方（実用術語）",
+      "ja_old": "赤外線シーカー",
+      "official_rule": "lead 查证的真实军事术语（自卫队/文献）"
+    },
+    {
+      "category": "界面",
+      "zh": "完整性校验",
+      "ja": "整合性チェック",
+      "count": 1,
+      "official_ja": null,
+      "official_status": "tool-specific",
+      "official_note": "工具自造概念，游戏内无对应，保留现有日文"
+    },
+    {
+      "category": "界面",
+      "zh": "日本語",
+      "ja": "日本語",
+      "count": 1,
+      "official_ja": null,
+      "official_status": "官方未收录"
+    },
+    {
+      "category": "装甲",
+      "zh": "乘员舱",
+      "ja": "乗員室",
+      "count": 1,
+      "official_ja": null,
+      "official_status": "tool-specific",
+      "official_note": "工具自造概念，游戏内无对应，保留现有日文"
+    },
+    {
+      "category": "装甲",
+      "zh": "内部装甲",
+      "ja": "内部装甲",
+      "count": 1,
+      "official_ja": null,
+      "official_status": "tool-specific",
+      "official_note": "工具自造概念，游戏内无对应，保留现有日文"
+    },
+    {
+      "category": "装甲",
+      "zh": "炮闩",
+      "ja": "尾栓（砲閉鎖機）",
+      "count": 1,
+      "official_ja": "尾栓（砲閉鎖機）",
+      "official_status": "官方（実用術語）",
+      "official_rule": "lead 查证的真实军事术语（自卫队/文献）",
+      "ja_old": "砲閉鎖機"
+    },
+    {
+      "category": "装甲",
+      "zh": "跳弹",
+      "ja": "跳弾",
+      "count": 1,
+      "official_ja": "跳弾",
+      "official_status": "官方",
+      "official_rule": "リコシェ→跳弾",
+      "ja_old": "リコシェ"
+    },
+    {
+      "category": "载具",
+      "zh": "商店",
+      "ja": "ストア",
+      "count": 1,
+      "official_ja": "ストア",
+      "official_status": "官方",
+      "official_rule": "ショップ→ストア",
+      "ja_old": "ショップ"
+    },
+    {
+      "category": "火力",
+      "zh": "半穿甲弹",
+      "ja": "半徹甲弾（SAP）",
+      "count": 0,
+      "official_ja": "半徹甲弾（SAP）",
+      "official_status": "官方（実用術語）",
+      "ja_old": "SAP",
+      "official_rule": "lead 查证的真实军事术语（自卫队/文献）"
+    },
+    {
+      "category": "火力",
+      "zh": "尾翼稳定脱壳穿甲弹",
+      "ja": "装弾筒付翼安定徹甲弾（APFSDS）",
+      "count": 0,
+      "official_ja": "装弾筒付翼安定徹甲弾（APFSDS）",
+      "official_status": "官方（実用術語）",
+      "official_note": "官方=装弾筒付翼安定徹甲弾（全称；UI 用代号 APFSDS 更紧凑）",
+      "ja_old": "APFSDS",
+      "official_rule": "lead 查证的真实军事术语（自卫队/文献）"
+    },
+    {
+      "category": "火力",
+      "zh": "引信",
+      "ja": "信管",
+      "count": 0,
+      "official_ja": "信管",
+      "official_status": "官方（与现译一致）"
+    },
+    {
+      "category": "火力",
+      "zh": "榴弹",
+      "ja": "榴弾（HE）",
+      "count": 0,
+      "official_ja": "榴弾（HE）",
+      "official_status": "官方（実用術語）",
+      "ja_old": "HE",
+      "official_rule": "lead 查证的真实军事术语（自卫队/文献）"
+    },
+    {
+      "category": "火力",
+      "zh": "脱壳穿甲弹",
+      "ja": "装弾筒付徹甲弾（APDS）",
+      "count": 0,
+      "official_ja": "装弾筒付徹甲弾（APDS）",
+      "official_status": "官方（実用術語）",
+      "official_note": "官方=離脱装弾筒付徹甲弾（全称；UI 用代号 APDS）",
+      "ja_old": "APDS",
+      "official_rule": "lead 查证的真实军事术语（自卫队/文献）"
+    },
+    {
+      "category": "火力",
+      "zh": "被帽穿甲弹",
+      "ja": "被帽付徹甲弾（APCBC）",
+      "count": 0,
+      "official_ja": "被帽付徹甲弾（APCBC）",
+      "official_status": "官方（実用術語）",
+      "ja_old": "APC",
+      "official_rule": "lead 查证的真实军事术语（自卫队/文献）"
+    },
+    {
+      "category": "火力",
+      "zh": "高爆弹",
+      "ja": "榴弾（HE）",
+      "count": 0,
+      "official_ja": "榴弾（HE）",
+      "official_status": "官方（実用術語）",
+      "ja_old": "HE",
+      "official_rule": "lead 查证的真实军事术语（自卫队/文献）"
+    },
+    {
+      "category": "电子",
+      "zh": "主动雷达",
+      "ja": "アクティブレーダー",
+      "count": 0,
+      "official_ja": "アクティブレーダー",
+      "official_status": "官方",
+      "ja_old": "アクティブレーダー",
+      "official_rule": "主动雷达寻的→アクティブレーダーホーミング"
+    },
+    {
+      "category": "电子",
+      "zh": "夜视",
+      "ja": "ナイトビジョン",
+      "count": 0,
+      "official_ja": "ナイトビジョン",
+      "official_status": "官方",
+      "ja_old": "暗視",
+      "official_rule": "精确=ナイトビジョン（Night Vision）"
+    },
+    {
+      "category": "电子",
+      "zh": "惯性制导",
+      "ja": "慣性誘導",
+      "count": 0,
+      "official_ja": "慣性誘導",
+      "official_status": "官方（実用術語）",
+      "official_note": "工具自造概念，游戏内无对应，保留现有日文",
+      "ja_old": "慣性誘導",
+      "official_rule": "lead 查证的真实军事术语（自卫队/文献）"
+    },
+    {
+      "category": "电子",
+      "zh": "激光制导",
+      "ja": "レーザー誘導",
+      "count": 0,
+      "official_ja": "レーザー誘導",
+      "official_status": "官方（実用術語）",
+      "ja_old": "レーザーシーカー",
+      "official_rule": "lead 查证的真实军事术语（自卫队/文献）"
+    },
+    {
+      "category": "电子",
+      "zh": "烟雾弹发射器",
+      "ja": "発煙弾発射筒",
+      "count": 0,
+      "official_ja": "発煙弾発射筒",
+      "official_status": "官方",
+      "official_rule": "発煙弾発射機→発煙弾発射筒",
+      "ja_old": "発煙弾発射機"
+    },
+    {
+      "category": "电子",
+      "zh": "电视制导",
+      "ja": "TV誘導",
+      "count": 0,
+      "official_ja": "TV誘導",
+      "official_status": "官方（実用術語）",
+      "ja_old": "TV シーカー",
+      "official_rule": "lead 查证的真实军事术语（自卫队/文献）"
+    },
+    {
+      "category": "电子",
+      "zh": "线控制导",
+      "ja": "有線誘導",
+      "count": 0,
+      "official_ja": "有線誘導",
+      "official_status": "官方（実用術語）",
+      "official_note": "工具自造概念，游戏内无对应，保留现有日文",
+      "ja_old": "有線誘導",
+      "official_rule": "lead 查证的真实军事术语（自卫队/文献）"
+    },
+    {
+      "category": "电子",
+      "zh": "雷达制导",
+      "ja": "レーダー誘導",
+      "count": 0,
+      "official_ja": "レーダー誘導",
+      "official_status": "官方（実用術語）",
+      "official_note": "工具自造概念，游戏内无对应，保留现有日文",
+      "ja_old": "レーダー誘導",
+      "official_rule": "lead 查证的真实军事术语（自卫队/文献）"
+    },
+    {
+      "category": "界面",
+      "zh": "工具箱",
+      "ja": "ツールボックス",
+      "count": 0,
+      "official_ja": null,
+      "official_status": "tool-specific",
+      "official_note": "工具自造概念，游戏内无对应，保留现有日文"
+    },
+    {
+      "category": "界面",
+      "zh": "警告",
+      "ja": "警告",
+      "count": 0,
+      "official_ja": "警告",
+      "official_status": "官方（与现译一致）"
+    },
+    {
+      "category": "装甲",
+      "zh": "倾斜",
+      "ja": "傾ける",
+      "count": 0,
+      "official_ja": "傾ける",
+      "official_status": "官方",
+      "ja_old": "傾斜",
+      "official_rule": "向后倾斜→後へ傾ける"
+    },
+    {
+      "category": "装甲",
+      "zh": "反应装甲",
+      "ja": "爆発反応装甲（ERA）",
+      "count": 0,
+      "official_ja": "爆発反応装甲",
+      "official_status": "语境保留",
+      "official_note": "官方=爆発反応装甲（等价；UI 未出现带 ERA 括注形式）"
+    },
+    {
+      "category": "装甲",
+      "zh": "均质钢",
+      "ja": "均質圧延鋼板（RHA）",
+      "count": 0,
+      "official_ja": "均質圧延鋼板（RHA）",
+      "official_status": "官方（実用術語）",
+      "official_note": "工具自造概念，游戏内无对应，保留现有日文",
+      "ja_old": "均質鋼",
+      "official_rule": "lead 查证的真实军事术语（自卫队/文献）"
+    },
+    {
+      "category": "装甲",
+      "zh": "防雷突出部",
+      "ja": "バルジ",
+      "count": 0,
+      "official_ja": "バルジ",
+      "official_status": "官方（実用術語）",
+      "official_note": "工具自造概念，游戏内无对应，保留现有日文",
+      "ja_old": "対地雷底板",
+      "official_rule": "lead 查证的真实军事术语（自卫队/文献）"
+    },
+    {
+      "category": "载具",
+      "zh": "缩略图",
+      "ja": "サムネイル",
+      "count": 0,
+      "official_ja": null,
+      "official_status": "tool-specific",
+      "official_note": "工具自造概念，游戏内无对应，保留现有日文"
+    },
+    {
+      "category": "航空",
+      "zh": "升力系数",
+      "ja": "揚力係数（C_L）",
+      "official_status": "実用術語",
+      "official_rule": "lead 查证的日本航空术语",
+      "count": 0,
+      "messages": 0
+    },
+    {
+      "category": "航空",
+      "zh": "阻力系数",
+      "ja": "抗力係数（C_D）",
+      "official_status": "実用術語",
+      "official_rule": "lead 查证的日本航空术语",
+      "count": 0,
+      "messages": 0
+    },
+    {
+      "category": "航空",
+      "zh": "马赫数",
+      "ja": "マッハ数",
+      "official_status": "実用術語",
+      "official_rule": "lead 查证的日本航空术语",
+      "count": 0,
+      "messages": 0
+    },
+    {
+      "category": "航空",
+      "zh": "迎角",
+      "ja": "迎え角",
+      "official_status": "実用術語",
+      "official_rule": "lead 查证的日本航空术语",
+      "count": 0,
+      "messages": 0
+    },
+    {
+      "category": "航空",
+      "zh": "攻角",
+      "ja": "迎え角",
+      "official_status": "実用術語",
+      "official_rule": "lead 查证的日本航空术语",
+      "count": 0,
+      "messages": 0
+    },
+    {
+      "category": "航空",
+      "zh": "翼载",
+      "ja": "翼面荷重",
+      "official_status": "実用術語",
+      "official_rule": "lead 查证的日本航空术语",
+      "count": 0,
+      "messages": 0
+    },
+    {
+      "category": "航空",
+      "zh": "推重比",
+      "ja": "推力重量比",
+      "official_status": "実用術語",
+      "official_rule": "lead 查证的日本航空术语",
+      "count": 0,
+      "messages": 0
+    },
+    {
+      "category": "航空",
+      "zh": "升阻比",
+      "ja": "揚抗比",
+      "official_status": "実用術語",
+      "official_rule": "lead 查证的日本航空术语",
+      "count": 0,
+      "messages": 0
+    },
+    {
+      "category": "航空",
+      "zh": "后掠角",
+      "ja": "後退角",
+      "official_status": "実用術語",
+      "official_rule": "lead 查证的日本航空术语",
+      "count": 0,
+      "messages": 0
+    },
+    {
+      "category": "航空",
+      "zh": "展弦比",
+      "ja": "アスペクト比",
+      "official_status": "実用術語",
+      "official_rule": "lead 查证的日本航空术语",
+      "count": 0,
+      "messages": 0
+    },
+    {
+      "category": "航空",
+      "zh": "根梢比",
+      "ja": "テーパー比",
+      "official_status": "実用術語",
+      "official_rule": "lead 查证的日本航空术语",
+      "count": 0,
+      "messages": 0
+    },
+    {
+      "category": "航空",
+      "zh": "副翼",
+      "ja": "エルロン",
+      "official_status": "実用術語",
+      "official_rule": "幂等：译文不含原文（避免反复追加括注）",
+      "count": 0,
+      "messages": 0,
+      "official_ja": "エルロン"
+    },
+    {
+      "category": "航空",
+      "zh": "襟翼",
+      "ja": "フラップ",
+      "official_status": "実用術語",
+      "official_rule": "幂等：译文不含原文（避免反复追加括注）",
+      "count": 0,
+      "messages": 0,
+      "official_ja": "フラップ"
+    },
+    {
+      "category": "航空",
+      "zh": "前缘襟翼",
+      "ja": "前縁フラップ",
+      "official_status": "実用術語",
+      "official_rule": "lead 查证的日本航空术语",
+      "count": 0,
+      "messages": 0
+    },
+    {
+      "category": "航空",
+      "zh": "升降舵",
+      "ja": "エレベーター",
+      "official_status": "実用術語",
+      "official_rule": "幂等：译文不含原文（避免反复追加括注）",
+      "count": 0,
+      "messages": 0,
+      "official_ja": "エレベーター"
+    },
+    {
+      "category": "航空",
+      "zh": "方向舵",
+      "ja": "ラダー",
+      "official_status": "実用術語",
+      "official_rule": "幂等：译文不含原文（避免反复追加括注）",
+      "count": 0,
+      "messages": 0,
+      "official_ja": "ラダー"
+    },
+    {
+      "category": "航空",
+      "zh": "水平安定面",
+      "ja": "水平尾翼（水平安定板）",
+      "official_status": "実用術語",
+      "official_rule": "lead 查证的日本航空术语",
+      "count": 0,
+      "messages": 0
+    },
+    {
+      "category": "航空",
+      "zh": "垂直尾翼",
+      "ja": "垂直尾翼",
+      "official_status": "実用術語",
+      "official_rule": "lead 查证的日本航空术语",
+      "count": 0,
+      "messages": 0
+    },
+    {
+      "category": "航空",
+      "zh": "主翼",
+      "ja": "主翼",
+      "official_status": "実用術語",
+      "official_rule": "lead 查证的日本航空术语",
+      "count": 0,
+      "messages": 0
+    },
+    {
+      "category": "航空",
+      "zh": "翼展",
+      "ja": "翼幅（翼スパン）",
+      "official_status": "実用術語",
+      "official_rule": "lead 查证的日本航空术语",
+      "count": 0,
+      "messages": 0
+    },
+    {
+      "category": "航空",
+      "zh": "翼面积",
+      "ja": "翼面積",
+      "official_status": "実用術語",
+      "official_rule": "lead 查证的日本航空术语",
+      "count": 0,
+      "messages": 0
+    },
+    {
+      "category": "航空",
+      "zh": "起飞重量",
+      "ja": "離陸重量",
+      "official_status": "実用術語",
+      "official_rule": "lead 查证的日本航空术语",
+      "count": 0,
+      "messages": 0
+    },
+    {
+      "category": "航空",
+      "zh": "爬升率",
+      "ja": "上昇率",
+      "official_status": "実用術語",
+      "official_rule": "lead 查证的日本航空术语",
+      "count": 0,
+      "messages": 0
+    },
+    {
+      "category": "航空",
+      "zh": "盘旋半径",
+      "ja": "旋回半径",
+      "official_status": "実用術語",
+      "official_rule": "lead 查证的日本航空术语",
+      "count": 0,
+      "messages": 0
+    },
+    {
+      "category": "航空",
+      "zh": "失速速度",
+      "ja": "失速速度",
+      "official_status": "実用術語",
+      "official_rule": "lead 查证的日本航空术语",
+      "count": 0,
+      "messages": 0
+    },
+    {
+      "category": "航空",
+      "zh": "加力燃烧",
+      "ja": "アフターバーナー",
+      "official_status": "実用術語",
+      "official_rule": "lead 查证的日本航空术语",
+      "count": 0,
+      "messages": 0
+    },
+    {
+      "category": "航空",
+      "zh": "推力",
+      "ja": "推力",
+      "official_status": "実用術語",
+      "official_rule": "lead 查证的日本航空术语",
+      "count": 0,
+      "messages": 0
+    },
+    {
+      "category": "航空",
+      "zh": "静态推力",
+      "ja": "静止推力",
+      "official_status": "実用術語",
+      "official_rule": "lead 查证的日本航空术语",
+      "count": 0,
+      "messages": 0
+    },
+    {
+      "category": "航空",
+      "zh": "进气道",
+      "ja": "インテーク",
+      "official_status": "実用術語",
+      "official_rule": "lead 查证的日本航空术语",
+      "count": 0,
+      "messages": 0
+    },
+    {
+      "category": "航空",
+      "zh": "喷口",
+      "ja": "ノズル",
+      "official_status": "実用術語",
+      "official_rule": "lead 查证的日本航空术语",
+      "count": 0,
+      "messages": 0
+    },
+    {
+      "category": "航空",
+      "zh": "横滚",
+      "ja": "ロール",
+      "official_status": "実用術語",
+      "official_rule": "lead 查证的日本航空术语",
+      "count": 0,
+      "messages": 0
+    },
+    {
+      "category": "航空",
+      "zh": "俯仰",
+      "ja": "ピッチ",
+      "official_status": "実用術語",
+      "official_rule": "lead 查证的日本航空术语",
+      "count": 0,
+      "messages": 0
+    },
+    {
+      "category": "航空",
+      "zh": "偏航",
+      "ja": "ヨー",
+      "official_status": "実用術語",
+      "official_rule": "lead 查证的日本航空术语",
+      "count": 0,
+      "messages": 0
+    },
+    {
+      "category": "航空",
+      "zh": "机长",
+      "ja": "全長",
+      "official_status": "実用術語",
+      "official_rule": "lead 查证的日本航空术语",
+      "count": 0,
+      "messages": 0
+    },
+    {
+      "category": "航空",
+      "zh": "展长",
+      "ja": "翼幅",
+      "official_status": "実用術語",
+      "official_rule": "lead 查证的日本航空术语",
+      "count": 0,
+      "messages": 0
+    },
+    {
+      "category": "航空",
+      "zh": "梢根比",
+      "ja": "テーパー比",
+      "official_status": "実用術語",
+      "official_rule": "lead 查证的日本航空术语",
+      "count": 0,
+      "messages": 0
+    },
+    {
+      "category": "航空",
+      "zh": "安装角",
+      "ja": "取付角",
+      "official_status": "実用術語",
+      "official_rule": "lead 查证的日本航空术语",
+      "count": 0,
+      "messages": 0
+    },
+    {
+      "category": "航空",
+      "zh": "上反角",
+      "ja": "上反角",
+      "official_status": "実用術語",
+      "official_rule": "lead 查证的日本航空术语",
+      "count": 0,
+      "messages": 0
+    },
+    {
+      "category": "航空",
+      "zh": "下洗",
+      "ja": "吹き下ろし",
+      "official_status": "実用術語",
+      "official_rule": "lead 查证的日本航空术语",
+      "count": 0,
+      "messages": 0
+    },
+    {
+      "category": "航空",
+      "zh": "焦点坐标",
+      "ja": "焦点座標",
+      "official_status": "実用術語",
+      "official_rule": "lead 查证的日本航空术语",
+      "count": 0,
+      "messages": 0
+    },
+    {
+      "category": "航空",
+      "zh": "操纵灵敏度",
+      "ja": "操縦感度",
+      "official_status": "実用術語",
+      "official_rule": "lead 查证的日本航空术语",
+      "count": 0,
+      "messages": 0
+    }
+  ]
 }

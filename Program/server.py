@@ -14,7 +14,7 @@
   绝不用游戏的 `work/_bigmod`（别的脚本会把它删掉 → build 中途 FileNotFoundError）。
 * **血泪规则**见 wtlib.py 顶部注释（原地改叶子 / deepcopy 新块 / bullet 是列表 …）。
 """
-import sys, os, re, json, time, threading, traceback, subprocess, gzip, shutil, hashlib, copy
+import sys, os, re, json, time, threading, traceback, subprocess, gzip, shutil, hashlib, copy, struct
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, unquote, parse_qs
 from pathlib import Path
@@ -32,6 +32,8 @@ for _stream_name in ("stdout", "stderr"):
         pass                                  # 某些宿主（pythonw / 自定义重定向对象）没有 reconfigure
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+# 全部 .grp 头部名字表缓存（武器链校验用：mesh 弹体模型是否真实存在）
+_GRP_NAMES_CACHE = None
 # 依赖模块在 import 期就要解析游戏目录（gameloc.GAME）。找不到时 gameloc 抛
 # GameNotFound（**不再 import 期 sys.exit**）——这里统一接住、打中文提示、退出码 2。
 try:
@@ -2100,6 +2102,11 @@ class Store:
     # ---------------- 启动
     def boot(self):
         t0 = time.time()
+        # 自检链起点：先清掉上一轮的失败态，否则一次失败后 err 会残留，
+        # 下一次成功 ready=True 但仍带着旧 err → 前端「就绪/失败」反复横跳。
+        self.err = None
+        self.ready = False
+        self._step_error = None
         self._ammo_lib = None     # 重开归档后弹药库缓存作废
         self._rack_lib = None     # 挂架库缓存作废
         self._ammo_cat = None     # 弹药管理视图缓存作废
@@ -2498,6 +2505,25 @@ class Store:
         v = getattr(v, "value", v)
         return str(v) if v else None
 
+    def _fm_has_engine(self, rel):
+        """该 blk 是否像飞行模型（顶层有 Engine/EngineType/Propeller/Transmission 键）。
+
+        用于把脏 fmFile（指向 weaponPresets / weapons / 贴图名 / 炸弹名 等非 FM 文件）
+        挡在 air_fm_rel 之外：f_35a 的 fmFile 曾被写成 weaponPresets/sb2u_2_100lbs.blk，
+        能 resolve 到文件但没有引擎键，直接返回会给 /api/air 报 0 台引擎。
+        """
+        try:
+            t = self.aces.load(rel)
+        except Exception:
+            return False
+        if not isinstance(t, dict):
+            return False
+        for k in t.keys():
+            s = str(k)
+            if s.startswith("Engine") or s.startswith("Propeller") or s.startswith("Transmission"):
+                return True
+        return False
+
     def air_fm_rel(self, unit):
         """该机真实存在的气动模型成员路径 → (rel, 试过的候选列表)。
 
@@ -2506,6 +2532,8 @@ class Store:
         `fm/a-10a_early.blk`（连字符），写死拼字符串必然 404 —— A-10 全家、
         AH-64 系列、A-7E 等（本构建里按 unit id 拼路径有 517 架找不到）。
         查找顺序：fmFile（权威）→ fm/<unit>.blk → <unit>.blk（有些机只有根目录那份）。
+        每个候选都要求「目标像飞行模型」（有引擎键），否则继续下一个——脏 fmFile
+        （指向 weaponPresets/weapons 等）即使能 resolve 也不算命中。
         """
         tried = []
         fmf = self._air_fmfile(unit)
@@ -2515,18 +2543,18 @@ class Store:
                 cand = "gamedata/flightmodels/" + cand
             tried.append(cand)
             hit = self.aces.find(cand)
-            if hit:
+            if hit and self._fm_has_engine(hit):
                 return hit, tried
             if not cand.lower().endswith(".blk"):
                 cand2 = cand + ".blk"       # fmFile 偶尔不写扩展名
                 tried.append(cand2)
                 hit = self.aces.find(cand2)
-                if hit:
+                if hit and self._fm_has_engine(hit):
                     return hit, tried
         for cand in W.air_fm_candidates(unit):
             tried.append(cand)
             hit = self.aces.find(cand)
-            if hit:
+            if hit and self._fm_has_engine(hit):
                 return hit, tried
         return None, tried
 
@@ -4280,6 +4308,42 @@ class Store:
         self._shop_groups = res
         return res
 
+    def _mod_tree_fold(self):
+        """读 Mod/*/vehicles.json，返回 {锚点(lower): [{id, rank}]} —— 把 Mod 载具按
+        techTreeFolderWith / techTreeBeside / previousUnit 折进锚点车的折叠组。
+
+        只读、只返回清单；真正挂 children 由 _build_techtree() 在内存 raw 上做（不写 char）。
+        """
+        fold = {}
+        mods_dir = W.GAME / "Mod"
+        if not mods_dir.is_dir():
+            return fold
+        for mdir in mods_dir.iterdir():
+            vj = mdir / "vehicles.json"
+            if not vj.is_file():
+                continue
+            try:
+                data = json.loads(vj.read_text(encoding="utf-8-sig"))
+            except Exception:
+                continue
+            if not isinstance(data, list):
+                continue
+            for it in data:
+                if not isinstance(it, dict):
+                    continue
+                vid = it.get("id")
+                anchor = (it.get("techTreeFolderWith") or it.get("techTreeBeside")
+                          or it.get("previousUnit"))
+                if not vid or not anchor:
+                    continue
+                try:
+                    rank = int(it.get("rank") or 1)
+                except (TypeError, ValueError):
+                    rank = 1
+                fold.setdefault(str(anchor).lower(), []).append(
+                    {"id": str(vid), "rank": rank})
+        return fold
+
     def techtree(self, country=None, page_type=None):
         """按 shoptree.py（= 游戏 shoptree.nut 移植）算好的科技树布局。
 
@@ -4301,6 +4365,30 @@ class Store:
     def _build_techtree(self):
         import shoptree as ST
         raw = self.shop_tree()
+        # —— 把 Mod 载具折进锚点车的折叠组（纯内存，不写 char；找不到锚点宁可跳过，不弄乱原版树）
+        fold = self._mod_tree_fold()
+        if fold:
+            anchor_map = {}   # anchor(lower) -> 目标组 node
+            for ck, bucket in raw.items():
+                for tk, ranges in (bucket or {}).items():
+                    for rng in ranges:
+                        for nd in rng:
+                            anchor_map[str(nd.get("id") or "").lower()] = nd
+                            # 组内折叠变体也登记：折进它的父组
+                            for ch in (nd.get("children") or []):
+                                anchor_map[str(ch.get("id") or "").lower()] = nd
+            for anchor, modvs in fold.items():
+                target = anchor_map.get(anchor)
+                if target is None:
+                    note(f"科技树折进：锚点 {anchor} 不在 shop.blk，跳过 {len(modvs)} 台 Mod 载具")
+                    continue
+                children = target.setdefault("children", [])
+                existing = {str(c.get("id") or "") for c in children}
+                for mv in modvs:
+                    if mv["id"] in existing:
+                        continue
+                    children.append({"id": mv["id"], "rank": mv["rank"]})
+                    existing.add(mv["id"])
         prem = {}
         for u in (self.units or []):
             try:
@@ -7205,8 +7293,9 @@ class Store:
         """飞机发动机（FM blk 的 EngineN/Main 或 EngineTypeN/Main）+ 质量（Mass 块）。
 
         直连式：bf-109z 用 Engine0/Engine1…/Main（Power/RPMNom/… 直接在里面）。
-        类型式：me_264 用 EngineType0/EngineType1…/Main 存引擎数据，Engine0~Engine9
-        只是只有 Nozzle 哨兵值的空实例；引擎台数 = Propeller0… 数量。
+        类型式：EngineTypeN/Main 存真实引擎数据；EngineN 只是「挂载槽」（Type 指向
+        EngineTypeN 序号、Main 只有 FuelSystemNum、另带 Nozzle0）。引擎台数 = EngineN 里
+        Type 指向的 EngineTypeN **不是助推器(Booster=true)** 的实例数（RATO/JATO 助推器不算）。
         """
         engines = []
         # 1) 直连式 EngineN/Main（只有 Main 里真有 Power 的才算）
@@ -7221,9 +7310,11 @@ class Store:
             if not isinstance(m, dict) or W.num_plain(W.gv(m, "Power")) is None:
                 continue
             engines.append(self._eng_entry(ks, node, m))
-        # 2) 类型式 EngineTypeN/Main（me_264）：引擎台数 = PropellerN，数据取第一个类型
+        # 2) 类型式 EngineTypeN/Main：真实引擎数据在 EngineTypeN.Main，EngineN 只是「挂载槽」
+        #    （Type 指向 EngineTypeN 序号，Main 只有 FuelSystemNum，另带 Nozzle0）。
+        #    引擎台数 = EngineN 里 Type 指向的 EngineTypeN **不是助推器(Booster=true)** 的实例数。
         if not engines:
-            types = []
+            etype = {}   # {序号: (是否助推器, node)}
             for k in fm.keys():
                 ks = str(k)
                 if not ks.startswith("EngineType") or not ks[10:].isdigit():
@@ -7231,31 +7322,44 @@ class Store:
                 node = W.first(fm, ks)
                 m = W.first(node, "Main") if isinstance(node, dict) else None
                 if isinstance(m, dict) and W.num_plain(W.gv(m, "Power")) is not None:
-                    types.append((ks, node))
-            # 引擎台数（P1-3）：
-            #  * 直升机：PropellerN 是旋翼（主旋翼+尾桨，AH-56A 有 4 片桨叶）不是引擎台数
-            #    → 优先 Transmission0 里实际挂的 EngineN 键，其次 EngineTypeN 类型数。
-            #  * 固定翼：PropellerN 就是螺旋桨/引擎数；喷气机没有 PropellerN → 用 EngineN 实例数。
-            tr = W.first(fm, "Transmission0")
-            tr_eng = 0
-            if isinstance(tr, dict):
-                tr_eng = sum(1 for k in tr.keys()
-                             if str(k).startswith("Engine") and str(k)[6:].isdigit())
-            prop_count = sum(1 for k in fm.keys()
-                             if str(k).startswith("Propeller")
-                             and str(k)[len("Propeller"):].isdigit())
-            if is_heli:
-                # 直升机：PropellerN 是旋翼（AH-56A 4 片桨叶）→ 用 Transmission0 实际挂的引擎数
-                count = tr_eng or len(types) or 1
+                    b = W.gv(node, "Booster")
+                    booster = bool(getattr(b, "value", b)) if b is not None else False
+                    etype[int(ks[10:])] = (booster, node)
+            real = []   # [(EngineN 序号, EngineTypeN 序号, EngineTypeN node)]
+            for k in fm.keys():
+                ks = str(k)
+                if not ks.startswith("Engine") or not ks[6:].isdigit():
+                    continue
+                node = W.first(fm, ks)
+                if not isinstance(node, dict):
+                    continue
+                t = W.num_plain(W.gv(node, "Type"))
+                try:
+                    ti = int(t)
+                except (TypeError, ValueError):
+                    continue
+                info = etype.get(ti)
+                if info is None or info[0]:   # 指向不存在的类型 / 助推器 → 不算真引擎
+                    continue
+                real.append((int(ks[6:]), ti, info[1]))
+            if not real:
+                # 兜底（全库实测不会走到：只有 EngineTypeN 没有 EngineN 挂载槽时才需要）
+                types = sorted(etype.items(), key=lambda kv: kv[0])
+                prop_count = sum(1 for k in fm.keys()
+                                 if str(k).startswith("Propeller")
+                                 and str(k)[len("Propeller"):].isdigit())
+                count = prop_count or len([x for x in types if not x[1][0]]) or 1
+                if types:
+                    src_name = "EngineType%d" % types[0][0]
+                    src_node = types[0][1]
+                    for i in range(count):
+                        engines.append(self._eng_entry("Engine%d" % i, src_node,
+                                                       W.first(src_node, "Main"), src_name))
             else:
-                # 固定翼维持原逻辑：PropellerN 就是螺旋桨/引擎数（喷气机没有 PropellerN 时按类型数）。
-                # 实测 EngineN 实例数不可靠（b_66b 14 台 / tu_14t 6 台，真实都是 2 台），不能拿来数。
-                count = prop_count or len(types) or 1
-            if types:
-                src_name, src_node = types[0]
-                for i in range(count):
-                    engines.append(self._eng_entry("Engine%d" % i, src_node,
-                                                   W.first(src_node, "Main"), src_name))
+                for ei, ti, tnode in real:
+                    engines.append(self._eng_entry("Engine%d" % ei, tnode,
+                                                   W.first(tnode, "Main"),
+                                                   "EngineType%d" % ti))
         ms = W.first(fm, "Mass")
         mass = {}
         if isinstance(ms, dict):
@@ -8649,8 +8753,9 @@ class Store:
     def _kind_ballistic_flag(self, ch):
         """只单独写一个火控/瞄准布尔（例如 EEGS 的 haveCCRPForGun）。
 
-        整组 fire_control 开关会一次写入 ilsLCOSS / isBwOpticSight 等字段，
-        对没有对应座舱/HUD 数据的老飞机可能让游戏崩溃；这里只动指定那一个。
+        整组 fire_control 开关会一次写入 haveCCIPFor* / haveCCRPFor* / gyroSight /
+        laserDesignator 等字段，对没有对应座舱/HUD 数据的老飞机可能让游戏崩溃；
+        这里只动指定那一个。
         """
         flag = str(ch.get("flag") or "")
         if not flag or not flag.replace("_", "").isalnum():
@@ -9460,6 +9565,8 @@ class Store:
 
         sub = "bombguns" if "bombguns" in src_rel else ("rocketguns" if "rocketguns" in src_rel else "bombguns")
         new_rel = "gamedata/weapons/%s/%s.blk" % (sub, new_id)
+        # 写前校验武器链：弹体节点 / mesh / bulletName 必须能对上（核弹也要过这一关）
+        self._validate_weapon_chain(str(ch.get("unit") or ""), tree, new_rel, [], None)
         self.aces.put_new(new_rel, tree)
         # 归类标记只存在工具侧清单里，绝不写进武器文件（避免影响游戏导入）
         try:
@@ -10450,6 +10557,230 @@ class Store:
         self._cross_save(items)
         return {"removed": cid}
 
+    # ---------------- 武器链完整性校验（J-35 教训：挂载是「全有或全无」）
+    def _unit_emitters(self, unit_tree):
+        """该机现有预设里所有「真实在用」的 emitter（模型挂点节点名，小写集合）。
+
+        这些 emitter 都是游戏当前能渲染的行用过的 → 一定存在于模型节点里。
+        用它做兜底校验：读不到模型骨架时，仍能证明 emitter 不是凭空编的。
+        """
+        out = set()
+        for slot in W.all_of(W.first(unit_tree, "WeaponSlots"), "WeaponSlot"):
+            if not isinstance(slot, dict):
+                continue
+            for pr in W.all_of(slot, "WeaponPreset"):
+                if not isinstance(pr, dict):
+                    continue
+                for w in W.all_of(pr, "Weapon"):
+                    if not isinstance(w, dict):
+                        continue
+                    em = (W.gvt(w, "emitter") or "").strip()
+                    if em:
+                        out.add(em.lower())
+        wps = W.first(unit_tree, "weapon_presets")
+        for p in W.all_of(wps, "preset"):
+            if not isinstance(p, dict):
+                continue
+            pb = W.gvt(p, "blk")
+            if not pb:
+                continue
+            try:
+                prel = self.aces.resolve(pb)
+                ptree = self.aces.load(prel) if prel else None
+            except Exception:
+                ptree = None
+            if not isinstance(ptree, dict):
+                continue
+            for w in W.all_of(ptree, "Weapon"):
+                if isinstance(w, dict):
+                    em = (W.gvt(w, "emitter") or "").strip()
+                    if em:
+                        out.add(em.lower())
+        return out
+
+    def _model_node_names(self, unit):
+        """该机模型（grp 里的 DynModel / 骨架）全部节点名（小写集合）；读不到返回 None。
+
+        只用来做 emitter 校验（J-35 那次就是 emitter 写成 `pl_12_missile_007`，模型里
+        根本没有这个节点 → 整行挂载被游戏丢弃）。读模型失败不算错，调用方会退回
+        `_unit_emitters()` 这个强证据。
+        """
+        try:
+            import grp as G
+            import dynmodel
+            kind, rel = self.unit_rel(unit)
+            t = self.aces.load(rel) if rel else None
+            model = str(W.gvt(t, "model") or "") if isinstance(t, dict) else ""
+            g = G.open_unit(unit, model or None)
+            out = set()
+            for cand in {g.dynamic_model(model or None, prefer="_dmg"),
+                         g.dynamic_model(model or None, prefer="")}:
+                try:
+                    dm = dynmodel.parse(g.resource(cand))
+                    for lod in (dm.get("lods") or []):
+                        for r in (lod.get("rigids") or []):
+                            n = str(r.get("node") or "")
+                            if n:
+                                out.add(n.lower())
+                except Exception:
+                    continue
+                for sfx in ("_dmg_skeleton", "_skeleton"):
+                    name = (model or "") + sfx
+                    try:
+                        if g.entry(name):
+                            out |= {str(k).lower() for k in dynmodel.parse_skeleton(g.resource(name))}
+                    except Exception:
+                        continue
+            return out or None
+        except Exception:
+            return None
+
+    def _grp_name_set(self):
+        """全部 .grp 头部名字表（资源/模型名，小写）——判断 mesh 弹体模型是否真实存在。
+
+        GRP2 的 u32@0x08 是「名字表 + 索引」的字节数，资源数据在那之后；只读这段头部，
+        不碰几十 MB 的模型数据。注意 **aces.grp（弹药/航空件模型）不在 grp._all_grp_files()
+        里**，必须补上，否则合法的炸弹模型（如 sc250_b）会被误判缺失。结果缓存。
+        """
+        global _GRP_NAMES_CACHE
+        if _GRP_NAMES_CACHE is not None:
+            return _GRP_NAMES_CACHE
+        out = set()
+        bases = [W.GAME / "client/content/base/res",
+                 W.GAME / "client/patch/content/base/res",
+                 W.GAME / "content/base/res"]
+        paths = []
+        for b in bases:
+            if not b.is_dir():
+                continue
+            paths += list(b.glob("*.grp"))
+            for sub in ("tanks", "aircrafts", "ships", "equipment", "characters"):
+                d = b / sub
+                if d.is_dir():
+                    paths += list(d.glob("*.grp"))
+        for p in paths:
+            try:
+                with open(p, "rb") as f:
+                    head = f.read(16)
+                    if head[:4] != b"GRP2":
+                        continue
+                    n = struct.unpack_from("<I", head, 8)[0]
+                    if not (16 < n <= 32 << 20):
+                        continue
+                    blob = f.read(n - 16)
+            except Exception:
+                continue
+            for tok in blob.split(b"\0"):
+                if 3 <= len(tok) <= 64:
+                    try:
+                        out.add(tok.decode("latin-1").lower())
+                    except Exception:
+                        pass
+        _GRP_NAMES_CACHE = out
+        note(f"grp 名字表已缓存：{len(out)} 个名字 / {len(paths)} 个包")
+        return out
+
+    def _validate_weapon_chain(self, unit, tree, weapon_rel, holders, unit_tree=None):
+        """写盘前校验「武器链」：弹体存在 + 模型存在 + emitter 在模型节点里。
+
+        链（任一层断 = 游戏丢弃整行，甚至整张挂载菜单打不开）：
+          武器 blk → 弹药节点(bomb/rocket) → 弹体模型 mesh / bulletName → emitter(模型节点)
+
+        拒绝写入的情形：
+          * 武器树里既没有 bomb/rocket 也没有 container 引用（空武器）；
+          * 炸弹/火箭 mesh 为空；container 的 blk 引用解不到真实弹药；
+          * rocket 的 bulletName 指向不存在的弹体 blk；
+          * 预设 Weapon 的 emitter 既不在模型节点名里、也不在该机现有预设的 emitter 集合里。
+        """
+        if not isinstance(tree, dict):
+            raise KeyError(f"挂载失败：新武器 {weapon_rel} 不是合法 blk 树，已中止")
+        node = W.rocket_of(tree) if isinstance(tree, dict) else None
+        if not isinstance(node, dict):
+            node = W.first(tree, "bomb") if isinstance(tree, dict) else None
+        atree = tree
+        if not isinstance(node, dict) and isinstance(tree, dict) and bool(W.gv(tree, "container")):
+            # 容器：按 blk 引用递归解出里面的真实弹药（容器自身没有 bomb/rocket）
+            node, atree = self._mount_ammo_node(weapon_rel)
+        if not isinstance(node, dict):
+            raise KeyError(
+                f"挂载失败：{weapon_rel} 里解不出弹药节点（bomb/rocket，container 也递归不到），"
+                "游戏会把它当成空武器 → 已中止，未写入任何改动。")
+        # 弹体模型：炸弹/火箭的 3D 资源名在武器根节点 mesh（容器看被引用弹药）
+        mesh = (W.gvt(atree, "mesh") or "").strip() if isinstance(atree, dict) else ""
+        if not mesh and not bool(W.gv(tree, "container")):
+            raise KeyError(f"挂载失败：{weapon_rel} 缺 mesh（弹体模型名），"
+                           "游戏里这一行会因弹体模型缺失被整行丢弃，已中止。")
+        if mesh:
+            names = self._grp_name_set()
+            if names and mesh.lower() not in names:
+                raise KeyError(
+                    f"挂载失败：mesh={mesh} 在任何 .grp 模型包里都找不到"
+                    "（弹体模型缺失 → 游戏整行丢弃挂载），已中止。")
+        # 火箭/导弹的 bulletName 必须非空（游戏靠它认这发弹）；炸弹走 bulletType
+        bn = (W.gvt(node, "bulletName") or "").strip()
+        bt = (W.gvt(node, "bulletType") or "").strip()
+        is_rocket = isinstance(W.rocket_of(tree), dict) if isinstance(tree, dict) else False
+        if is_rocket and not bn and not bt:
+            raise KeyError(f"挂载失败：{weapon_rel} 的 rocket 既没有 bulletName 也没有 bulletType，"
+                           "游戏会 not found bullets，已中止。")
+        # emitter：必须在模型节点里（或至少是该机现有预设用过的 emitter）
+        existing = self._unit_emitters(unit_tree) if isinstance(unit_tree, dict) else set()
+        nodes = self._model_node_names(unit)
+        for pt in (holders or []):
+            for w in W.all_of(pt, "Weapon"):
+                if not isinstance(w, dict):
+                    continue
+                em = (W.gvt(w, "emitter") or "").strip()
+                if not em:
+                    raise KeyError(f"挂载失败：{unit} 的预设 Weapon 没有 emitter（模型挂点节点），已中止")
+                low = em.lower()
+                if nodes is not None and low in nodes:
+                    continue
+                if low in existing:
+                    continue
+                raise KeyError(
+                    f"挂载失败：emitter={em} 不在 {unit} 的模型节点里（也不在该机任何现有预设里）。"
+                    "这就是 J-35 那种「挂载菜单空白/整行丢弃」的根因，已中止，未写入任何改动。")
+        return True
+
+    def _align_wpcost_ammo_fields(self, ent, tree, node):
+        """按新弹药的真实类别把 wpcost 条目里「串类别」的字段清掉，核弹补 yield。
+
+        实测踩坑：给 Su-30SM2 挂核弹时，源条目回退到第一个 isWeaponForCustomSlot
+        条目（KH-38MT），把 `atgmVisibilityType=infraRed` 抄进了炸弹行；预设的
+        iconType 也照抄成 `missile_type_b_air_to_air`。核弹还缺 `totalNuclearYield`
+        → 游戏按普通炸弹处理（但武器 iconType 是 bombs_heavy_nuke）。
+        """
+        if not isinstance(ent, dict) or not isinstance(node, dict):
+            return ent
+        bt = str(W.gvt(node, "bulletType") or "").lower()
+        icon = str(W.gvt(node, "iconType") or "")
+        is_aam = "aam" in bt
+        is_atgm = "atgm" in bt
+        is_bomb = "bomb" in bt
+        drop = []
+        if not is_aam:
+            drop.append("aamGuidanceType")
+        if not is_atgm:
+            drop += ["atgmVisibilityType", "atgmVisibilityTypeInternal"]
+        if not (is_bomb and "guided" in bt):
+            drop.append("guidedBombVisibilityType")
+        for k in drop:
+            try:
+                ent.pop(Name.of(k), None)
+            except Exception:
+                pass
+        # 核弹：iconType=bombs_heavy_nuke 的武器必须在 wpcost 行里带 totalNuclearYield，
+        # 否则 respawn/combat 的 isNuclearWeapon() 认不出它是核弹（按普通炸弹结算）。
+        if icon == "bombs_heavy_nuke" or "nuke" in bt:
+            y = W.num_plain(W.gv(node, "yield"))
+            if y is None:
+                y = W.num_plain(W.gv(node, "explosiveMass"))
+                y = (float(y) / 1000.0) if y else None
+            if y:
+                W.set_int(ent, "totalNuclearYield", max(1, int(round(float(y)))))
+        return ent
+
     def _kind_hardpoint_add_ammo(self, ch):
         """给挂点新增可挂弹药：复制已有武器 blk → 改名 → 挂到挂点。
 
@@ -10528,6 +10859,19 @@ class Store:
                             break
                     if tmpl is not None:
                         break
+                if tmpl is None:
+                    # 没找到「就装着源弹药」的预设时，优先挑 trigger 与本弹药一致的预设：
+                    # 否则给炸弹「＋弹药」会照抄同挂点第一个 AAM 预设的 iconType
+                    # （实测 Su-30SM2 挂核弹被写成 missile_type_b_air_to_air）。
+                    for pr in presets:
+                        if not isinstance(pr, dict):
+                            continue
+                        for w in W.all_of(pr, "Weapon"):
+                            if isinstance(w, dict) and (W.gvt(w, "trigger") or "") == trig:
+                                tmpl = pr
+                                break
+                        if tmpl is not None:
+                            break
                 if tmpl is None:
                     tmpl = presets[0]
                 new_preset = W.copy.deepcopy(tmpl)
@@ -10662,6 +11006,8 @@ class Store:
         # ---- b2) 写前自检（引擎口径）：预设里必须有「blk 能解析 + 有挂点 emitter」的 Weapon。
         # 造出空预设 = 游戏里多一个空挂载；宁可明确报错也不写。
         self._mount_selftest(weapon_holders, new_rel, unit)
+        # ---- b3) 武器链完整性（弹体 + 模型 + emitter 在模型节点里）——断链直接拒绝写入
+        self._validate_weapon_chain(unit, nt, new_rel, weapon_holders, tree)
         # 自检通过才登记进内存（此后不再有会失败的步骤）
         self.aces.put_new(new_rel, nt)
         if preset_rel:
@@ -10738,6 +11084,13 @@ class Store:
                                     pass
                     except Exception:
                         pass
+                # 新条目的「类别专属字段」校正：源条目可能是 ATGM/AAM（atgmVisibilityType /
+                # aamGuidanceType），照抄到炸弹行会让 UI 按另一套规则解析；核弹补 totalNuclearYield。
+                try:
+                    _n2, _ = self._mount_ammo_node(new_rel)
+                    self._align_wpcost_ammo_fields(ent, nt, _n2)
+                except Exception as _e2:
+                    note(f"wpcost 弹药字段校正失败（不影响挂载本身）：{_e2!r}")
                 cp = W.first(ws2, "custom_presets")
                 if isinstance(cp, dict) and slot_index is not None:
                     for slot in W.all_of(cp, "slot"):
@@ -10819,6 +11172,11 @@ class Store:
                             sw[Name.of(new_key)] = [Int(max(1, mount_count))]
                             np[Name.of("sum_weapons")] = [sw]
                         self._mount_row_selftest(unit, new_id, np, tree)
+                        # 类别专属字段校正（ATGM/AAM 可见性字段、核弹 yield）
+                        try:
+                            self._align_wpcost_ammo_fields(np, nt, node_d)
+                        except Exception as _e3:
+                            note(f"wpcost 整机预设字段校正失败（不影响挂载本身）：{_e3!r}")
                         ws2[Name.of(new_id)] = [np]
             self.char.put(W.WPC, wc)
         return {"blk": src_rel, "newRel": new_rel, "newId": new_id,
@@ -12541,6 +12899,9 @@ print("WTVERIFY:" + json.dumps(out, ensure_ascii=False))
                 last_err = e
             self._step_error = repr(last_err)
             if attempt == 1:
+                # 重试间隙清掉 err：否则这 0.8s 里 /api/status 会把徽标误报成「启动失败」，
+                # 而实际上还在重试，下一次可能就成功了 → 徽标「就绪/启动失败」反复横跳。
+                self.err = None
                 time.sleep(0.8)
         if not self.ready:
             # 恢复用户改动（boot 失败时 Package.edited 可能被 boot 流程动过，这里以快照为准）
@@ -12568,6 +12929,18 @@ print("WTVERIFY:" + json.dumps(out, ensure_ascii=False))
         except Exception:
             return default
 
+    # tasklist 子进程在高负载（游戏重建资源/杀软扫描）下会明显变慢，而 /api/status 每 4s 被轮询一次。
+    # 结果做 5 秒内存缓存：绝不让两个 tasklist 串行阻塞把 status 拖到前端 30s 超时。
+    def _cached_proc_running(self):
+        # 只读后台线程刷新好的缓存，绝不在 /api/status 里同步起 tasklist 子进程
+        # （游戏重建资源时 tasklist 可能几秒~几十秒才返回 → /api/status 被拖超时 → 徽标「读取游戏数据」跳）
+        c = getattr(self, "_proc_cache", None)
+        return c[1] if c else None
+
+    def _cached_python_running(self):
+        c = getattr(self, "_python_cache", None)
+        return c[1] if c else 0
+
     def status(self):
         return {
             "ready": self.ready, "error": self.err, "port": PORT,
@@ -12586,8 +12959,8 @@ print("WTVERIFY:" + json.dumps(out, ensure_ascii=False))
             # 便捷开关：解除「挂载超过权重」限制 / aces 权限自动修复（设置页用）
             "noloadoutbr": self._safe(self.noloadoutbr_state, {}),
             "acesFix": self._safe(self.aces_fix_state, {}),
-            "game": self._safe(lambda: W.proc_running("aces.exe"), None),
-            "python": self._safe(lambda: W.python_running(), 0),
+            "game": self._safe(self._cached_proc_running, None),
+            "python": self._safe(self._cached_python_running, 0),
             "work": self._safe(lambda: str(W.WT_HOME), ""),
             "version": self._safe(lambda: ".".join(map(str, W.VERSION)), ""),
             "toolVersion": W.TOOL_VERSION,
@@ -13999,7 +14372,30 @@ def main():
         note(f"端口 {PORT} 已被占用：已有本工具实例在跑（ready=true），本进程退出")
         return
     note(f"服务启动 http://127.0.0.1:{PORT}  （工作根 {W.WT_HOME}）")
-    threading.Thread(target=STORE.boot, daemon=True).start()
+    def _boot_retry():
+        # 启动期 boot 也带重试：游戏正在重建资源时会短暂锁 aces.vromfs.bin，
+        # 单次 boot 失败就永久报「启动失败」会让徽标卡死；重试间隙清 err → 徽标显示「读取游戏数据…」。
+        for attempt in (1, 2, 3):
+            STORE.boot()
+            if STORE.ready:
+                return
+            if attempt < 3:
+                STORE.err = None
+                time.sleep(1.0)
+        if not STORE.ready:
+            note("启动失败：重试 3 次后仍未就绪")
+    threading.Thread(target=_boot_retry, daemon=True).start()
+    def _refresh_proc():
+        # 后台线程刷新进程状态：把 tasklist 子进程从 /api/status 的同步路径里挪出来，
+        # 保证 /api/status 恒快（不会被游戏重建资源时的慢 tasklist 拖超时 → 徽标横跳）。
+        while True:
+            try:
+                STORE._proc_cache = (time.time(), W.proc_running("aces.exe"))
+                STORE._python_cache = (time.time(), W.python_running())
+            except Exception:
+                pass
+            time.sleep(5.0)
+    threading.Thread(target=_refresh_proc, daemon=True).start()
     try:
         srv = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     except OSError as e:

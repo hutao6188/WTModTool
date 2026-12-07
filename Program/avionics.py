@@ -3,9 +3,10 @@
 
 实测定位（dump f_4e_event / nt_f_4e / f_16c_block_52_aesa / mig_29smt_9_19）：
   * 火控计算机（弹道计算机）= 顶层布尔，无独立块：
-      haveCCIPForRocket / haveCCIPForBombs / haveCCIPForGun
-      haveCCRPForGun / haveCCRPForBombs / havePointOfInterestDesignator
-      gyroSight / ilsLCOSS
+      haveCCIPForGun / haveCCIPForBombs / haveCCIPForRocket
+      haveCCRPForBombs / haveCCRPForGun / gyroSight / laserDesignator
+      （实测 f_16c_block_50 全 true；旧版漏了 laserDesignator，且误塞了
+      havePointOfInterestDesignator / hasAimingPointsMemory / isBwOpticSight / ilsLCOSS）
   * RWR = 顶层 `rwrIndicator:t = "<型号名>"` + sensors 块里一条 `sensor { blk = <rwr blk> }`。
       RWR sensor 条目实测**只有 blk**（无 dmPart，全库 453 条一致）。
   * 雷达 = sensors 块里一条 `sensor { blk = <radar blk>, dmPart = "radar_dm" }`，
@@ -31,12 +32,12 @@ import wtlib as W
 SENSOR_DIR = "gamedata/sensors/"
 F4E_UNIT = "f_4e_event"
 
-# 火控计算机（弹道计算机）布尔字段（实测 f-4e 全 true；老飞机只有 gyroSight=false）
-# hasAimingPointsMemory=瞄准点记忆 / isBwOpticSight=光电瞄准具 / havePointOfInterestDesignator=关注焦点传感器
-BALLISTIC_FLAGS = ("haveCCIPForRocket", "haveCCIPForBombs", "haveCCIPForGun",
-                   "haveCCRPForGun", "haveCCRPForBombs",
-                   "havePointOfInterestDesignator", "hasAimingPointsMemory",
-                   "isBwOpticSight", "gyroSight", "ilsLCOSS")
+# 弹道计算机 = 顶层布尔（实测：没有 ballisticComputer/computer 块）。
+# 与 devices.BALLISTIC_FLAGS 完全一致：haveCCIPFor* + haveCCRPFor* + gyroSight + laserDesignator。
+# 旧版还塞了 havePointOfInterestDesignator / hasAimingPointsMemory / isBwOpticSight / ilsLCOSS
+# （那些不是弹道计算机），且漏了 laserDesignator —— 用户实测反馈的写入方式错误。
+BALLISTIC_FLAGS = ("haveCCIPForGun", "haveCCIPForBombs", "haveCCIPForRocket",
+                   "haveCCRPForBombs", "haveCCRPForGun", "gyroSight", "laserDesignator")
 
 # ------------------------------------------------------------------ 雷达子类型
 RADAR_CATEGORY_ORDER = ("aesa", "pesa", "pulse_doppler", "cassegrain", "mech", "other")

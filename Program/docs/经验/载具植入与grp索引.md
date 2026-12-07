@@ -523,3 +523,185 @@ PermissionError: [Errno 13] Permission denied
 打包时只取：脚本 + README + `lib/` + `payload/`。
 
 ---
+
+## 飞行模型引擎结构（FM 引擎台数判据，2026-12-06 实测）
+
+> 触发：F-15EX 双发被数成 1 台。全库 14381 个 `gamedata/flightmodels/fm/*.blk` 扫描实证。
+
+### ① FM 引擎两种结构
+
+| 结构 | 形态 | 例子 |
+|---|---|---|
+| 直连式 | `Engine0/Engine1/…/Main` 里**直接有 Power/RPMNom/ThrustMax** | bf-109z、mi_24a、uh_1b、ah_1g |
+| 类型式 | `EngineN` 只是「挂载槽」：`Type:i` 指向 EngineTypeN 序号 + `Main{FuelSystemNum}`（**无 Power**）+ `Nozzle0`（喷口，ThrustMax=2.14744e9 是哨兵值）；真实数据在 `EngineTypeN/Main{Type,Power,Thrust,…}` | f_15ex、b_66b、tu_14t、me_264、ah_64a |
+
+类型式里 `EngineN.Main` 只有 `FuelSystemNum`（油箱组号），所以「EngineN/Main 有 Power」只能识别直连式；
+类型式必须去读 `EngineTypeN`。
+
+### ② 引擎数判据：数 `EngineN.Type → EngineTypeN.Booster != true` 的实例数
+
+- `EngineTypeN` 顶层有 `Booster:b` 布尔。**`Booster=true` = RATO/JATO 助推器**，不是真引擎：
+  - b_66b：14 个 EngineN = 2 喷气（Engine0/1→Type0 Jet）+ **12 助推**（Engine2..13→Type1 Rocket）
+  - tu_14t：6 个 = 2 喷气（Engine0/1→Type0/1 Jet）+ **4 助推**（Engine2..5→Type2..5 Rocket）
+  - me_264：10 个 = 4 活塞（Engine0..3→Type0 Inline）+ **6 助推**（Engine4..9→Type1 Rocket）
+- **`Main.Type='Rocket'` 不能当判据**：bi / me-163b / me-163b-0 三架真火箭机是 `Rocket + Booster=false`，
+  用 Type 判会误伤成 0 台。`Booster` 才是语义正确的字段。
+- 全库 `EngineTypeN.Main.Type` 分布：Inline 323 / Jet 410 / Radial 461 / TurboProp 55（全 `Booster=false`）；
+  Rocket 30 = 27 助推（true）+ 3 火箭机（false）。
+- 旧逻辑两个坑：
+  - `len(types)`（EngineTypeN 数）错在「双发共用同一 EngineType0」：f_15ex 2 台 → len=1
+  - `len(EngineN)` 错在把助推器也算进去：b_66b 会数成 14
+
+### ③ 验证矩阵（改后 `/api/air` 实测回读）
+
+| 机型 | 期望 | 实测 |
+|---|---|---|
+| f_15ex / j_15 / su_35s / f_15e / f_15ia | 2 | 2 ✅（2 个 EngineN → EngineType0，srcName 都 EngineType0） |
+| b_66b | 2 | 2 ✅（2 喷气，排除 12 助推） |
+| tu_14t | 2 | 2 ✅（2 喷气 EngineType0/1，排除 4 助推） |
+| me_264 | 4 | 4 ✅（4 活塞，排除 6 助推） |
+| bi / me-163b | 1 | 1 ✅（Booster=false 不误伤） |
+| ah_64a / ka_50 | 2 | 2 ✅（直升机同规则；mi_24a 等走直连式分支） |
+| f_35a | 1 | ⚠️ 0 —— 见⑤遗留坑（fmFile 脏数据，与本判据无关） |
+
+### ④ 雷达与引擎数**无耦合**（两个文件、两个 API）
+
+- 雷达：`/api/avionics/<unit>` → `avionics.report` → 读 **unit blk**（`gamedata/flightmodels/<unit>.blk`）的 `sensors` 块。
+- 引擎：`/api/air/<unit>` → `_air_engines` → 读 **fm blk**（`gamedata/flightmodels/fm/<unit>.blk`，经 `fmFile` 定位）。
+
+代码里没有「按引擎数循环读雷达」的路径；F-15EX 雷达实测读得出（`us_an_apg_82_v_1` / AN/APG-63）。
+「雷达读不出」是独立问题或误判，**修引擎数不需要动雷达**。
+
+### ⑤ 代码位置与遗留坑
+
+- 判据实现在 `server.py` `_air_engines`（~7205-7280，类型式分支）。
+- `Booster` 读取要 `bool(getattr(b, "value", b))`：本构建 `blk.types.Bool/Int` 是 `int` 子类、无 `.value`
+  属性，`getattr(..., default)` 原样返回，`bool(Bool(0))=False / bool(Bool(1))=True`；字段缺失时 None→False（默认非助推器，安全）。
+- **遗留坑（独立数据问题，已修）**：部分空战 unit blk 的顶层 `fmFile` 被写坏成随机值
+  （weaponPresets 路径 / 贴图名 / 炸弹名），`air_fm_rel` 原逻辑信任并命中它 → `/api/air` 读到 0 引擎。
+  详见下面「⑥ fmFile 脏数据」。
+
+### ⑥ fmFile 脏数据（2026-12-06 实测 + 已修）
+
+**现象**：`/api/air/f_35a` 读到 0 引擎，因 unit blk 顶层 `fmFile` = `gamedata/flightModels/weaponPresets/sb2u_2_100lbs.blk`（武器预设，不是 FM）。
+
+**源头**：2.62 dev（`E:\WarThunderDev`）原始 f_35a 的 fmFile = `fm/f_35a.blk`（正确）；Mod native
+（`Mod/wt_newvehicles/native/f_35a.blk`）也正确；**只有离线 aces（client + base 双份）被写坏**。
+即脏数据是「往 2.61 aces 注入 2.62 blk」时引入的（与知识库 §4.1 跨版本字典解错同源——字符串字段被随机串替换）。
+
+**全库扫描（离线 2.61）**：17 台脏 = **13 台我们的新/跨国载具** + 4 台 2.62 继承的良性项
+（3 台 f_16a_block_* 只是 fmFile 少写 `.blk` 扩展名，`air_fm_rel` 已自动补；1 台 dji_mavic_2 无人机）。
+13 台正确值（来自 Mod native）：f_35a/f_35a_finland/germany/italy/japan/netherlands/raaf/f_35i_adir → `fm/f_35a.blk`；
+j_15 → `fm/j_15.blk`；j_35 → `fm/j_35.blk`；su_35s → `fm/su_35s.blk`；
+f_16bm_indonesia → `fm/f_16bm_indonesia.blk`；mig_29m2_egypt → `fm/mig_29m2.blk`（共享母体 FM）。
+
+**修法（B 治本 + A 补数据）**：
+- B：`server.py` 加 `_fm_has_engine(rel)`（顶层有 Engine/EngineType/Propeller/Transmission 键才算 FM），
+  `air_fm_rel` 每个候选都要求「像 FM」否则继续回退 `fm/<unit>.blk` → `<unit>.blk`。
+- A：写脚本把 13 台的 fmFile 改回正确值，走 `wtlib.Installer` 双写 client + base aces + 更新清单。
+  坑：j_35.blk 有 2 处 `-0.0` 会被序列化往返校验拒绝（见 §4.2 无害差异），改前先对树做 `-0.0 → 0.0` 归一化。
+
+**修后实测**：f_35a=1、j_35=2（双发，正确）、mig_29m2_egypt=2、f_16bm_indonesia=1、
+f_35a_finland/f_35i_adir=1，全部回读正确。
+
+> **副作用核实（2026-12-07）**：A 部分的「13 台整份替换、体积暴涨」**不是 bug**——是把 13 台 unit blk 重编码成 0x01 自包含 FAT 的正常结果（实测 .next 里 13 台全 0x01，49~119 KB，原 2.62 是 5~10 KB，约 10 倍）；fmFile 13 台全部正确（fm/<unit>.blk），内容无损、可解。体积增长对 20 MB 的 aces 归档可忽略。
+
+## grpcache 长度铁律（2026-12-06 实测：装 40 台包后游戏崩）
+
+### 症状
+装 40 台新载具包后启动游戏 FATAL：
+```
+GRSS Corrupt file: fullDataSize=222076, filesz=218762
+FATAL ERROR: gameResSystem.cpp,564:
+Corrupt file 'client/content/base/res/aces.grpcache.bin'
+`
+启动器 exit code 1。
+
+### 根因
+install_worker.py 的 egister_packs() 重算 grpcache 时写成：
+`python
+blob = h.member_bytes(cname)
+h.edited[cname] = f.read_bytes()[:len(blob)]   # ← 用「旧 cache 的长度」截断新 grp
+`
+新 grp 的 resData 大小和旧的不同 → cache 截短 → 游戏判定 Corrupt。
+
+### 正确规则（2026-12-07 实测修正：不是 u32@0x08）
+**cache == grp[: dataStart + max(off2_rel) + 8]**（cache 就是 grp 的前缀；长度 = dataStart + 所有 off2≥dataStart 的 (off2-dataStart) 最大值 + 8）。
+- `dataStart = u32@0x04 + 8`；`resData` @0x30，每行 24B（off2 在 +8 处）。
+- ⚠️ **不能用 `u32@0x08`**：实测 aces.grp 的 u32@0x08=218746，正确 cache=218762，差 **16 字节**（= maxrel-8）。
+- 更不能照抄「旧 cache 的 len」截断（bug 根源）。
+
+### 修法
+```python
+def _grp_cache_len(path):
+    with open(path, "rb") as fh:
+        head = fh.read(0x40)
+    data_start = struct.unpack_from("<I", head, 0x04)[0] + 8
+    res_data_off, res_data_num = struct.unpack_from("<2I", head, 0x30)
+    maxrel = 0
+    with open(path, "rb") as fh:
+        fh.seek(res_data_off); rd = fh.read(res_data_num * 24)
+    for i in range(res_data_num):
+        off2 = struct.unpack_from("<I", rd, i * 24 + 8)[0]
+        if off2 >= data_start:
+            maxrel = max(maxrel, off2 - data_start)
+    return data_start + maxrel + 8
+# register_packs 里：
+clen = _grp_cache_len(f)
+h.edited[cname] = f.read_bytes()[:clen]
+```
+
+### 验证
+```python
+import struct, wtlib as W
+cl = _grp_cache_len(r'...\aces.grp')   # 必须 = 当前 grpcache 长度
+h = W.Package('grp', r'...\grp_hdr.vromfs.bin'); h.open()
+live = {x.lower():x for x in h.paths()}
+cur = len(h.member_bytes(live['aces.grpcache.bin']))
+assert cur == cl   # 必须相等
+```
+
+### 涉及
+- install_worker.py egister_packs() + 新增 _grp_cache_len()
+- grp.py 头部注释：0x04 dataStartOfs-8 / 0x08 dataStartOfs-4 / resData 0x18 字节
+
+---
+
+## Mod 载具折进科技树（2026-12-06 实测 + 已修）
+
+### 问题
+Mod 载具（wt_newvehicles 40 + wt_cross_nation 14）不在 char 的 `shop.blk` 里 → 工具
+`shop_tree()` 算不出格子 → 科技树视图没连线、只出现在列表视图（`/api/units`），
+不在科技树视图（`/api/techtree` 的 cells）。
+
+### 游戏侧机制
+`backend/mod_loader.py` + 客户端 `modregistry.nut` 在**运行时** overlay 进 shop.blk
+（`get_shop_blk` 把条目塞进 `<country>/<shopGroup>` 的 range，`techTreeFolderWith`/`techTreeBeside`
+决定树位），但工具读的是**原版** `char.vromfs.bin/config/shop.blk`，没跑这份 overlay → 看不到 Mod 载具。
+
+### 修法
+- `server.py::Store._mod_tree_fold()`：读 `Mod/*/vehicles.json`，取 `techTreeFolderWith` /
+  `techTreeBeside` / `previousUnit` → `{锚点(lower): [{id, rank}]}`。
+- `_build_techtree()`：在 `raw = self.shop_tree()` 之后，把 Mod 载具 append 进锚点 node 的
+  `children`（**纯内存 raw，不写 char，重启即还原**）。
+
+### 折叠变体兜底
+顶层找不到锚点时，在 raw 里找「含该 id 作为 child 的组」→ 折进父组；仍找不到才跳过 + note。
+实测 4 台（us_m1a2_sep_abrams / f_16a_block_10 / jp_cruiser_furutaka / germ_marder_1a1）都是
+折叠变体，靠这个兜底折进了各自父组（如 f_16a_block_10 → f_16_group），54 台一台没漏。
+
+### 实测数据（改前 → 改后）
+| 指标 | 改前 | 改后 |
+|---|---|---|
+| cells（格子数） | 2875 | 2875（布局零偏移） |
+| lines（连线数） | 2666 | 2666（连线不动） |
+| groupCells（折叠组） | 402 | 431（+29 = 29 台锚点单卡变折叠组） |
+| groupChildren（折叠成员） | 865 | 919（+54 = 54 台 Mod 载具全折入） |
+
+### 验证命令
+`/api/techtree` 回读，统计各 type 的 `cells`/`lines` 数量，以及 `cells[].group`（组）与
+`cells[].children`（折叠成员）——对比改前改后。
+
+### 前端
+折叠子载具用**注册 id**（`mod_wt_newvehicles_f_35a`），前端 `nodeUnit()` 靠 `/api/units` 里
+同名的 `mod_*` 条目映射出名字（catalog 里 display id 与 `mod_*` 注册 id 都在，两者都有）。

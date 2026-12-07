@@ -95,7 +95,10 @@ html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--txt);font:var(--font-base)/1.55 "Segoe UI Variable Text","Segoe UI","Microsoft YaHei",sans-serif;overflow:hidden;display:flex;flex-direction:column}
 /* 日文字形：中文模式 body 用 Microsoft YaHei（中文汉字字形），日文模式下必须把日文字体放到前面，
    否则「直/骨/角/図/今/令/点/海」等中日字形不同的汉字会被渲染成简体中文字形。 */
-html.ja body{font-family:"Yu Gothic UI","Yu Gothic","Meiryo","Noto Sans JP","Hiragino Kaku Gothic ProN","Microsoft YaHei",sans-serif}
+html.ja body{font-family:"Yu Mincho","Hiragino Mincho ProN","Noto Serif JP","MS Mincho","Yu Gothic UI","Yu Gothic","Meiryo","Noto Sans JP","Hiragino Kaku Gothic ProN","Microsoft YaHei",serif}
+html.ja .pname,html.ja #tree .ti,html.ja .dname,html.ja [class*="-name"]{font-family:"HG教科書体","Yu Kyokasho","BIZ UDMincho","Noto Serif JP","Yu Mincho","Hiragino Mincho ProN",serif}
+html.ru body{font-family:"Segoe UI","Noto Sans","Arial",sans-serif}
+html.ko body{font-family:"Malgun Gothic","Noto Sans KR","Noto Sans",sans-serif}
 header{flex:none;z-index:10;background:var(--color-bg-surface);border-bottom:1px solid var(--line);
 padding:var(--sp-4) var(--sp-8);display:flex;flex-direction:column;gap:var(--sp-4);align-items:stretch}
 h1{font-size:var(--font-lg);margin:0;font-weight:600;white-space:nowrap}
@@ -1294,6 +1297,8 @@ html.dark .ammo-card:hover{background:var(--color-bg-surface)}
   .tt-pick-h{font-size:18px}
   .tt-pick-btn{padding:10px 18px;font-size:13px}
 }
+.kv .vec2,.kv .vec3{display:inline-flex;gap:4px;align-items:center}
+.kv .vec2 input,.kv .vec3 input{width:70px;box-sizing:border-box}
 </style>
 <!-- ===== 同步进度（「正在同步数据中… N%」）+ 分批渲染辅助样式 =====
      单独一段，不并进上面 ui-dev 的样式块，避免两边改动互相覆盖。
@@ -1334,11 +1339,27 @@ html.dark .ammo-card:hover{background:var(--color-bg-surface)}
      中文模式（默认）不替换任何节点，输出与未接入前逐字一致；日文缺失回退中文。 -->
 <script src="/i18n/data-zh.js"></script>
 <script src="/i18n/data-ja.js"></script>
+<script src="/i18n/data-ja-katakana.js"></script>
+<script src="/i18n/data-en.js"></script>
+<script src="/i18n/data-ru.js"></script>
+<script src="/i18n/data-ko.js"></script>
+<script>
+/* 只加载当前语言的官方数据表（中文→目标语言），避免 4 张表（~7.7MB）全量同步加载拖慢首屏 */
+(function(){
+  var L='';
+  try{ L=new URLSearchParams(location.search).get('lang')||localStorage.getItem('wt_lang')||''; }catch(e){}
+  if(!L){ try{ L=(navigator.language||'').toLowerCase().slice(0,2); }catch(e){} }
+  if(L==='ja'){ document.write('<script src="/i18n/data-official.js"><\/script>'); }
+  else if(L==='en'||L==='ru'||L==='ko'){ document.write('<script src="/i18n/data-official-'+L+'.js"><\/script>'); }
+})();
+</script>
+<script src="/i18n/data-wordmap.js"></script>
+<script src="/i18n/data-name.js"></script>
 <script src="/i18n/i18n.js"></script>
 </head>
 <body>
 <script>
-window.__WTV='v3.6.4';
+window.__WTV='v3.6.6';
 /* 把 JS 报错直接显示在页面上（排查用，不影响正常使用） */
 (function(){
   function show(msg){
@@ -1363,7 +1384,7 @@ window.__WTV='v3.6.4';
   <!-- ===== 第一行：浏览区（品牌 | 浏览 | 工具 | 声明）===== -->
   <div class="hdr-row hdr-main" role="group" aria-label="顶栏浏览区">
     <div class="hdr-grp">
-      <h1>WT 改模工具 <span class="badge">v3.6.4</span></h1>
+      <h1>WT 改模工具 <span class="badge">v3.6.6</span></h1>
       <span id="st" class="badge warn">连接中…</span>
       <span id="cnt" class="badge"></span>
     </div>
@@ -5560,8 +5581,10 @@ let pollTimer=null;
 const WARM_LABELS={ammo_lib:'弹药库',fieldopts:'弹种选项',rack_lib:'挂架库',ammo_cat:'弹药管理',elec:'电子设备',avionics:'航电目录'};
 async function poll(){
   const j=await api('/api/status').catch(()=>({}));
+  // 网络错误对象只有 {error,timeout}，没有 port；真实 /api/status 响应必带 port。
+  // 用 'port' in j 区分「服务端 boot 失败」与「请求超时/断连」，避免把网络抖动误报成启动失败。
   if(j.ready){$('#st').textContent='就绪';$('#st').className='badge ok'}
-  else if(j.error){$('#st').textContent='启动失败';$('#st').className='badge bad'}
+  else if(j.error && ('port' in j)){$('#st').textContent='启动失败';$('#st').className='badge bad'}
   else {$('#st').textContent='读取游戏数据…';$('#st').className='badge warn'}
   // 服务就绪后必须收起「服务未就绪」横幅：以前只在「某次响应恰好带 ready 字段」时才收，
   // 而 poll() 只跑一次，启动慢/中途重启后横幅会一直挂着（状态徽标已是「就绪」）。
@@ -5803,7 +5826,7 @@ function bindCrossStrip(){
       if(ev.target.closest('[data-cross-rm]')) return;
       const uid=el.dataset.crossOpen;
       if(!uid){ toast('这个副本的母体不在载具索引里，无法打开修改页',6000); return; }
-      toast('已打开母体 '+uid+'（跨国副本是母体单位文件的副本；要删副本请在「自定义 / 跨国载具」栏点 ×）',7000);
+      toast(I18N.t('ui.toast.030')+' '+uid+I18N.t('ui.text.9300'),7000);
       if((await flushPendingEdits())===false) return; await openUnit(uid);
     };
   });
@@ -9266,9 +9289,7 @@ function avionicsHtml(d){
   const rwrSel=(d.rwrCatalog||[]).map(it=>`<option value="${esc(it.stem)}"${rwr.current&&rwr.current.stem===it.stem?' selected':''}>${esc(it.name)}</option>`).join('');
   const FC_CN={haveCCIPForGun:'CCIP 对地命中点',haveCCIPForRocket:'CCIP 火箭',
     haveCCIPForBombs:'CCIP 炸弹',haveCCRPForGun:'EEGS 对空自动提前量',
-    haveCCRPForBombs:'CCRP 投放点',haveCCRPForRocket:'CCRP 火箭',
-    havePointOfInterestDesignator:'目标点指示',hasAimingPointsMemory:'瞄准点记忆',
-    isBwOpticSight:'光电瞄准具',gyroSight:'陀螺瞄准具',ilsLCOSS:'ILS 瞄准'};
+    haveCCRPForBombs:'CCRP 投放点',gyroSight:'陀螺瞄准具',laserDesignator:'激光指示'};
   const fcOn=Object.keys(fc.flags||{}).filter(k=>fc.flags[k]);
   const fcDetail=fc.equipped?('已开 '+fc.count+' 项：'+fcOn.map(k=>FC_CN[k]||k).join('、')):'未装';
   const radarDetail=radar?esc(radar.name+' · '+radar.categoryCn):'未装';
@@ -9339,7 +9360,7 @@ function avionicsHtml(d){
   return `<div class="card"><h3>航电注入 <span class="sub">直接改 ${esc(d.unit)} 的 blk（火控/RWR/雷达）</span></h3>
     <div class="alert warn">${esc(d.note||'')}</div>
     <div class="ee-grid">
-      <label class="ee-item" title="顶层布尔：CCIP（对地连续计算命中点）、CCRP（连续计算投放点）、EEGS（传感器锁定后自动计算机炮提前量）、陀螺/光电瞄准具。需有可锁定的传感器，且游戏里要按「弹道计算机开关键」启用，否则设了也不显示。关掉=删除这些顶层布尔；再打开=把它们全部置 true（含 ILS 瞄准 ilsLCOSS）。">
+      <label class="ee-item" title="顶层布尔：CCIP（对地连续计算命中点）、CCRP（连续计算投放点）、EEGS（传感器锁定后自动计算机炮提前量）、陀螺瞄准具、激光指示。需有可锁定的传感器，且游戏里要按「弹道计算机开关键」启用，否则设了也不显示。关掉=删除这些顶层布尔；再打开=把它们全部置 true。">
         <input type="checkbox" data-av="fire_control" ${fc.equipped?'checked':''}>
         <span class="ee-label">火控计算机（CCIP / CCRP / EEGS 机炮前置量）</span>
         <span class="ee-detail">${fcDetail}</span>
@@ -9986,9 +10007,20 @@ function airAeroRow(bucket,key){
   const arr=Array.isArray(a[key]);
   const val=arr?a[key].join(', '):num(a[key]);
   const tip=AIR.docs?.[key]||'';
-  const vec=arr?(a[key].length===3?' data-vec3="1"':' data-vec2="1"'):'';
-  return `<div><label title="${esc(tip)}">${esc(AIR_LABEL[key]||key)}<span class="hint"> 原 ${esc(val)}</span></label>
-    <input data-aa="${bucket}|${esc(key)}"${vec} value="${esc(val)}" data-orig="${esc(val)}"></div>`;
+  const label=esc(AIR_LABEL[key]||key);
+  if(arr){
+    // 向量拆成 x/y/z（或 2 个）独立输入框，避免「2.2, 0.1, 0」一格里手填
+    const n=a[key].length===3?3:2;
+    const axes=['x','y','z'];
+    const ins=a[key].slice(0,n).map((p,i)=>{
+      const v=num(p);
+      return `<input data-aa="${bucket}|${esc(key)}" data-vec${n}="1" data-vidx="${i}" value="${esc(v)}" data-orig="${esc(v)}" aria-label="${label} ${axes[i]||i}">`;
+    }).join('');
+    return `<div><label title="${esc(tip)}">${label}<span class="hint"> 原 ${esc(val)}</span></label>
+      <span class="vec${n}">${ins}</span></div>`;
+  }
+  return `<div><label title="${esc(tip)}">${label}<span class="hint"> 原 ${esc(val)}</span></label>
+    <input data-aa="${bucket}|${esc(key)}" value="${esc(val)}" data-orig="${esc(val)}"></div>`;
 }
 /* 气动的两套方言（后端 air_aero_info 自动识别）：
  *   旧：顶层 Areas/Focus + Aerodynamics/Stab|Fin|Fuselage（Me-262 那类，518 架）
@@ -11520,16 +11552,25 @@ function collectChanges(){
               wing:{},wingAreas:{},wingArm:{},fusplane:{},fusplaneAreas:{},
               horstab:{},horstabAreas:{},verstab:{},verstabAreas:{},
               ailerons:{},elevator:{},rudder:{}};
+    const vecGroups={};
     $$('#tabbox input[data-aa]').forEach(inp=>{
-      if(inp.value===inp.dataset.orig) return;
-      if(inp.value.trim()==='') return;
       const [b,f]=inp.dataset.aa.split('|');
       if(!aa[b]) aa[b]={};                       // 后端以后加 bucket 也不至于整条丢失
       if(inp.dataset.vec2||inp.dataset.vec3){
-        const arr=inp.value.split(',').map(x=>x.trim());
-        // 向量：2 个（p2）或 3 个（p3, 如 Arm 坐标）都必须给全，缺一个就当没改
-        if(arr.length>=2 && arr.every(x=>x!=='')) aa[b][f]=arr;
-      }else aa[b][f]=inp.value;
+        (vecGroups[inp.dataset.aa]||(vecGroups[inp.dataset.aa]=[])).push(inp);
+        return;
+      }
+      if(inp.value===inp.dataset.orig) return;
+      if(inp.value.trim()==='') return;
+      aa[b][f]=inp.value;
+    });
+    Object.keys(vecGroups).forEach(k=>{
+      const [b,f]=k.split('|');
+      const g=vecGroups[k].slice().sort((x,y)=>(+x.dataset.vidx||0)-(+y.dataset.vidx||0));
+      const arr=g.map(x=>x.value.trim());
+      const changed=g.some(x=>x.value!==x.dataset.orig);
+      // 向量：2 个（p2）或 3 个（p3, 如 Arm 坐标）都必须给全，缺一个就当没改
+      if(changed && arr.length>=2 && arr.every(x=>x!=='')){ if(!aa[b]) aa[b]={}; aa[b][f]=arr; }
     });
     if(Object.values(aa).some(o=>Object.keys(o).length))
       ch.push({kind:'air_aero',unit:curUnit,dialect:(AIR&&AIR.aero&&AIR.aero.dialect)||null,...aa});
@@ -11885,8 +11926,32 @@ $('#btnBackups').onclick=async()=>{
    「上一页 / 下一页」按版本翻页，翻页自动收起详情并回到顶部。
    数据按 新 → 旧 排；正文沿用原来的 .changelog h4 / h5 / ul 结构，详情里的表格用 .cld-body table。 */
 const CHANGELOG_PAGES=[
+  {v:'v3.6.6', body:`
+    <h4>v3.6.6 · 2026-12-07 <span class="tag ok">最新</span></h4>
+    <div class="announce">
+      <p class="announce-t">【更新通告】</p>
+      <p>修复<b>40 台新载具安装包</b>两个致命问题，并支持游戏目录迁移。</p>
+    </div>
+    <h5>问题修复（2026-12-07）</h5>
+    <ul>
+      <li>修复新载具安装包 grpcache 截断：装 40 台包后启动游戏 FATAL「Corrupt file aces.grpcache.bin」，正确 cache 长度改为 dataStart + max(off2相对) + 8（非 u32@0x08）。</li>
+      <li>修复新载具安装包 54 个依赖 blk 仍是 2.62 格式（未重编码）导致注入 2.61 乱码；已全部重编码为自包含 FAT（0x01）。</li>
+      <li>游戏目录迁移：config.json 支持指向新解压位置（含多层嵌套），自动探测兜底。</li>
+    </ul>`},
+  {v:'v3.6.5', body:`
+    <h4>v3.6.5 · 2026-12-06</h4>
+    <div class="announce">
+      <p class="announce-t">【更新通告】</p>
+      <p>本次为<b>稳定性修复版本</b>：双发飞机引擎数量识别、部分载具飞行模型文件指向。</p>
+    </div>
+    <h5>问题修复（2026-12-06）</h5>
+    <ul>
+      <li>修复部分双发飞机引擎数量识别错误（F-15EX / J-15 / Su-35S 等双发机型此前被识别为单发，导致动力页数据不全）。</li>
+      <li>修复 17 台载具飞行模型文件指向错误（含 F-35A 全系、J-35、J-15、Su-35S 等新载具，此前动力/气动页读不到数据）。</li>
+      <li>上一版（v3.6.4）新增日文界面与真实军事/航空术语本地化，本次为稳定性修复。</li>
+    </ul>`},
   {v:'v3.6.4', body:`
-    <h4>v3.6.4 · 2026-12-06 <span class="tag ok">最新</span></h4>
+    <h4>v3.6.4 · 2026-12-06</h4>
     <div class="announce">
       <p class="announce-t">【更新通告】</p>
       <p>新增<b>日文界面</b>（完整本地化，术语对齐日本官方本地化与真实军事术语）。</p>
@@ -12426,6 +12491,16 @@ async function openSettingsDialog(){
       <p class="hint" id="st_noloadoutbr_msg" style="margin:6px 0 0">读取中…（关闭 = 原版校验，默认关闭）</p>
     </div>
     <div class="settings-sec" style="margin-top:14px">
+      <h4>日本語表記</h4>
+      <div class="settings-row">
+        <select id="st_ja_notation" aria-label="日本語表記">
+          <option value="kanji">伝統用語表記（補助翼／昇降舵／方向舵／襟翼）</option>
+          <option value="katakana">現代用語表記（エルロン／エレベーター／ラダー／フラップ）</option>
+        </select>
+        <span class="hint">航空术语的表记方式，切换后刷新页面生效（仅日语模式）。</span>
+      </div>
+    </div>
+    <div class="settings-sec" style="margin-top:14px">
       <h4>aces 权限自动修复</h4>
       <p class="hint" style="margin:0 0 8px">游戏（尤其以管理员身份）重建资源包后，
         <code>client/aces.vromfs.bin</code> 可能变成只有管理员可读 → 工具打不开 / 装机写不进去。
@@ -12481,6 +12556,15 @@ async function openSettingsDialog(){
     saveTreeFlag(); syncUI(); applyTreeFlagBg();
   });
   syncUI();
+  // 日本語表記：伝統用語（漢字）／現代用語（カタカナ），存本机浏览器，切完刷新
+  const jaNot=$('#st_ja_notation');
+  if(jaNot){
+    try{ jaNot.value=localStorage.getItem('wt_ja_notation')||'kanji'; }catch(e){}
+    jaNot.onchange=()=>{
+      try{ localStorage.setItem('wt_ja_notation', jaNot.value); }catch(e){}
+      location.reload();
+    };
+  }
   // 排障：调试模式（接口错误附带完整 traceback）
   const dbg=$('#st_apidebug');
   if(dbg) dbg.onchange=()=>{
