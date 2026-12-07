@@ -1362,7 +1362,7 @@ html.dark .ammo-card:hover{background:var(--color-bg-surface)}
 </head>
 <body>
 <script>
-window.__WTV='v3.6.6';
+window.__WTV='v3.6.7';
 /* 把 JS 报错直接显示在页面上（排查用，不影响正常使用） */
 (function(){
   function show(msg){
@@ -1387,7 +1387,7 @@ window.__WTV='v3.6.6';
   <!-- ===== 第一行：浏览区（品牌 | 浏览 | 工具 | 声明）===== -->
   <div class="hdr-row hdr-main" role="group" aria-label="顶栏浏览区">
     <div class="hdr-grp">
-      <h1>WT 改模工具 <span class="badge">v3.6.6</span></h1>
+      <h1>WT 改模工具 <span class="badge">v3.6.7</span></h1>
       <span id="st" class="badge warn">连接中…</span>
       <span id="cnt" class="badge"></span>
     </div>
@@ -11939,8 +11939,24 @@ $('#btnBackups').onclick=async()=>{
    「上一页 / 下一页」按版本翻页，翻页自动收起详情并回到顶部。
    数据按 新 → 旧 排；正文沿用原来的 .changelog h4 / h5 / ul 结构，详情里的表格用 .cld-body table。 */
 const CHANGELOG_PAGES=[
+  {v:'v3.6.7', body:`
+    <h4>v3.6.7 · 2026-12-07 <span class="tag ok">最新</span></h4>
+    <div class="announce">
+      <p class="announce-t">【更新通告】</p>
+      <p>本次补齐<b>英/俄/韩/日四语本地化</b>，并修复一系列本地化与稳定性 BUG。</p>
+    </div>
+    <h5>新增 / 修复（2026-12-07）</h5>
+    <ul>
+      <li><b>服务端四语日志</b>：状态栏日志由服务端按语言直接发好（ja/en/ru/ko），前端不再翻译，消除「中日抽风」和词表漏翻。</li>
+      <li><b>日语双表记修复</b>：「伝統用語表記 / 現代用語表記」切换不刷新的 BUG 已修，副翼/升降舵/方向舵/襟翼可正确切换 補助翼/昇降舵/方向舵/襟翼 与 エルロン/エレベーター/ラダー/フラップ。</li>
+      <li><b>英/俄/韩三语词表</b>：新增 data-wordmap-en/ru/ko.js，表名（弹种/装药、科技树布局、载具分类…）四语全覆盖。</li>
+      <li><b>官方表归一化</b>：去掉游戏 lang/units.csv 里的零宽空格、旗标符号、引号，载具名/武器名查表命中率大幅提升（如 豹式坦克D型→Panther D、虎式坦克E型→Tiger E、30 毫米 阿登 Mk 4 机炮→30 mm ADEN Mk.4 cannon）。</li>
+      <li>修复状态栏/底栏「先中文再翻」的抽风问题（写完立即同步翻译）。</li>
+      <li>修复「已改 N 项」徽标点击预览面板卡死（MutationObserver 重入死循环）。</li>
+      <li>修复服务器连接被浏览器掐断时刷屏 traceback 的日志噪音。</li>
+    </ul>`},
   {v:'v3.6.6', body:`
-    <h4>v3.6.6 · 2026-12-07 <span class="tag ok">最新</span></h4>
+    <h4>v3.6.6 · 2026-12-07</h4>
     <div class="announce">
       <p class="announce-t">【更新通告】</p>
       <p>修复<b>40 台新载具安装包</b>两个致命问题，并支持游戏目录迁移。</p>
