@@ -13611,7 +13611,11 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Encoding", "gzip")
         self.send_header("Vary", "Accept-Encoding")
         self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.wfile.write(body)
+        except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError, OSError):
+            # 浏览器刷新/跳转会掐断连接，这是正常现象，静默即可，别刷屏 traceback
+            pass
 
     def _send_img(self, data, mime, etag=None):
         """图片字节（图标/侧视图/科技树背景旗）：带 ETag + 长缓存。
@@ -14397,7 +14401,13 @@ def main():
             time.sleep(5.0)
     threading.Thread(target=_refresh_proc, daemon=True).start()
     try:
-        srv = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+        class _QuietServer(ThreadingHTTPServer):
+            def handle_error(self, request, client_address):
+                exc = sys.exc_info()[1] if sys else None
+                if isinstance(exc, (ConnectionResetError, ConnectionAbortedError, BrokenPipeError)):
+                    return   # 浏览器掐断连接是正常现象，静默，不刷 traceback
+                super().handle_error(request, client_address)
+        srv = _QuietServer(("127.0.0.1", PORT), Handler)
     except OSError as e:
         # 端口被占但 /api/status 不是 ready（多半是 boot 挂掉的僵尸进程，见 P0-4）：
         # 以前这里直接抛 traceback 退出，玩家看到闪退、又不知道谁占着端口。
