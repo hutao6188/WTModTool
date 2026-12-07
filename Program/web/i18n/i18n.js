@@ -389,10 +389,19 @@
     apply(document.body);
     if (typeof MutationObserver === 'function') {
       new MutationObserver(function (muts) {
+        if (lang === 'zh' || !hasTranslation()) return;
+        // 只翻译发生变化的节点，不扫全树：消除「中文→日文」的抽风窗口
         for (var i = 0; i < muts.length; i++) {
           var m = muts[i];
-          if (m.addedNodes && m.addedNodes.length) { schedule(); return; }
-          if (m.type === 'attributes') { schedule(); return; }
+          if (m.addedNodes && m.addedNodes.length) {
+            for (var j = 0; j < m.addedNodes.length; j++) {
+              var n = m.addedNodes[j];
+              if (n.nodeType === 1) walkText(n);
+              else if (n.nodeType === 3 && n.parentElement) walkText(n.parentElement);
+            }
+          } else if (m.type === 'attributes' && m.target && m.target.nodeType === 1) {
+            walkText(m.target);
+          }
         }
       }).observe(document.body, {
         childList: true, subtree: true, attributes: true,

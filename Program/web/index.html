@@ -2101,7 +2101,7 @@ function updateDirtyBadge(){
   const pkgN=Math.max(0, N-modsN);
   const modsOnly=(modsN>0 && pkgN===0);
   const b=$('#dirtyBadge');
-  if(b){ b.textContent=N?`已改 ${N} 项`:'已改 0 项'; b.className=N?'badge warn':'badge'; }
+  if(b){ b.textContent=N?(window.I18N&&I18N.t('ui.js.115',{t1:N})):(window.I18N&&I18N.t('ui.text.012')); b.className=N?'badge warn':'badge'; }
   const busy=!!(window._status&&window._status.busy);
   const hardBroken=!!INTEGRITY_BROKEN;
   const btn=$('#btnInstall');
@@ -5583,9 +5583,9 @@ async function poll(){
   const j=await api('/api/status').catch(()=>({}));
   // 网络错误对象只有 {error,timeout}，没有 port；真实 /api/status 响应必带 port。
   // 用 'port' in j 区分「服务端 boot 失败」与「请求超时/断连」，避免把网络抖动误报成启动失败。
-  if(j.ready){$('#st').textContent='就绪';$('#st').className='badge ok'}
-  else if(j.error && ('port' in j)){$('#st').textContent='启动失败';$('#st').className='badge bad'}
-  else {$('#st').textContent='读取游戏数据…';$('#st').className='badge warn'}
+  if(j.ready){$('#st').textContent=I18N.t('ui.js.290');$('#st').className='badge ok'}
+  else if(j.error && ('port' in j)){$('#st').textContent=I18N.t('ui.js.011');$('#st').className='badge bad'}
+  else {$('#st').textContent=I18N.t('ui.js.291');$('#st').className='badge warn'}
   // 服务就绪后必须收起「服务未就绪」横幅：以前只在「某次响应恰好带 ready 字段」时才收，
   // 而 poll() 只跑一次，启动慢/中途重启后横幅会一直挂着（状态徽标已是「就绪」）。
   // 显示横幅仍由 _apiRaw 的 503 分支负责（含 booting 20s 内不打扰的抑制）。
