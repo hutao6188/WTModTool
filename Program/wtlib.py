@@ -140,7 +140,7 @@ BASE_ACES = _base_aces()
 
 # 工具自身版本号：**必须跟发行号一致**（/api/status 的 toolVersion 直接透出它，
 # 玩家反馈问题时靠它定位构建；历史上停在 1.1.2 导致"发行 v3.1.0、接口报 1.1.2"）
-TOOL_VERSION = "3.6.7"
+TOOL_VERSION = "3.6.8"
 
 
 def work_dir(tag="tool", keep=2):
@@ -2782,7 +2782,7 @@ def set_bullet(bnode, fields=None, shatter=None, hitpower=None, kinetic=None):
         if not isinstance(hp, dict):
             raise KeyError("该弹没有 hitpower 块，先复制一个真实节点再改")
         for key, xy in hitpower:
-            if not xy or len(xy) != 2:
+            if not xy or len(xy) != 2 or xy[0] in (None, "") or xy[1] in (None, ""):
                 continue
             set_vec2(hp, key, xy[0], xy[1])
     dmg, path = _damage_root(bnode)
@@ -3362,6 +3362,26 @@ _DEPTH_CHARGE_WORDS = ("depth_charge", "hedgehog", "limbo", "erika", "_bas", "mb
                        "wbf", "wbg", "flower", "mk_vii")
 
 
+def _gunpod_name(blk):
+    """判断 blk 是不是「机枪机炮吊舱」。
+
+    两类：
+      1. 名字带 gunpod / gun_pod / pod_gun / underwing（Ju87 WB81/WB151 等翼下吊舱）；
+      2. 转管/迷你炮吊舱（外挂）：M134 迷你炮 / GAU-13/A / GAU-12/U / GAU-22/A / GAU-19。
+    第 2 类**只按文件名精确匹配**——内置机头转管炮（cannongau4/cannonjgau4/cannongau_8a
+    = GAU-8/A）不含这些名；模糊子串还会误拉 25mm_gau_12u_*（陆战炮）、
+    ah_6m_2_gau_19（weaponPresets 预设文件）、toon_cannon_minigun（低模）。
+    """
+    bl = str(blk or "").lower()
+    if "gunpod" in bl or "gun_pod" in bl or "pod_gun" in bl or "underwing" in bl:
+        return True
+    stem = bl.rsplit("/", 1)[-1]
+    if stem.endswith(".blk"):
+        stem = stem[:-4]
+    return stem.startswith("gunm134_minigun") or stem in (
+        "cannongau_13a", "cannongau_12u", "cannongau_22a", "gungau_19")
+
+
 def weapon_category(gun, blk=""):
     """按「文件路径 + 块内容」给武器分类。
 
@@ -3375,8 +3395,8 @@ def weapon_category(gun, blk=""):
     # 瞄准吊舱（gamedata/weapons/equipment/*_targeting_pod*）先按路径判，避免被 rocket 块误判成导弹。
     if "targeting_pod" in bl:
         return "targeting_pod"
-    # 航炮吊舱（*_gunpod / *_gun_pod / *_pod_gun，如 cannondefa553_gunpod / cannongsh_6_23m_gun_pod）单独成类。
-    if "gunpod" in bl or "gun_pod" in bl or "pod_gun" in bl:
+    # 航炮吊舱 / 机枪机炮吊舱（*_gunpod / *_gun_pod / *_pod_gun / *_underwing / 转管迷你炮吊舱）。
+    if _gunpod_name(bl):
         return "gunpod"
     # 干扰物吊舱（countermeasure/chaff/flare *_pod，先于 rocket 块判，避免被误判成火箭）。
     if ("countermeasure" in bl or "chaff" in bl or "flare" in bl) and "pod" in bl:
@@ -3478,6 +3498,9 @@ def weapon_trigger(gun, blk=""):
         "missile": "aam",
         "rocket": "rockets",
         "bomb": "bombs",
+        # 制导炸弹（bombguns/ 里带 guidance 的）游戏 trigger 是 "guided bombs"，不是 "bombs"；
+        # 写错会让机库按普通炸弹解析（实测 EF-2000 的 paveway/gbu 预设全是 "guided bombs"）。
+        "guided_bomb": "guided bombs",
         "drop_tank": "fuel tanks",
         "torpedo": "torpedoes",
     }.get(cat, "bombs")
@@ -3651,30 +3674,36 @@ RACK_CATEGORY_CN = {
 RACK_CATEGORY_ORDER = ("mer", "ter", "aero3b", "rocket_pod_6", "rocket_pod_7", "other")
 
 # 挂架用途大类（按引用弹药的 weapon_category 归）：
-#   对空 = 空空导弹；对地 = 空地/反坦克导弹/火箭/炸弹；吊舱 = 瞄准吊舱/航炮吊舱；其它 = 鱼雷/干扰物/副油箱等。
+#   对空 = 空空导弹；对地导弹 = 空地/反坦克导弹；炸弹 = 铁炸弹/制导炸弹；
+#   火箭弹 = 火箭（含火箭巢）；吊舱 = 只留瞄准吊舱 + 机枪机炮吊舱；其它 = 鱼雷/干扰物/副油箱等。
 RACK_PURPOSE_CN = {
-    "air": "对空挂架",
-    "ground": "对地挂架",
+    "air": "对空导弹挂架",
+    "agm": "对地导弹挂架",
+    "bomb": "炸弹挂架",
+    "rocket": "火箭弹挂架",
     "pod": "吊舱",
     "other": "其它挂架",
 }
-RACK_PURPOSE_ORDER = ("air", "ground", "pod", "other")
+RACK_PURPOSE_ORDER = ("air", "agm", "bomb", "rocket", "pod", "other")
 
 
 def rack_purpose(ref_cat, rack_cat=""):
-    """挂架用途：按引用弹药类别 + 挂架类型归对空/对地/吊舱/其它。
+    """挂架用途：按引用弹药类别归清晰大类。
 
-    对空 = 空空导弹；对地 = 空地/反坦克导弹/炸弹/火箭（非吊舱类挂架）；
-    吊舱 = 火箭巢 + 瞄准吊舱/航炮吊舱；其它 = 鱼雷/干扰物/副油箱等。
+    对空 = 空空导弹；对地导弹 = 空地/反坦克/其它制导对地；炸弹 = 铁炸弹/制导炸弹；
+    火箭弹 = 火箭（含火箭巢，别再塞进「吊舱」）；吊舱 = 只留瞄准吊舱 + 机枪机炮吊舱；
+    其它 = 鱼雷/干扰物/副油箱等。
     """
     if ref_cat == "missile_aam":
         return "air"
-    if rack_cat.startswith("rocket_pod"):
-        return "pod"                      # 火箭巢属于吊舱
+    if ref_cat in ("missile_agm", "missile_atgm", "missile"):
+        return "agm"
+    if ref_cat in ("bomb", "guided_bomb"):
+        return "bomb"
+    if ref_cat == "rocket":
+        return "rocket"
     if ref_cat in ("targeting_pod", "gunpod"):
         return "pod"
-    if ref_cat in ("missile_agm", "missile_atgm", "missile", "rocket", "bomb"):
-        return "ground"
     return "other"
 
 

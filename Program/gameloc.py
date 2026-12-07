@@ -24,7 +24,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 CONFIG = HERE / "config.json"
 DRIVES = tuple("DEFGHI")
-NEST_MAX_DEPTH = 3
+NEST_MAX_DEPTH = 6
 NEST_NAME_HINT = re.compile(r"(warthunder|war_thunder|wop)", re.I)
 
 
@@ -68,7 +68,10 @@ def _nested_candidates(root, max_depth=NEST_MAX_DEPTH):
         entries = [d for d in root.iterdir() if d.is_dir()]
     except Exception:
         return
-    stack = [(d, 1) for d in entries if NEST_NAME_HINT.search(d.name)]
+    # 顶层目录全部入队（不按名字过滤），只在下钻时按名字过滤——
+    # 玩家可能把游戏塞进任意目录名（如 F:\warrr\WarThunderOffline_0.9.5\...），
+    # 顶层过滤会漏掉；_valid() 只是文件存在性检查，全量入队开销可接受。
+    stack = [(d, 1) for d in entries]
     seen = set()
     while stack:
         d, depth = stack.pop()

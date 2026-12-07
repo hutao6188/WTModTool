@@ -3,6 +3,9 @@
 > 来源：2026-12-07 装 40 台新载具包时**真实发生**。不是我手删的，是我把校验清单改乱，
 > 触发了游戏启动器的「full files check」，它自己把 `client\win64\` 清空、把 vromfs 挪进
 > `warthunder_yupcache`。
+> **2026-12-08 第二次真实发生**（详见《2.62移植载具模型描述符与贴图.md》§7）：截断的
+> `zzz-tq_pack.dxp.bin` → `seek out of range` 崩溃 → 启动器 full files check 全盘回滚。
+> **两次共同教训：`verify_pins.py` 只验 `client-build.json` 6 项 pin，启动器另有官方清单——「6 项全绿」不等于启动器不会修。**
 > 关联文档：《完整性与恢复.md》《40台安装包打包排障.md》。
 
 ---

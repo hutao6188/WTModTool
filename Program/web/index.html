@@ -536,6 +536,18 @@ button.sm.danger:hover{background:#fee2e2}
 .hp-group-body{padding:6px 11px 8px;border-top:1px solid var(--line)}
 .hp-slot-label{font-size:11px;color:var(--dim);margin:2px 0 4px;padding-left:2px}
 .hp-slot-label::before{content:'▸ ';color:var(--color-brand-primary)}
+/* 预设编组：横向一排（一格一个挂点，仿游戏挂载界面；挂点很多时自动换行） */
+.hp-strip{display:flex;gap:8px;flex-wrap:wrap;align-items:stretch}
+.hp-strip .hp-group{flex:1 1 96px;min-width:86px;max-width:152px;margin:0}
+.hp-strip .hp-group>summary{flex-direction:column;align-items:stretch;gap:4px;padding:7px 8px;font-size:12px}
+.hp-strip .hp-group>summary .sp{display:none}
+.hp-strip .hp-group>summary .hp-idx{font-family:Consolas,monospace;font-weight:700;font-size:11px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hp-strip .hp-group-body{padding:5px 7px 7px}
+.hp-cell-ops{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px;border-top:1px dashed var(--line);padding-top:5px}
+button.hp-mini{font:inherit;color:inherit;cursor:pointer}
+button.hp-mini:hover{border-color:var(--color-brand-primary)}
+button.hp-mini.empty{border-style:dashed;color:var(--dim);font-weight:700;padding:2px 9px}
 .changelog h4{margin:12px 0 4px;font-size:13px;color:var(--color-brand-primary);border-left:3px solid var(--color-brand-primary);padding-left:8px}
 .changelog h5{margin:10px 0 4px;font-size:12.5px;font-weight:600;color:var(--color-text-primary)}
 .changelog .announce{margin:8px 0 6px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--color-bg-subtle)}
@@ -1362,7 +1374,7 @@ html.dark .ammo-card:hover{background:var(--color-bg-surface)}
 </head>
 <body>
 <script>
-window.__WTV='v3.6.7';
+window.__WTV='v3.6.8';
 /* 把 JS 报错直接显示在页面上（排查用，不影响正常使用） */
 (function(){
   function show(msg){
@@ -1387,7 +1399,7 @@ window.__WTV='v3.6.7';
   <!-- ===== 第一行：浏览区（品牌 | 浏览 | 工具 | 声明）===== -->
   <div class="hdr-row hdr-main" role="group" aria-label="顶栏浏览区">
     <div class="hdr-grp">
-      <h1>WT 改模工具 <span class="badge">v3.6.7</span></h1>
+      <h1>WT 改模工具 <span class="badge">v3.6.8</span></h1>
       <span id="st" class="badge warn">连接中…</span>
       <span id="cnt" class="badge"></span>
     </div>
@@ -2500,14 +2512,17 @@ function _ammoMoreClick(btn){
    以前是"不是火箭/导弹/副油箱的一律算炸弹"，结果吊舱、鱼雷、干扰弹全被塞进「炸弹」抽屉
    （玩家一眼就看出来放错大类）。现在按 weapon_category 精确映射，并把干扰弹单列。 */
 const AMMO_PICK_CATS=[
-  {id:'rocket', cn:'火箭弹', icon:'🚀'},
-  {id:'missile',cn:'导弹',   icon:'✈'},
-  {id:'bomb',   cn:'炸弹',   icon:'💣'},
-  {id:'pod',    cn:'吊舱 / 挂架', icon:'🎯'},
-  {id:'cm',     cn:'干扰弹 / 反制', icon:'🧨'},
-  {id:'torpedo',cn:'鱼雷',   icon:'🐟'},
-  {id:'tank',   cn:'副油箱', icon:'⛽'},
-  {id:'mod',    cn:'玩家自制武器', icon:'🧪'},
+  {id:'bomb',        cn:'炸弹',       icon:'💣'},
+  {id:'guided_bomb', cn:'制导炸弹',   icon:'🎯'},
+  {id:'rocket',      cn:'火箭弹',     icon:'🚀'},
+  {id:'agm',         cn:'对地导弹',   icon:'↘'},
+  {id:'aam',         cn:'空对空导弹', icon:'↑'},
+  {id:'targeting_pod',cn:'瞄准吊舱',  icon:'🔭'},
+  {id:'gunpod',      cn:'机枪机炮吊舱', icon:'🔫'},
+  {id:'torpedo',     cn:'鱼雷',       icon:'🐟'},
+  {id:'tank',        cn:'副油箱',     icon:'⛽'},
+  {id:'cm',          cn:'干扰弹 / 反制', icon:'🧨'},
+  {id:'mod',         cn:'玩家自制武器', icon:'🧪'},
 ];
 function ammoPickCat(cat,it){
   const c=String(cat||'').toLowerCase();
@@ -2515,14 +2530,20 @@ function ammoPickCat(cat,it){
   // 干扰弹 / 热焰弹 / 干扰箔：目录里 category 是 rocket，但不是火箭弹（_add_pod 结尾的是吊舱，不在这儿）
   if(/^(chaff|flare)[_\-]|^delta_ng_/.test(stem) && !/_add_pod$/.test(stem)) return 'cm';
   if(c==='mod') return 'mod';
-  if(c==='countermeasure') return 'cm';
-  if(c.includes('pod') || c==='container') return 'pod';
-  if(c.includes('torpedo')) return 'torpedo';
-  if(c==='bomb' || c==='guided_bomb') return 'bomb';
+  if(c==='countermeasure' || c==='countermeasure_pod') return 'cm';
+  if(c==='targeting_pod') return 'targeting_pod';
+  if(c==='gunpod') return 'gunpod';
   if(c==='drop_tank') return 'tank';
-  if(c.includes('missile') || c==='aam' || c==='atgm' || c==='agm') return 'missile';
+  if(c==='torpedo') return 'torpedo';
+  if(c==='bomb' || c==='depth_charge') return 'bomb';
+  if(c==='guided_bomb') return 'guided_bomb';
+  if(c==='rocket') return 'rocket';
+  if(c==='missile_aam') return 'aam';
+  // 对地导弹：空地/反坦克/其它制导对地（导弹里的对地一大类），与空对空分开
+  if(c==='missile_agm' || c==='missile_atgm' || c==='missile') return 'agm';
+  if(c.includes('missile') || c==='aam' || c==='atgm' || c==='agm') return 'agm';
   if(c.includes('rocket')) return 'rocket';
-  if(c.includes('bomb') || c==='other') return 'bomb';   // 反潜深弹这类仍归炸弹
+  if(c.includes('bomb') || c==='other' || c==='container') return 'bomb';   // 反潜深弹/未知仍归炸弹
   return 'bomb';
 }
 
@@ -6338,8 +6359,45 @@ function updateCrumbs(){
   if(label) parts.push(label);
   const back='<button type="button" class="sm" id="btnBackTree" title="返回一览">← '+(VIEW==='list'?'列表':'科技树')+'</button>';
   const crumb=parts.map((p,i)=> i===parts.length-1 ? `<b>${esc(p)}</b>` : `<span class="cprev">${esc(p)}</span>`).join('<span class="sep">›</span>');
-  $('#crumbs').innerHTML=back+crumb;
+  // 一键还原：本车本体数据 → 底包（client-base）原版初始值；mod 新增载具无原版 → 置灰 + 提示
+  let rest='';
+  if(A && A.restorable===true){
+    rest='<button type="button" class="sm" id="btnRestoreVehicle" style="margin-left:auto"'
+      +' title="把该载具本体数据还原为原版初始值（生成待改动，点「保存并安装到游戏」后落地）">↺ 还原</button>';
+  }else if(A && A.restorable===false){
+    rest='<button type="button" class="sm" id="btnRestoreVehicle" style="margin-left:auto" disabled'
+      +' title="mod 新增载具，无原版可还原（底包里没有该载具的 blk）">↺ 还原</button>';
+  }
+  $('#crumbs').innerHTML=back+crumb+rest;
   const bb=$('#btnBackTree'); if(bb) bb.onclick=()=>showTree();
+  const br=$('#btnRestoreVehicle'); if(br) br.onclick=restoreVehicle;
+}
+/* 一键还原：把当前载具「本体数据」（单位 blk）还原成底包（client-base）原版初始值。
+ * 走 /api/save 的 kind=restore_vehicle（服务端从底包读原版 blk 整棵写回内存 edited），
+ * 逐字段 diff 由 /api/pending 的 _diff_section 自动生成，落地仍走「保存并安装到游戏」。 */
+async function restoreVehicle(){
+  if(!curUnit || !A) return;
+  const unit=curUnit;
+  if(A.restorable===false){ toast('mod 新增载具，无原版可还原'); return; }
+  if(!confirm('确定把「'+esc(A.name||unit)+'」的本体数据还原为原版初始值？\n'
+      +'还原会覆盖该载具本次会话里所有未安装的本体改动（含本页未提交的输入），生成「待改动」；点「保存并安装到游戏」后才真正落地。')) return;
+  let j;
+  try{ j=await post('/api/save',{changes:[{kind:'restore_vehicle', unit}]}); }
+  catch(e){ toast('还原失败：'+esc((e&&e.message)||e),12000,true); return; }
+  if(!j || !j.ok){
+    const bad=(j&&j.results||[]).filter(r=>!r.ok);
+    toast('还原失败：'+(bad.length?bad.map(b=>esc(b.kind+' → '+b.error)).join('；'):esc((j&&j.error)||'未知错误')),12000,true);
+    return;
+  }
+  const r=(j.results||[]).find(x=>x.kind==='restore_vehicle');
+  if(r && r.restored===false){
+    toast('该载具已是原版，无需还原');
+    return;
+  }
+  await refetchData();               // 让 A/M/AIR 反映原版值（重渲染不会再丢）
+  renderTab(); updateCrumbs(); updateDirtyBadge();
+  await syncDirtyFromServer();       // 用服务端 /api/pending 的字段级条数校准徽章
+  toast('已生成还原待改动 '+(r&&r.count!=null?r.count:'')+' 项（本体数据 → 原版初始值），点「保存并安装到游戏」落地',9000);
 }
 /* 大块按钮：点一下 → #tabs 只显示该组页签，并自动切到该组第一个页签 */
 $('#tabGroups').onclick=async e=>{
@@ -10300,7 +10358,10 @@ function hardpointRow(h){
   const direct = items.filter(it=>!it.container);
   const racks  = items.filter(it=>it.container);
   const slotKey = h.kind==='slot' ? h.index : (h.name||'');
-  const label = h.kind==='slot' ? `预设编组 ${h.index}` : `预设编组 · ${esc(h.name||'')}`;
+  const label = h.kind==='slot' ? `#${h.index}` : `预设 ${esc(h.name||'')}`;
+  const labelTip = h.kind==='slot'
+    ? `挂点 ${h.index} · tier ${h.tier!=null?h.tier:'—'} · 顺序 ${h.order!=null?h.order:'—'}`
+    : `预设编组 ${esc(h.name||'')}`;
   // 弹药行：替换 / 修改 / 删除
   const ammoRows = direct.map(it=>`
     <div class="hp-line">
@@ -10341,39 +10402,40 @@ function hardpointRow(h){
   // 旧格式预设（weaponPresets/<名>.blk）里是「第 N 个挂点选它的哪个 WeaponPreset」，这里还原出来给人看
   const assigns=(h.assignments&&h.assignments.length)
     ?`<div class="hint" style="margin:2px 0 4px">${h.assignments.map(a=>`挂点 #${a.slot} ← ${esc(wname(a.preset,a.preset))}${a.blks.length>1?' ×'+a.blks.length:''}`).join(' · ')}</div>`:'';
-  // 紧凑图标行：每个挂载一个小图标（+数量），一行看清这个预设装了什么（对应游戏挂载界面）
+  // 紧凑图标行：每个挂载一个小图标（+数量），点图标 = 替换这个指定位置的挂载（对应游戏挂载界面）
   const iconStrip = items.length
     ? `<span class="hp-icons">${items.map(it=>{
         const ic = it.icon || (it.blk ? it.blk.split('/').pop().replace(/\.blk$/,'') : '');
         const n = it.bullets!=null ? `<b>×${num(it.bullets)}</b>` : '';
-        const tip = (it.cnName || it.name || '') + (it.categoryCn ? (' · '+it.categoryCn) : '');
-        return `<span class="hp-mini" title="${esc(tip)}"><img src="/api/icon/${encodeURIComponent(ic)}" loading="lazy" alt="" onerror="this.style.visibility='hidden'">${n}</span>`;
+        const tip = (it.cnName || it.name || '') + (it.categoryCn ? (' · '+it.categoryCn) : '') + '（点击替换）';
+        return `<button class="hp-mini" data-hp-repl-icon="${esc(it.blk||'')}" data-slot="${esc(slotKey)}" data-kind="${esc(h.kind)}" title="${esc(tip)}"><img src="/api/icon/${encodeURIComponent(ic)}" loading="lazy" alt="" onerror="this.style.visibility='hidden'">${n}</button>`;
       }).join('')}</span>`
-    : `<span class="hint">（无挂载）</span>`;
+    : `<button class="hp-mini empty" ${h.kind==='slot'?`data-hp-add="${h.index}"`:`data-hp-add-p="${esc(h.name||'')}"`} title="点击给这个空挂点挂载弹药">＋</button>`;
   // 吊舱联动：这些预设需要同时挂某个吊舱（DependentWeaponPreset）
   const depList=(h.presets||[]).filter(p=>p.depends&&p.depends.length);
   const depHint=depList.length
     ? `<div class="hint" style="margin:2px 0">${depList.slice(0,8).map(p=>
         `${esc(p.name)} → 需吊舱 ${esc(p.depends[0].preset||'')}（槽 ${esc(String(p.depends[0].slot))}）`).join(' · ')}</div>`
     : '';
+  // 「+ 弹药 / + 挂架 / 删除」放进格子展开后的正文，summary 只留「挂点号 + 图标行」
+  const ops = h.kind==='slot'
+    ? `<button class="sm" data-hp-add="${h.index}" title="从弹药库选一个弹药，复制武器文件（改名 _user）挂到这个挂点。挂第一个弹药时会自动新建预设编组">+ 弹药</button><button class="sm ghost" data-hp-rack="${h.index}" title="从挂架库选一个复合挂架（container）挂到这个挂点">+ 挂架</button>`
+    : `<button class="sm" data-hp-add-p="${esc(h.name||'')}" title="从弹药库选一个弹药挂到这个预设编组">+ 弹药</button><button class="sm ghost" data-hp-rack-p="${esc(h.name||'')}" title="从挂架库选一个复合挂架挂到这个预设编组">+ 挂架</button>`;
   return `<details class="hp-group" data-hp-idx="${esc(h.index==null?h.name:h.index)}">
-    <summary class="hp-group-head">
+    <summary class="hp-group-head" title="${esc(labelTip)}">
       <span class="hp-idx">${label}</span>
       ${iconStrip}
-      ${h.reqModification?`<span class="hint">需改装 ${esc(h.reqModification)}</span>`:''}
-      <span class="sp"></span>
-      ${h.kind==='slot'?`<button class="sm" data-hp-add="${h.index}" title="从弹药库选一个弹药，复制武器文件（改名 _user）挂到这个挂点。挂第一个弹药时会自动新建预设编组">+ 弹药</button><button class="sm ghost" data-hp-rack="${h.index}" title="从挂架库选一个复合挂架（container）挂到这个挂点">+ 挂架</button>`:
-        `<button class="sm" data-hp-add-p="${esc(h.name||'')}" title="从弹药库选一个弹药挂到这个预设编组">+ 弹药</button><button class="sm ghost" data-hp-rack-p="${esc(h.name||'')}" title="从挂架库选一个复合挂架挂到这个预设编组">+ 挂架</button>`}
-      <button class="sm danger" data-hp-clear="${esc(slotKey)}" data-hp-kind="${esc(h.kind)}" title="删除整个预设编组（含空挂点）。删除后刷新即恢复原状，需点右上角安装才落盘">删除</button>
     </summary>
     <div class="hp-group-body">
-      <div class="hp-slot-label">空挂点</div>
+      <div class="hp-slot-label">挂点 ${h.kind==='slot'?('#'+h.index):esc(h.name||'')}</div>
+      ${h.reqModification?`<div class="hint" style="margin:2px 0">需改装 ${esc(h.reqModification)}</div>`:''}
       ${(ammoRows||rackRows)?'':'<div class="hint">（无挂载）</div>'}
       ${ammoRows}
       ${rackRows}
       ${assigns}
       ${depHint}
       ${ck}
+      <div class="hp-cell-ops">${ops}<button class="sm danger" data-hp-clear="${esc(slotKey)}" data-hp-kind="${esc(h.kind)}" title="删除整个预设编组（含空挂点）。删除后刷新即恢复原状，需点右上角安装才落盘">删除</button></div>
     </div>
   </details>`;
 }
@@ -10383,15 +10445,21 @@ function hardpointsHtml(m,d){
     <button class="sm" onclick="customWeaponDialog()" title="以现有炸弹/火箭为母体复制一件新武器：常规模式可改装药类型/质量/阻力/质量/长度；原子弹模式只改装药并整套换上核爆参数与核弹图标">新建自制武器</button></h3>
     <div class="hint">原子弹参数取自游戏内的真实核弹（B-28）：核弹图标 <code>bombs_heavy_nuke</code>、压力伤害、当量级威力。阻力系数等弹道参数两种模式共用，都可以改。</div></div>`;
   if(!hs.length) return cwCard;
-  const rows=hs.map(hardpointRow).join('');
+  // 一排横向：按挂点 order（左翼尖 → 右翼尖）排序；order 缺失（旧格式预设）排最后。
+  const rows=hs.slice().sort((a,b)=>{
+    const oa=(a.order==null?1e9:a.order), ob=(b.order==null?1e9:b.order);
+    if(oa!==ob) return oa-ob;
+    const ia=(a.index==null?1e9:a.index), ib=(b.index==null?1e9:b.index);
+    return ia-ib;
+  }).map(hardpointRow).join('');
   return cwCard+`<div class="card"><h3>挂载 · 预设编组 <span class="sub">来源 gamedata/flightmodels/${esc(d.unit)}.blk</span>
       <span class="sp"></span><button class="sm" data-hp-newgroup title="新增一个预设编组（空挂点）">+ 预设编组</button></h3>
-    <div class="alert info"><b>机炮（内置/炮舱）与挂点（外挂）已分开</b>。每个「预设编组」对应一个挂点（空挂点），
-      下挂弹药 / 复合挂架；复合挂架再下挂单弹药（子集）。「替换」= 换一个，「修改」= 改参数，「删除」= 移除。</div>
+    <div class="alert info"><b>机炮（内置/炮舱）与挂点（外挂）已分开</b>。下面一排格子 = 每个挂点（按游戏挂载界面从左到右排，多了自动换行）；
+      点<b>空挂点「＋」</b>或点<b>已挂的炸弹/导弹/挂架图标</b>即可更换<b>指定位置</b>的挂载；点开格子展开「+ 弹药 / + 挂架 / 修改 / 删除」。</div>
     <details class="fold"><summary>俯视示意图（可折叠）</summary>
       <div id="hp-map" class="hp-map"></div>
     </details>
-    <div id="hp-list">${rows}</div>
+    <div id="hp-list" class="hp-strip">${rows}</div>
   </div>`;
 }
 /* ===== 挂点投影（侧视 / 俯视）：矢量绘制 + 轮廓平滑 + 缩放/平移 =====
@@ -10751,6 +10819,11 @@ function bindHardpoints(){
   });
   $$('#tabbox button[data-repl]').forEach(btn=>btn.onclick=()=>{
     replaceAmmoDialog(btn.dataset.repl, btn.dataset.slot, btn.dataset.kind);
+  });
+  // 点「挂点格子」里的炸弹/导弹/挂架小图标 = 替换这个指定位置的挂载（summary 内，防 toggle）
+  $$('#tabbox button[data-hp-repl-icon]').forEach(btn=>btn.onclick=e=>{
+    e.preventDefault(); e.stopPropagation();
+    replaceAmmoDialog(btn.dataset.hpReplIcon, btn.dataset.slot, btn.dataset.kind);
   });
   $$('#tabbox button[data-mod]').forEach(btn=>btn.onclick=()=>{
     modAmmoDialog(btn.dataset.mod);
@@ -11939,8 +12012,19 @@ $('#btnBackups').onclick=async()=>{
    「上一页 / 下一页」按版本翻页，翻页自动收起详情并回到顶部。
    数据按 新 → 旧 排；正文沿用原来的 .changelog h4 / h5 / ul 结构，详情里的表格用 .cld-body table。 */
 const CHANGELOG_PAGES=[
+  {v:'v3.6.8', body:`
+    <h4>v3.6.8 · 2026-12-08 <span class="tag ok">最新</span></h4>
+    <div class="announce">
+      <p class="announce-t">【更新通告】</p>
+      <p>载具参数页新增<b>一键还原</b>，把载具本体改过的参数还原回原版。</p>
+    </div>
+    <h5>新增（2026-12-08）</h5>
+    <ul>
+      <li><b>载具一键还原</b>：改参数界面每个载具加「↺ 还原」按钮，一键把该载具本体（单位 blk）改过的字段还原回原版；mod 新增载具（底包里没有）按钮置灰并提示「无原版可还原」。</li>
+      <li>还原走「待改动」同一条链路：点还原生成待改动，再点「保存并安装」落地；逐字段 diff 计数与「改几个字段算几项」口径一致。</li>
+    </ul>`},
   {v:'v3.6.7', body:`
-    <h4>v3.6.7 · 2026-12-07 <span class="tag ok">最新</span></h4>
+    <h4>v3.6.7 · 2026-12-07</h4>
     <div class="announce">
       <p class="announce-t">【更新通告】</p>
       <p>本次补齐<b>英/俄/韩/日四语本地化</b>，并修复一系列本地化与稳定性 BUG。</p>

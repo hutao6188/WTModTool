@@ -1,4 +1,4 @@
-﻿# WT 改模工具（网页版）启动器
+# WT 改模工具（网页版）启动器
 # 检测游戏 python → 端口配置（手动/自动）→ 启动服务 → 等就绪 → 打开浏览器
 #
 # 玩家实测反馈修的两个坑：
@@ -104,12 +104,11 @@ function Find-GameOnDrives([string[]]$drives) {
         if (Test-GameDir $plain) { return @{ path = $plain; from = "自动探测 $root" } }
         $queue = New-Object System.Collections.Queue
         Get-ChildItem -LiteralPath $root -Directory -Force -ErrorAction SilentlyContinue |
-            Where-Object { $_.Name -like '*WarThunder*' -or $_.Name -like '*WOP*' -or $_.Name -like '*War_Thunder*' } |
             ForEach-Object { $queue.Enqueue([pscustomobject]@{ Path = $_.FullName; Depth = 1 }) }
         while ($queue.Count -gt 0) {
             $item = $queue.Dequeue()
             if (Test-GameDir $item.Path) { return @{ path = $item.Path; from = "自动探测 $root（嵌套 $($item.Depth) 层）" } }
-            if ($item.Depth -ge 4) { continue }
+            if ($item.Depth -ge 6) { continue }
             Get-ChildItem -LiteralPath $item.Path -Directory -Force -ErrorAction SilentlyContinue |
                 Where-Object { $_.Name -like '*WarThunder*' -or $_.Name -like '*WOP*' -or $_.Name -like '*War_Thunder*' } |
                 ForEach-Object { $queue.Enqueue([pscustomobject]@{ Path = $_.FullName; Depth = ($item.Depth + 1) }) }

@@ -856,7 +856,7 @@ def _log_ja(line):
 #     代码或数据一变，指纹就对不上 → 自动重建并覆盖缓存。
 TOOL_DIR = Path(__file__).resolve().parent
 CACHE_DIR = TOOL_DIR / "cache"        # 只读产物缓存（.gitignore 已忽略）
-CACHE_VER = 2                          # 改了任一视图的构建逻辑就 +1（强制全量重建一次；2 = 弹药目录加 twin 字段）
+CACHE_VER = 4                          # 改了任一视图的构建逻辑就 +1（强制全量重建一次；4 = 机枪机炮吊舱补转管/迷你炮）
 MEMBER_VER = 1                         # 单个炮文件解析结果（按成员内容 sha1 存）的格式版本
 ITEM_VER = 1                           # 弹药目录「单个弹药条目」增量缓存（路径+内容 sha1）的格式版本
 
@@ -964,11 +964,17 @@ def _stat_sig(path):
 
 
 def _server_code_sig():
-    """server.py 内容哈希（只算一次）。构建逻辑都在这个文件里，代码变了缓存必须失效。"""
+    """server.py + wtlib.py 内容哈希（只算一次）。分类逻辑在 wtlib（weapon_category /
+    rack_purpose 等），构建逻辑在 server.py —— 两个文件任一变了，只读视图缓存都要失效。"""
     global _SERVER_SIG
     if _SERVER_SIG is None:
         try:
-            _SERVER_SIG = hashlib.sha1(Path(__file__).read_bytes()).hexdigest()[:16]
+            h = hashlib.sha1()
+            h.update(Path(__file__).read_bytes())
+            wl = Path(__file__).parent / "wtlib.py"
+            if wl.is_file():
+                h.update(wl.read_bytes())
+            _SERVER_SIG = h.hexdigest()[:16]
         except Exception:
             _SERVER_SIG = "-"
     return _SERVER_SIG
@@ -2181,6 +2187,7 @@ class Store:
         self._unit_by_id = None     # unit id(lower) → unit dict（明细里标「所属载具」用）
         self._unit_by_blk = None    # 载具 blk 路径(lower) → unit dict
         self._utt = None            # char/config/unittags.blk 索引（图鉴类别/国别/发布日）
+        self._base_aces = None      # 底包 aces（data/client-base，读「原版载具 blk」用；惰性打开）
 
     # ---------------- 启动
     def boot(self):
@@ -2212,6 +2219,7 @@ class Store:
         self._unit_by_id = None
         self._unit_by_blk = None
         self._utt = None          # unittags 索引随 char 重开作废
+        self._base_aces = None    # 底包归档句柄随重开作废（装机后 client-base 可能已换新）
         # 免费声明防篡改自检：水印被删/被改 → 进入“文件已损坏”状态
         self.integrity_ok, self.integrity_msg = INTEG.check_html_file(ROOT / "index.html")
         if not self.integrity_ok:
@@ -5335,6 +5343,9 @@ class Store:
                 or _stem_l.endswith("_user") or "_user_" in _stem_l:
             cat = "mod"            # 玩家自制武器（工具侧清单登记 + _user 副本）
         stem = rel.rsplit("/", 1)[-1][:-4]
+        # 瞄准吊舱 _fov 视场变体：显示名/国别按基底名（xxx_targeting_pod），blk 仍指向真实 _fov 文件
+        if cat == "targeting_pod" and stem.lower().endswith("_fov"):
+            stem = stem[:-4]
         countries = self._ammo_countries(stem)
         item = {
             "name": N.weapon_cn(stem) or stem, "stem": stem, "blk": rel,
@@ -5434,13 +5445,26 @@ class Store:
         return item
 
     def _build_ammo_catalog(self):
+        # 弹药大类路径：炸弹/火箭/鱼雷/机枪机炮吊舱（含转管/迷你炮吊舱）
         paths = [p for p in self.aces.paths()
                  if p.lower().endswith(".blk")
                  and ("/bombguns/" in p.lower() or "/rocketguns/" in p.lower()
                       or "/torpedoes/" in p.lower()
-                      or ("/equipment/" in p.lower() and "targeting_pod" in p.lower()
-                          and "_fov" not in p.lower())
-                      or (p.lower().count("/") == 2 and ("gunpod" in p.lower() or "gun_pod" in p.lower() or "pod_gun" in p.lower())))]
+                      or (p.lower().count("/") == 2 and W._gunpod_name(p)))]
+        # 瞄准吊舱：equipment/ 里含 targeting_pod 的 blk（含 _fov 视场变体）。
+        # xxx_targeting_pod 与 xxx_targeting_pod_fov 是同一个吊舱的两个变体 → 去重成一条：
+        # 基底文件存在就取基底；只有 _fov（无基底）的吊舱用 _fov 文件代表它（别漏掉
+        # an_aaq_25_lantirn / an_aas_38a / su_goes_ka_52 / us_irads / spike_nlos_saraph 这类）。
+        tpod_by_key = {}
+        for p in self.aces.paths():
+            pl = p.lower()
+            if not (pl.endswith(".blk") and "/equipment/" in pl and "targeting_pod" in pl):
+                continue
+            stem_l = pl.rsplit("/", 1)[-1][:-4]
+            key = stem_l[:-4] if stem_l.endswith("_fov") else stem_l
+            if key not in tpod_by_key or not stem_l.endswith("_fov"):
+                tpod_by_key[key] = p          # 基底优先于 _fov
+        paths.extend(tpod_by_key.values())
         # 成员级增量缓存：装机/回滚只重写 aces.vromfs.bin，弹药文件字节基本没变 →
         # 按「路径 + 成员内容 sha1」复用上一条结果，装机后的重建从 ~32s 降到 ~2s。
         # 国别/自制标记依赖 wpcost 与自制清单 → 这两个变了整份缓存失效。
@@ -5634,8 +5658,9 @@ class Store:
             groups.insert(0, {"id": "bomb_grp", "cn": "炸弹",
                               "count": sum(s["count"] for s in bomb_subs),
                               "subs": bomb_subs, "bombFilters": filters})
-        # 吊舱三小类（瞄准/航炮/干扰物吊舱）折叠到一个「吊舱」组，插在「鱼雷」之后
-        POD_SUB_IDS = ("targeting_pod", "gunpod", "countermeasure_pod")
+        # 吊舱三小类折叠到一个「吊舱」组，插在「鱼雷」之后。只保留瞄准吊舱 + 机枪机炮吊舱；
+        # 干扰物吊舱（countermeasure_pod）归「干扰物/反制」，别混进吊舱（用户要求吊舱只两类）。
+        POD_SUB_IDS = ("targeting_pod", "gunpod")
         pod_subs = [g for g in groups if g["id"] in POD_SUB_IDS]
         groups = [g for g in groups if g["id"] not in POD_SUB_IDS]
         if pod_subs:
@@ -6187,6 +6212,8 @@ class Store:
                 ship_weapons = self._ship_weapons(t, unit)
         return {
             "unit": unit, "name": self.unit_name(unit), "kind": kind, "blk": rel,
+            # 一键还原：该载具在底包（client-base）里有没有原版 blk（mod 新增载具为 false → 按钮置灰）
+            "restorable": self._unit_original_rel(unit, rel) is not None,
             "model": model,
             "engine": {"horsePowers": W.num_plain(W.gv(eng, "horsePowers")),
                        "maxRPM": W.num_plain(W.gv(eng, "maxRPM")),
@@ -8144,6 +8171,86 @@ class Store:
             raise KeyError(f"找不到载具 {unit}")
         return rel, self.aces.load(rel)
 
+    # ---------------- 一键还原（载具本体 → 底包原版初始值）
+    def _base_aces_pkg(self):
+        """底包 aces（data/client-base/<版本>/aces.vromfs.bin）：读「原版载具 blk」用。
+
+        惰性打开 + 缓存；boot/装机后由 boot() 重置。文件缺失（被启动器回滚/损坏）时返回 None，
+        此时该载具视为「无原版可还原」（但注意：这与「mod 新增载具」是两码事，前端统一按不可还原处理）。
+        """
+        if self._base_aces is None:
+            if not (W.BASE_ACES and W.BASE_ACES.is_file()):
+                return None
+            pkg = W.Package("base_aces", W.BASE_ACES)
+            try:
+                pkg.open()
+            except Exception as e:
+                note("打开底包 aces 失败（%s）：%r" % (W.BASE_ACES, e))
+                return None
+            self._base_aces = pkg
+        return self._base_aces
+
+    def _unit_original_rel(self, unit, rel=None):
+        """该载具在底包 aces 里的 blk 路径；查不到返回 None（= mod 新增载具，无原版）。"""
+        if rel is None:
+            _kind, rel = self.unit_rel(unit)
+        if not rel:
+            return None
+        base = self._base_aces_pkg()
+        if base is None:
+            return None
+        # rel 已是 client 归档里解析出的真实路径（大小写已对齐）；base 里再按它精确定位，
+        # 兜底 resolve()（兼容 flightmodels 的 fm/ → 根目录回退）。
+        return base.find(rel) or base.resolve(rel)
+
+    def _tree_diff_count(self, old_tree, new_tree):
+        """old_tree → new_tree 逐字段差多少条（与 /api/pending 的 _diff_section 同一口径：
+        标量字段逐条、整段新增/删除只算 1 条）。"""
+        rows = []
+
+        def add(op, tokens, **k):
+            rows.append(op)
+
+        self._diff_section(old_tree, new_tree, [], add, 0, rows)
+        return len(rows)
+
+    def _kind_restore_vehicle(self, ch):
+        """一键还原：把该载具「本体数据」（单位 blk）还原成底包（client-base）原版初始值。
+
+        只动 aces.vromfs.bin 里的单位 blk（gamedata/units/*/*.blk、gamedata/flightmodels/*.blk），
+        不含经济（char/wpcost.blk）、语言（lang）、目录（unit-catalog.json）。
+        实现 = 从底包读出原版 blk 树整棵写回 self.aces.edited[rel]；逐字段 diff 由
+        /api/pending 的 _diff_section 自动生成（edited vs 当前 client 归档），落地仍走 /api/install。
+        mod 新增载具（底包没有对应 blk）→ 报「无原版可还原」，前端据此把按钮置灰。
+        """
+        unit = str(ch.get("unit") or "").strip()
+        if not unit:
+            raise KeyError("缺少 unit")
+        _kind, rel = self.unit_rel(unit)
+        if not rel:
+            raise KeyError(f"找不到载具 {unit}（tankmodels / ships / flightmodels / humans 都没有）")
+        base = self._base_aces_pkg()
+        if base is None:
+            raise KeyError("底包 aces（%s）不可用，无法还原原版" % W.BASE_ACES.name)
+        orig_rel = base.find(rel) or base.resolve(rel)
+        if not orig_rel:
+            raise KeyError("mod 新增载具，无原版可还原（底包 %s 里没有 %s）"
+                           % (W.BASE_ACES.name, rel))
+        orig = base.load(orig_rel)
+        # 与「当前 client 归档」比，而不是与内存里的 edited 比：还原要覆盖掉所有未安装改动。
+        with self.aces.lock:
+            cur = W.dec(self.aces.raw(rel), self.aces.arch)
+        n = self._tree_diff_count(cur, orig)
+        if n == 0:
+            # 游戏归档里的本体已是原版：没有「待改动」可生成，但仍要清掉内存里可能残留的
+            # 未安装本体改动（用户点还原 = 丢弃该车本体的全部改动，含尚未安装的）。
+            self.aces.edited.pop(rel, None)
+            self.aces._trees.pop(rel, None)
+            return {"restored": False, "count": 0, "blk": rel,
+                    "note": "该载具已是原版，无需还原"}
+        self.aces.put(rel, orig)
+        return {"restored": True, "count": n, "blk": rel}
+
     # ---------------- 挂载自检（防「空挂载」）
     def _slot_mount_weapon(self, slot, skip_blk=None):
         """在该挂点的现有预设里找一个「带 emitter + blk」的完整 Weapon 骨架（深拷贝）。
@@ -8258,8 +8365,59 @@ class Store:
         return True
 
     # ---------------- 挂载行（wpcost）自检 / 旧数据修复
+    def _ammo_node_of_tree(self, tree, depth=0):
+        """已加载的武器树 → 真正的弹药节点（bomb/rocket/torpedo）+ 所属树。
+
+        覆盖的武器树形态（容器引用千奇百怪，逐个实测补全）：
+          * 顶层 bomb / rocket / torpedo（普通炸弹/导弹/火箭/鱼雷）；
+          * bullet[0].rocket（干扰物发射器 countermeasure_*.blk：火箭块嵌在 bullet 子块里）；
+          * container：`container:b=true` + `blk` 引用 → 递归解引用（最多 4 层防环）；
+          * weaponPresets/*.blk：里面是 Weapon{blk,…} 列表 → 取第一个 blk 再递归。
+        解不出返回 (None, tree)。
+        """
+        if not isinstance(tree, dict):
+            return None, tree
+        node = W.rocket_of(tree)
+        if not isinstance(node, dict):
+            node = W.first(tree, "bomb")
+        if not isinstance(node, dict):
+            node = W.first(tree, "torpedo")
+        if isinstance(node, dict):
+            return node, tree
+        # 干扰物/炮：火箭块嵌在 bullet[0..n].rocket
+        for b in W.all_of(tree, "bullet"):
+            if isinstance(b, dict):
+                rn = W.rocket_of(b)
+                if isinstance(rn, dict):
+                    return rn, b
+        if depth < 4:
+            # 容器：按 blk 引用递归
+            if bool(W.gv(tree, "container")):
+                ref = W.gvt(tree, "blk") or ""
+                if ref:
+                    nxt = self.aces.resolve(ref)
+                    if nxt:
+                        try:
+                            return self._ammo_node_of_tree(self.aces.load(nxt), depth + 1)
+                        except Exception:
+                            pass
+            # weaponPresets 预设文件：取第一个 Weapon.blk 再递归
+            for w in W.all_of(tree, "Weapon"):
+                if not isinstance(w, dict):
+                    continue
+                wb = W.gvt(w, "blk") or ""
+                if not wb:
+                    continue
+                nxt = self.aces.resolve(wb)
+                if nxt:
+                    try:
+                        return self._ammo_node_of_tree(self.aces.load(nxt), depth + 1)
+                    except Exception:
+                        continue
+        return None, tree
+
     def _mount_ammo_node(self, rel, depth=0):
-        """武器文件 → 真正的弹药节点（bomb/rocket）+ 所属树。
+        """武器文件路径 → 真正的弹药节点（bomb/rocket/torpedo）+ 所属树。
 
         容器（containers/*.blk，`container:b=true` + `blk` 引用）本身没有 bomb/rocket 块，
         必须按引用递归解出里面的真实弹药；否则 weaponmask/质量/伤害会沿用模板（通常是炸弹）
@@ -8269,20 +8427,7 @@ class Store:
             tree = self.aces.load(rel)
         except Exception:
             return None, None
-        if not isinstance(tree, dict):
-            return None, tree
-        node = W.rocket_of(tree)
-        if not isinstance(node, dict):
-            node = W.first(tree, "bomb")
-        if isinstance(node, dict):
-            return node, tree
-        if depth < 4 and bool(W.gv(tree, "container")):
-            ref = W.gvt(tree, "blk") or ""
-            if ref:
-                nxt = self.aces.resolve(ref)
-                if nxt:
-                    return self._mount_ammo_node(nxt, depth + 1)
-        return None, tree
+        return self._ammo_node_of_tree(tree, depth)
 
     def _weapon_kind_of(self, node):
         """弹药节点 → (weaponmask 类别位, bulletType)。"""
@@ -8294,6 +8439,11 @@ class Store:
         if "guided" in bt and "bomb" in bt:
             return 0x200, bt
         if "bomb" in bt:
+            # 制导炸弹 bulletType 常是 he_bomb/…，但 bomb 块带 guidanceType/guidance；
+            # 游戏里它的 weaponmask=512（guided bomb），不是普通炸弹 8。
+            if isinstance(node, dict) and (
+                    W.gvt(node, "guidanceType") or isinstance(W.first(node, "guidance"), dict)):
+                return 0x200, bt
             return 0x8, bt
         if "rocket" in bt:
             return 0x20, bt
@@ -8538,6 +8688,7 @@ class Store:
         "avionics": "_kind_avionics",
         "cm_kit": "_kind_cm_kit",
         "radar_field": "_kind_radar_field",
+        "restore_vehicle": "_kind_restore_vehicle",
     }
 
     def _kind_radar_field(self, ch):
@@ -10777,16 +10928,12 @@ class Store:
         """
         if not isinstance(tree, dict):
             raise KeyError(f"挂载失败：新武器 {weapon_rel} 不是合法 blk 树，已中止")
-        node = W.rocket_of(tree) if isinstance(tree, dict) else None
-        if not isinstance(node, dict):
-            node = W.first(tree, "bomb") if isinstance(tree, dict) else None
-        atree = tree
-        if not isinstance(node, dict) and isinstance(tree, dict) and bool(W.gv(tree, "container")):
-            # 容器：按 blk 引用递归解出里面的真实弹药（容器自身没有 bomb/rocket）
-            node, atree = self._mount_ammo_node(weapon_rel)
+        # 弹药节点：直接用「已加载的树」解（此刻 weapon_rel 还没 put_new 进归档，不能 load(weapon_rel)），
+        # 覆盖 bomb/rocket/torpedo/bullet[].rocket/container 引用/weaponPresets 预设文件 多种形态。
+        node, atree = self._ammo_node_of_tree(tree)
         if not isinstance(node, dict):
             raise KeyError(
-                f"挂载失败：{weapon_rel} 里解不出弹药节点（bomb/rocket，container 也递归不到），"
+                f"挂载失败：{weapon_rel} 里解不出弹药节点（bomb/rocket/torpedo，container 也递归不到），"
                 "游戏会把它当成空武器 → 已中止，未写入任何改动。")
         # 弹体模型：炸弹/火箭的 3D 资源名在武器根节点 mesh（容器看被引用弹药）
         mesh = (W.gvt(atree, "mesh") or "").strip() if isinstance(atree, dict) else ""
@@ -10904,7 +11051,8 @@ class Store:
         # 源武器的挂载 trigger（导弹 aam / 空地 atgm / 火箭 rockets / 炸弹 bombs …）
         # 容器按它引用的弹药递归。挂载 Weapon 块的 trigger 必须匹配，否则游戏不识别。
         trig = W.weapon_trigger(src_tree, src_rel)
-        if W.weapon_category(src_tree, src_rel) == "container":
+        is_container = W.weapon_category(src_tree, src_rel) == "container"
+        if is_container:
             cref = W.gvt(src_tree, "blk") or ""
             if cref:
                 try:
@@ -10912,6 +11060,13 @@ class Store:
                     trig = W.weapon_trigger(cref_tree, cref)
                 except Exception:
                     pass
+        # 复合挂架（container）一次挂载 = 容器里 N 枚子炸弹/子导弹。
+        # 单体弹药 sub_count=1；容器的子发数读容器 blk 顶层的 bullets（uk_spear_paveway_iv_x2 → 2）。
+        sub_count = 1
+        if is_container:
+            _cb = W.num_plain(W.gv(src_tree, "bullets"))
+            if _cb:
+                sub_count = max(1, int(_cb))
         # ---- b) 挂到机体挂点（在 unit 树的深拷贝上改；全部自检通过才 put）
         urel, _utree = self._unit_tree(unit)   # 找不到机体 blk 就明确报错（别让 load(None) 抛文件错误）
         tree = W.copy.deepcopy(_utree)
@@ -10930,8 +11085,14 @@ class Store:
                 presets = W.all_of(slot, "WeaponPreset")
                 if not presets or not isinstance(presets[0], dict):
                     continue
-                # 模板优先取「当前就装着源弹药的那个预设」（图标/改装件/挂点数量才对得上），
-                # 取不到才退回第一个预设。
+                # 模板优先级：
+                #  1) 已装着源弹药的那个预设（图标/改装件/挂点数量最准）；
+                #  2) 复合挂架（container）→ 本挂点里已挂 container 的预设。挂架的 emitter
+                #     是「挂架发射节点」（EF-2000 的 spear_launcher_002 / pylon_brimstone_002），
+                #     与单体炸弹的 emitter（1000lb_mk_83_002）不是一回事；iconType 也是 ×N 组图标。
+                #     照抄单体炸弹骨架会把挂架摆到炸弹节点上（错位/挂不上）。
+                #  3) trigger 与本弹药一致的预设；
+                #  4) 第一个预设。
                 tmpl = None
                 for pr in presets:
                     if not isinstance(pr, dict):
@@ -10942,6 +11103,32 @@ class Store:
                             break
                     if tmpl is not None:
                         break
+                if tmpl is None and is_container:
+                    tmpl_fallback = None
+                    for pr in presets:
+                        if not isinstance(pr, dict):
+                            continue
+                        for w in W.all_of(pr, "Weapon"):
+                            if not isinstance(w, dict):
+                                continue
+                            wb = (W.gvt(w, "blk") or "").strip()
+                            if not wb or wb == src_blk:
+                                continue
+                            try:
+                                wt = self.aces.load(self.aces.resolve(wb))
+                            except Exception:
+                                continue
+                            if W.weapon_category(wt, wb) != "container":
+                                continue
+                            if tmpl_fallback is None:
+                                tmpl_fallback = pr
+                            if (W.gvt(w, "trigger") or "") == trig:
+                                tmpl = pr
+                                break
+                        if tmpl is not None:
+                            break
+                    if tmpl is None:
+                        tmpl = tmpl_fallback
                 if tmpl is None:
                     # 没找到「就装着源弹药」的预设时，优先挑 trigger 与本弹药一致的预设：
                     # 否则给炸弹「＋弹药」会照抄同挂点第一个 AAM 预设的 iconType
@@ -10981,6 +11168,13 @@ class Store:
                     alt = self._slot_mount_weapon(slot, skip_blk=src_blk)
                     if alt is not None:
                         one = alt
+                if is_container:
+                    # 容器发数由容器 blk 顶层的 bullets 决定；单体炸弹模板会带 bullets=1，
+                    # 必须去掉，否则游戏按 1 发解析挂架（EF-2000 的 ×2/×3 挂架 Weapon 都不带 bullets）。
+                    try:
+                        one.pop(Name.of("bullets"), None)
+                    except Exception:
+                        pass
                 W.set_str(one, "blk", new_rel)
                 W.set_str(one, "trigger", trig)
                 new_preset[Name.of("Weapon")] = [one]
@@ -11151,7 +11345,11 @@ class Store:
                         one_mass = W.num_plain(W.gv(node, "mass")) if isinstance(node, dict) else None
                         one_yield = W.num_plain(W.gv(node, "explosiveMass")) if isinstance(node, dict) else None
                         if one_mass:
-                            W.set_float(ent, "totalBombRocketMass", float(one_mass) * max(1, mount_count))
+                            # 复合挂架（container）一次挂 N 枚子炸弹 → 质量按子发数计
+                            W.set_float(ent, "totalBombRocketMass",
+                                        float(one_mass) * max(1, sub_count))
+                        if is_container:
+                            W.set_int(ent, "totalBombCount", int(max(1, sub_count)))
                         if one_yield:
                             W.set_int(ent, "weaponDamage", int(round(float(one_yield) * 100)))
                         # 新条目也别带改装件门槛；免费行不得带 maxCount/validIfBought
