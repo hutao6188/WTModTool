@@ -1343,6 +1343,9 @@ html.dark .ammo-card:hover{background:var(--color-bg-surface)}
 <script src="/i18n/data-en.js"></script>
 <script src="/i18n/data-ru.js"></script>
 <script src="/i18n/data-ko.js"></script>
+<script src="/i18n/data-wordmap-en.js"></script>
+<script src="/i18n/data-wordmap-ru.js"></script>
+<script src="/i18n/data-wordmap-ko.js"></script>
 <script>
 /* 只加载当前语言的官方数据表（中文→目标语言），避免 4 张表（~7.7MB）全量同步加载拖慢首屏 */
 (function(){
@@ -2128,6 +2131,8 @@ function updateDirtyBadge(){
     else if(kind==='idle') bd.innerHTML='<span class="d">无待写入改动（改一个数值后按钮才会亮）</span>';
     else if(modsOnly) bd.innerHTML=`<span class="d">跨国/自定义副本 ${modsN} 项已写入 Mod/：重启游戏后生效（无需安装）</span>`;
     else bd.innerHTML=`<span class="d">尚未安装的改动 ${N} 项</span>`;
+    // 每轮询都会重写中文 innerHTML，必须立刻翻一遍，否则先显示中文再 30ms 后翻 → 抽风
+    if(window.I18N){ try{ I18N.apply(bd); }catch(e){} }
   }
 }
 /* 「已改 N 项」徽章 = 待改动预览入口（玩家需求：预览本次所有改动 + 单条删除） */
@@ -5634,7 +5639,15 @@ async function poll(){
     if(j.lastInstall){$('#barMsg').textContent='上次安装：'+(j.lastInstall.ok?'成功':'失败')+
       '　'+(j.lastInstall.when||'')+(j.lastInstall.error?('　'+j.lastInstall.error.slice(0,80)):'')}
   }
-  if(j.log&&j.log.length&&dirtyCount()&&!j.busy){$('#barMsg').textContent=j.log.slice(-1)[0]}
+  if(j.log&&j.log.length&&dirtyCount()&&!j.busy){
+    // 各语言界面优先用服务端已翻好的 logLangs（前端不再翻 → 无抽风、无词表漏翻）
+    const _lang=(window.I18N&&I18N.lang)||'zh';
+    const _lg=(j.logLangs&&j.logLangs[_lang]&&j.logLangs[_lang].length)?j.logLangs[_lang]:j.log;
+    $('#barMsg').textContent=_lg.slice(-1)[0];
+  }
+  // 状态栏文字每轮询都会重写（写的是服务端中文），必须**立刻**翻一遍，
+  // 否则会先显示中文、等 MutationObserver 30ms 防抖后再翻成日文 → 状态栏中日抽风。
+  if(window.I18N){ try{ I18N.apply($('#barMsg')); }catch(e){} }
   if(UNITS.length&&j.units&&j.units>UNITS.length){/* 载具数量变化后请重新加载 */}
   if(j.meta&&!j.meta.running&&!window._metaDone){window._metaDone=1;loadUnits()}
   window._status=j;

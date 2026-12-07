@@ -759,8 +759,91 @@ def note(msg):
         pass
 
 
-# ================================================================ 只读数据磁盘缓存 + 同步进度
-#
+# ---- 日志本地化：服务端直接把日志按前端语言翻好再发，前端不必再翻（免去词表漏翻 + 抽风） ----
+_I18N_CACHE = None
+
+
+def _i18n_tables():
+    global _I18N_CACHE
+    if _I18N_CACHE is not None:
+        return _I18N_CACHE
+    try:
+        base = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web", "i18n")
+        zh = json.load(open(os.path.join(base, "zh.json"), encoding="utf-8"))
+        byZh, tpls = {}, {}
+        for lg in ("ja", "en", "ru", "ko"):
+            p = os.path.join(base, lg + ".json")
+            if not os.path.isfile(p):
+                continue
+            d = json.load(open(p, encoding="utf-8"))
+            byZh[lg] = {zh[k]: d[k] for k in zh if k in d and zh[k]}
+            t = []
+            for k in zh:
+                if k.startswith("log.") and k in d and "{t" in zh[k]:
+                    pat = re.sub(r"\\\{t\d+\\\}", "(.+?)", re.escape(zh[k]))
+                    t.append((re.compile("^" + pat + "$"), zh[k], d[k]))
+            t.sort(key=lambda x: -len(x[1]))
+            tpls[lg] = t
+        # 词表：ja 用 data-wordmap.js；en/ru/ko 用 data-wordmap-<lang>.js（若存在）
+        wm_all = {}
+        for lg in ("ja", "en", "ru", "ko"):
+            fn = "data-wordmap.js" if lg == "ja" else "data-wordmap-%s.js" % lg
+            p = os.path.join(base, fn)
+            wm = {}
+            if os.path.isfile(p):
+                txt = open(p, encoding="utf-8").read()
+                wm = json.loads(txt[txt.index("{"):].rstrip().rstrip(";"))
+            wkeys = sorted(wm.keys(), key=len, reverse=True)
+            wpat = re.compile("(" + "|".join(re.escape(w) for w in wkeys) + ")") if wkeys else None
+            wm_all[lg] = (wm, wpat)
+        _I18N_CACHE = (byZh, tpls, wm_all)
+    except Exception:
+        _I18N_CACHE = ({}, {}, {})
+    return _I18N_CACHE
+
+
+def _wm_lang(s, lang):
+    byZh, tpls, wm_all = _i18n_tables()
+    wm, wpat = wm_all.get(lang, ({}, None))
+    if not s or wpat is None:
+        return s
+    return wpat.sub(lambda m: wm.get(m.group(0), m.group(0)), s)
+
+
+def _wm_ja(s):
+    return _wm_lang(s, "ja")
+
+
+def _log_lang(line, lang):
+    """一条中文日志 → 指定语言（模板 + 词表）；失败原样返回。"""
+    if lang == "zh":
+        return line
+    byZh, tpls, wm_all = _i18n_tables()
+    m = re.match(r"^(\d{2}:\d{2}:\d{2}) (.*)$", line)
+    ts, body = (m.group(1), m.group(2)) if m else ("", line)
+    out = None
+    if body in byZh.get(lang, {}):
+        out = byZh[lang][body]
+    else:
+        for r, zt, jt in tpls.get(lang, []):
+            mm = r.match(body)
+            if not mm:
+                continue
+            o = jt
+            for i, c in enumerate(mm.groups()):
+                cc = c
+                if cc and any("\u4e00" <= ch <= "\u9fff" for ch in cc):
+                    cc = _wm_lang(cc, lang)
+                o = o.replace("{t%d}" % (i + 1), cc)
+            out = o
+            break
+    if out is None:
+        out = _wm_lang(body, lang)
+    return (ts + " " if ts else "") + out
+
+
+def _log_ja(line):
+    return _log_lang(line, "ja")
 # 为什么要有这一层（2026-12-05 实测，见 _perf_probe_ammolib.py）：
 #   * /api/ammo-library 冷启动 30.2s，拆开是：
 #       - 归档成员读取（odf 解压）        0.34s
@@ -12954,6 +13037,9 @@ print("WTVERIFY:" + json.dumps(out, ensure_ascii=False))
             "mods": self._safe(self.mods_pending_state, {}),
             "lastInstall": self.last_install,
             "log": MSG[-40:],
+            "logJa": self._safe(lambda: [_log_ja(m) for m in MSG[-40:]], []),
+            "logLangs": self._safe(lambda: {lg: [_log_lang(m, lg) for m in MSG[-40:]]
+                                    for lg in ("ja", "en", "ru", "ko")}, {}),
             # 跨国复制写 vehicles.json 时的目标格式（由游戏 backend/mod_loader.py 白名单决定）
             "modLoader": self._safe(self._cross_mod_probe, {}),
             # 便捷开关：解除「挂载超过权重」限制 / aces 权限自动修复（设置页用）
@@ -13019,7 +13105,7 @@ print("WTVERIFY:" + json.dumps(out, ensure_ascii=False))
         if pkg.key == "lang":
             return "语言表 " + stem
         if "/weapons/" in low:
-            return "武器 " + (N.weapon_cn(stem) or stem)
+            return "兵器 " + (N.weapon_cn(stem) or stem)
         if "/flightmodels/" in low:
             u = by_id.get(stem.lower())
             if u:

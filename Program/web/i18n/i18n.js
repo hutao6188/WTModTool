@@ -118,7 +118,10 @@
     return t[lang] || {};
   })();
   var WORDMAP = global.__I18N_WORDMAP || {};
-  if (lang === 'ja' && notation === 'katakana' && global.__I18N_JA_KATAKANA) {
+  if (lang === 'en' && global.__I18N_WORDMAP_EN) WORDMAP = global.__I18N_WORDMAP_EN;
+  else if (lang === 'ru' && global.__I18N_WORDMAP_RU) WORDMAP = global.__I18N_WORDMAP_RU;
+  else if (lang === 'ko' && global.__I18N_WORDMAP_KO) WORDMAP = global.__I18N_WORDMAP_KO;
+  else if (lang === 'ja' && notation === 'katakana' && global.__I18N_JA_KATAKANA) {
     WORDMAP = Object.assign({}, WORDMAP, global.__I18N_JA_KATAKANA.wordmap || {});
   }
   var wmKeys = Object.keys(WORDMAP).sort(function (a, b) { return b.length - a.length; });
@@ -136,10 +139,22 @@
     if (!s) return cn;
     var hit = OFFICIAL[s];
     if (hit) return hit;
+    // 弹链编号前缀：「4. 30 毫米 阿登 Mk 4 机炮」→ 去掉「4. 」再查
+    var t0 = s.replace(/^\d+\.\s*/, '');
+    if (t0 !== s && OFFICIAL[t0]) return OFFICIAL[t0];
     /* 常见装饰：尾部「 新 / 高级 / 新 高级 / (US)」等，剥掉再查 */
     var t = s.replace(/\s*[(（][^()（）]*[)）]\s*$/, '');
     if (t !== s && OFFICIAL[t]) return OFFICIAL[t] + s.slice(t.length);
     t = s.replace(/\s+(新|高级|新 高级)\s*$/, '');
+    if (t !== s && OFFICIAL[t]) return OFFICIAL[t] + s.slice(t.length);
+    // 型号后缀：「斗士 Mk IIF」「P-51 D-30」这类，官方表只有基名（斗士→Gladiator），剥掉再查
+    // 但基名本身是「I/XI/IX」这种多型号列表时，别再拼后缀（否则 →「Valentine I/XI/IX Mk I」）
+    t = s.replace(/\s+Mk\.?\s*\S+$/i, '');
+    if (t !== s && OFFICIAL[t]) {
+      var bv = OFFICIAL[t];
+      return (bv && bv.indexOf('/') >= 0) ? bv : bv + s.slice(t.length);
+    }
+    t = s.replace(/\s+[A-Za-z]?[\d]+\s*[A-Za-z]?$/i, '');
     if (t !== s && OFFICIAL[t]) return OFFICIAL[t] + s.slice(t.length);
     /* 旗帜/活动名：基名在官方表里时，后缀换成日文（如 海军旗→海軍旗） */
     var suf = ['海军旗', '空军旗', '国旗', '旗'];
@@ -232,6 +247,8 @@
     if (/[·|｜]/.test(out)) {
       out = out.split(/(\s*[·|｜]\s*)/).map(function (p, i) { return i % 2 ? p : transSeg(p); }).join('');
     }
+    // 术语级替换（改装件/传感器/设备/模块名里的中文词）——所有语言通用（en/ru/ko 各自有词表）
+    if (wmRe) out = out.replace(wmRe, function (m) { return WORDMAP[m] || m; });
     if (lang !== 'ja') return out;          // 载具名/术语/等级 正则只做了日文
     // 载具名（最长优先；短名必须独立成词，避免「雷」→いかづち 破坏「雷达」）
     if (nameRe) out = out.replace(nameRe, function (m, off, full) {
@@ -243,8 +260,6 @@
     });
     // 国家 / 军种 / 机型
     if (wordRe) out = out.replace(wordRe, function (m) { return WORDS[m] || m; });
-    // 术语级替换（改装件/传感器/设备/模块名里的中文词）
-    if (wmRe) out = out.replace(wmRe, function (m) { return WORDMAP[m] || m; });
     // 组合 tooltip：组卡 / 载具发布日期
     out = out.replace(/（组：(\d+) 台，点击展开）/g, '（グループ：$1 台、クリックで展開）');
     out = out.replace(/ · 发布 (\d{4}-\d{2}-\d{2})/g, ' · リリース $1');
@@ -272,21 +287,26 @@
   }
 
   function setLang(l) {
-    var real = l;
+    var real = l, notationChanged = false;
     if (l === 'ja-kanji' || l === 'ja-katakana') {
       real = 'ja';
-      try { global.localStorage.setItem('wt_ja_notation', l === 'ja-kanji' ? 'kanji' : 'katakana'); } catch (e) { }
+      var want = l === 'ja-kanji' ? 'kanji' : 'katakana';
+      try {
+        notationChanged = global.localStorage.getItem('wt_ja_notation') !== want;
+        global.localStorage.setItem('wt_ja_notation', want);
+      } catch (e) { }
     }
     if (SUPPORTED.indexOf(real) < 0) return;
     try { global.localStorage.setItem('wt_lang', real); } catch (e) { }
-    if (real === lang) return;
+    // 关键：同是日文界面、只是「传统/现代表记」变了，也必须刷新页面让片假名词表生效
+    if (real === lang && !notationChanged) return;
     try { global.location.reload(); } catch (e) { }
   }
 
   /* ---------------- DOM 翻译 ---------------- */
   function tr(text) {
     if (lang === 'zh' || !text) return null;
-    var s = String(text), lead = s.match(/^\s*/)[0], tail = s.match(/\s*$/)[0];
+    var s = String(text), lead = s.match(/^[\s\u2190-\u21ff\u25a0-\u25ff·※•]*/)[0], tail = s.match(/[\s\u2190-\u21ff\u25a0-\u25ff·※•]*$/)[0];
     var core = s.slice(lead.length, s.length - tail.length);
     if (!core || !HAN.test(core)) return null;
     if (jaSet[core]) return null;              /* 已经是日文译文 → 幂等跳过 */
@@ -389,19 +409,10 @@
     apply(document.body);
     if (typeof MutationObserver === 'function') {
       new MutationObserver(function (muts) {
-        if (lang === 'zh' || !hasTranslation()) return;
-        // 只翻译发生变化的节点，不扫全树：消除「中文→日文」的抽风窗口
         for (var i = 0; i < muts.length; i++) {
           var m = muts[i];
-          if (m.addedNodes && m.addedNodes.length) {
-            for (var j = 0; j < m.addedNodes.length; j++) {
-              var n = m.addedNodes[j];
-              if (n.nodeType === 1) walkText(n);
-              else if (n.nodeType === 3 && n.parentElement) walkText(n.parentElement);
-            }
-          } else if (m.type === 'attributes' && m.target && m.target.nodeType === 1) {
-            walkText(m.target);
-          }
+          if (m.addedNodes && m.addedNodes.length) { schedule(); return; }
+          if (m.type === 'attributes') { schedule(); return; }
         }
       }).observe(document.body, {
         childList: true, subtree: true, attributes: true,
