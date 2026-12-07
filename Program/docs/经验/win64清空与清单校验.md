@@ -64,3 +64,23 @@
 - 被挪进 `warthunder_yupcache\` 的 vromfs 可以挪回来；被清空的 `client/win64/` 需要从备份或官方安装恢复。
 - 恢复后确认 `client-build.json` 的 `resourceBuild.baseAcesSHA256` 等于
   `client-base\…\aces.vromfs.bin` 实际 SHA-256。
+
+## 6. 已修：`install_worker.py::verify()` 补上 pin 校验（2026-12-07）
+
+**BUG**：`verify()` 原来只查 `aces` 单位 blk / `char` wpcost / `modsFingerprint`，**不查 `client-build.json`
+的文件 pin**。所以即使「清单和磁盘对不上」，校验照样 PASS → 装完启动游戏 → 触发 full files check → 清 win64。
+
+**修复**：`verify()` 增加 6 项 pin 校验，任一项与磁盘实际文件 SHA-256 不符即 FAIL：
+
+| pin 字段 | 对应文件 |
+|---|---|
+| `patchedSHA256` | `client/win64/aces.exe` |
+| `guiSHA256` | `client/gui.vromfs.bin` |
+| `gameSHA256` | `client/game.vromfs.bin` |
+| `acesSHA256` | `client/aces.vromfs.bin` |
+| `charSHA256` | `client/char.vromfs.bin` |
+| `langSHA256` | `client/lang.vromfs.bin` |
+
+校验 FAIL 时 `install()` 的 except 会走 `uninstall()` 自动回滚，**不会再带着错清单去启动游戏**。
+
+> 40 台包已按此修复重新打包（692.6 MB / 474 文件，自检通过）。
