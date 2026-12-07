@@ -130,7 +130,9 @@
     try { wmRe = new RegExp('(' + wmKeys.map(escRe).join('|') + ')', 'g'); } catch (e) { wmRe = null; }
   }
   function normName(x) {
-    return String(x || '').replace(/\u00a0/g, ' ').replace(/\t/g, ' ').replace(/\\t/g, ' ')
+    return String(x || '').replace(/[\u200b\u200c\u200d\ufeff]/g, '')
+      .replace(/["'“”‘’「」『』]/g, '')
+      .replace(/\u00a0/g, ' ').replace(/\t/g, ' ').replace(/\\t/g, ' ')
       .replace(/\s+/g, ' ').trim();
   }
   /* 数据名 → 日文（official_ja.json；查不到回退原文）。载具/国家/军种/武器/弹药/改装件/传感器通用。 */
