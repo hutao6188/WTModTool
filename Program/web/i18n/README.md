@@ -376,3 +376,33 @@ ja 模式实测：`科技树→[JA]科技树`、`列表→[JA]列表`、`placeho
 - 组合串：按 `·` / `｜` 分段逐段翻译；军种/机型走 `__I18N_WORDS`；等级 `VIII 级 → ランク 8`（罗马数字转阿拉伯）。
 - `data-wordmap.js`（252 条）：术语 + 设备/层名（自动装弹机→自動装填装置、观瞄设备→照準装置、主动轮→起動輪、灰实心→灰色実体…），覆盖数据名里不在官方整表的组合。
 - 覆盖类别：载具名/国家/军种/等级、武器名、弹药名、改装件名、传感器/设备名（官方表 + 词表双路）。
+
+
+### 8.5 更新日志 17 页（2026-12-09，v3.8.0 起）
+
+**问题**：`renderChangelog()` 直接把 `CHANGELOG_PAGES[i].body` 注入 `#cl_body`，走的是『中文原文 + DOM 翻译』那条路，
+而日志是整段 `innerHTML`、句子又长，`byZh` 精确反查基本命中不了 → 英文/日文/韩文/俄文界面下日志仍是中文。
+
+**做法**：给日志单独一套**成品译文**，不再依赖 DOM 逐句反查。
+
+```
+web/i18n/
+├── data-changelog-en.js   # window.__I18N_CHANGELOG_EN = [17 段 body]
+├── data-changelog-ja.js   # window.__I18N_CHANGELOG_JA = [17 段 body]
+├── data-changelog-ko.js   # window.__I18N_CHANGELOG_KO = [17 段 body]
+└── data-changelog-ru.js   # window.__I18N_CHANGELOG_RU = [17 段 body]
+```
+
+- 与 `CHANGELOG_PAGES` **同序、同 17 页**（v3.8.0 → v1.1.2，新增一版时在最前面插一条）；另各带
+  `window.__I18N_CHANGELOG_DETAIL_XX`（17 项，只有 v3.6.3 那项非 `null`，新增的 v3.7.0 / v3.7.1 / v3.8.0 等都是 `null`），供「详情」二级弹窗使用。
+- 只翻文字，标签与类名原样保留；`<code>` 里的路径/字段名、版本号/日期/BR/数值不翻。
+- 术语直接复用 `data-<lang>.js` 的既有译法（载具/弹药/挂载/穿深/科技树/改装件/备弹/权重…），
+  没有统一译法的少数新句子在生成脚本的 `overrides.json` 里人工定稿。
+- `index.html` 侧：`clPageBody(i)` / `clPageDetail(i)` 按 `I18N.lang` 取值；
+  **中文模式不读这些文件**，其它语言**缺页 / 文件没加载 → 回退中文原文**（绝不空白、不抛错）。
+- 注入区带 `data-i18n-skip="1"`，`i18n.js` 的 `walkText` / 属性翻译会跳过它，
+  避免成品日文再被 `data-wordmap` / 官方表二次替换（韩文助词、英文空格也不会被改坏）。
+
+生成与自检脚本在 `Program/_i18n_changelog_build/`（不在 `web/` 下，`_` 开头也不会被打包/更新）：
+`extract.py` → `gen.py` → `emit.py`，`test_cl.js`（320 项断言）、`lint.py`（占位/空格/标点自检）。
+

@@ -1118,9 +1118,9 @@ def _project_silhouette(verts, indices, axis, res=320, max_tris=None):
     """真正的正投影轮廓：网格三角形栅格化到平面，再用 Moore 邻域追踪外边界。
 
     栅格化保留真实投影形状（含凹陷），Moore 追踪按邻接顺序输出边界链（不炸毛）。
-    axis='top'   → XZ 平面（顶面俯视，投影方向 Y）
-    axis='front' → YZ 平面（正面：从机头向机尾看，投影方向 X）
-    axis='side'  → XY 平面（右视图：x=机头方向, y=向上，投影方向 Z）
+    axis='top'   → XZ 平面（顶面俯视，投影方向 Y）：返回 [[z,x]...]，横=翼展、纵=机长
+    axis='front' → YZ 平面（正面：从机头向机尾看，投影方向 X）：返回 [[z,y]...]
+    axis='side'  → XY 平面（右视图：x=机头方向, y=向上，投影方向 Z）：返回 [[x,y]...]
     返回 [[x,y]...] 轮廓顶点（米）。
 
     —— 2026-12-06 根治「俯视图退化」（Su-27 顶视 7 点 / Su-30SM2 侧视 3 点）：
@@ -1136,8 +1136,12 @@ def _project_silhouette(verts, indices, axis, res=320, max_tris=None):
     if n == 0 or not indices:
         return []
     if axis == "top":
-        px = [verts[i * 3] for i in range(n)]
-        py = [verts[i * 3 + 2] for i in range(n)]
+        # 俯视：横轴 = z（左右/翼展），纵轴 = x（前后/机长）。
+        # 实测 WT 世界坐标：**x = 前后（+x 朝机头）、z = 左右、y = 上下**；
+        # 之前按 px=x / py=z 画，整机躺倒 90°（用户反馈「上下颠倒」）。
+        # 返回 [[z, x]...]，前端直接用 (z, x) 两个分量，不用再换。
+        px = [verts[i * 3 + 2] for i in range(n)]
+        py = [verts[i * 3] for i in range(n)]
     elif axis == "side":
         # 右视图：XY 平面（x=机头方向, y=向上），投影方向 Z
         px = [verts[i * 3] for i in range(n)]
@@ -1277,6 +1281,14 @@ def _simplify(points, eps):
     return [points[0], points[-1]]
 
 
+# 尾焰/燃烧特效节点（投影轮廓时必须剔掉）：
+#   jet_flame / jet_flame1..3  喷气尾焰（实测 F-16A 的 jet_flame 有 1332 个三角面，
+#                              混进投影会让机身轮廓多出火焰形状）
+#   fire1_1..fire1_12 / fire2_*  燃烧特效
+# ⚠️ flare1/2/3 是「热焰弹发射器」挂点节点，**不能**被这条规则误伤——所以只认
+#   jet_flame<数字> 和 fire<数字>_<数字>，不做 fire|flame 的模糊匹配。
+_FX_NODE_RE = re.compile(r"^(jet_flame\d*|fire\d+_\d+)$", re.I)
+
 # 俯视/侧视/正视轮廓的缓存：320 分辨率 + 逐三角形栅格化，单机首次 ~2~4s（大头是网格解码），
 # 同样一台飞机反复打开武器挂载页不该每次都重算；安装/回滚后 server 会调 MESH.clear() 统一失效。
 _GEO_CACHE = collections.OrderedDict()
@@ -1287,7 +1299,7 @@ GEO_CACHE_MAX = 8
 def air_hardpoint_geo(unit, model):
     """飞机正投影轮廓（顶面 + 正面）+ 骨架节点世界坐标（给「挂点标记」用）。
 
-    返回 {outline: [[x,z]...] 顶面轮廓(米), front: [[z,y]...] 正面轮廓(米),
+    返回 {outline: [[z,x]...] 顶面轮廓(米), front: [[z,y]...] 正面轮廓(米),
           side: [[x,y]...] 侧视轮廓(米), nodes: {节点名: [x,y,z]}}。
     轮廓来自网格三角形栅格化后的边界（真正的正投影，非点云包络）。
     只读、不改游戏；骨架里 named 节点（bomb*/rocket*/aim_*/agm_*/mer_*/cannon*_dm…）
@@ -1309,13 +1321,17 @@ def air_hardpoint_geo(unit, model):
     outline = []
     outline_front = []
     outline_side = []
+    # 尾焰/燃烧特效节点：投影轮廓时剔掉（否则机身轮廓会带上火焰形状）。
+    # 用骨架节点名收集，因为 build_mesh 的 skip_bases 比的是 classify_node 的 base（小写）。
+    fx_bases = {str(n).lower() for n in (skel or {}).keys() if _FX_NODE_RE.match(str(n))}
     try:
         body_name = g.dynamic_model(model=model, prefer="")
         if body_name:
             bm = dynmodel.parse(g.resource(body_name))
             bskel, _ = _node_transforms(g, model, "")
             lod = min(1, len(bm["lods"]) - 1)
-            mesh = dynmodel.build_mesh(bm, lod, node_tm=bskel or skel)
+            mesh = dynmodel.build_mesh(bm, lod, node_tm=bskel or skel,
+                                       skip_bases=fx_bases or None)
             verts = mesh["vertices"]
             inds = mesh["indices"]
             # 真正的正投影轮廓（栅格化网格 → 提取边界）：顶面 XZ / 正面 YZ / 侧视 XY

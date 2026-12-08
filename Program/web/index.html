@@ -93,12 +93,12 @@ button.primary:active:not(:disabled){background:var(--color-brand-active)}
 *{box-sizing:border-box}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--txt);font:var(--font-base)/1.55 "Segoe UI Variable Text","Segoe UI","SimSun","宋体",serif;overflow:hidden;display:flex;flex-direction:column}
-html.font-simsun body{font-family:"Segoe UI Variable Text","Segoe UI","SimSun","宋体",serif !important}
-html.font-fangsong body{font-family:"Segoe UI Variable Text","Segoe UI","FangSong","仿宋",serif !important}
-html.font-kaiti body{font-family:"Segoe UI Variable Text","Segoe UI","KaiTi","楷体",serif !important}
-html.font-dengxian body{font-family:"Segoe UI Variable Text","Segoe UI","DengXian","等线",sans-serif !important}
-html.font-stsong body{font-family:"Segoe UI Variable Text","Segoe UI","STSong","华文宋体",serif !important}
-html.font-yahei body{font-family:"Segoe UI Variable Text","Segoe UI","Microsoft YaHei","微软雅黑",sans-serif !important}
+html.font-simsun body,html.font-simsun .pname,html.font-simsun #tree .ti,html.font-simsun .dname,html.font-simsun [class*="-name"]{font-family:"Segoe UI Variable Text","Segoe UI","SimSun","宋体",serif !important}
+html.font-fangsong body,html.font-fangsong .pname,html.font-fangsong #tree .ti,html.font-fangsong .dname,html.font-fangsong [class*="-name"]{font-family:"Segoe UI Variable Text","Segoe UI","FangSong","仿宋",serif !important}
+html.font-kaiti body,html.font-kaiti .pname,html.font-kaiti #tree .ti,html.font-kaiti .dname,html.font-kaiti [class*="-name"]{font-family:"Segoe UI Variable Text","Segoe UI","KaiTi","楷体",serif !important}
+html.font-dengxian body,html.font-dengxian .pname,html.font-dengxian #tree .ti,html.font-dengxian .dname,html.font-dengxian [class*="-name"]{font-family:"Segoe UI Variable Text","Segoe UI","DengXian","等线",sans-serif !important}
+html.font-stsong body,html.font-stsong .pname,html.font-stsong #tree .ti,html.font-stsong .dname,html.font-stsong [class*="-name"]{font-family:"Segoe UI Variable Text","Segoe UI","STSong","华文宋体",serif !important}
+html.font-yahei body,html.font-yahei .pname,html.font-yahei #tree .ti,html.font-yahei .dname,html.font-yahei [class*="-name"]{font-family:"Segoe UI Variable Text","Segoe UI","Microsoft YaHei","微软雅黑",sans-serif !important}
 /* 日文字形：中文模式 body 用 Microsoft YaHei（中文汉字字形），日文模式下必须把日文字体放到前面，
    否则「直/骨/角/図/今/令/点/海」等中日字形不同的汉字会被渲染成简体中文字形。 */
 html.ja body{font-family:"Yu Mincho","Hiragino Mincho ProN","Noto Serif JP","MS Mincho","Yu Gothic UI","Yu Gothic","Meiryo","Noto Sans JP","Hiragino Kaku Gothic ProN","Microsoft YaHei",serif}
@@ -554,6 +554,44 @@ button.sm.danger:hover{background:#fee2e2}
 button.hp-mini{font:inherit;color:inherit;cursor:pointer}
 button.hp-mini:hover{border-color:var(--color-brand-primary)}
 button.hp-mini.empty{border-style:dashed;color:var(--dim);font-weight:700;padding:2px 9px}
+/* ===== 综合图（15 列挂点矩阵）：固定列宽、冻结首列+表头、灰/绿/亮三态格子 ===== */
+.hp-mx-wrap{overflow-y:auto;max-height:62vh;border:1px solid var(--line);border-radius:8px}
+.hp-mx{border-collapse:separate;border-spacing:0;width:100%;table-layout:fixed}
+.hp-mx th,.hp-mx td{border-right:1px solid var(--line);border-bottom:1px solid var(--line);
+  padding:0;height:64px;text-align:center;vertical-align:middle;overflow:visible}
+.hp-mx thead th{position:sticky;top:0;z-index:3;background:var(--color-bg-subtle);font-size:11px;height:26px}
+.hp-mx .hp-mx-corner{position:sticky;left:0;z-index:5;background:var(--color-bg-subtle);font-weight:700}
+.hp-mx .hp-mx-name{position:sticky;left:0;z-index:2;background:var(--card2);font-size:11px;font-weight:600;
+  text-align:left;padding:0 6px;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.hp-mx .hp-mx-slot{font-family:Consolas,monospace;color:var(--dim)}
+.hp-mx .hp-mx-gray{background:var(--color-bg-muted);border-color:var(--line)}
+.hp-mx .hp-mx-cell{position:relative}
+.hp-mx .hp-mx-body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;height:100%}
+.hp-mx .hp-mx-hit{background:var(--color-bg-surface);cursor:pointer}
+.hp-mx .hp-mx-hit:hover{background:var(--color-brand-subtle)}
+.hp-mx .hp-mx-hit img{width:54px;height:39px;object-fit:contain}
+.hp-mx .hp-mx-empty{background:var(--color-status-success-bg);cursor:pointer}
+.hp-mx .hp-mx-empty:hover{filter:brightness(0.95)}
+.hp-mx .hp-mx-empty .hp-mx-plus{font-size:19px;line-height:1;color:var(--color-status-success)}
+.hp-mx .hp-mx-empty .hp-mx-emptytxt{font-size:10px;color:var(--dim)}
+.hp-mx .hp-mx-ops{display:flex;gap:2px}
+.hp-mx .hp-mx-ops .sm{font-size:10px;padding:0 4px;line-height:1.3}
+.hp-mx .hp-mx-exp td{text-align:left;background:var(--color-bg-subtle);padding:6px 10px}
+.hp-exp{display:flex;flex-direction:column;gap:4px}
+.hp-exp-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:2px 0;border-bottom:1px dashed var(--line)}
+.hp-exp-slot{font-family:Consolas,monospace;font-weight:600;min-width:60px;color:var(--dim)}
+.hp-exp-item{display:inline-flex;align-items:center;gap:4px}
+/* 悬停详情卡（fixed，避免被滚动容器裁掉） */
+.hp-card{position:fixed;display:none;z-index:80;max-width:280px;background:var(--color-bg-surface);
+  border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow-2);padding:8px 10px;font-size:12px}
+.hp-card.show{display:block}
+.hp-card-cat{font-size:11px;color:var(--dim);margin-bottom:2px}
+.hp-card-title{font-weight:700;margin-bottom:4px}
+.hp-card-row{display:flex;justify-content:space-between;gap:10px;padding:1px 0}
+.hp-card-row span{color:var(--dim)}
+.hp-card-row b{font-variant-numeric:tabular-nums;font-weight:600}
+.hp-card-blk{margin-top:5px;padding-top:4px;border-top:1px dashed var(--line);color:var(--dim);
+  font-size:10px;word-break:break-all;font-family:Consolas,monospace}
 .changelog h4{margin:12px 0 4px;font-size:13px;color:var(--color-brand-primary);border-left:3px solid var(--color-brand-primary);padding-left:8px}
 .changelog h5{margin:10px 0 4px;font-size:12.5px;font-weight:600;color:var(--color-text-primary)}
 .changelog .announce{margin:8px 0 6px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--color-bg-subtle)}
@@ -608,6 +646,11 @@ button.hp-mini.empty{border-style:dashed;color:var(--dim);font-weight:700;paddin
 .hp-rack-head{display:flex;align-items:center;gap:6px;margin-bottom:4px}
 .hp-child{margin-left:16px;font-size:12px;padding:2px 0 2px 10px;border-left:2px dashed var(--line)}
 .hp-pick{display:flex;gap:8px;align-items:center;padding:3px 0;border-bottom:1px dashed var(--color-border-subtle)}
+/* 「添加挂载」列表里的弹药卡片：图标 + 中文名 + 数量角标（裸 key 画不出图，所以后端给了 customAmmoOptions） */
+.hp-pick button.sm{display:inline-flex;align-items:center;gap:7px;padding:3px 10px 3px 4px;min-height:34px}
+.hp-pick-ico{width:36px;height:26px;object-fit:contain;flex:none;background:var(--color-bg-subtle);border-radius:4px}
+.hp-pick-main{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:420px}
+.hp-pick-cnt{color:var(--dim);font-size:11px;font-variant-numeric:tabular-nums}
 .hp-pick .sm.on{background:var(--color-brand-primary);color:#fff;border-color:var(--color-brand-primary)}
 .chip{background:var(--color-bg-subtle);color:var(--color-text-secondary);border-color:var(--color-border-subtle)}
 .chip.on{background:var(--color-brand-primary);color:#fff;border-color:var(--color-brand-primary)}
@@ -632,7 +675,7 @@ padding:6px 9px;border-radius:8px;background:var(--color-bg-surface);margin:5px 
 @media (max-width:1180px){#v3d-wrap{grid-template-columns:1fr}}
 #v3d{position:relative;height:min(64vh,620px);border:1px solid var(--color-border-default);
   border-radius:12px;overflow:hidden;background:var(--color-bg-subtle)}
-#v3d .view3d-canvas{display:block;width:100%;height:100%;outline:none}
+#v3d .view3d-canvas{display:block;width:100%;height:100%;outline:none;touch-action:none}
 /* 3D 视图控制条：普通文档流里的一条工具条（画布上方）。
    以前是绝对定位盖在画布左上角（.v3d-ov, left/top=10px），在窄容器/圆角 overflow 下会被裁掉一截，
    也容易压住模型；现在放回正常布局，永远不会被裁，也不挡模型。 */
@@ -1366,6 +1409,12 @@ html.dark .ammo-card:hover{background:var(--color-bg-surface)}
 <script src="/i18n/data-wordmap-en.js"></script>
 <script src="/i18n/data-wordmap-ru.js"></script>
 <script src="/i18n/data-wordmap-ko.js"></script>
+<!-- 更新日志译文（与 CHANGELOG_PAGES 同序同 14 页）：中文模式不读；缺文件/缺页由
+     renderChangelog→clPageBody() 回退中文原文，不会空白。 -->
+<script src="/i18n/data-changelog-en.js"></script>
+<script src="/i18n/data-changelog-ja.js"></script>
+<script src="/i18n/data-changelog-ko.js"></script>
+<script src="/i18n/data-changelog-ru.js"></script>
 <script>
 /* 只加载当前语言的官方数据表（中文→目标语言），避免 4 张表（~7.7MB）全量同步加载拖慢首屏 */
 (function(){
@@ -1382,7 +1431,7 @@ html.dark .ammo-card:hover{background:var(--color-bg-surface)}
 </head>
 <body>
 <script>
-window.__WTV='v3.6.9';
+window.__WTV='v3.8.1';
 /* 把 JS 报错直接显示在页面上（排查用，不影响正常使用） */
 (function(){
   function show(msg){
@@ -1407,7 +1456,7 @@ window.__WTV='v3.6.9';
   <!-- ===== 第一行：浏览区（品牌 | 浏览 | 工具 | 声明）===== -->
   <div class="hdr-row hdr-main" role="group" aria-label="顶栏浏览区">
     <div class="hdr-grp">
-      <h1>WT 改模工具 <span class="badge">v3.6.9</span></h1>
+      <h1>WT 改模工具 <span class="badge">v3.8.1</span></h1>
       <span id="st" class="badge warn">连接中…</span>
       <span id="cnt" class="badge"></span>
     </div>
@@ -1528,7 +1577,7 @@ window.__WTV='v3.6.9';
     <h4 id="clDlgTitle">详情</h4>
     <button type="button" class="cld-close" id="clDlgClose" title="关闭（Esc）" aria-label="关闭">✕</button>
   </div>
-  <div class="cld-body"><div class="changelog" id="clDlgBody"></div></div>
+  <div class="cld-body"><div class="changelog" id="clDlgBody" data-i18n-skip="1"></div></div>
 </div>
 <div id="toast"></div>
 <div id="wm-mark" aria-hidden="true">WT 改模工具 · 爱发电-无名氏</div>
@@ -2281,6 +2330,16 @@ function flushPendingEdits(){
       }
       refreshOrigAfterSave();
       clearSaveError();
+      /* 行级提示（后端 r.notes / r.warnings）：例如「权重只写了 catalog、卡片未同步」
+         —— 写入成功但有一半没落地，必须让用户看到，否则又是一个"改了没生效"的错觉。 */
+      try{
+        const notes=[];
+        ((j&&j.results)||[]).forEach(r=>{
+          if(Array.isArray(r.notes)) notes.push(...r.notes);
+          if(Array.isArray(r.warnings)) notes.push(...r.warnings);
+        });
+        if(notes.length) toast('⚠ '+notes.slice(0,3).join('；'),8000,true);
+      }catch(_){}
       await refetchData();   // 关键：让 A/M/AIR 反映刚进内存的新值，重渲染才不会丢改动
       updateDirtyBadge();
       await syncDirtyFromServer();   // B5：用服务端 /api/pending 的字段级条数校准，别本地累加
@@ -2837,11 +2896,35 @@ function ammoItemHtml(it){
   const twinTag=(it.twin&&it.twin.length)
     ?`<span class="tag ok" title="这份弹还有一份字节完全相同的副本：${esc(it.twin.join('、'))}。游戏按各自挂载随机用其中一个，本工具会把改动一起写进两个文件。">含默认副本 · 一起改</span>`
     :'';
+  // 玩家自制武器：给一个「删除」入口（清配方 + 容器文件）
+  const delBtn=(it.category==='mod')
+    ? `<button type="button" class="sm danger" data-cw-del="${esc(it.blk)}" title="删除这件自制武器：清掉配方 + 容器文件（若仍挂在挂点上，需先到挂载页卸掉）">✕ 删除</button>`
+    : '';
   return `<div class="ammo-card" data-ammo-blk="${esc(it.blk)}" title="点击打开编辑 · ${esc(it.stem)}">
     ${icon}<div class="id">${esc(it.name)}</div>
     <div class="tags">${yieldTag}${massTag}${calTag}${btTag}${gtTag}${ext}${twinTag}${mountTag}${bombFlagTags(it)}</div>
     <button type="button" class="sm" data-variant-add="${esc(it.blk)}" title="复制此弹药生成变体（子弹药），改不同过载/动力段/阻力等系数同时测">＋子弹药</button>
+    ${delBtn}
   </div>`;
+}
+
+/* 玩家自制武器：删除（清配方 + 容器文件；已挂载会提示先卸挂载） */
+async function cwDel(blk){
+  const it=findAmmoItem(blk)||{};
+  const m=Number(it.mounted||0);
+  const msg='删除这件自制武器？\n'+(it.name||blk)+'\n\n会清掉：配方 + 容器文件'
+    +(m>0?('\n（它还挂在 '+m+' 个挂点上，删前建议先到「挂载」页卸掉）'):'')
+    +'\n删了就找不回来，确定？';
+  if(!confirm(msg)) return;
+  const j=await post('/api/save',{changes:[{kind:'custom_weapon_remove',rel:blk}]});
+  if(j.ok){
+    const r=(j.results&&j.results[0])||{};
+    toast('已删除 '+(it.name||blk)+(Number(r.mounts)>0?('（仍有 '+r.mounts+' 个挂载未卸，记得去卸）'):''),6000);
+    if(typeof reloadAmmoCatalog==='function') reloadAmmoCatalog();
+    else AMMO_CAT=null;
+  } else {
+    toast('失败：'+esc((j.results&&j.results[0]&&j.results[0].error)||j.error));
+  }
 }
 
 /* 点卡片 → 跳到该弹药的专属修改界面（在 #tabbox 里整页渲染，保存逻辑仍读 #tabbox） */
@@ -2964,6 +3047,12 @@ function bindAmmoCatalog(){
         e.preventDefault(); e.stopPropagation();
         const it=findAmmoItem(va.dataset.variantAdd);
         if(it) addVariantDialog(it);
+        return;
+      }
+      const cw=e.target.closest('button[data-cw-del]');
+      if(cw){
+        e.preventDefault(); e.stopPropagation();
+        cwDel(cw.dataset.cwDel);
         return;
       }
       const card=e.target.closest('.ammo-card');
@@ -5800,8 +5889,8 @@ function layoutFor(country, kind, water){
   }
   if(!cands.length) return null;
   if(kind==='ship' && water && water!=='全部'){
-    // 远洋→ships，近海→boats（对应游戏 page 类型）
-    const want=(water==='近海'||water==='near')?'boats':'ships';
+    // 远洋→ships，绿水（近海）→boats（对应游戏 page 类型）；兼容旧的「近海/near」写法
+    const want=(water==='绿水'||water==='近海'||water==='near')?'boats':'ships';
     const hit=cands.find(([tk])=>tk===want);
     if(hit) return hit[1];
   }
@@ -5846,7 +5935,7 @@ function crossUnitMatches(it){
   const k=crossKindOf(it);
   if(k&&FILTER.kind&&k!==FILTER.kind) return false;
   if(FILTER.kind==='ship'&&FILTER.water&&FILTER.water!=='全部'&&it.page){
-    const want=(FILTER.water==='近海'||FILTER.water==='near')?'boats':'ships';
+    const want=(FILTER.water==='绿水'||FILTER.water==='近海'||FILTER.water==='near')?'boats':'ships';
     if(it.page!==want) return false;
   }
   const q=(FILTER.q||'').toLowerCase();
@@ -6411,6 +6500,20 @@ function updateCrumbs(){
   const bb=$('#btnBackTree'); if(bb) bb.onclick=()=>showTree();
   const br=$('#btnRestoreVehicle'); if(br) br.onclick=restoreVehicle;
 }
+/* 原生 confirm()/alert() 的内容不在 DOM 里，i18n 的 MutationObserver 翻不到 → 显式按 key 取译文。
+   中文（默认语言）时 I18N.t 返回的就是 zh 表原文（{tN} 已按 params 替换），输出与改前逐字一致；
+   i18n 未加载 / 该 key 未收录时回退传入的中文原文（并自己替换 {tN}），不会出现空弹窗。 */
+function trText(key, zhText, params){
+  try{
+    if(window.I18N && I18N.t){
+      const v=I18N.t(key, params);
+      if(v && v!==key) return v;
+    }
+  }catch(_){}
+  let s=String(zhText==null?'':zhText);
+  if(params) Object.keys(params).forEach(k=>{ s=s.split('{'+k+'}').join(String(params[k])); });
+  return s;
+}
 /* 一键还原：把当前载具「本体数据」（单位 blk）还原成底包（client-base）原版初始值。
  * 走 /api/save 的 kind=restore_vehicle（服务端从底包读原版 blk 整棵写回内存 edited），
  * 逐字段 diff 由 /api/pending 的 _diff_section 自动生成，落地仍走「保存并安装到游戏」。 */
@@ -6418,8 +6521,7 @@ async function restoreVehicle(){
   if(!curUnit || !A) return;
   const unit=curUnit;
   if(A.restorable===false){ toast('mod 新增载具，无原版可还原'); return; }
-  if(!confirm('确定把「'+esc(A.name||unit)+'」的本体数据还原为原版初始值？\n'
-      +'还原会覆盖该载具本次会话里所有未安装的本体改动（含本页未提交的输入），生成「待改动」；点「保存并安装到游戏」后才真正落地。')) return;
+  if(!confirm(trText('ui.text.9912','确定把「{t1}」的本体数据还原为原版初始值？\n还原会覆盖该载具本次会话里所有未安装的本体改动（含本页未提交的输入），生成「待改动」；点「保存并安装到游戏」后才真正落地。',{t1:esc(A.name||unit)}))) return;
   let j;
   try{ j=await post('/api/save',{changes:[{kind:'restore_vehicle', unit}]}); }
   catch(e){ toast('还原失败：'+esc((e&&e.message)||e),12000,true); return; }
@@ -6436,7 +6538,9 @@ async function restoreVehicle(){
   await refetchData();               // 让 A/M/AIR 反映原版值（重渲染不会再丢）
   renderTab(); updateCrumbs(); updateDirtyBadge();
   await syncDirtyFromServer();       // 用服务端 /api/pending 的字段级条数校准徽章
-  toast('已生成还原待改动 '+(r&&r.count!=null?r.count:'')+' 项（本体数据 → 原版初始值），点「保存并安装到游戏」落地',9000);
+  /* 条数缺失时按 0 显示：旧版会留一个空位（「已生成还原待改动  项」），
+     非中文界面下 i18n 的 {t1} 模板要求至少 1 个字符，会因此保持中文。 */
+  toast('已生成还原待改动 '+(r&&r.count!=null?r.count:0)+' 项（本体数据 → 原版初始值），点「保存并安装到游戏」落地',9000);
 }
 /* 大块按钮：点一下 → #tabs 只显示该组页签，并自动切到该组第一个页签 */
 $('#tabGroups').onclick=async e=>{
@@ -7036,7 +7140,7 @@ document.addEventListener('click',async e=>{
   const rv=e.target.closest('[data-revert-weapon]');
   if(rv){
     const blk=rv.dataset.revertWeapon;
-    if(!confirm('还原此武器文件到归档原值（丢弃该武器本会话的全部 in-memory 改动，含 _default 副本）？\n\n注意：这里只还原炮/武器文件（weapon.bullets、弹参数等）。wpcost 的「备弹 ammoCount / maxCount」不在武器文件里，不会被它还原——要还原备弹请点备弹旁的「还原备弹」按钮。')) return;
+    if(!confirm(trText('ui.text.9913','还原此武器文件到归档原值（丢弃该武器本会话的全部 in-memory 改动，含 _default 副本）？\n\n注意：这里只还原炮/武器文件（weapon.bullets、弹参数等）。wpcost 的「备弹 ammoCount / maxCount」不在武器文件里，不会被它还原——要还原备弹请点备弹旁的「还原备弹」按钮。'))) return;
     const j=await post('/api/save',{changes:[{kind:'revert_weapon',blk}]});
     if(j.ok){
       const r=(j.results||[])[0]||{};
@@ -7052,7 +7156,7 @@ document.addEventListener('click',async e=>{
   if(ra){
     const mod=ra.dataset.mod||'';
     if(!mod){ toast('缺少弹种定位（modKey）',5000,true); return; }
-    if(!confirm('把该弹种的备弹 ammoCount/maxCount 还原为原版（client 归档原值）？\n\n只动这两个数，不动别的弹种，也不动炮文件；生成待改动，点「保存并安装到游戏」才落地。')) return;
+    if(!confirm(trText('ui.text.9914','把该弹种的备弹 ammoCount/maxCount 还原为原版（client 归档原值）？\n\n只动这两个数，不动别的弹种，也不动炮文件；生成待改动，点「保存并安装到游戏」才落地。'))) return;
     const j=await post('/api/save',{changes:[{kind:'revert_ammo_count',unit:curUnit,mod}]});
     if(j.ok){
       const r=(j.results||[])[0]||{};
@@ -7930,8 +8034,15 @@ async function customWeaponDialog(){
                        &&(!q||(String(w.name)+' '+String(w.blk)).toLowerCase().includes(q)))
                       .sort((a,b)=>String(a.name).localeCompare(String(b.name)));
       box.innerHTML=items.length?items.map(w=>{
-        const label=w.name||w.cnName||String(w.blk||'').split('/').pop().replace(/\.blk$/i,'');
-        return `<button class="sm ${selParent&&selParent.blk===w.blk?'on':''}" data-pick-p="${esc(w.blk)}" title="${esc(w.blk)}" style="text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(label)}</button>`;
+        const stem=String(w.blk||'').split('/').pop().replace(/\.blk$/i,'');
+        const label=w.name||w.cnName||stem;
+        // 多个变体（us_hvar_raf / us_hvar_usaaf / …）的官方中文名都是「HVAR」，
+        // 只显示中文名会变成一长串同名的「HVAR」没法选。带上文件名一起显示。
+        const same=items.filter(x=>(x.name||x.cnName||'')===(w.name||w.cnName||'')).length;
+        return `<button class="sm ${selParent&&selParent.blk===w.blk?'on':''}" data-pick-p="${esc(w.blk)}" title="${esc(w.blk)}" style="text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:flex;align-items:center;gap:6px">
+          <span style="overflow:hidden;text-overflow:ellipsis">${esc(label)}</span>
+          ${same>1?`<span class="hint" style="flex:none;font-size:10px;opacity:.75">${esc(stem)}</span>`:''}
+        </button>`;
       }).join('')
         :'<span class="hint">—</span>';
     });
@@ -8024,7 +8135,7 @@ async function customWeaponDialog(){
       if(v!=='') fields[k]=v;
     });
     if(($('#cw_icon').value||'').trim()) fields.iconType=$('#cw_icon').value.trim();
-    const j=await post('/api/save',{changes:[{kind:'custom_weapon',blk:selParent.blk,newId:id,mode,fields}]});
+    const j=await post('/api/save',{changes:[{kind:'custom_weapon',unit:curUnit,blk:selParent.blk,newId:id,mode,fields}]});
     const r=(j.results||[])[0]||{};
     if(!j.ok||!r.ok){ toast('生成失败：'+esc(r.error||''),9000); return; }
     appliedChanges++;
@@ -9315,6 +9426,24 @@ async function overheatDialog(){
 }
 
 /* ==================================================================== 权重页（分房 BR） */
+/* battleRatingsByMode 是「该载具参加别的模式时」的 BR：飞机打陆战 = army（陆历/陆战全真），
+   打海战 = fleet（海战街机/历史）。它和顶层 battleRatings 是**互相独立**的两套字段：
+   旧版工具只改 battleRatings，还把它强制同步进 battleRatingsByMode，等于陆历权重改不独立。
+   现在 catalog 里真实存在的每个「模式.子模式」都单独出一个输入框（data-br-bym="army.realistic"），
+   留空 = 这一项不修改。 */
+const BR_BYM_LABEL={
+  'army.realistic':'陆历权重 army.realistic',
+  'army.simulator':'陆战全真权重 army.simulator',
+  'fleet.arcade':'海战街机权重 fleet.arcade',
+  'fleet.realistic':'海战历史权重 fleet.realistic',
+};
+/* 顶层 battleRatings 在这个载具上的含义（飞机=空战，舰船=海战，坦克=地面） */
+function brBaseTitle(kind){
+  if(kind==='air'||kind==='helicopter') return '空战权重（battleRatings）';
+  if(kind==='ship') return '海战权重（battleRatings）';
+  if(kind==='tank') return '地面权重（battleRatings）';
+  return '分模式权重（battleRatings）';
+}
 function brHtml(d){
   const br=(d&&d.br)||{};
   if(!br.found){
@@ -9322,12 +9451,23 @@ function brHtml(d){
       <div class="alert">该载具不在 <code>data/unit-catalog.json</code> 里，无法修改分房权重。</div></div>`;
   }
   const b=br.battleRatings||{};
+  const brm=br.battleRatingsByMode||{};
   const inp=(id,f,val,ph)=>`<input id="${id}" data-br="${f}" value="${num(val)}" data-orig="${num(val)}" placeholder="${esc(ph)}">`;
-  const modeKeys=Object.keys(br.battleRatingsByMode||{}).join(' / ')||'（无）';
+  /* battleRatingsByMode：只渲染 catalog 里真实存在的键，每个子字段独立可改 */
+  const bymRows=[];
+  Object.keys(brm).forEach(mode=>{
+    const m=brm[mode];
+    if(!m||typeof m!=='object'||Array.isArray(m)) return;
+    Object.keys(m).forEach(sub=>{
+      const f=mode+'.'+sub, v=num(m[sub]);
+      bymRows.push(`<div><label>${esc(BR_BYM_LABEL[f]||f)}</label>
+        <input data-br-bym="${esc(f)}" value="${v}" data-orig="${v}"
+          placeholder="${esc('留空 = 不修改')}" title="${esc('独立字段：只写你填的值，留空表示这一项不动；不会再被 battleRatings 覆盖。')}"></div>`);
+    });
+  });
   return `<div class="card"><h3>权重（分房 BR） <span class="sub">${esc(d.unit)}</span></h3>
-    <div class="alert info">权重数据在 <code>data/unit-catalog.json</code>（<b>明文 JSON，不走 vromfs 打包</b>）。
-      改动在「保存」时<b>直接写回该 JSON</b>，改前自动备份到 <code>work/_before-br-*</code>；
-      游戏离线版不校验 JSON 哈希，重启游戏即生效。改完点右上角「保存并安装到游戏」。</div>
+    <div class="alert info">权重会同时写两份数据：data/unit-catalog.json（分房匹配 / 收益 / 研发）和 char.vromfs.bin 的 config/wpcost.blk → economicRank*（载具卡片 / 科技树显示），按 round(economicRank / 3 + 1, 1) 互相换算，只写其中一份会出现「右上角是新值、卡片还是旧值」。battleRating 与街机 arcade 是同一个 BR，改一个会自动同步另一个。catalog 改前自动备份到 work/_before-br-*；char 随右上角「保存并安装到游戏」装机生效。</div>
+    <div style="margin-top:10px;font-weight:600;color:var(--acc)">${esc(brBaseTitle(d&&d.kind))}</div>
     <div class="kv">
       <div><label>等级 rank（整数）</label>${inp('br_rank','rank',br.rank,'如 4')}</div>
       <div><label>分房权重 battleRating</label>${inp('br_br','battleRating',br.battleRating,'如 7.0')}</div>
@@ -9335,15 +9475,24 @@ function brHtml(d){
       <div><label>历史 realistic</label>${inp('br_realistic','realistic',b.realistic,'如 6.7')}</div>
       <div><label>全真 simulator</label>${inp('br_simulator','simulator',b.simulator,'如 6.7')}</div>
     </div>
-    <div class="hint">battleRatingsByMode 当前键：${esc(modeKeys)}。若其中存在
-      arcade / realistic / simulator 子字段，会随 battleRatings 一并同步修改。</div>
+    ${bymRows.length?`<div style="margin-top:10px;font-weight:600;color:var(--acc)">陆地 / 舰队权重（battleRatingsByMode）</div>
+    <div class="kv">${bymRows.join('')}</div>`:''}
+    <div class="hint">陆历 / 陆战全真 / 海战权重和上面的 battleRatings 互相独立：只写填了的字段，留空表示这一项不改，不会再随 battleRatings 自动同步。</div>
   </div>`;
 }
 function renderBR(){
   const d=A;
   $('#tabbox').innerHTML=brHtml(d);
-  $$('#tabbox input').forEach(inp=>inp.addEventListener('input',()=>
-    inp.classList.toggle('changed',inp.value!==inp.dataset.orig)));
+  const markChanged=inp=>inp.classList.toggle('changed',inp.value!==inp.dataset.orig);
+  $$('#tabbox input').forEach(inp=>inp.addEventListener('input',()=>markChanged(inp)));
+  /* battleRating 与 arcade 在游戏里是同一个 BR（全库 3490 台 0 例外相等），
+     分别被「分房」和「卡片显示」读取 → 界面里改一个就同步另一个，别让用户填出自相矛盾的值
+     （后端 _write_catalog_br 也会强制统一，这里只是让界面先一致）。 */
+  const brEl=$('#br_br'), acEl=$('#br_arcade');
+  if(brEl&&acEl){
+    brEl.addEventListener('input',()=>{ acEl.value=brEl.value; markChanged(acEl); });
+    acEl.addEventListener('input',()=>{ brEl.value=acEl.value; markChanged(brEl); });
+  }
 }
 
 /* ==================================================================== 电子模块页（勾选子模块 + 设备块注入） */
@@ -10347,13 +10496,15 @@ function airSkinPartsHtml(groups){
   }).join('');
 }
 function airHeadHtml(d){
-  return `<div class="card"><h3>${esc(d.name)} <span class="sub">${esc(d.unit)}</span></h3>
-    <div class="alert info">飞机与坦克不同：<b>装甲是「材质类」</b>（<code>DamageParts</code> 分组名 = 材质，
+  // 只出「飞机名 + unit」标题。原来这里硬编码了「装甲是材质类」的说明，
+  // 而本函数被挂载页 / 弹药页 / 动力页共用 → 那几页顶部都挂着一块装甲说明（用户反馈「多余的说明框」）。
+  // 装甲说明现在只放在 renderAirArmor 的装甲卡片里。
+  return `<div class="card"><h3>${esc(d.name)} <span class="sub">${esc(d.unit)}</span></h3></div>`;
+}
+const AIR_ARMOR_NOTE=`<div class="alert info">飞机与坦克不同：<b>装甲是「材质类」</b>（<code>DamageParts</code> 分组名 = 材质，
       部件只带 <code>hp</code>/伤害倍率）；厚度、等效抗穿、质量在<b>全局材质库</b>
       <code>gamedata/flightmodels/dm/armorclasses.blk</code> 里。<b class="tag bad">改材质 = 全局生效</b>，
-      会影响所有用该材质的飞机。</div>
-  </div>`;
-}
+      会影响所有用该材质的飞机。</div>`;
 function bindAirInputs(){
   $$('#tabbox input').forEach(inp=>inp.addEventListener('input',()=>
     inp.classList.toggle('changed',inp.value!==inp.dataset.orig)));
@@ -10380,7 +10531,7 @@ function renderAirArmor(){
   const skinG=d.armor.groups.filter(g=>g.section!=='armor');
   // 问题 8：服务端给了部件的 in3d/where 才显示「位置 / 3D」两列
   HAS_PART3D=(d.armor.groups||[]).some(g=>(g.parts||[]).some(p=>p && ('in3d' in p)));
-  $('#tabbox').innerHTML=airHeadHtml(d)+`
+  $('#tabbox').innerHTML=airHeadHtml(d)+AIR_ARMOR_NOTE+`
   <div class="card"><h3>装甲区 · DamageParts（防护材质）</h3>
     ${armG.length?airGroupsHtml(armG):'<div class="hint">该机 DamageParts 没有 armor/steel/glass 防护材质组（纯蒙皮机）。</div>'}
   </div>
@@ -10418,6 +10569,162 @@ function rackDragEditorHtml(it){
   </div>`:'';
   return own+refHtml;
 }
+/* ===== 综合图（15 列挂点矩阵，tier 换算偏移）+ 展开视图 + 悬停卡 ===== */
+let HP_META=null;            // 当前单元 tier 元数据：{byCol, byIndex, slots, midline}
+let HP_INFO={};              // blk → _hardpoint_item（图标/中文名/参数）
+
+function hpTierMeta(hs){
+  const slots=(hs||[]).filter(h=>h.kind==='slot');
+  const tiers=slots.map(s=>s.tier).filter(t=>t!=null&&t!==undefined&&!isNaN(+t));
+  if(!tiers.length) return {byCol:{},byIndex:{},slots:[],midline:0};
+  const min=Math.min(...tiers), max=Math.max(...tiers), midline=(min+max)/2;
+  const byCol={}, byIndex={};
+  for(const s of slots){
+    if(s.index!=null) byIndex[s.index]=s;
+    if(s.tier==null) continue;
+    const col=7-Math.round(s.tier-midline);   // 偏移 +7→col0 … -7→col14
+    if(col>=0&&col<15&&!byCol[col]) byCol[col]=s;
+  }
+  return {byCol,byIndex,slots,midline,min,max};
+}
+
+function hpBuildInfo(hs){
+  const m={};
+  const add=it=>{ if(it&&it.blk&&!m[it.blk]) m[it.blk]=it; };
+  for(const h of (hs||[])){
+    if(h.kind!=='slot') continue;
+    (h.items||[]).forEach(add);
+    (h.presets||[]).forEach(p=>(p.items||[]).forEach(add));
+  }
+  return m;
+}
+
+function hpItemName(it, blk){
+  return (it&&(it.cnName||it.name))||wname(blk,blk)||(blk?blk.split('/').pop().replace(/\.blk$/,''):'');
+}
+
+function hpItemIcon(it, blk){
+  return (it&&it.icon)||(blk?blk.split('/').pop().replace(/\.blk$/,''):'');
+}
+
+// 悬停卡：按类别（导弹/火箭 / 炸弹 / 吊舱）显示字段
+function hpItemCardHtml(it, blk, n){
+  if(!it) return '';
+  const name=hpItemName(it,blk);
+  const cat=it.categoryCn||'';
+  const r=it.rocket, b=it.bomb;
+  const row=(k,v)=>(v!=null&&v!=='')?`<div class="hp-card-row"><span>${k}</span><b>${v}</b></div>`:'';
+  const kg=v=>v!=null?num(v)+' kg':'';
+  const mm=v=>v!=null?num(Math.round(v*1000))+' mm':'';
+  const mtr=v=>v!=null?num(v)+' m':'';
+  const km=v=>v!=null?(v>=1000?num(Math.round(v/100)/10)+' km':num(Math.round(v))+' m'):'';
+  const mach=v=>v!=null?num(Math.round(v*100)/100)+' 马赫':'';
+  const rows=[];
+  if(n>1) rows.push(row('数量','×'+n));
+  if(r){
+    if(r.mass!=null) rows.push(row('质量',kg(r.mass)+(r.massEnd!=null?'（燃尽 '+num(r.massEnd)+' kg）':'')));
+    if(r.length!=null||r.caliber!=null) rows.push(row('长度/口径',(r.length!=null?mtr(r.length):'—')+' / '+(r.caliber!=null?mm(r.caliber):'—')));
+    const sp=r.maxSpeed!=null?r.maxSpeed:r.machMax;
+    if(sp!=null) rows.push(row('最大速度',mach(sp)));
+    const rg=r.rangeMax!=null?r.rangeMax:r.maxDistance;
+    if(rg!=null) rows.push(row('射程',km(rg)));
+    if(r.loadFactorMax!=null) rows.push(row('最大过载',num(r.loadFactorMax)+' G'));
+    if(r.explosiveMass!=null||r.warheadMass!=null) rows.push(row('装药',(r.explosiveMass!=null?kg(r.explosiveMass):'—')+(r.warheadMass!=null?'（战斗部 '+kg(r.warheadMass)+'）':'')));
+    if(r.force!=null||r.timeFire!=null) rows.push(row('发动机',(r.force!=null?num(Math.round(r.force))+' N':'—')+' / '+(r.timeFire!=null?num(r.timeFire)+' s':'—')));
+  }else if(b){
+    if(b.mass!=null) rows.push(row('质量',kg(b.mass)));
+    if(b.length!=null||b.caliber!=null) rows.push(row('长度/口径',(b.length!=null?mtr(b.length):'—')+' / '+(b.caliber!=null?mm(b.caliber):'—')));
+    if(b.explosiveMass!=null) rows.push(row('装药',kg(b.explosiveMass)));
+    if(b.warheadMass!=null) rows.push(row('战斗部',kg(b.warheadMass)));
+  }
+  if(it.container){
+    if(it.ownDragCx!=null) rows.push(row('挂架 dragCx',num(it.ownDragCx)));
+    if(it.ref&&it.ref.blk) rows.push(row('引用弹药',wname(it.ref.blk,it.ref.blk)));
+  }
+  return `<div class="hp-card-cat">${esc(cat)}</div>
+    <div class="hp-card-title">${esc(name)}</div>
+    ${rows.join('')}
+    <div class="hp-card-blk">${esc(blk)}</div>`;
+}
+
+// 展开视图：某个预设编组在所有挂点上的明细（按 slot.order 排，空挂点也列出来）
+function hpMatrixExpHtml(preset, meta){
+  const slots=(meta.slots||[]).slice().sort((a,b)=>{
+    const oa=(a.order==null?1e9:a.order), ob=(b.order==null?1e9:b.order);
+    if(oa!==ob) return oa-ob;
+    return (a.index==null?1e9:a.index)-(b.index==null?1e9:b.index);
+  });
+  const assn={};
+  (preset.assignments||[]).forEach(a=>{ if(a&&a.slot!=null) assn[a.slot]=a; });
+  const rows=slots.map(s=>{
+    const a=assn[s.index];
+    const blk=(a&&a.blks&&a.blks[0])||'';
+    const it=blk?HP_INFO[blk]:null;
+    const n=(a&&a.blks&&a.blks.length>1)?a.blks.length:1;
+    if(a&&blk){
+      const icon=hpItemIcon(it,blk);
+      return `<div class="hp-exp-row">
+        <span class="hp-exp-slot">挂点 #${s.index}</span>
+        <span class="hp-exp-item"><img class="hp-ico" src="/api/icon/${encodeURIComponent(icon)}" loading="lazy" alt="" onerror="this.style.visibility='hidden'">${esc(hpItemName(it,blk))}${n>1?' ×'+n:''}</span>
+        <span class="hp-ops">
+          <button class="sm" data-hp-repl="${esc(blk)}" data-slot="${esc(preset.name||'')}" data-kind="preset">替换</button>
+          <button class="sm danger" data-hp-set-ammo="${esc(preset.name||'')}" data-ammo="${esc(blk)}" data-delta="-1" data-slot="${s.index}" data-preset="${esc(a.preset||'')}">删除</button>
+        </span></div>`;
+    }
+    return `<div class="hp-exp-row">
+      <span class="hp-exp-slot">挂点 #${s.index}</span>
+      <span class="hp-exp-item hint">（空）</span>
+      <span class="hp-ops"><button class="sm" data-hp-add-preset="${esc(preset.name||'')}" data-slot="${s.index}">添加</button></span></div>`;
+  }).join('');
+  return `<div class="hp-exp"><div class="hint">展开视图：该预设编组在所有挂点上的挂载（按挂点顺序）</div>${rows}</div>`;
+}
+
+// 综合图矩阵：15 列（+7..-7），行 = 预设编组
+function hpMatrixHtml(m){
+  const hs=m.hardpoints||[];
+  HP_META=hpTierMeta(hs);
+  HP_INFO=hpBuildInfo(hs);
+  const meta=HP_META;
+  const presets=hs.filter(h=>h.kind==='preset').slice().sort((a,b)=>String(a.name||'').localeCompare(String(b.name||'')));
+  if(!meta.slots.length || !presets.length) return '';
+  // 表头
+  const head=['<th class="hp-mx-corner">预设挂载</th>'];
+  for(let c=0;c<15;c++){
+    const s=meta.byCol[c];
+    head.push(s?`<th class="hp-mx-slot" title="挂点 ${s.index} · tier ${s.tier} · order ${s.order}">#${s.index}</th>`
+               :'<th class="hp-mx-gray" title="（空）"></th>');
+  }
+  const headRow=`<tr>${head.join('')}</tr>`;
+  // 数据行
+  const body=presets.map(p=>{
+    const assn={};
+    (p.assignments||[]).forEach(a=>{ if(a&&a.slot!=null) assn[a.slot]=a; });
+    const cells=[];
+    for(let c=0;c<15;c++){
+      const s=meta.byCol[c];
+      if(!s){ cells.push('<td class="hp-mx-gray"></td>'); continue; }
+      const a=assn[s.index];
+      const blk=(a&&a.blks&&a.blks[0])||'';
+      const it=blk?HP_INFO[blk]:null;
+      const n=(a&&a.blks&&a.blks.length>1)?a.blks.length:1;
+      if(a&&blk){
+        const icon=hpItemIcon(it,blk);
+        cells.push(`<td class="hp-mx-cell hp-mx-hit" data-hp-blk="${esc(blk)}" data-hp-n="${n}" data-hp-preset="${esc(p.name||'')}">
+          <div class="hp-mx-body"><img src="/api/icon/${encodeURIComponent(icon)}" loading="lazy" alt="" onerror="this.style.visibility='hidden'">
+            <div class="hp-mx-ops"><button class="sm ghost" data-hp-add-more="${esc(p.name||'')}" data-ammo="${esc(blk)}" data-slot="${s.index ?? ''}" data-preset="${esc(a.preset||'')}" title="再加一枚">＋</button><button class="sm danger" data-hp-set-ammo="${esc(p.name||'')}" data-ammo="${esc(blk)}" data-delta="-1" data-slot="${s.index ?? ''}" data-preset="${esc(a.preset||'')}" title="删一枚">－</button></div></div></td>`);
+      }else{
+        cells.push(`<td class="hp-mx-cell hp-mx-empty" data-hp-add-preset="${esc(p.name||'')}" data-slot="${s.index}" title="挂点 ${s.index}（空，点此添加）">
+          <div class="hp-mx-body"><span class="hp-mx-plus">＋</span><span class="hp-mx-emptytxt">（空）</span></div></td>`);
+      }
+    }
+    const exp=hpMatrixExpHtml(p,meta);
+    return `<tr class="hp-mx-row"><th class="hp-mx-name" data-hp-expand="${esc(p.name||'')}" title="${esc(p.name||'')}">${esc(p.name||'')}</th>${cells.join('')}</tr>
+      <tr class="hp-mx-exp" hidden><td colspan="16">${exp}</td></tr>`;
+  }).join('');
+  return `<div class="hp-mx-wrap"><table class="hp-mx"><thead>${headRow}</thead><tbody>${body}</tbody></table></div>
+    <div id="hp-card" class="hp-card"></div>`;
+}
+
 function hardpointRow(h){
   const items = h.items || [];
   const direct = items.filter(it=>!it.container);
@@ -10519,12 +10826,16 @@ function hardpointsHtml(m,d){
   }).map(hardpointRow).join('');
   return cwCard+`<div class="card"><h3>挂载 · 预设编组 <span class="sub">来源 gamedata/flightmodels/${esc(d.unit)}.blk</span>
       <span class="sp"></span><button class="sm" data-hp-newgroup title="新增一个预设编组（空挂点）">+ 预设编组</button></h3>
-    <div class="alert info"><b>机炮（内置/炮舱）与挂点（外挂）已分开</b>。下面一排格子 = 每个挂点（按游戏挂载界面从左到右排，多了自动换行）；
-      点<b>空挂点「＋」</b>或点<b>已挂的炸弹/导弹/挂架图标</b>即可更换<b>指定位置</b>的挂载；点开格子展开「+ 弹药 / + 挂架 / 修改 / 删除」。</div>
-    <details class="fold"><summary>俯视示意图（可折叠）</summary>
+    <div class="alert info"><b>综合图</b>：列 = 挂点位置（按 tier 偏移 +7~−7，左翼尖→中线→右翼尖，固定 15 列），行 = 预设编组。
+      灰格 = 该机型没有这个位置；绿格 = 空挂点（点它添加）；亮格 = 已挂载（点图标替换，悬停看详情，行首展开看明细）。
+      「+ 预设编组」= 新建一整行空编组。</div>
+    ${hpMatrixHtml(m)}
+    <details class="fold"><summary>俯视 / 正面示意图（可折叠）</summary>
       <div id="hp-map" class="hp-map"></div>
     </details>
-    <div id="hp-list" class="hp-strip">${rows}</div>
+    <details class="fold"><summary>按挂点编辑（高级）</summary>
+      <div id="hp-list" class="hp-strip">${rows}</div>
+    </details>
   </div>`;
 }
 /* ===== 挂点投影（侧视 / 俯视）：矢量绘制 + 轮廓平滑 + 缩放/平移 =====
@@ -10675,10 +10986,10 @@ async function renderHardpointMap(unit,hs){
   const bbOf=pts=>{if(!pts||!pts.length)return null;let a=[1e9,1e9,-1e9,-1e9];
     pts.forEach(([x,y])=>{a[0]=Math.min(a[0],x);a[1]=Math.min(a[1],y);a[2]=Math.max(a[2],x);a[3]=Math.max(a[3],y)});
     return [a[2]-a[0],a[3]-a[1]];};
-  const tb=bbOf(g.outline), sb=bbOf(g.side);
-  // 服务端栅格采样偶尔会丢面（例：f_15a 的侧视只剩机头 4m 一段），这类"残块"画出来就是破碎感：
-  // 侧视水平跨度明显小于俯视（两者都以 x 为长轴）→ 判为数据不足，直接隐藏并给说明。
-  const sideOK = (g.side||[]).length>=12 && !!sb && !!tb && sb[0] >= tb[0]*0.6 && sb[1] >= 0.4;
+  const tb=bbOf(g.outline), fb=bbOf(g.front);
+  // 俯视 outline 是 [[z,x]]（横向 z=翼展、纵向 x=机长），正面 front 是 [[z,y]]（横向 z、纵向 y=高度）。
+  // 栅格采样偶尔丢面 → 判为数据不足时直接隐藏并给说明。
+  const frontOK = (g.front||[]).length>=12 && !!fb && fb[0] > 0.5 && fb[1] > 0.3;
   const topOK = (g.outline||[]).length>=12 && !!tb && tb[0] > 0.5 && tb[1] > 0.5;
   // 单个投影（ax/ay = 坐标字段名）：返回面板 HTML，并把 {k,tx,ty,pins} 存进 HP_VIEWS
   const build=(kind, outline, ax, ay, title, noOutline)=>{
@@ -10690,7 +11001,8 @@ async function renderHardpointMap(unit,hs){
     all.forEach(([a,b])=>{minX=Math.min(minX,a);maxX=Math.max(maxX,a);minY=Math.min(minY,b);maxY=Math.max(maxY,b);});
     const s=Math.min((W-2*pad)/((maxX-minX)||1),(H-2*pad)/((maxY-minY)||1));
     const cx=(minX+maxX)/2, cy=(minY+maxY)/2;
-    const toX=v=>pad+(v-cx)*s+(W-2*pad)/2, toY=v=>pad+(v-cy)*s+(H-2*pad)/2;
+    // 屏幕 y 向下、世界 y 向上；两个视图的纵轴都取反（俯视让机头朝上、正视让 +y 朝上）
+    const toX=v=>pad+(v-cx)*s+(W-2*pad)/2, toY=v=>pad+(cy-v)*s+(H-2*pad)/2;
     const pts=ol.map(([a,b])=>[toX(a),toY(b)]);
     const pins=ms.map((m,i)=>({
       x:toX(m[ax]), y:toY(m[ay]), i,
@@ -10716,20 +11028,20 @@ async function renderHardpointMap(unit,hs){
       </svg></div>`;
   };
   const notes=[];
-  const side = sideOK ? build('side', g.side, 'x','y','右侧（侧视）') : '';
-  if(!side) notes.push('该机侧视 3D 轮廓数据不足（服务端栅格采样丢失），已隐藏侧视');
-  const top = topOK ? build('top', g.outline, 'x','z','顶面（俯视）')
-                    : (ms.length ? build('top', [], 'x','z','顶面（俯视）', true) : '');
+  const front = frontOK ? build('front', g.front, 'z','y','正面（机鼻向后看）') : '';
+  if(!front) notes.push('该机正面 3D 轮廓数据不足（服务端栅格采样丢失），已隐藏正面');
+  const top = topOK ? build('top', g.outline, 'z','x','俯视')
+                    : (ms.length ? build('top', [], 'z','x','俯视', true) : '');
   if(!topOK && ms.length) notes.push('该机俯视轮廓数据不足，只显示挂点位置');
   box.innerHTML=`<div class="hp-map-tools"><b>挂点投影</b>
       <span class="hint">滚轮缩放（以光标为中心）· 拖动平移 · 双击放大 · 点圆点跳到对应预设编组</span>
       <span class="sp"></span><span class="hint">轮廓已平滑（服务端 320×320 栅格正投影）</span>
       ${notes.length?`<span class="hint" style="color:var(--color-status-warning)">⚠ ${esc(notes.join('；'))}</span>`:''}</div>
-    <div class="hp-views${((side?1:0)+(top?1:0))===1?' single':''}">${side}${top}</div>`+(conflict.size
+    <div class="hp-views${((front?1:0)+(top?1:0))===1?' single':''}">${front}${top}</div>`+(conflict.size
     ? `<div class="alert" style="margin-top:8px">⚠ <b>挂点冲突</b>：${[...conflict].map(i=>esc(ms[i].index!=null?('挂点 '+ms[i].index):ms[i].name)).join('、')}
        的弹药过长，会压到相邻挂点（红区）——挂载预设里这些挂点应互斥，只挂其中一个。</div>`
     : `<div class="hint" style="margin-top:6px">无挂点冲突（长弹药未压到相邻挂点）</div>`);
-  ['side','top'].forEach(kind=>{
+  ['front','top'].forEach(kind=>{
     const svg=box.querySelector('.hp-svg[data-proj="'+kind+'"]');
     if(!svg) return;
     hpBindView(kind,svg);
@@ -10845,14 +11157,146 @@ function newHardpointAmmoDialog(slotIndex){
     else toast('失败：'+esc(j.results?.[0]?.error||j.error));
   };
 }
+function presetAddAmmoDialog(presetName, slotIndex){
+  // 预设编组的挂载是三件套：slot(挂点 index) + preset(WeaponPreset 名) + ammo(wpcost 弹药 key)。
+  // 扁平化的 customKeys 丢了 preset→ammo 的对应关系，所以用后端新增的 customPresets。
+  // slotIndex 有值时只列「这个挂点」能挂的弹药（从综合图某个空格子点进来时），
+  // 为空时才列全部挂点（从展开视图/编辑区进来）。
+  const want = (slotIndex == null || slotIndex === '') ? null : String(slotIndex);
+  const rows=[];
+  (M.hardpoints||[]).filter(h=>h.kind==='slot' && (want===null || String(h.index)===want)).forEach(h=>{
+    // 后端给了富信息（icon/cnName/blk），直接拿来画卡片；没有富信息时退回 customPresets 的裸 key。
+    const opts = h.customAmmoOptions || [];
+    if (opts.length) {
+      opts.forEach(o=>{
+        rows.push({slot:h.index, order:h.order, preset:o.preset, ammo:o.ammo, count:o.count,
+                   icon:o.icon, cnName:o.cnName, categoryCn:o.categoryCn, blk:o.blk});
+      });
+    } else {
+      const cp=h.customPresets||{};
+      Object.keys(cp).forEach(pn=>{
+        const ammo=cp[pn]||{};
+        Object.keys(ammo).forEach(ak=>{
+          rows.push({slot:h.index, order:h.order, preset:pn, ammo:ak, count:ammo[ak], icon:'', cnName:'', categoryCn:'', blk:''});
+        });
+      });
+    }
+  });
+  if(!rows.length){ toast('该机的挂点没有可用的弹药清单（custom_presets 为空）'); return; }
+  rows.sort((a,b)=>(a.order==null?1e9:a.order)-(b.order==null?1e9:b.order)||String(a.preset).localeCompare(String(b.preset)));
+  // 标题是拼接句，i18n 的 DOM 扫描会按片段乱翻（日文实测出现「追加追加武装」且「给」没翻），
+  // 所以整句走 I18N.t()，并给 h3 加 data-i18n-skip 防止二次翻译。
+  const _title = (window.I18N && I18N.t)
+      ? ((want !== null)
+          ? I18N.t('ui.text.9960', {t1: presetName, t2: String(want)})
+          : I18N.t('ui.text.9947', {t1: presetName}))
+      : '';
+  const _titleFallback = (want !== null)
+      ? `给「${presetName}」在挂点 #${want} 添加挂载`
+      : `给「${presetName}」添加挂载`;
+  $('#dlg').innerHTML=`<h3 data-i18n-skip="1">${esc(_title || _titleFallback)}</h3>
+    <div class="alert info">${want!==null?('只列出<b>挂点 #'+esc(want)+'</b> 能挂的弹药。'):''}每一行 = 挂点 + 弹药预设 + wpcost 弹药 key 三件套。挂点按物理顺序（左翼尖 → 右翼尖）排列。</div>
+    <div class="toolbar"><input id="pa_q" placeholder="搜索挂点 / 弹药名" style="width:280px"><span class="hint" id="pa_cnt"></span></div>
+    <div id="pa_list" style="max-height:340px;overflow:auto"></div>
+    <div class="foot">${want!==null?`<button class="ghost" id="pa_free" title="从全局弹药库选任意弹药：复制武器文件（_user）并自动给该挂点补 WeaponPreset">从全局弹药库自由挂载…</button><span class="sp"></span>`:''}<button class="ghost" data-close>取消</button><button class="primary" id="pa_go" disabled>添加</button></div>`;
+  $('#dlg').classList.add('open');$('#dlg').classList.add('wide');$('#mask').classList.add('open');
+  let sel=null;
+  const render=()=>{
+    const q=($('#pa_q').value||'').trim().toLowerCase();
+    const shown=[];
+    rows.forEach((r,i)=>{
+      const hay=(String(r.cnName||'')+' '+String(r.preset)+' '+String(r.ammo)+' #'+r.slot).toLowerCase();
+      if(!q||hay.includes(q)) shown.push([i,r]);
+    });
+    const html=shown.map(([i,r])=>{
+      const ico = r.icon ? `<img class="hp-pick-ico" src="/api/icon/${encodeURIComponent(r.icon)}" loading="lazy" alt="" onerror="this.style.visibility='hidden'">` : '';
+      const sub = [('挂点 #'+r.slot), r.preset, r.ammo].filter(Boolean).join(' · ');
+      return `<div class="hp-pick"><button class="sm ${sel===i?'on':''}" data-pa-pick="${i}" title="${esc(r.blk||r.ammo)}">
+        ${ico}<span class="hp-pick-main">${esc(r.cnName||r.preset)}</span>${r.count>1?`<span class="hp-pick-cnt">×${r.count}</span>`:''}
+      </button><span class="hint">${esc(sub)}</span></div>`;
+    }).join('');
+    setHtml('#pa_list', html||'<div class="hint">没有匹配项</div>');
+    setText('#pa_cnt', `共 ${shown.length} / ${rows.length} 条`);
+    $$('#pa_list button[data-pa-pick]').forEach(b=>b.onclick=()=>{
+      sel=+b.dataset.paPick;
+      $$('#pa_list button[data-pa-pick]').forEach(x=>x.classList.toggle('on',x===b));
+      $('#pa_go').disabled=false;
+    });
+  };
+  render();
+  $('#pa_q').oninput=render;
+  // 本挂点允许的清单里没有想要的弹药时，走旧版的「自由挂载」：
+  // 从全局弹药库选任意弹药 → 复制武器文件（_user）→ 自动给该挂点补 WeaponPreset + wpcost custom 条目。
+  const _freeBtn = $('#pa_free');
+  if (_freeBtn) _freeBtn.onclick = () => {
+    const si = (want!=null ? Number(want) : null);
+    closeDlg();
+    newHardpointAmmoDialog(si);
+  };
+  $('#pa_go').onclick=async()=>{
+    if(sel==null){ toast('先选一行'); return; }
+    const r=rows[sel];
+    const j=await post('/api/save',{changes:[{kind:'preset_group_set_ammo',unit:curUnit,name:presetName,
+      slot:r.slot, preset:r.preset, ammo:r.ammo, delta:1}]});
+    closeDlg();
+    if(j.ok){ appliedChanges++; updateDirtyBadge(); toast('已添加 挂点 #'+r.slot+' · '+esc(r.preset)); reloadAirPayload(); }
+    else toast('失败：'+esc(j.results?.[0]?.error||j.error));
+  };
+}
 function bindHardpoints(){
   $$('#tabbox button[data-hp-add]').forEach(btn=>btn.onclick=()=>newHardpointAmmoDialog(+btn.dataset.hpAdd));
   $$('#tabbox button[data-hp-rack]').forEach(btn=>btn.onclick=()=>newRackDialog(+btn.dataset.hpRack));
   $$('#tabbox button[data-hp-add-p]').forEach(btn=>btn.onclick=()=>newHardpointAmmoDialog(null));
   $$('#tabbox button[data-hp-rack-p]').forEach(btn=>btn.onclick=()=>newRackDialog(null));
   $$('#tabbox button[data-rack-set]').forEach(btn=>btn.onclick=()=>rackSetAmmoDialog(btn.dataset.rackSet));
-  $$('#tabbox button[data-hp-newgroup]').forEach(btn=>btn.onclick=()=>{
-    toast('新增预设编组：点任一编组的「+ 弹药」或「+ 挂架」时，工具会自动新建一个空编组并挂载',7000);
+  $$('#tabbox button[data-hp-newgroup]').forEach(btn=>btn.onclick=async()=>{
+    const n=((M.hardpoints||[]).filter(h=>h.kind==='preset').length)+1;
+    const name=prompt('新预设编组名称：', 'preset_'+n);
+    if(!name || !name.trim()) return;
+    const j=await post('/api/save',{changes:[{kind:'preset_group_new',unit:curUnit,name:name.trim()}]});
+    if(j.ok){appliedChanges++;updateDirtyBadge();toast('已新建预设编组 '+esc(name.trim()));reloadAirPayload();}
+    else toast('失败：'+esc(j.results?.[0]?.error||j.error));
+  });
+  // 综合图：点预设名展开/折叠该行的明细
+  $$('#tabbox [data-hp-expand]').forEach(el=>el.onclick=()=>{
+    const tr=el.closest('tr.hp-mx-row');
+    if(!tr) return;
+    const exp=tr.nextElementSibling;
+    if(exp && exp.classList.contains('hp-mx-exp')) exp.hidden=!exp.hidden;
+  });
+  // 综合图：挂载格子悬停卡 + 点击换弹
+  const _hpc=$('#hp-card');
+  if(_hpc){
+    $$('#tabbox .hp-mx-hit').forEach(td=>{
+      td.addEventListener('mouseenter',()=>{
+        const blk=td.dataset.hpBlk, n=Number(td.dataset.hpN)||1;
+        _hpc.innerHTML=hpItemCardHtml(HP_INFO[blk],blk,n);
+        _hpc.classList.add('show');
+        const r=td.getBoundingClientRect();
+        _hpc.style.left=Math.max(4,Math.min(r.right, window.innerWidth-_hpc.offsetWidth-10))+'px';
+        _hpc.style.top=(r.bottom+6)+'px';
+      });
+      td.addEventListener('mouseleave',()=>_hpc.classList.remove('show'));
+      td.addEventListener('click',()=>{ const blk=td.dataset.hpBlk; if(blk) replaceAmmoDialog(blk, td.dataset.hpPreset||'', 'preset'); });
+    });
+  }
+  // 综合图：删一枚 / 加一枚（preset_group_set_ammo delta ±1）
+  $$('#tabbox button[data-hp-set-ammo]').forEach(btn=>btn.onclick=async e=>{
+    e.preventDefault(); e.stopPropagation();
+    const j=await post('/api/save',{changes:[{kind:'preset_group_set_ammo',unit:curUnit,name:btn.dataset.hpSetAmmo,ammo:btn.dataset.ammo,delta:Number(btn.dataset.delta)||0,slot:btn.dataset.slot,preset:btn.dataset.preset}]});
+    if(j.ok){appliedChanges++;updateDirtyBadge();toast((Number(btn.dataset.delta)>0?'已增加':'已移除')+'弹药',4000);reloadAirPayload();}
+    else toast('失败：'+esc(j.results?.[0]?.error||j.error));
+  });
+  $$('#tabbox button[data-hp-add-more]').forEach(btn=>btn.onclick=async e=>{
+    e.preventDefault(); e.stopPropagation();
+    const j=await post('/api/save',{changes:[{kind:'preset_group_set_ammo',unit:curUnit,name:btn.dataset.hpAddMore,ammo:btn.dataset.ammo,delta:1,slot:btn.dataset.slot,preset:btn.dataset.preset}]});
+    if(j.ok){appliedChanges++;updateDirtyBadge();toast('已增加弹药',4000);reloadAirPayload();}
+    else toast('失败：'+esc(j.results?.[0]?.error||j.error));
+  });
+  // 综合图：空挂点添加（弹弹药库选一个，引用不复制）
+  $$('#tabbox [data-hp-add-preset]').forEach(el=>el.onclick=e=>{
+    e.stopPropagation();
+    presetAddAmmoDialog(el.dataset.hpAddPreset, el.dataset.slot);
   });
   $$('#tabbox button[data-hp-clear]').forEach(btn=>btn.onclick=async()=>{
     const kind=btn.dataset.hpKind;
@@ -11806,8 +12250,22 @@ function collectChanges(){
       return e.value.trim()===''?null:e.value;};
     const rank=v('br_rank'), battleRating=v('br_br'),
           arcade=v('br_arcade'), realistic=v('br_realistic'), simulator=v('br_simulator');
-    if(rank!==null||battleRating!==null||arcade!==null||realistic!==null||simulator!==null){
-      ch.push({kind:'br',unit:curUnit,rank,battleRating,arcade,realistic,simulator});
+    /* battleRatingsByMode（陆历 / 陆战全真 / 海战…）：独立字段，只提交改过的，
+       形如 {army:{realistic:'11.7'}}；留空 = 不修改。后端不再拿 battleRatings 覆盖它们。 */
+    const bym={};
+    $$('#tabbox input[data-br-bym]').forEach(inp=>{
+      if(inp.value===inp.dataset.orig) return;          // 没动
+      const val=inp.value.trim();
+      if(val==='') return;                               // 留空 = 不修改
+      const [mode,sub]=String(inp.dataset.brBym||'').split('.');
+      if(!mode||!sub) return;
+      (bym[mode]=bym[mode]||{})[sub]=val;
+    });
+    const bymAny=Object.keys(bym).length>0;
+    if(rank!==null||battleRating!==null||arcade!==null||realistic!==null||simulator!==null||bymAny){
+      const payload={kind:'br',unit:curUnit,rank,battleRating,arcade,realistic,simulator};
+      if(bymAny) payload.bym=bym;
+      ch.push(payload);
     }
   }
   // ---- 烟雾系统（抛射 / 炮射 / 引擎烟）
@@ -12077,8 +12535,72 @@ $('#btnBackups').onclick=async()=>{
    「上一页 / 下一页」按版本翻页，翻页自动收起详情并回到顶部。
    数据按 新 → 旧 排；正文沿用原来的 .changelog h4 / h5 / ul 结构，详情里的表格用 .cld-body table。 */
 const CHANGELOG_PAGES=[
+  {v:'v3.8.1', body:`
+    <h4>v3.8.1 · 2026-12-09 <span class="tag ok">最新</span></h4>
+    <div class="announce">
+      <p class="announce-t">【更新通告】</p>
+      <p>挂载页与自制武器补丁：修好矩阵 +/− 与展开视图「删除」缺参数（点了报「缺少 slot」）；自由挂载给空空导弹选 emitter 不再落到火箭巢/副油箱；修掉「玩家自定义挂载」免费行带 <code>validIfBought</code> 导致无法出击的根因；新增「删除自制武器」功能。</p>
+    </div>
+    <h5>修复</h5>
+    <ul>
+      <li><b>挂载矩阵「＋/－」报错</b>：点加减只传了预设名和弹药，没传 <code>slot</code>(挂点 index) 与 <code>preset</code>(WeaponPreset 名) → 后端报「缺少 slot」，加减不生效；已补齐 <code>data-slot</code>/<code>data-preset</code>。</li>
+      <li><b>展开视图「删除」报错</b>：同一类漏参，展开明细里的「删除」也没带 <code>data-slot</code>/<code>data-preset</code>，已补齐。</li>
+      <li><b>自由挂载 AAM 落到火箭巢/副油箱</b>：挂点里没有 trigger 匹配的预设时，兜底照抄「第一个预设」的 emitter（火箭巢或副油箱），导致弹药显示错、也打不了；现在按武器类别挑 emitter —— 导弹/炸弹走 pylon/rail/launcher/rack，火箭走 pod，副油箱走 drop_tank，并优先「trigger 一致且 emitter 合适」的模板。</li>
+      <li><b>玩家自定义挂载无法出击</b>：新建预设编组从默认编组 deepcopy 时 <code>maxCount</code> 被剥掉、但 <code>validIfBought</code> 没剥，免费行带着它会按「0 发弹药」判并拒绝出击；已把 <code>validIfBought</code> 加进 <code>_PRESET_STRIP</code>。开机修复也会顺手清掉旧版本造出的这类坏行。</li>
+    </ul>
+    <h5>新增</h5>
+    <ul>
+      <li><b>删除自制武器</b>：「自制」页每张武器卡片新增「✕ 删除」按钮，后端配套新增 <code>custom_weapon_remove</code> 命令：清掉 <code>_custom_weapons.json</code> 配方 + aces 容器文件；若它仍挂在挂点上，会提示先到挂载页卸掉再安装。</li>
+      <li><b><code>hardpoint_set_emitter</code> 命令</b>：可直接修改「某挂点 / 某预设」的 <code>Weapon.emitter</code>，用于修已经挂错节点的弹药。</li>
+    </ul>`},
+  {v:'v3.8.0', body:`
+    <h4>v3.8.0 · 2026-12-09</h4>
+    <div class="announce">
+      <p class="announce-t">【更新通告】</p>
+      <p>挂载页重做：<b>15 列挂点矩阵</b>（行=预设编组、列=挂点，按 tier 对称落位、灰/绿/亮三态）+ 悬停参数卡 + 逐挂点展开视图；<b>预设编组可新建/删除</b>，往里加弹药自动算 weaponmask。顺带修了弹药中文名、示意图方向、重复提示框。</p>
+    </div>
+    <h5>新增（2026-12-09）</h5>
+    <ul>
+      <li><b>挂载综合图</b>：固定 15 列网格，列 = 挂点位置（按 <code>tier</code> 偏移 +7~−7 换算，左翼尖→中线→右翼尖），行 = 预设编组。三种格子：亮色=已挂、绿色=空可挂（点「＋」加）、深灰=该机型没这个挂点。首列和表头冻结，纵向滚动。</li>
+      <li><b>悬停参数卡</b>：鼠标放在图标上显示弹药详情（类别、质量、长度/口径、装药、速度、射程、过载、发动机、blk 路径），数值用官方中文名。</li>
+      <li><b>展开视图</b>：点预设名展开，逐个挂点列出该编组的挂载（按物理顺序，<b>空挂点也列出来</b>），可直接「添加」。 </li>
+      <li><b>预设编组可新建/删除</b>：「＋预设编组」真的新建一个全空编组（同时写 <code>unit blk</code> 的 <code>weapon_presets</code>、<code>weaponPresets/&lt;名&gt;.blk</code>、wpcost 的 <code>weapons/&lt;名&gt;</code>）；编组可删除（默认编组保护）；往格子加/减弹药会自动重算 <code>weaponmask</code>。</li>
+      <li><b>示意图</b>：新增「正面（机鼻向后看）」视图，俯视图坐标轴修正（之前整机躺倒 90°），并剔除尾焰/燃烧特效节点（<code>jet_flame</code>、<code>fire1_*</code>）避免轮廓长出一截火焰。</li>
+    </ul>
+    <h5>修复（2026-12-09）</h5>
+    <ul>
+      <li><b>弹药中文名</b>：挂载条目的中文名以前只对「挂架（container）」生成，普通炸弹/导弹缺失（A-10A 121 个条目里 70 个显示内部 ID）；现在全部用官方武器名表查，452/452 命中。</li>
+      <li><b>重复提示框</b>：挂载格子同时挂了原生 <code>title</code> 和自定义参数卡，鼠标移上去弹两个框；已去掉原生 title。</li>
+      <li><b>装甲说明串页</b>：飞机各页共用的标题函数里硬编码了「装甲是材质类」的说明，导致挂载/弹药/动力页顶部都挂着一块装甲说明；现在只留在装甲页。</li>
+      <li><b>格子尺寸</b>：挂载格子放大一档（109×64），图标 54×39，观看更清楚。</li>
+    </ul>`},
+  {v:'v3.7.1', body:`
+    <h4>v3.7.1 · 2026-12-08</h4>
+    <div class="announce">
+      <p class="announce-t">【更新通告】</p>
+      <p>修「改权重后游戏卡片显示不变」：权重保存现在同时写分房逻辑和卡片显示两份数据。</p>
+    </div>
+    <h5>修复（2026-12-08）</h5>
+    <ul>
+      <li><b>权重显示不同步</b>：分房权重在客户端有两份数据——<code>data/unit-catalog.json</code> 管分房逻辑、<code>char.vromfs.bin</code> 的 <code>economicRank*</code> 管载具卡片/科技树显示。以前只写了前者，导致「右上角分房已变、卡片仍是旧值」。现在保存时同步反算写入 <code>economicRank*</code>（含飞机陆历 <code>economicRankTankHistorical</code> / <code>economicRankTankSimulation</code>、海战 <code>economicRankShip*</code>）。</li>
+      <li><b>battleRating 与 arcade 联动</b>：实测 3490 台载具这两个值恒等，以前分开写会写出自相矛盾的数据；现在写任一，两处同步（都填且冲突时以 battleRating 为准并提示）。</li>
+      <li><b>大小写不敏感匹配</b>：<code>wpcost.blk</code> 的 unit 键大小写与目录不一致时（如 <code>Tiger</code> vs <code>tiger</code>）也能正确定位。</li>
+      <li><b>同步失败可见</b>：找不到 wpcost 条目或该模式字段时不再静默——返回 note 并在保存时提示「只写了逻辑、卡片未同步」。</li>
+    </ul>`},
+  {v:'v3.7.0', body:`
+    <h4>v3.7.0 · 2026-12-08</h4>
+    <div class="announce">
+      <p class="announce-t">【更新通告】</p>
+      <p>飞机的「陆历权重」可独立修改；更新日志支持英/日/韩/俄四语言；40 台安装器补上模型描述符合并。</p>
+    </div>
+    <h5>新增 / 修复（2026-12-08）</h5>
+    <ul>
+      <li><b>陆历权重独立修改</b>：权重页新增「陆地 / 舰队权重（battleRatingsByMode）」独立输入（陆历 army.realistic / 陆战全真 army.simulator / 海战街机·历史 fleet.*），不再被空战权重强制同步。</li>
+      <li><b>更新日志四语言</b>：更新日志全部 14 页翻译成英/日/韩/俄，切语言时跟着切，缺页自动回退中文。</li>
+      <li><b>40 台安装器补全模型描述符</b>：install_worker 新增 dynModelDesc 合并（只补缺失不覆盖），修 vn_20 等模型加载崩溃。</li>
+    </ul>`},
   {v:'v3.6.9', body:`
-    <h4>v3.6.9 · 2026-12-08 <span class="tag ok">最新</span></h4>
+    <h4>v3.6.9 · 2026-12-08</h4>
     <div class="announce">
       <p class="announce-t">【更新通告】</p>
       <p>界面字体可切换（宋体/仿宋/楷体/等线…），修弹药编辑 3 个 BUG，新增「还原备弹」与设备改装件无前置修复。</p>
@@ -12089,6 +12611,7 @@ const CHANGELOG_PAGES=[
       <li><b>弹药编辑修复</b>：改备弹不再误删别的弹种（按 modKey 精确写入）；改回数字能正常保存（data-orig 刷新不再依赖 changed 类）；「还原」入口理顺（↺ 还原=载具本体，弹药用「还原此武器原值」）。</li>
       <li><b>新增「还原备弹」</b>：弹药页备弹旁一键把 ammoCount/maxCount 还原为原版，只动这两个数、不碰别的弹种。</li>
       <li><b>设备改装件无前置</b>：激光测距/夜视等设备改装件漏删 reqModification 导致锁灰装不上，已修。</li>
+      <li><b>绿水（近海）科技树空树修复</b>：水域映射把「绿水」误判成「远洋」导致近海树空白，已修正为「绿水/近海→boats」。</li>
     </ul>`},
   {v:'v3.6.8', body:`
     <h4>v3.6.8 · 2026-12-08</h4>
@@ -12482,6 +13005,33 @@ const CHANGELOG_PAGES=[
 ];
 let CL_PAGE=0;                     // 当前页（0 = 最新版本）
 
+/* 更新日志多语言：正文/详情按当前界面语言取译文（i18n/data-changelog-<lang>.js，与 CHANGELOG_PAGES
+   同序、同 14 页）。中文（默认）直接用原文；某语言缺页 / 文件没加载 → 回退中文原文，
+   绝不空白，也不会因为 window.__I18N_CHANGELOG_* 不存在而抛错。
+   语言在 i18n.js 里定下后切语言是整页 reload，所以此处不需要监听语言变化。 */
+function clLang(){ return (window.I18N&&window.I18N.lang)||'zh'; }
+function clI18nArr(kind){
+  const map={ body:{en:window.__I18N_CHANGELOG_EN,ja:window.__I18N_CHANGELOG_JA,
+                    ko:window.__I18N_CHANGELOG_KO,ru:window.__I18N_CHANGELOG_RU},
+              detail:{en:window.__I18N_CHANGELOG_DETAIL_EN,ja:window.__I18N_CHANGELOG_DETAIL_JA,
+                      ko:window.__I18N_CHANGELOG_DETAIL_KO,ru:window.__I18N_CHANGELOG_DETAIL_RU} }[kind]||{};
+  const a=map[clLang()];
+  return Array.isArray(a)?a:null;
+}
+function clI18nText(zh,kind,i){                 // zh=中文原文；kind=body/detail；i=页码
+  if(clLang()==='zh') return zh||'';
+  const a=clI18nArr(kind), v=a?a[i]:null;
+  return (typeof v==='string'&&v.trim())?v:(zh||'');
+}
+function clPageBody(i){                         // i = 页码（0 起）；页面不存在返回空串
+  const p=CHANGELOG_PAGES[i];
+  return p?clI18nText(p.body,'body',i):'';
+}
+function clPageDetail(i){
+  const p=CHANGELOG_PAGES[i];
+  return (p&&p.detail)?clI18nText(p.detail,'detail',i):'';
+}
+
 /* 详情二级弹窗：盖在更新日志弹窗之上（#clDlg 层级 71 > #dlg 51），关闭后回到原版本页 */
 let CL_DETAIL_RETURN=null;         // 关闭后把焦点还给「详情」按钮
 function clDetailOpen(){
@@ -12491,7 +13041,7 @@ function clDetailOpen(){
   if(!dlg||!mask||!body) return;
   CL_DETAIL_RETURN=document.activeElement;
   $('#clDlgTitle').textContent=p.v+' 详情';
-  body.innerHTML=p.detail;
+  body.innerHTML=clPageDetail(CL_PAGE);               // 按当前语言取详情译文，缺译回退中文
   body.scrollTop=0;                                  // 每次打开从详情顶部看起
   mask.classList.add('open'); dlg.classList.add('open');
   const btn=$('#clDlgClose'); if(btn) btn.focus();
@@ -12518,7 +13068,7 @@ function renderChangelog(){
   const hasDetail=!!p.detail;
   $('#dlg').innerHTML=`<h3>WT 改模工具 · 更新日志
       <span class="badge" id="cl_page" title="按版本翻页：第 ${CL_PAGE+1} 页 / 共 ${n} 页">第 ${CL_PAGE+1} / ${n} 页</span></h3>
-    <div class="changelog" id="cl_body">${p.body}</div>
+    <div class="changelog" id="cl_body" data-i18n-skip="1">${clPageBody(CL_PAGE)}</div>
     ${hasDetail?`<div class="cl-detailbar"><button type="button" class="ghost" id="cl_btn_detail"
       title="另开窗口看这一版的完整技术详情">详情</button></div>`:''}
     <div class="cl-pager">

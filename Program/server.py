@@ -14,7 +14,7 @@
   绝不用游戏的 `work/_bigmod`（别的脚本会把它删掉 → build 中途 FileNotFoundError）。
 * **血泪规则**见 wtlib.py 顶部注释（原地改叶子 / deepcopy 新块 / bullet 是列表 …）。
 """
-import sys, os, re, json, time, threading, traceback, subprocess, gzip, shutil, hashlib, copy, struct
+import sys, os, re, json, time, threading, traceback, subprocess, gzip, shutil, hashlib, copy, struct, math
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, unquote, parse_qs
 from pathlib import Path
@@ -1495,13 +1495,422 @@ def _catalog_br(unit):
     }
 
 
+BRM_MODES = ("army", "fleet")            # battleRatingsByMode 的合法模式（陆战 / 海战）
+BRM_SUBS = ("arcade", "realistic", "simulator")
+BRM_MIN, BRM_MAX = 1.0, 20.0             # BR 合理范围（超出直接拒绝，避免把分房改崩）
+
+# BR 字段 → char.vromfs.bin 里 config/wpcost.blk 的 economicRank* 字段
+# （tools/build_unit_catalog.py 的反向映射；全库 11055 组实测核对 0 不一致）
+# 载具卡片 / 科技树显示读的是这份，不写就会出现「右上角分房是新值、卡片还是旧值」。
+BR_WPC_FIELDS = {
+    "arcade": "economicRankArcade",           # battleRating 与 battleRatings.arcade 联动的那个
+    "realistic": "economicRankHistorical",
+    "simulator": "economicRankSimulation",
+    "army.arcade": "economicRankTankArcade",
+    "army.realistic": "economicRankTankHistorical",
+    "army.simulator": "economicRankTankSimulation",
+    "fleet.arcade": "economicRankShipArcade",
+    "fleet.realistic": "economicRankShipHistorical",
+    "fleet.simulator": "economicRankShipSimulation",
+}
+
+
+def _br_to_economic_rank(br):
+    """BR → economicRank（0..120）。
+
+    换算方向是 economicRank/3+1 再 round(…,1)，所以**不能**用 (BR-1)*3 反算
+    （10.7 → 29.1 落在 29/30 边界上会算歪）。这里在 0..120 里整段反查，
+    取使 round(r/3+1, 1) 最接近目标 BR 的那个整数（等距取小）。
+
+    可表示的 BR 是 {1.0, 1.3, 1.7, 2.0, 2.3, …}（每 rank 0.333 一挡，不是每个 0.1 都有解）。
+    游戏里真实存在的 BR 全部来自某个 rank：实测 rank 0~120 往返 100% 一致、
+    catalog 里 43 个不同 BR 值也 100% 精确往返。用户手填的不在序列里的值
+    （如 8.15）会落到最接近的可表示值，卡片按那个值显示。
+    """
+    v = float(br)
+    if math.isnan(v) or math.isinf(v):
+        raise ValueError("BR 不是有效数值：%r" % (br,))
+    best_r, best_d = 0, None
+    for r in range(0, 121):
+        d = abs(round(r / 3 + 1, 1) - v)
+        if best_d is None or d < best_d - 1e-12:
+            best_r, best_d = r, d
+    return best_r
+
+
+def _wpcost_unit_node(tree, unit, key_hint=None):
+    """在 wpcost 树里**大小写不敏感**地找 unit 节点，返回 (节点, 实际键)。
+
+    必须这么找：`W.first()` 是精确匹配，而 wpcost 里有 `ussr_t_34E` /
+    `uk_challenger_II_…` 这种大小写混合的键，直接用 unit id 查会 miss。
+    """
+    node, key = None, None
+    if key_hint:
+        n = W.first(tree, key_hint)
+        if isinstance(n, dict):
+            node, key = n, str(key_hint)
+    if not isinstance(node, dict):
+        low = str(unit).lower()
+        for k in (tree.keys() if isinstance(tree, dict) else []):
+            if str(k).lower() == low:
+                v = tree[k]
+                node = v[0] if isinstance(v, (list, tuple)) and v else v
+                key = str(k)
+                break
+    return node, key
+
+
+def _write_wpcost_br(char, unit, br_updates, key_hint=None):
+    """把 BR 写进 char.vromfs.bin → config/wpcost.blk 的 economicRank*
+    （载具卡片 / 科技树显示用的是这份数据）。
+
+    * br_updates = {catalog 字段: 目标 BR}，例如 {"arcade": 11.7, "army.realistic": 10.7}
+    * 只写**真正改过**、且 wpcost 里**已存在**的字段；不新建叶子
+      （坦克没有 economicRankTankArcade，凭空新建可能让游戏换一套分房规则）
+    * wpcost 里找不到该 unit（大小写不敏感查找）→ 不抛错，返回 note：
+      「只写了 catalog，卡片未同步」——catalog 已落盘，不能因此把整条改动判失败
+    """
+    try:
+        wc = char.load(W.WPC)
+    except Exception as e:
+        return {"ok": False, "note": "读取 wpcost 失败，只写了 catalog（卡片显示未同步）：%s" % e}
+    node, key = _wpcost_unit_node(wc, unit, key_hint)
+    if not isinstance(node, dict):
+        return {"ok": False,
+                "note": "wpcost 里没有该载具，只写了 catalog（卡片/科技树显示未同步）"}
+    wrote, skipped, pairs = [], [], []
+    for cat_field, br in (br_updates or {}).items():
+        wf = BR_WPC_FIELDS.get(str(cat_field))
+        if wf is None:
+            skipped.append(str(cat_field))
+            continue
+        if W.gv(node, wf) is None:
+            skipped.append(wf)                 # 该载具没有这个模式字段 → 跳过，不新建
+            continue
+        pairs.append((wf, _br_to_economic_rank(br)))
+    # 先算完再改：反算抛错（NaN 等）时一个字段都没动，不会留下「改了一半还没登记」的树
+    for wf, rank in pairs:
+        W.set_int(node, wf, rank)
+        wrote.append("%s=%s→BR %s" % (wf, rank, _fmt(round(rank / 3 + 1, 1))))
+    if wrote:
+        char.put(W.WPC, wc)
+    out = {"ok": bool(wrote), "unitKey": key, "wrote": wrote}
+    if skipped:
+        out["skipped"] = skipped
+        out["note"] = "wpcost 里没有这些字段，已跳过（不新建）：%s" % " / ".join(skipped)
+    return out
+
+
+# ================================================================ 挂载预设编组（wpcost/weapons）
+# 预设编组就是 wpcost 里的普通节点（**不需要动飞机 blk**）：
+#   wpcost/<unit>/weapons/<编组名> = {
+#       image               = !#ui/gameuiskin#pilons.avif     （Str，卡片图标）
+#       hasCountermeasures  = true                            （Bool，沿用该机默认编组）
+#       mass_per_sec        = Float(28.28)                    （沿用该机默认编组）
+#       weaponmask          = Int(10)                         （见下面的规则）
+#       sum_weapons { <弹药key> = Int(数量) … }
+#   }
+# weaponmask 规则（实测全库 903 台 / 10265 个编组，100% 成立）：
+#   编组 mask = OR(该编组 sum_weapons 里每种弹药的 weaponmask) | 机型固定位
+#   机型固定位 = 该机**所有预设编组** weaponmask 的 AND（固定的机炮/内置挂架位）
+#   —— 注意不能用「默认编组的 mask」：MiG-23 默认编组是 130，但它的火箭/炸弹编组只要 2 位，
+#      全库用默认编组当固定位会有 2360/10265 个编组对不上；用 AND 是 0 个对不上。
+# 同层里 isWeaponForCustomSlot=true 的条目是「可挂弹药」（自带单 bit mask），不是编组；
+# custom_presets 是自定义挂点槽位，也不是编组。
+PRESET_IMAGE = "!#ui/gameuiskin#pilons.avif"
+_PRESET_NAME_RE = re.compile(r"^[A-Za-z0-9_.\-]{1,80}$")
+# 从默认编组 deepcopy 出来时要剥掉的「具体挂载」字段（新编组是空挂载，不该继承统计值）
+_PRESET_STRIP = ("weaponDamage", "totalBombCount", "totalBombRocketMass", "totalNapalmBombMass",
+                 "reqModification", "value", "maxCount", "validIfBought", "aamGuidanceType",
+                 "isWeaponForCustomSlot")
+
+
+def _preset_weapons(node):
+    """wpcost/<unit>/weapons 节点（不是的话返回 None）。"""
+    ws = W.first(node, "weapons") if isinstance(node, dict) else None
+    return ws if isinstance(ws, dict) else None
+
+
+def _preset_is_group(ws, name):
+    """weapons 下的某个条目是不是「预设编组」：不是可挂弹药、也不是 custom_presets。"""
+    if not isinstance(ws, dict) or not name:
+        return False
+    n = W.first(ws, name)
+    if not isinstance(n, dict):
+        return False
+    if str(name).lower() == "custom_presets":
+        return False
+    if bool(W.gv(n, "isWeaponForCustomSlot")):
+        return False          # 这是「可挂弹药」条目
+    return True
+
+
+def _preset_groups(ws):
+    """该机所有预设编组名（不含弹药条目 / custom_presets）。"""
+    return [str(k) for k in (ws.keys() if isinstance(ws, dict) else [])
+            if _preset_is_group(ws, str(k))]
+
+
+def _preset_ammo_masks(ws):
+    """{弹药key: 单 bit weaponmask}，只含 isWeaponForCustomSlot=true 的条目。"""
+    out = {}
+    for k in (ws.keys() if isinstance(ws, dict) else []):
+        n = W.first(ws, str(k))
+        if isinstance(n, dict) and bool(W.gv(n, "isWeaponForCustomSlot")):
+            m = W.gv(n, "weaponmask")
+            if m is not None:
+                try:
+                    out[str(k)] = int(m)
+                except Exception:
+                    pass
+    return out
+
+
+def _ammo_key_from_blk(path):
+    """武器 blk 路径 → wpcost 弹药 key（`<父目录小写>_<文件名小写>`）。
+
+    前端综合图 / 展开视图的 ＋/－ 传的是 blk（gamedata/weapons/rocketguns/xxx.blk），
+    后端 wpcost 的弹药 key 是 rocketguns_xxx —— 这里做一次换算，两边都能用。
+    """
+    p = str(path or "").replace("\\", "/").strip().lower()
+    if not p:
+        return ""
+    parts = [x for x in p.split("/") if x]
+    if len(parts) < 2 or not parts[-1].endswith(".blk"):
+        return ""
+    return parts[-2] + "_" + parts[-1][:-4]
+
+
+def _preset_default_group(ws, unit):
+    """找「机型默认编组」名（只用来当*新建模板*和*删保护*，不用于算 mask）。
+
+    顺序：① `<unit>_default` ② 唯一的 `*_default` ③ mask 最小的 `*_default`
+          （a_10c 有 4 个 *_default，真正的默认编组 mask 最小）④ mask 最小的编组。
+    """
+    names = _preset_groups(ws)
+    if not names:
+        return None
+    low = str(unit or "").lower()
+    for n in names:
+        if n.lower() == low + "_default":
+            return n
+    defs = [n for n in names if n.lower().endswith("_default")]
+    if len(defs) == 1:
+        return defs[0]
+    pool = defs or names
+    def mask_of(n):
+        m = W.gv(W.first(ws, n), "weaponmask")
+        return int(m) if m is not None else 1 << 30
+    return sorted(pool, key=mask_of)[0]
+
+
+def _preset_base_mask(ws, unit=None, exclude=None):
+    """机型**固定位** = 所有预设编组 weaponmask 的 AND。
+
+    实测依据（全库 903 台 / 10265 个编组）：`mask == OR(自身 sum 弹药 mask) | AND(全部编组)`
+    **100% 成立**；而用「默认编组的 mask」当固定位有 2360 个不一致
+    （例：MiG-23 默认编组 mask=130，但它的火箭/炸弹编组只要 2 位；
+    `nt_a_6e_tram` 默认 648，AND 是 0）。所以固定位必须用 AND，不能用默认编组。
+
+    exclude：正在改的那个编组要排除（它自己的新 mask 还没定，不能拿旧值参与）。
+    """
+    base = None
+    others = [g for g in _preset_groups(ws) if not (exclude and g == exclude)]
+    for g in others:
+        m = W.gv(W.first(ws, g), "weaponmask")
+        if m is None:
+            continue
+        base = int(m) if base is None else (base & int(m))
+    if base is None:
+        # 没有「其它编组」可参考（只有它自己 / 没有任何编组）→ 退化用全部编组的 AND
+        for g in _preset_groups(ws):
+            m = W.gv(W.first(ws, g), "weaponmask")
+            if m is None:
+                continue
+            base = int(m) if base is None else (base & int(m))
+    return base or 0
+
+
+def _preset_sum_weapons_template(ws, exclude=None):
+    """找一个真实的 sum_weapons 节点当模板（新块必须 deepcopy 真节点：裸 {} 会被
+    序列化器静默丢弃 —— 已用 W.roundtrip_diffs 实测复现/规避）。"""
+    for g in _preset_groups(ws):
+        if exclude and g == exclude:
+            continue
+        sw = W.first(W.first(ws, g), "sum_weapons")
+        if isinstance(sw, dict):
+            return sw
+    return None
+
+
+def _preset_new_sum_weapons(ws, exclude=None):
+    """新建一个**空** sum_weapons（deepcopy 真实节点后清空；没有模板时返回 None）。"""
+    tpl = _preset_sum_weapons_template(ws, exclude)
+    if tpl is None:
+        return None
+    sw = copy.deepcopy(tpl)
+    for k in [k for k in sw.keys()]:
+        sw.pop(Name.of(str(k)), None)
+    return sw
+
+
+def _preset_mask_of(ws, name, ammo_masks, base):
+    """按 sum_weapons 里剩余弹药重算 mask = OR(剩余弹药 mask) | 基础位。"""
+    node = W.first(ws, name)
+    sw = W.first(node, "sum_weapons") if isinstance(node, dict) else None
+    mask = base
+    if isinstance(sw, dict):
+        for k in sw.keys():
+            mask |= ammo_masks.get(str(k), 0)
+    return mask
+
+
+def _preset_validate_name(ws, name):
+    """新编组名校验：格式合法 + 不与已有条目重名（含弹药 / custom_presets / 大小写变体）。"""
+    name = str(name or "").strip()
+    if not name:
+        raise KeyError("缺少编组名")
+    if not _PRESET_NAME_RE.match(name):
+        raise ValueError("编组名只能含字母/数字/下划线/点/连字符，且不超过 80 字符：%s" % name)
+    low = name.lower()
+    if low == "custom_presets":
+        raise KeyError("custom_presets 是自定义挂点槽位，不能当编组名")
+    if low.endswith("_default"):
+        raise KeyError("编组名不能以 _default 结尾（和机型默认编组混淆，且删保护会认错）：%s" % name)
+    for k in (ws.keys() if isinstance(ws, dict) else []):
+        if str(k).lower() == low:
+            raise KeyError("weapons 里已有同名条目（弹药或编组），不能覆盖：%s" % name)
+    return name
+
+
+# ---------------------------------------------------------------- 预设编组的「主定义」在飞机 blk
+# 实测 A-10A：
+#   gamedata/flightmodels/<unit>.blk → weapon_presets { preset { name, blk } … }（21 条）
+#   blk 字段名是 gamedata/flightModels/weaponPresets/<name>.blk（**F/P 大写**，归档成员本身是小写）
+#   预设文件内容：空编组 = 0 键（同 empty.blk）；有挂载 = 多个 Weapon { slot=Int, preset=Str }
+#     slot = WeaponSlots/WeaponSlot[index] 的 index，preset = 该挂点下的 WeaponPreset[name]
+#   wpcost 的 weapons/<name> 只是经济/统计（见上一节）。少了 blk 这两处，游戏里根本看不到新编组。
+PRESET_BLK_PREFIX = "gamedata/flightModels/weaponPresets/"   # 照抄原厂 preset 条目里的大小写
+_PRESET_EMPTY_REL = "gamedata/flightmodels/weaponpresets/empty.blk"
+
+
+def _preset_blk_dir(utree):
+    """该机 preset 条目里 blk 的目录前缀（大小写照抄原厂）；拿不到再用常量。"""
+    for p in W.all_of(W.first(utree, "weapon_presets"), "preset"):
+        b = W.gvt(p, "blk") or ""
+        if "/" in b:
+            return b.rsplit("/", 1)[0] + "/"
+    return PRESET_BLK_PREFIX
+
+
+def _preset_entries(utree):
+    """blk weapon_presets 下的 preset 节点列表。"""
+    return [p for p in W.all_of(W.first(utree, "weapon_presets"), "preset") if isinstance(p, dict)]
+
+
+def _preset_entry_by_name(utree, name):
+    for p in _preset_entries(utree):
+        if str(W.gvt(p, "name") or "") == str(name):
+            return p
+    return None
+
+
+def _preset_weapon_template(aces, utree):
+    """找一个真实的 `Weapon{slot,preset}` 节点当模板（新块必须 deepcopy 真节点）。"""
+    order = []
+    for p in _preset_entries(utree):
+        b = W.gvt(p, "blk") or ""
+        if b:
+            order.append(b)                      # 条目里写的路径
+            order.append(_preset_blk_dir(utree) + (W.gvt(p, "name") or "") + ".blk")
+    seen = set()
+    for rel in order:
+        low = rel.lower()
+        if not rel or low in seen:
+            continue
+        seen.add(low)
+        try:
+            t = aces.load(rel)
+        except Exception:
+            continue
+        ws = W.all_of(t, "Weapon")
+        if ws and isinstance(ws[0], dict):
+            return ws[0]
+    for p in aces.paths():                       # 退化：随便一个 weaponpresets 文件里的 Weapon
+        low = p.lower()
+        if "/weaponpresets/" not in low or not low.endswith(".blk"):
+            continue
+        try:
+            t = aces.load(p)
+        except Exception:
+            continue
+        ws = W.all_of(t, "Weapon")
+        if ws and isinstance(ws[0], dict):
+            return ws[0]
+    return None
+
+
+def _preset_new_weapon(template, slot, preset):
+    """deepcopy 一个真实 Weapon 后只留 slot/preset 两个字段。"""
+    node = copy.deepcopy(template)
+    for k in [k for k in node.keys()]:
+        if str(k) not in ("slot", "preset"):
+            node.pop(Name.of(str(k)), None)
+    W.set_int(node, "slot", int(slot))
+    W.set_str(node, "preset", str(preset))
+    return node
+
+
+def _preset_weapon_match(node, slot, preset):
+    return (W.num_plain(W.gv(node, "slot")), str(W.gvt(node, "preset") or "")) == (int(slot), str(preset))
+
+
+def _preset_empty_tree(aces, utree):
+    """空预设文件的树：deepcopy 真实的 empty.blk（裸 {} 连序列化都过不了：
+    serialize_fat 会 AttributeError: 'dict' object has no attribute 'names'）。"""
+    cands = [_preset_blk_dir(utree) + "empty.blk", _PRESET_EMPTY_REL]
+    for rel in cands:
+        try:
+            return copy.deepcopy(aces.load(rel))
+        except Exception:
+            continue
+    raise KeyError("找不到 weaponPresets/empty.blk，无法新建空预设文件")
+
+
+def _preset_slot_valid(utree, slot, preset):
+    """(slot, preset) 是否是该机 WeaponSlots 里的合法组合。
+
+    WeaponSlots 不存在的旧机型返回 True（不做校验）；存在但查不到 → False。
+    """
+    slots = W.all_of(W.first(utree, "WeaponSlots"), "WeaponSlot")
+    if not slots:
+        return True
+    for s in slots:
+        if not isinstance(s, dict):
+            continue
+        if W.num_plain(W.gv(s, "index")) != int(slot):
+            continue
+        for wp in W.all_of(s, "WeaponPreset"):
+            if isinstance(wp, dict) and str(W.gvt(wp, "name") or "") == str(preset):
+                return True
+        return False
+    return False
+
+
 def _write_catalog_br(unit, fields):
     """直接改 data/unit-catalog.json 里该 unit 的 BR 字段（明文 JSON，不走 vromfs）。
 
     * 改前备份到 work/_before-br-<时间戳>/unit-catalog.json
-    * 只改 rank / battleRating / battleRatings{arcade,realistic,simulator}，
-      battleRatingsByMode 里若有对应子字段（army/fleet 的 arcade/realistic/simulator）一并同步
+    * 写 rank / battleRating / battleRatings{arcade,realistic,simulator}
+      —— battleRating 与 battleRatings.arcade 在游戏里是同一个 BR（全库 0 例外相等），
+      写任一个都会把另一个联动成同值（各自被「分房」和「卡片显示」两处读取）
+    * 另写 battleRatingsByMode.<mode>.<sub>：fields["bym"] = {模式: {子模式: 值}}，
+      例如 {"army": {"realistic": 11.7}}（陆历 = army.realistic、陆战全真 = army.simulator、
+      海战 = fleet.arcade / fleet.realistic）。这些是**独立字段**，只写传进来的那一项，
+      **不再**被顶层 battleRatings 同步/覆盖（旧版就是这里把陆历权重强制改回和空战一致）。
+    * 只写用户填了的字段（None / 空串 = 这一项不修改）
     * 保存时 UTF-8 写回（保持 2 空格缩进 + 原换行符，原子替换），不碰其它字段
+    * 返回里带 brUpdates = {catalog 字段: 实际写入的 BR}，供 _kind_br 反算写 wpcost
     """
     global _CATALOG
     path = W.GAME / CATALOG_FILE
@@ -1523,33 +1932,83 @@ def _write_catalog_br(unit, fields):
         "rank": u.get("rank"),
         "battleRating": u.get("battleRating"),
         "battleRatings": dict(u.get("battleRatings") or {}),
+        "battleRatingsByMode": copy.deepcopy(u.get("battleRatingsByMode") or {}),
     }
     wrote = []
+    br_updates = {}        # {catalog 字段: 实际写入的 BR} → 给 _write_wpcost_br 反算 economicRank
+    notes = []             # 不致命但要让用户知道的说明（字段冲突等）
 
     if fields.get("rank") is not None:
         u["rank"] = int(round(float(fields["rank"])))
         wrote.append("rank")
 
-    if fields.get("battleRating") is not None:
-        u["battleRating"] = float(fields["battleRating"])
-        wrote.append("battleRating")
-
+    # 顶层两个 BR 是同一份数据（battleRating == battleRatings.arcade，全库 3490 台 0 例外），
+    # 分别被「分房匹配」和「卡片/科技树显示」读取，所以写任一个都要把另一个联动成同值。
     br = u.get("battleRatings")
     if not isinstance(br, dict):
         br = {}
         u["battleRatings"] = br
-    for sub in ("arcade", "realistic", "simulator"):
+    if fields.get("battleRating") is not None or fields.get("arcade") is not None:
+        a, b = fields.get("battleRating"), fields.get("arcade")
+        if a is not None and b is not None and abs(float(a) - float(b)) > 1e-9:
+            notes.append("battleRating=%s 与 arcade=%s 不一致，已统一成 %s"
+                         "（游戏里这两个值必须相等）" % (_fmt(a), _fmt(b), _fmt(a)))
+        want = float(a if a is not None else b)
+        u["battleRating"] = want
+        wrote.append("battleRating")
+        br["arcade"] = want
+        wrote.append("battleRatings.arcade")
+        br_updates["arcade"] = want
+
+    for sub in ("realistic", "simulator"):
         if fields.get(sub) is None:
             continue
         val = float(fields[sub])
         br[sub] = val
         wrote.append(f"battleRatings.{sub}")
-        brm = u.get("battleRatingsByMode")
-        if isinstance(brm, dict):
-            for mode, msub in brm.items():
-                if isinstance(msub, dict) and sub in msub:
-                    msub[sub] = val
-                    wrote.append(f"battleRatingsByMode.{mode}.{sub}")
+        br_updates[sub] = val
+        # 旧版在这里把 battleRatingsByMode.<mode>.<sub> 也一起改成同一个值，导致
+        # 「陆历权重」根本改不独立（改完又被空战/基础权重覆盖）。现在不再同步：
+        # 陆历/陆战全真/海战只由下面的 bym 分支按用户填的值单独写。
+
+    # battleRatingsByMode：独立子字段，只写传进来的（留空 / None 跳过）
+    bym_in = fields.get("bym") or {}
+    if not isinstance(bym_in, dict):
+        raise ValueError("bym 必须是 {模式: {子模式: 数值}} 结构")
+    for mode, subs in bym_in.items():
+        mode = str(mode)
+        if mode not in BRM_MODES:
+            raise ValueError("battleRatingsByMode 不支持的模式 %s（只支持 %s）"
+                             % (mode, " / ".join(BRM_MODES)))
+        if not isinstance(subs, dict):
+            raise ValueError(f"battleRatingsByMode.{mode} 必须是对象")
+        for sub, raw_val in subs.items():
+            sub = str(sub)
+            if sub not in BRM_SUBS:
+                raise ValueError("battleRatingsByMode.%s 不支持的子字段 %s（只支持 %s）"
+                                 % (mode, sub, " / ".join(BRM_SUBS)))
+            if raw_val is None or (isinstance(raw_val, str) and not raw_val.strip()):
+                continue                       # 留空 = 这一项不修改
+            try:
+                fv = float(raw_val)
+            except Exception:
+                raise ValueError("battleRatingsByMode.%s.%s 不是有效数值：%s" % (mode, sub, raw_val))
+            if math.isnan(fv) or math.isinf(fv):
+                raise ValueError("battleRatingsByMode.%s.%s 不是有效数值（NaN/Inf）" % (mode, sub))
+            if fv < BRM_MIN or fv > BRM_MAX:
+                raise ValueError("battleRatingsByMode.%s.%s=%s 超出 BR 合理范围 %s~%s，已拒绝写入"
+                                 % (mode, sub, _fmt(fv), _fmt(BRM_MIN), _fmt(BRM_MAX)))
+            node = u.get("battleRatingsByMode")
+            if not isinstance(node, dict):
+                node = {}
+                u["battleRatingsByMode"] = node
+            m = node.get(mode)
+            if not isinstance(m, dict):
+                m = {}
+                node[mode] = m
+            m[sub] = fv
+            wrote.append(f"battleRatingsByMode.{mode}.{sub}")
+            br_updates[f"{mode}.{sub}"] = fv
 
     if not wrote:
         return {"wrote": [], "note": "没有可写的 BR 字段"}
@@ -1573,9 +2032,13 @@ def _write_catalog_br(unit, fields):
         "rank": u.get("rank"),
         "battleRating": u.get("battleRating"),
         "battleRatings": dict(u.get("battleRatings") or {}),
+        "battleRatingsByMode": copy.deepcopy(u.get("battleRatingsByMode") or {}),
     }
-    return {"backup": str(bak), "wrote": wrote, "before": before, "after": after,
-            "key": str(target)}
+    out = {"backup": str(bak), "wrote": wrote, "before": before, "after": after,
+           "key": str(target), "brUpdates": br_updates}
+    if notes:
+        out["notes"] = notes
+    return out
 
 
 
@@ -6774,9 +7237,56 @@ class Store:
                     continue          # 互斥/依赖声明块（含游戏里拼错的变体），不是预设名
                 e = W.first(slot, k)
                 if isinstance(e, dict):
+                    # 预设块内部还嵌着 DependentWeaponPreset / BannedWeaponPreset 子块
+                    # （声明「挂这个预设必须同时挂某个吊舱」），它们不是弹药 key。
+                    # 不过滤的话会被当成弹药混进「添加挂载」列表（实测 ef_2000 的 17 条里 6 条是它）。
                     presets[str(k)] = {str(kk): W.num_plain(W.gv(e, kk))
-                                       for kk in e.keys()}
+                                       for kk in e.keys()
+                                       if str(kk) not in ("DependentWeaponPreset", "BannedWeaponPreset",
+                                                          "banedBannedWeaponPreset", "index")}
             out[idx] = presets
+        return out
+
+    def _custom_ammo_options(self, custom_map, items):
+        """custom_presets 的 {预设名: {wpcost弹药key: 数量}} → 带图标/中文名的扁平列表。
+
+        wpcost 的弹药 key 形如 `bombguns_us_500lb_gbu_54b` / `containers_lau_131a_hydra_70_m247_x3`，
+        去掉第一个 `_` 前的前缀后通常等于弹药 blk 的文件名（`us_500lb_gbu_54b.blk`）。
+        能匹配上本挂点的 items 就复用它的 icon / cnName；匹配不上退回 weapon_cn + 按前缀猜类别图标。
+        前端「添加挂载」列表靠这份富信息画图标卡片（裸 key 画不出图）。
+        """
+        from names import weapon_cn
+        CAT = {"bombguns": "bomb", "rocketguns": "rocket", "containers": "container",
+               "torpedoes": "torpedo", "drop": "drop_tank", "weapons": "gun",
+               "equipment": "container", "payloadguns": "bomb", "mines": "bomb"}
+        by_name = {}
+        for it in (items or []):
+            if not isinstance(it, dict):
+                continue
+            nm = str(it.get("name") or "").lower()
+            if nm:
+                by_name.setdefault(nm, it)
+            blk = str(it.get("blk") or "")
+            if blk.lower().endswith(".blk"):
+                by_name.setdefault(blk.rsplit("/", 1)[-1][:-4].lower(), it)
+        out = []
+        for pn, ammo in (custom_map or {}).items():
+            for ak, cnt in (ammo or {}).items():
+                ak = str(ak)
+                prefix = ak.split("_", 1)[0].lower() if "_" in ak else ""
+                bare = ak.split("_", 1)[1] if "_" in ak else ak
+                hit = by_name.get(bare.lower())
+                if hit:
+                    out.append({"preset": str(pn), "ammo": ak, "count": cnt,
+                                "blk": hit.get("blk") or "",
+                                "icon": hit.get("icon") or "",
+                                "cnName": hit.get("cnName") or weapon_cn(ak) or bare,
+                                "categoryCn": hit.get("categoryCn") or ""})
+                else:
+                    cat = CAT.get(prefix, "")
+                    out.append({"preset": str(pn), "ammo": ak, "count": cnt,
+                                "blk": "", "icon": self.icon_category_icon(cat) if cat else "",
+                                "cnName": weapon_cn(ak) or bare, "categoryCn": ""})
         return out
 
     def _hardpoint_item(self, blk, bullets):
@@ -6825,6 +7335,13 @@ class Store:
                     caliber = node["caliber"]
         # 挂架（container）中文名：用「引用弹药的中文名 ×数量」拼（container 名本身通常没官方翻译）
         cn_name = None
+        if not is_container:
+            # 普通弹药（炸弹/导弹/火箭/机炮）：必须也给中文名。
+            # 之前只给 container 生成，导致 A-10A 的 121 个条目里 70 个（58%）悬浮卡显示内部 ID。
+            from names import weapon_cn
+            _base_cn = weapon_cn(name) or (weapon_cn(d["path"]) if d.get("path") else None)
+            if _base_cn:
+                cn_name = _base_cn
         if is_container:
             ammo_cn = None
             if target and target.get("rocket") and target["rocket"].get("bulletName"):
@@ -6967,6 +7484,15 @@ class Store:
                                if isinstance(it, dict) and it.get("length") is not None],
                               default=None),   # 该挂点原有弹药的最大长度（尺寸上限参考）
                 "customKeys": custom_keys,
+                # 完整映射 {WeaponPreset名: {wpcost弹药key: 数量}}：
+                # 新建/编辑预设编组时要同时传 slot + preset(WeaponPreset名) + ammo(wpcost弹药key)，
+                # 扁平化的 customKeys 丢了这层对应关系，前端没法选。
+                "customPresets": custom.get(s["index"]) or {},
+                # 上面是「裸 key」，前端画列表时需要图标/中文名，所以这里再给一份富信息：
+                # wpcost 的弹药 key（bombguns_us_500lb_gbu_54b）→ 去前缀后按文件名匹配本挂点的 items，
+                # 匹配上就复用 item 的 blk/icon/cnName；匹配不上退回 weapon_cn + 类别通用图标。
+                "customAmmoOptions": self._custom_ammo_options(
+                    custom.get(s["index"]) or {}, items),
             })
         for p in W.weapon_presets_old(tree):
             items, seen = [], set()
@@ -8646,6 +9172,7 @@ class Store:
         "bullet_mult": "_kind_bullet_mult",
         "belt_mag": "_kind_belt_mag",
         "custom_weapon": "_kind_custom_weapon",
+        "custom_weapon_remove": "_kind_custom_weapon_remove",
         "new_belt": "_kind_new_belt",
         "weapon_mag": "_kind_weapon_mag",
         "ammo_count": "_kind_ammo_count",
@@ -8674,6 +9201,10 @@ class Store:
         "hardpoint_remove_ammo": "_kind_hardpoint_remove_ammo",
         "hardpoint_replace": "_kind_hardpoint_replace",
         "rack_set_ammo": "_kind_rack_set_ammo",
+        "preset_group_new": "_kind_preset_group_new",
+        "preset_group_remove": "_kind_preset_group_remove",
+        "preset_group_set_ammo": "_kind_preset_group_set_ammo",
+        "hardpoint_set_emitter": "_kind_hardpoint_set_emitter",
         "bullet_add": "_kind_bullet_add",
         "bullet_remove": "_kind_bullet_remove",
         "ammo_variant_add": "_kind_ammo_variant_add",
@@ -8716,14 +9247,43 @@ class Store:
         return getattr(self, name)(ch)
 
     def _kind_br(self, ch):
-        """分房权重：直接改 data/unit-catalog.json（明文 JSON，不走 vromfs）。"""
-        return _write_catalog_br(ch["unit"], {
+        """分房权重：**两份数据**都要写，否则会出现「右上角分房是新值、载具卡片还是旧值」。
+
+        1) data/unit-catalog.json —— 分房匹配 / 收益 / 研发（明文 JSON，走 _write_catalog_br）
+        2) char.vromfs.bin → config/wpcost.blk 的 economicRank* —— **载具卡片 / 科技树显示**
+           按 _write_catalog_br 实际写入的 BR 反算（BR = round(economicRank / 3 + 1, 1)）。
+           找不到该载具 / 没有对应模式字段时只回 note（catalog 已经写了），不判失败。
+
+        ch["bym"] = {模式: {子模式: 值}} 是 battleRatingsByMode 的**独立**字段
+        （陆历 army.realistic / 陆战全真 army.simulator / 海战 fleet.*），
+        只写传进来的项，不会和顶层 battleRatings 联动。
+        """
+        r = _write_catalog_br(ch["unit"], {
             "rank": ch.get("rank"),
             "battleRating": ch.get("battleRating"),
             "arcade": ch.get("arcade"),
             "realistic": ch.get("realistic"),
             "simulator": ch.get("simulator"),
+            "bym": ch.get("bym") or {},
         })
+        upd = (r or {}).get("brUpdates") or {}
+        if upd:
+            # wpcost 只在内存里改（char.edited），装机时随 char.vromfs.bin 一起落盘
+            key_hint = None
+            try:
+                key_hint = self.wpcost_key(ch["unit"])
+            except Exception:
+                key_hint = None
+            try:
+                r["wpcost"] = _write_wpcost_br(self.char, ch["unit"], upd, key_hint=key_hint)
+            except Exception as e:
+                r["wpcost"] = {"ok": False,
+                               "note": "写 wpcost 失败，只写了 catalog（卡片显示未同步）：%s" % e}
+            # note 提到行级 notes：前端 flushPendingEdits 会把它 toast 出来，别让用户以为卡面也一起改了
+            wp_note = (r.get("wpcost") or {}).get("note")
+            if wp_note:
+                r.setdefault("notes", []).append(wp_note)
+        return r
 
     def _kind_armor(self, ch):
         rel, t = self._unit_tree(ch["unit"])
@@ -9810,6 +10370,45 @@ class Store:
                                                "fields": fields})
         except Exception:
             pass
+        # ---- P2：把新武器登记进 wpcost（否则「＋」/预设编组找不到它，游戏里也挂不上）。
+        # 只在给了 unit 时登记（前端会传当前载具）；失败不影响生成。
+        try:
+            wkey = self.wpcost_key(str(ch.get("unit") or ""))
+            if wkey:
+                wc = self.char.load(W.WPC)
+                u = W.first(wc, wkey)
+                ws2 = W.first(u, "weapons") if isinstance(u, dict) else None
+                if isinstance(ws2, dict):
+                    new_key = _ammo_key_from_blk(new_rel) or str(new_id)
+                    if W.first(ws2, new_key) is None:
+                        src_entry = None
+                        src_key = _ammo_key_from_blk(src_rel)
+                        if src_key:
+                            e = W.first(ws2, src_key)
+                            if isinstance(e, dict):
+                                src_entry = e
+                        if not isinstance(src_entry, dict):
+                            for k in ws2.keys():
+                                e = W.first(ws2, k)
+                                if isinstance(e, dict) and bool(W.gv(e, "isWeaponForCustomSlot")):
+                                    src_entry = e
+                                    break
+                        if isinstance(src_entry, dict):
+                            ent = W.copy.deepcopy(src_entry)
+                            W.set_bool(ent, "isWeaponForCustomSlot", True)
+                            try:
+                                node2, _ = self._mount_ammo_node(new_rel)
+                                mask, bt = self._weapon_kind_of(node2)
+                                if mask:
+                                    W.set_int(ent, "weaponmask", int(mask))
+                                if "aam" in bt and W.gvt(ent, "aamGuidanceType") is None:
+                                    W.set_str(ent, "aamGuidanceType", "default")
+                            except Exception:
+                                pass
+                            ws2[Name.of(new_key)] = [ent]
+                            self.char.put(W.WPC, wc)
+        except Exception as _e:
+            note("自制武器登记 wpcost 失败（不影响生成）：%r" % (_e,))
         _mounted = 0
         try:
             _mounted = int(self._mod_weapon_mounts().get(new_rel.lower(), 0) or 0)
@@ -9827,6 +10426,48 @@ class Store:
                          "请到「挂载」页用「＋ 弹药」把它加到某个挂点，再点「保存并安装」。"
                          if _mounted <= 0 else
                          "已写入容器，并且已经挂到 %d 个挂点（游戏内可见）。" % _mounted)}
+
+    def _kind_custom_weapon_remove(self, ch):
+        """删除一件自制武器：清配方 + aces 文件 + 挂载账本（已挂载的挂点会一并卸掉）。
+
+        与 `_kind_custom_weapon` 反向：生成写了 aces 文件 + `_custom_weapons.json` 配方，
+        删除就把这两处清掉；若它还挂在挂点上，再走一次卸挂载（wpcost + 机体预设）。
+        """
+        rel = str(ch.get("rel") or ch.get("blk") or "").strip().lower()
+        if not rel:
+            raise KeyError("缺 rel（自制武器的 blk 路径）")
+        recipes = self._mod_weapon_recipes()
+        had_recipe = rel in recipes
+        if had_recipe:
+            recipes.pop(rel, None)
+        try:
+            p = Path(__file__).resolve().parent / "_custom_weapons.json"
+            p.write_text(json.dumps(list(recipes.values()), ensure_ascii=False, indent=1),
+                         encoding="utf-8")
+        except Exception:
+            pass
+        try:
+            self._mod_weapon_set().discard(rel)
+        except Exception:
+            pass
+        self._mod_mounts = None
+        removed_blk = False
+        try:
+            if self.aces.find(rel):
+                self.aces.remove_new(rel)      # put_new 登记的新成员才能 remove_new
+                removed_blk = True
+        except Exception:
+            pass
+        mounts = 0
+        try:
+            mounts = int(self._mod_weapon_mounts().get(rel, 0) or 0)
+        except Exception:
+            mounts = 0
+        return {"rel": rel, "hadRecipe": had_recipe, "blkRemoved": removed_blk,
+                "mounts": mounts,
+                "note": ("已删除配方 + 容器文件。" if mounts <= 0 else
+                         "配方 + 容器文件已删，但它还挂在 %d 个挂点上——"
+                         "请到「挂载」页卸掉这些挂载后再「保存并安装」。" % mounts)}
 
     def _kind_new_belt(self, ch):
         """新建一条弹链：复制源弹链的 section，按指定顺序重建 bullet 列表。
@@ -10128,6 +10769,300 @@ class Store:
                     W.set_int(sw, gun_key, int(float(val)))
         self.char.put(W.WPC, wc)
         return {"wpcost": wkey, "preset": ch["preset"]}
+
+    # ---------------- 挂载预设编组：新建 / 删除 / 增删弹药（都是 wpcost weapons 下的普通节点）
+    def _preset_ctx(self, unit):
+        """取 (wpcost 树, unit 实际键, weapons 节点)。这三类改动没有别的数据源可退，找不到就报错。"""
+        wkey = None
+        try:
+            wkey = self.wpcost_key(unit)
+        except Exception:
+            wkey = None
+        wc = self.char.load(W.WPC)
+        node, key = _wpcost_unit_node(wc, unit, wkey)
+        if not isinstance(node, dict):
+            raise KeyError("wpcost 里没有这台载具：%s（只有 catalog 条目、没有改装/经济数据的载具无法操作挂载预设）" % unit)
+        ws = _preset_weapons(node)
+        if not isinstance(ws, dict):
+            raise KeyError("wpcost/%s 里没有 weapons 段，无法操作挂载预设" % key)
+        return wc, key, ws
+
+    def _preset_air_ctx(self, unit):
+        """取 (unit blk 相对路径, unit blk 树, weapon_presets 段)。
+
+        预设编组的**主定义**在飞机 blk 的 weapon_presets 里；wpcost 只是经济/统计。
+        blk 里没有这个段 → 抛 KeyError（这类载具本来就没有挂载预设）。
+        """
+        kind, rel = self.unit_rel(unit)
+        if not rel:
+            raise KeyError("找不到载具 %s 的单位 blk" % unit)
+        t = self.aces.load(rel)
+        wps = W.first(t, "weapon_presets")
+        if not isinstance(wps, dict):
+            raise KeyError("%s 的 blk（%s）里没有 weapon_presets，这台载具没有挂载预设结构" % (unit, rel))
+        return rel, t, wps
+
+    def _kind_preset_group_new(self, ch):
+        """新建一个挂载预设编组 —— **三处都要写**，少一处游戏里就看不到：
+
+        1) blk  gamedata/flightmodels/<unit>.blk → weapon_presets 追加
+                preset { name = <新名>, blk = gamedata/flightModels/weaponPresets/<新名>.blk }
+                （路径大小写照抄原厂条目：flightModels / weaponPresets 大写）
+        2) aces 新建预设文件 gamedata/flightModels/weaponPresets/<新名>.blk（0 键，同 empty.blk）
+        3) wpcost weapons/<name>（经济/统计：sum_weapons / weaponmask / 质量…）
+
+        * 铁律：新块必须 deepcopy 真实节点（裸 {} 连 serialize_fat 都过不了 / 会被静默丢弃）
+        * weaponmask = OR(ammos 的 mask) | 机型固定位（= 全机所有编组 mask 的 AND，见 _preset_base_mask）
+        * image 用挂架图标；mass_per_sec / hasCountermeasures 等沿用该机默认编组
+        * 空编组也建**空 sum_weapons**（deepcopy 模板后清空）
+        * 重名拒绝（wpcost / blk 任一处已有同名都拒）
+        """
+        unit = ch["unit"]
+        wc, key, ws = self._preset_ctx(unit)
+        name = _preset_validate_name(ws, ch.get("name"))
+        ammo_masks = _preset_ammo_masks(ws)
+        ammos_in = ch.get("ammos") or {}
+        if not isinstance(ammos_in, dict):
+            raise ValueError("ammos 必须是 {弹药key: 数量} 对象")
+        ammos = {}
+        for k, v in ammos_in.items():
+            k = str(k)
+            if k not in ammo_masks:
+                raise KeyError("弹药 %s 不在这台机的可挂列表里（weapons/ 里没有 isWeaponForCustomSlot 条目）" % k)
+            try:
+                n = int(round(float(v)))
+            except Exception:
+                raise ValueError("弹药 %s 的数量不是数字：%r" % (k, v))
+            if n > 0:
+                ammos[k] = n          # 0 / 负数 = 不挂，直接不写
+        dflt = _preset_default_group(ws, unit)
+        if not dflt:
+            raise KeyError("这台车在 wpcost 里没有任何预设编组，没有可 deepcopy 的模板")
+        # ---- blk 侧先全部校验（校验完才动手，避免写一半）
+        urel, utree, wps = self._preset_air_ctx(unit)
+        if _preset_entry_by_name(utree, name) is not None:
+            raise KeyError("blk 的 weapon_presets 里已经有同名编组：%s" % name)
+        entries = _preset_entries(utree)
+        if not entries:
+            raise KeyError("blk 的 weapon_presets 里没有任何 preset 条目，没有可 deepcopy 的模板")
+        blk_dir = _preset_blk_dir(utree)
+        preset_rel = blk_dir + name + ".blk"
+        empty_tree = _preset_empty_tree(self.aces, utree)
+        # ---- wpcost 节点（空编组：剥掉具体挂载的统计/解锁字段）
+        node = copy.deepcopy(W.first(ws, dflt))
+        for f in _PRESET_STRIP:
+            node.pop(Name.of(f), None)
+        if isinstance(W.first(node, "sum_weapons"), dict):
+            node.pop(Name.of("sum_weapons"), None)  # 默认编组可能自带挂载（如 a_10c 副油箱）
+        W.set_str(node, "image", PRESET_IMAGE)
+        base = _preset_base_mask(ws, unit)
+        mask = base
+        for k in ammos:
+            mask |= ammo_masks.get(k, 0)
+        W.set_int(node, "weaponmask", mask)
+        sw = _preset_new_sum_weapons(ws)
+        if ammos:
+            if sw is None:
+                raise KeyError("没有可 deepcopy 的 sum_weapons 模板，无法新建带弹药的编组")
+            for k, n in ammos.items():
+                sw[Name.of(k)] = [Int(n)]
+        if sw is not None:
+            node[Name.of("sum_weapons")] = [sw]
+        # ---- 应用：blk 追加 preset 条目 + 新建空预设文件 + wpcost 节点
+        pnode = copy.deepcopy(entries[0])
+        pnode.pop(Name.of("reqModification"), None)      # 新编组不该继承解锁条件
+        W.set_str(pnode, "name", name)
+        W.set_str(pnode, "blk", preset_rel)
+        lst = wps.get(Name.of("preset"))
+        if isinstance(lst, list):
+            lst.append(pnode)                            # 重复键在 blk 里就是 list，保持 list
+        else:
+            wps[Name.of("preset")] = [pnode]
+        if self.aces.find(preset_rel):
+            self.aces.put(preset_rel, empty_tree)        # 同名文件已存在（删了编组又重建）→ 复用成空
+        else:
+            self.aces.put_new(preset_rel, empty_tree)    # put_new 会把成员名规范成小写（游戏按小写查）
+        self.aces.put(urel, utree)
+        ws[Name.of(name)] = [node]
+        self.char.put(W.WPC, wc)
+        wrote = ["blk weapon_presets/%s → %s" % (name, preset_rel),
+                 "新预设文件 %s（0 键）" % preset_rel,
+                 "wpcost weapons/%s" % name, "weaponmask=%s" % mask]
+        wrote.extend("sum_weapons.%s=%s" % (k, v) for k, v in ammos.items())
+        out = {"wrote": wrote, "name": name, "weaponmask": mask,
+               "sum_weapons": ammos, "base": base, "template": dflt, "wpcost": key,
+               "presetBlk": preset_rel, "unitBlk": urel}
+        if ammos:
+            out["note"] = ("ammos 只写了 wpcost 统计；预设文件仍是空的（游戏里看不到这些挂载），"
+                           "要给游戏真正挂上，用 preset_group_set_ammo 传 slot + preset 逐个挂点写")
+        return out
+
+    def _kind_preset_group_remove(self, ch):
+        """删掉一个挂载预设编组：blk 的 weapon_presets 条目 + wpcost 的 weapons 节点。
+
+        默认编组不允许删（空挂载基准 + 新建编组的 deepcopy 模板）；两处都找不到不报错、回 note。
+        预设文件本身没法从归档里删（只能删本会话 put_new 的新成员），留着无害——
+        游戏是按 blk 条目找文件的，没有条目就不会出现。
+        """
+        unit = ch["unit"]
+        wc, key, ws = self._preset_ctx(unit)
+        name = str(ch.get("name") or "").strip()
+        if not name:
+            raise KeyError("缺少编组名")
+        dflt = _preset_default_group(ws, unit)
+        unit_low = str(unit).lower()
+        if (dflt and name == dflt) or name.lower() in (unit_low + "_default", str(key).lower() + "_default"):
+            raise KeyError("默认编组 %s 不允许删除（它是空挂载基准，也是新建编组的 deepcopy 模板）" % name)
+        in_wpcost = _preset_is_group(ws, name)
+        removed_entry = False
+        try:
+            urel, utree, wps = self._preset_air_ctx(unit)
+            ents = _preset_entries(utree)
+            kept = [p for p in ents if str(W.gvt(p, "name") or "") != name]
+            if len(kept) != len(ents):
+                wps[Name.of("preset")] = kept            # 空列表就写成空 list（原厂必有 ≥1 条）
+                self.aces.put(urel, utree)
+                removed_entry = True
+        except KeyError:
+            utree = None                                 # 没有 weapon_presets 段：只删 wpcost
+        if not in_wpcost and not removed_entry:
+            return {"removed": False, "name": name, "wpcost": key,
+                    "note": "blk 和 wpcost 里都没有这个编组（可能已经删掉了）：%s" % name}
+        if in_wpcost:
+            ws.pop(Name.of(name), None)
+            self.char.put(W.WPC, wc)
+        wrote = []
+        if removed_entry:
+            wrote.append("blk weapon_presets/%s（已删除）" % name)
+        if in_wpcost:
+            wrote.append("wpcost weapons/%s（已删除）" % name)
+        return {"removed": True, "name": name, "wpcost": key,
+                "blkEntryRemoved": removed_entry, "wpcostRemoved": in_wpcost, "wrote": wrote}
+
+    def _kind_preset_group_set_ammo(self, ch):
+        """编组里加/删一种弹药：**预设文件写 Weapon{slot,preset}** + wpcost 数量/weaponmask。
+
+        * delta=+1/-1 相对增减；count=绝对值；wpcost 数量减到 0 就删键
+        * 预设文件里一个 (slot, preset) 只出现一个 Weapon 块：
+          count>0 保证「有且只有一个」；count==0 删掉；delta>1（多联装）也只写一个块
+        * slot = WeaponSlot.index，preset = 该挂点下的 WeaponPreset.name；
+          该机有 WeaponSlots 时必须能查到这一组合（旧机型没有 WeaponSlots 时跳过校验）
+        * 弹药必须在 wpcost weapons 里存在且 isWeaponForCustomSlot=true
+        """
+        unit = ch["unit"]
+        wc, key, ws = self._preset_ctx(unit)
+        name = str(ch.get("name") or "").strip()
+        ammo = str(ch.get("ammo") or "").strip()
+        if not name or not ammo:
+            raise KeyError("缺少编组名 / 弹药 key")
+        if not _preset_is_group(ws, name):
+            raise KeyError("wpcost/%s/weapons 里没有预设编组 %s" % (key, name))
+        ammo_masks = _preset_ammo_masks(ws)
+        if ammo not in ammo_masks:
+            # 兼容综合图 / 展开视图：它们传的是武器 blk 路径，这里换算成 wpcost key 再试一次
+            cand = _ammo_key_from_blk(ammo)
+            if cand and cand in ammo_masks:
+                ammo = cand
+        if ammo not in ammo_masks:
+            raise KeyError("弹药 %s 不在这台机的可挂列表里（weapons/ 里没有 isWeaponForCustomSlot 条目）" % ammo)
+        if ch.get("slot") in (None, ""):
+            raise KeyError("缺少 slot（挂点 index）——预设文件里每个 Weapon 都要写 slot + preset")
+        if not str(ch.get("preset") or "").strip():
+            raise KeyError("缺少 preset（该挂点选用的弹药预设名）")
+        try:
+            slot = int(round(float(ch["slot"])))
+        except Exception:
+            raise ValueError("slot 不是数字：%r" % (ch.get("slot"),))
+        preset = str(ch["preset"]).strip()
+        urel, utree, wps = self._preset_air_ctx(unit)
+        if not _preset_slot_valid(utree, slot, preset):
+            raise KeyError("挂点 %s 上没有预设 %s（该机 WeaponSlots 里这个挂点的 WeaponPreset 名要一字不差）"
+                           % (slot, preset))
+        entry = _preset_entry_by_name(utree, name)
+        if entry is None:
+            raise KeyError("blk 的 weapon_presets 里没有编组 %s（它不会出现在游戏里；请重建该编组）" % name)
+        preset_rel = str(W.gvt(entry, "blk") or "") or (_preset_blk_dir(utree) + name + ".blk")
+        # ---- 目标数量（wpcost 数量口径）+ 预设文件动作（按 delta 的符号 / 绝对 0 决定）
+        node = W.first(ws, name)
+        sw = W.first(node, "sum_weapons")
+        cur = int(W.num_plain(W.gv(sw, ammo)) or 0) if isinstance(sw, dict) else 0
+        if ch.get("count") not in (None, ""):
+            try:
+                target = int(round(float(ch["count"])))
+            except Exception:
+                raise ValueError("count 不是数字：%r" % (ch.get("count"),))
+            action = "ensure" if target > 0 else "remove"
+        else:
+            try:
+                delta = int(round(float(ch.get("delta") or 0)))
+            except Exception:
+                raise ValueError("delta 不是数字：%r" % (ch.get("delta"),))
+            target = cur + delta
+            action = "ensure" if delta > 0 else ("remove" if delta < 0 else "none")
+        if target < 0:
+            target = 0
+        # ---- 预设文件：一个 (slot,preset) 一个 Weapon 块
+        if self.aces.find(preset_rel):
+            ptree = self.aces.load(preset_rel)
+            is_new = False
+        else:
+            ptree = _preset_empty_tree(self.aces, utree)
+            is_new = True
+        wlist = ptree.get(Name.of("Weapon"))
+        wlist = list(wlist) if isinstance(wlist, list) else []
+        have = any(isinstance(w, dict) and _preset_weapon_match(w, slot, preset) for w in wlist)
+        blk_changed = False
+        if action == "ensure" and not have:
+            tpl = _preset_weapon_template(self.aces, utree)
+            if tpl is None:
+                raise KeyError("找不到任何 Weapon{slot,preset} 模板，无法写预设文件")
+            wlist = wlist + [_preset_new_weapon(tpl, slot, preset)]
+            blk_changed = True
+        elif action == "remove" and have:
+            wlist = [w for w in wlist if not (isinstance(w, dict) and _preset_weapon_match(w, slot, preset))]
+            blk_changed = True
+        if blk_changed:
+            if wlist:
+                ptree[Name.of("Weapon")] = wlist
+            else:
+                ptree.pop(Name.of("Weapon"), None)       # 删空 = 0 键文件（和 empty.blk 一致）
+            if is_new:
+                self.aces.put_new(preset_rel, ptree)
+            else:
+                self.aces.put(preset_rel, ptree)
+        # ---- wpcost：数量 + weaponmask
+        wrote = []
+        if target == 0 and not isinstance(sw, dict):
+            base0 = _preset_base_mask(ws, unit, exclude=name)
+            mask = _preset_mask_of(ws, name, ammo_masks, base0)
+            if blk_changed:
+                wrote.append("%s: 删掉 Weapon{slot=%s, preset=%s}" % (preset_rel, slot, preset))
+            return {"name": name, "ammo": ammo, "slot": slot, "preset": preset, "count": 0,
+                    "weaponmask": mask, "wpcost": key, "presetBlk": preset_rel,
+                    "blkChanged": blk_changed, "weaponBlocks": len(wlist), "wrote": wrote}
+        if not isinstance(sw, dict):
+            sw = _preset_new_sum_weapons(ws, exclude=name)
+            if sw is None:
+                raise KeyError("没有可 deepcopy 的 sum_weapons 模板，无法给该编组加弹药")
+            node[Name.of("sum_weapons")] = [sw]
+        if target == 0:
+            sw.pop(Name.of(ammo), None)                  # 减到 0 = 删键（不写 0）
+        else:
+            W.set_int(sw, ammo, target)
+        base = _preset_base_mask(ws, unit, exclude=name)
+        mask = _preset_mask_of(ws, name, ammo_masks, base)
+        W.set_int(node, "weaponmask", mask)
+        self.char.put(W.WPC, wc)
+        if blk_changed:
+            wrote.append("%s: %s Weapon{slot=%s, preset=%s}" % (
+                preset_rel, "加" if target > 0 else "删", slot, preset))
+        wrote.append("wpcost weapons/%s/sum_weapons/%s=%s" % (name, ammo, target))
+        wrote.append("wpcost weapons/%s/weaponmask=%s" % (name, mask))
+        return {"name": name, "ammo": ammo, "slot": slot, "preset": preset, "count": target,
+                "weaponmask": mask, "wpcost": key, "presetBlk": preset_rel,
+                "blkChanged": blk_changed, "weaponBlocks": len(wlist),
+                "sum_weapons": {str(k): int(W.num_plain(W.gv(sw, str(k))) or 0) for k in sw.keys()},
+                "wrote": wrote}
 
     def _kind_new_bullet(self, ch):
         """新增弹种：
@@ -11064,6 +11999,38 @@ class Store:
                 W.set_int(ent, "totalNuclearYield", max(1, int(round(float(y)))))
         return ent
 
+    def _kind_hardpoint_set_emitter(self, ch):
+        """把某挂点某预设的 Weapon.emitter 改成指定节点（修「AAM 挂到火箭巢/副油箱」这类兜底写错的 emitter）。"""
+        unit = ch["unit"]
+        slot_index = ch.get("slotIndex")
+        preset_name = str(ch.get("preset") or "").strip()
+        emitter = str(ch.get("emitter") or "").strip()
+        if slot_index is None or not preset_name or not emitter:
+            raise KeyError("缺 slotIndex / preset / emitter")
+        try:
+            slot_index = int(round(float(slot_index)))
+        except Exception:
+            raise ValueError("slotIndex 不是数字：%r" % (slot_index,))
+        urel, _utree = self._unit_tree(unit)
+        tree = W.copy.deepcopy(_utree)
+        ws = W.first(tree, "WeaponSlots")
+        done = False
+        if isinstance(ws, dict):
+            for slot in W.all_of(ws, "WeaponSlot"):
+                if not isinstance(slot, dict) or W.num_plain(W.gv(slot, "index")) != slot_index:
+                    continue
+                for pr in W.all_of(slot, "WeaponPreset"):
+                    if not isinstance(pr, dict) or W.gvt(pr, "name") != preset_name:
+                        continue
+                    for w in W.all_of(pr, "Weapon"):
+                        if isinstance(w, dict):
+                            W.set_str(w, "emitter", emitter)
+                            done = True
+        if not done:
+            raise KeyError("挂点 %s 上没有预设 %s（或没有 Weapon 节点）" % (slot_index, preset_name))
+        self.aces.put(urel, tree)
+        return {"unit": unit, "slot": slot_index, "preset": preset_name, "emitter": emitter, "done": done}
+
     def _kind_hardpoint_add_ammo(self, ch):
         """给挂点新增可挂弹药：复制已有武器 blk → 改名 → 挂到挂点。
 
@@ -11183,20 +12150,34 @@ class Store:
                     if tmpl is None:
                         tmpl = tmpl_fallback
                 if tmpl is None:
-                    # 没找到「就装着源弹药」的预设时，优先挑 trigger 与本弹药一致的预设：
-                    # 否则给炸弹「＋弹药」会照抄同挂点第一个 AAM 预设的 iconType
-                    # （实测 Su-30SM2 挂核弹被写成 missile_type_b_air_to_air）。
-                    for pr in presets:
-                        if not isinstance(pr, dict):
-                            continue
-                        for w in W.all_of(pr, "Weapon"):
-                            if isinstance(w, dict) and (W.gvt(w, "trigger") or "") == trig:
-                                tmpl = pr
-                                break
-                        if tmpl is not None:
-                            break
-                if tmpl is None:
-                    tmpl = presets[0]
+                    # 按武器类别判断 emitter 是否合适：导弹/炸弹→pylon/rail 挂架；火箭→pod；副油箱→drop_tank。
+                    def _emit_fits(w):
+                        em = (W.gvt(w, "emitter") or "").lower()
+                        if not em:
+                            return False
+                        if trig in ("aam", "atgm", "bombs", "guided bombs"):
+                            return ("pylon" in em or "rail" in em or "lgb" in em
+                                    or "launcher" in em or "rack" in em or "hardpoint" in em)
+                        if trig == "rockets":
+                            return "pod" in em
+                        if trig == "fuel tanks":
+                            return "drop_tank" in em
+                        return True
+                    # 模板优先级：①trigger 一致且 emitter 合适 → ②emitter 合适（先救 emitter，
+                    # 别让 AAM 落到火箭巢/副油箱节点）→ ③trigger 一致 → ④第一个预设。
+                    def _pick(match_trig, match_emit):
+                        for pr in presets:
+                            if not isinstance(pr, dict):
+                                continue
+                            for w in W.all_of(pr, "Weapon"):
+                                if not isinstance(w, dict):
+                                    continue
+                                ok_trig = ((W.gvt(w, "trigger") or "") == trig) if match_trig else True
+                                ok_emit = _emit_fits(w) if match_emit else True
+                                if ok_trig and ok_emit:
+                                    return pr
+                        return None
+                    tmpl = _pick(True, True) or _pick(False, True) or _pick(True, False) or presets[0]
                 new_preset = W.copy.deepcopy(tmpl)
                 W.set_str(new_preset, "name", new_id)
                 # 新挂载不能被改装件门槛挡住：模板可能带 reqModification（未研发→游戏里不显示）

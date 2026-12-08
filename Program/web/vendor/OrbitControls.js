@@ -1014,7 +1014,15 @@ class OrbitControls extends EventDispatcher {
 
 			if ( pointers.length === 0 ) {
 
-				scope.domElement.setPointerCapture( event.pointerId );
+				// setPointerCapture 在某些情况下会抛 NotFoundError（pointerId 不是当前活动指针，
+				// 例如合成事件、远程桌面/某些触控板驱动、或 canvas 刚被重绘替换）。
+				// 它抛异常会连带跳过下面两行 addEventListener，导致 pointermove/pointerup 永远绑不上
+				// → 表现为「3D 拖不动、完全无法旋转」，且一旦发生就永久失效。所以必须吞掉。
+				try {
+					scope.domElement.setPointerCapture( event.pointerId );
+				} catch ( e ) {
+					// 没有指针捕获也能工作，只是拖出 canvas 边界时会中断
+				}
 
 				scope.domElement.addEventListener( 'pointermove', onPointerMove );
 				scope.domElement.addEventListener( 'pointerup', onPointerUp );
@@ -1065,7 +1073,11 @@ class OrbitControls extends EventDispatcher {
 
 				case 0:
 
-					scope.domElement.releasePointerCapture( event.pointerId );
+					// 同样的原因：没捕获成功时 release 也会抛，抛了就跳不到下面两行 removeEventListener，
+					// 监听器会越积越多（每次拖拽叠一层）。包住。
+					try {
+						scope.domElement.releasePointerCapture( event.pointerId );
+					} catch ( e ) {}
 
 					scope.domElement.removeEventListener( 'pointermove', onPointerMove );
 					scope.domElement.removeEventListener( 'pointerup', onPointerUp );

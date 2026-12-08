@@ -341,7 +341,10 @@
       acceptNode: function (n) {
         var p = n.parentElement;
         if (!p || SKIP_TAGS[p.tagName]) return NodeFilter.FILTER_REJECT;
-        return HAN.test(n.nodeValue || '') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+        if (!HAN.test(n.nodeValue || '')) return NodeFilter.FILTER_REJECT;
+        /* data-i18n-skip：内容已经是成品译文（更新日志 data-changelog-*.js），别再二次翻 */
+        if (p.closest && p.closest('[data-i18n-skip]')) return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
       }
     });
     var n, nodes = [];
@@ -367,6 +370,7 @@
     for (var j = 0; j < els.length; j++) {
       var el = els[j];
       if (SKIP_TAGS[el.tagName]) continue;
+      if (el.closest && el.closest('[data-i18n-skip]')) continue;   // 成品译文区，属性也不动
       for (var a = 0; a < ATTRS.length; a++) {
         var name = ATTRS[a];
         if (!el.hasAttribute(name)) continue;

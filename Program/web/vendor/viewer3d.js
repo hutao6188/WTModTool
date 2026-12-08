@@ -108,6 +108,8 @@ export function mount(container) {
   }
   const canvas = document.createElement('canvas');
   canvas.className = 'view3d-canvas';
+  // 触控板 / 触屏上不阻止默认手势的话，横向拖动会被浏览器当成页面滚动，OrbitControls 收不到 → 表现为「拖不动、无法旋转」。
+  canvas.style.touchAction = 'none';
   container.appendChild(canvas);
   state.canvas = canvas;
 
@@ -212,6 +214,31 @@ function bindPointer() {
   });
   canvas.addEventListener('pointerleave', () => hoverSub(null));
   canvas.addEventListener('contextmenu', e => e.preventDefault());
+  // 键盘旋转兜底：触控板手势被系统/浏览器吞掉、或某些远程桌面下鼠标拖拽失效时，方向键 / WASD 也能转。
+  // 需要 tabindex 才能拿到焦点（点击 canvas 后生效）。
+  canvas.tabIndex = 0;
+  canvas.addEventListener('keydown', e => {
+    const st = state.controls;
+    if (!st || !state.camera) return;
+    const k = e.key;
+    const step = e.shiftKey ? 0.22 : 0.09;
+    const off = state.camera.position.clone().sub(st.target);
+    const sph = new THREE.Spherical().setFromVector3(off);
+    let used = true;
+    if (k === 'ArrowLeft' || k === 'a' || k === 'A')       sph.theta -= step;
+    else if (k === 'ArrowRight' || k === 'd' || k === 'D') sph.theta += step;
+    else if (k === 'ArrowUp' || k === 'w' || k === 'W')    sph.phi = Math.max(0.08, sph.phi - step);
+    else if (k === 'ArrowDown' || k === 's' || k === 'S')  sph.phi = Math.min(Math.PI - 0.08, sph.phi + step);
+    else if (k === '+' || k === '=')                       sph.radius = Math.max(st.minDistance, sph.radius * 0.9);
+    else if (k === '-' || k === '_')                       sph.radius = Math.min(st.maxDistance, sph.radius * 1.1);
+    else used = false;
+    if (!used) return;
+    e.preventDefault();
+    off.setFromSpherical(sph);
+    state.camera.position.copy(st.target).add(off);
+    st.update();
+  });
+  canvas.addEventListener('pointerdown', () => { try { canvas.focus({ preventScroll: true }); } catch (_) {} }, true);
 }
 
 /* 射线命中 -> 子块下标。three.js 在多材质 Mesh 上给的 `faceIndex` 是**整个索引数组**
