@@ -92,7 +92,13 @@ button.primary:active:not(:disabled){background:var(--color-brand-active)}
 --ok:var(--color-status-success);--warn:var(--color-status-warning);--bad:var(--color-status-danger);--q:#5b21b6}
 *{box-sizing:border-box}
 html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--txt);font:var(--font-base)/1.55 "Segoe UI Variable Text","Segoe UI","Microsoft YaHei",sans-serif;overflow:hidden;display:flex;flex-direction:column}
+body{margin:0;background:var(--bg);color:var(--txt);font:var(--font-base)/1.55 "Segoe UI Variable Text","Segoe UI","SimSun","宋体",serif;overflow:hidden;display:flex;flex-direction:column}
+html.font-simsun body{font-family:"Segoe UI Variable Text","Segoe UI","SimSun","宋体",serif !important}
+html.font-fangsong body{font-family:"Segoe UI Variable Text","Segoe UI","FangSong","仿宋",serif !important}
+html.font-kaiti body{font-family:"Segoe UI Variable Text","Segoe UI","KaiTi","楷体",serif !important}
+html.font-dengxian body{font-family:"Segoe UI Variable Text","Segoe UI","DengXian","等线",sans-serif !important}
+html.font-stsong body{font-family:"Segoe UI Variable Text","Segoe UI","STSong","华文宋体",serif !important}
+html.font-yahei body{font-family:"Segoe UI Variable Text","Segoe UI","Microsoft YaHei","微软雅黑",sans-serif !important}
 /* 日文字形：中文模式 body 用 Microsoft YaHei（中文汉字字形），日文模式下必须把日文字体放到前面，
    否则「直/骨/角/図/今/令/点/海」等中日字形不同的汉字会被渲染成简体中文字形。 */
 html.ja body{font-family:"Yu Mincho","Hiragino Mincho ProN","Noto Serif JP","MS Mincho","Yu Gothic UI","Yu Gothic","Meiryo","Noto Sans JP","Hiragino Kaku Gothic ProN","Microsoft YaHei",serif}
@@ -769,6 +775,8 @@ td input:not([data-f="class"]):not([data-f="name"]){text-align:right}
   border-color:transparent;padding:var(--btn-sm-pad-y) var(--sp-4);border-radius:var(--radius-sm);
   font-size:var(--font-sm)}
 .more-menu button:hover{background:var(--color-bg-subtle);border-color:var(--color-border-default)}
+.more-font{display:flex;align-items:center;gap:6px;padding:6px 10px;font-size:var(--font-sm);color:var(--dim);border-top:1px solid var(--line)}
+.more-font select{flex:1;background:var(--color-bg-subtle);color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:2px 4px;font-size:var(--font-sm);font-family:inherit;cursor:pointer}
 .more-menu .menu-danger{color:var(--bad)}
 .more-menu .menu-danger:hover{background:var(--color-status-danger-bg);border-color:var(--bad)}
 /* ===== 免费声明：底部浅色密铺水印（不可选中、不可交互、不挡操作）===== */
@@ -1374,7 +1382,7 @@ html.dark .ammo-card:hover{background:var(--color-bg-surface)}
 </head>
 <body>
 <script>
-window.__WTV='v3.6.8';
+window.__WTV='v3.6.9';
 /* 把 JS 报错直接显示在页面上（排查用，不影响正常使用） */
 (function(){
   function show(msg){
@@ -1399,7 +1407,7 @@ window.__WTV='v3.6.8';
   <!-- ===== 第一行：浏览区（品牌 | 浏览 | 工具 | 声明）===== -->
   <div class="hdr-row hdr-main" role="group" aria-label="顶栏浏览区">
     <div class="hdr-grp">
-      <h1>WT 改模工具 <span class="badge">v3.6.8</span></h1>
+      <h1>WT 改模工具 <span class="badge">v3.6.9</span></h1>
       <span id="st" class="badge warn">连接中…</span>
       <span id="cnt" class="badge"></span>
     </div>
@@ -1416,6 +1424,17 @@ window.__WTV='v3.6.8';
         <div id="moreMenu" class="more-menu" role="menu" aria-label="更多操作" hidden>
           <button id="btnChangelog" class="ghost" role="menuitem" title="查看更新日志">更新日志</button>
           <button id="btnDup" class="ghost" role="menuitem" title="把当前载具在本国复制 N 份到高级载具栏">复制载具</button>
+          <label class="more-font" title="切换界面中文字体">字体
+            <select id="fontSel">
+              <option value="auto">默认（按语言）</option>
+              <option value="simsun">宋体</option>
+              <option value="fangsong">仿宋</option>
+              <option value="kaiti">楷体</option>
+              <option value="dengxian">等线</option>
+              <option value="stsong">华文宋体</option>
+              <option value="yahei">微软雅黑</option>
+            </select>
+          </label>
         </div>
         <!-- 设置入口已移到左侧图标栏底部（唯一入口）；这里保留 id 供旧脚本/快捷方式调用，不显示不占位 -->
         <button id="btnSettings" class="ghost" hidden>设置</button>
@@ -1553,6 +1572,15 @@ function applyTheme(dark){
 }
 $('#btnTheme').onclick=()=>applyTheme(!document.documentElement.classList.contains('dark'));
 (function(){const b=$('#btnTheme');if(b){const d=document.documentElement.classList.contains('dark');b.textContent=d?'☀️':'🌙';b.setAttribute('aria-label',d?'切换到浅色主题':'切换到深色主题');}})();
+/* 中文字体切换（存 localStorage；默认宋体 = 不加 class） */
+(function(){
+  const sel=$('#fontSel'); if(!sel) return;
+  const FONTS={auto:'',simsun:'font-simsun',fangsong:'font-fangsong',kaiti:'font-kaiti',dengxian:'font-dengxian',stsong:'font-stsong',yahei:'font-yahei'};
+  const apply=k=>{ const r=document.documentElement; Object.values(FONTS).forEach(c=>{if(c)r.classList.remove(c)}); const c=FONTS[k]; if(c)r.classList.add(c); try{localStorage.setItem('wt_font',k);}catch(e){} };
+  try{ sel.value=localStorage.getItem('wt_font')||'auto'; }catch(e){}
+  apply(sel.value);
+  sel.onchange=()=>apply(sel.value);
+})();
 /* 顶栏「⚙ 更多」下拉：收纳低频操作（更新日志 / 游戏目录 / 主题 / 停止），点外部或 Esc 关闭 */
 (function(){
   const wrap=$('#moreWrap'), btn=$('#btnMore'), menu=$('#moreMenu');
@@ -2219,6 +2247,17 @@ function showSaveError(msg){
 }
 function clearSaveError(){ try{ const b=document.getElementById('saveErrBar'); if(b) b.remove(); }catch(e){} }
 
+/* 保存成功后，把「已写入内存」的输入框 data-orig 就地刷新为新值。
+ * 之前只刷 `input.changed`——但载具「弹药」页的输入框从不打 .changed 标记（见 bindAmmo 之前的缺口），
+ * 导致保存后 data-orig 不刷新，二次改回原值时被 collectChanges 误判成「没有改动」。
+ * 这里改成按 value!==data-orig 刷，不依赖 .changed 标记。 */
+function refreshOrigAfterSave(){
+  $$('#tabbox input,#tabbox select').forEach(i=>{
+    if(i.dataset.orig!==undefined && i.value!==i.dataset.orig){ i.dataset.orig=i.value; }
+    i.classList.remove('changed');
+  });
+}
+
 /* 当前页签里未写入的改动 → 直接进内存（服务端 Package.edited），并把新值拉回本地，不重渲染、保留焦点。
  * 返回 true=全部写成功（或没有待写改动）/ false=失败（调用方必须中止切换）。 */
 let _flushInFlight=null;
@@ -2240,7 +2279,7 @@ function flushPendingEdits(){
         updateDirtyBadge();
         return false;
       }
-      $$('#tabbox input.changed,#tabbox select.changed').forEach(i=>{i.dataset.orig=i.value;i.classList.remove('changed')});
+      refreshOrigAfterSave();
       clearSaveError();
       await refetchData();   // 关键：让 A/M/AIR 反映刚进内存的新值，重渲染才不会丢改动
       updateDirtyBadge();
@@ -3041,7 +3080,7 @@ async function flushAmmoEdits(){
     updateDirtyBadge();
     return false;
   }
-  $$('#tabbox input.changed,#tabbox select.changed').forEach(i=>{i.dataset.orig=i.value;i.classList.remove('changed')});
+  refreshOrigAfterSave();
   AMMO_CAT=null;          // 服务端已在 apply() 里失效缓存；这里丢弃本地缓存，下次进入弹药视图重拉最新当量
   clearSaveError();
   updateDirtyBadge();
@@ -6363,7 +6402,7 @@ function updateCrumbs(){
   let rest='';
   if(A && A.restorable===true){
     rest='<button type="button" class="sm" id="btnRestoreVehicle" style="margin-left:auto"'
-      +' title="把该载具本体数据还原为原版初始值（生成待改动，点「保存并安装到游戏」后落地）">↺ 还原</button>';
+      +' title="把该载具本体数据（单位 blk）还原为原版初始值——不含弹药/武器/wpcost 备弹。还原弹药请用弹药页的「还原此武器原值」或备弹旁的「还原备弹」（生成待改动，点「保存并安装到游戏」后落地）">↺ 还原</button>';
   }else if(A && A.restorable===false){
     rest='<button type="button" class="sm" id="btnRestoreVehicle" style="margin-left:auto" disabled'
       +' title="mod 新增载具，无原版可还原（底包里没有该载具的 blk）">↺ 还原</button>';
@@ -6391,7 +6430,7 @@ async function restoreVehicle(){
   }
   const r=(j.results||[]).find(x=>x.kind==='restore_vehicle');
   if(r && r.restored===false){
-    toast('该载具已是原版，无需还原');
+    toast('该载具本体已是原版，无需还原（「↺ 还原」只还原载具本体/单位 blk，不含弹药/武器/wpcost 备弹；要还原弹药改动请用弹药页「还原此武器原值」或备弹旁的「还原备弹」）',9000);
     return;
   }
   await refetchData();               // 让 A/M/AIR 反映原版值（重渲染不会再丢）
@@ -6997,7 +7036,7 @@ document.addEventListener('click',async e=>{
   const rv=e.target.closest('[data-revert-weapon]');
   if(rv){
     const blk=rv.dataset.revertWeapon;
-    if(!confirm('还原此武器文件到归档原值（丢弃该武器本会话的全部 in-memory 改动，含 _default 副本）？')) return;
+    if(!confirm('还原此武器文件到归档原值（丢弃该武器本会话的全部 in-memory 改动，含 _default 副本）？\n\n注意：这里只还原炮/武器文件（weapon.bullets、弹参数等）。wpcost 的「备弹 ammoCount / maxCount」不在武器文件里，不会被它还原——要还原备弹请点备弹旁的「还原备弹」按钮。')) return;
     const j=await post('/api/save',{changes:[{kind:'revert_weapon',blk}]});
     if(j.ok){
       const r=(j.results||[])[0]||{};
@@ -7007,6 +7046,24 @@ document.addEventListener('click',async e=>{
       const bad=(j.results||[]).filter(r=>!r.ok);
       toast('还原失败：'+bad.map(b=>esc(b.error)).join('；'),8000,true);
     }
+    return;
+  }
+  const ra=e.target.closest('[data-revert-ammo]');
+  if(ra){
+    const mod=ra.dataset.mod||'';
+    if(!mod){ toast('缺少弹种定位（modKey）',5000,true); return; }
+    if(!confirm('把该弹种的备弹 ammoCount/maxCount 还原为原版（client 归档原值）？\n\n只动这两个数，不动别的弹种，也不动炮文件；生成待改动，点「保存并安装到游戏」才落地。')) return;
+    const j=await post('/api/save',{changes:[{kind:'revert_ammo_count',unit:curUnit,mod}]});
+    if(j.ok){
+      const r=(j.results||[])[0]||{};
+      if(r && r.changed===false){ toast('该弹种备弹已是原版，无需还原'); }
+      else toast('已生成还原备弹待改动（ammoCount='+num(r&&r.ammoCount)+' / maxCount='+num(r&&r.maxCount)+'），点「保存并安装到游戏」落地',7000);
+      await refreshAmmo();
+    }else{
+      const bad=(j.results||[]).filter(r=>!r.ok);
+      toast('还原备弹失败：'+bad.map(b=>esc(b.error)).join('；'),8000,true);
+    }
+    return;
   }
 });
 
@@ -8513,6 +8570,7 @@ function ammoWeaponCards(d){
       ${w.stats.shotFreq?`<span class="tag" title="射速（shotFreq）：装填间隔 = 1/shotFreq">${w.stats.shotFreq} 发/秒</span>`:''}
       ${w.stats.isBulletBelt?'<span class="tag" title="isBulletBelt：这条弹链按弹链装填">弹链装填</span>':''}
       <button class="sm" onclick="newBeltDialog('${esc(w.path||'')}','${esc(w.name||'')}')" title="按选定弹种与数量新建一条弹链（会复制源弹链结构）">新建弹链</button>
+      <button class="sm ghost" data-revert-weapon="${esc(w.path||'')}" title="丢弃该武器文件（含 _default 副本）本会话的全部 in-memory 编辑，回到归档原值。注意：只还原炮文件里的 weapon.bullets / 弹参数；wpcost 的「备弹 ammoCount」改动用每条弹链旁的「还原备弹」按钮">还原此武器原值</button>
       ${w.error?`<span class="tag bad">${esc(w.error)}</span>`:''}</h3>
       ${hasOwnBody?'':`<div class="kv" style="margin:4px 0">
         <div><label title="weapon.bullets：炮文件里的携弹量。飞机真正生效的每门备弹是载具 blk 的 commonWeapons/Weapon/bullets，本工具会同步写入两处">携弹量（每门）</label>
@@ -8551,10 +8609,11 @@ function beltHtml(w,b){
       <input data-bm="bulletsCartridge" data-blk="${esc(w.path||'')}" data-belt="${esc(b.id)}"
         value="${num(b.bulletsCartridge)}" data-orig="${num(b.bulletsCartridge)}" placeholder="备弹夹数" title="备弹夹数（bulletsCartridge）：改大 = 备弹夹更多">
       ${b.registered?`<span title="wpcost 里登记的备弹总数（ammoCount）与上限（maxCount）。这是游戏里「能带多少发」的权威字段">备弹</span>
-      <input data-am="ammoCount" data-belt="${esc(b.id)}" value="${num(b.mod.ammoCount)}"
+      <input data-am="ammoCount" data-mod="${esc(b.modKey)}" data-belt="${esc(b.id)}" value="${num(b.mod.ammoCount)}"
         data-orig="${num(b.mod.ammoCount)}" placeholder="备弹总数" title="备弹总数（wpcost ammoCount）：决定游戏里能带多少发。改大 = 带弹更多；改小 = 更少">
-      <input data-am="maxCount" data-belt="${esc(b.id)}" value="${num(b.mod.maxCount)}"
-        data-orig="${num(b.mod.maxCount)}" placeholder="备弹上限" title="备弹上限（wpcost maxCount）：备弹组数上限">`:''}
+      <input data-am="maxCount" data-mod="${esc(b.modKey)}" data-belt="${esc(b.id)}" value="${num(b.mod.maxCount)}"
+        data-orig="${num(b.mod.maxCount)}" placeholder="备弹上限" title="备弹上限（wpcost maxCount）：备弹组数上限">
+      <button type="button" class="sm" data-revert-ammo="1" data-mod="${esc(b.modKey)}" title="把该弹种的备弹 ammoCount/maxCount 还原为原版（client 归档原值），只动这两个数，不动别的弹种">还原备弹</button>`:''}
       <span class="hint" title="弹夹总发数 = 单发装填数 × 弹种数；备弹 = wpcost.ammoCount（真正决定带多少发）">弹夹=单发数之和；备弹=wpcost 登记数</span></div>`;
 
   const rows=b.bullets.map(bl=>{
@@ -8660,6 +8719,11 @@ function bulletEditorHtml(w,b,bl){
 }
 
 function bindAmmo(){
+  /* 载具「弹药」页的输入框同样要打 .changed 标记（黄色边框），和弹药库/其它页签一致；
+     否则保存后 data-orig 刷新依赖的 .changed 一直为空（历史缺口，见 refreshOrigAfterSave）。 */
+  $$('#tabbox input,#tabbox select').forEach(inp=>inp.addEventListener('input',()=>{
+    inp.classList.toggle('changed',inp.value!==inp.dataset.orig);
+  }));
   $$('#tabbox button[data-exp]').forEach(btn=>btn.onclick=()=>{
     const row=document.querySelector(`tr[data-exp-row="${cssq(btn.dataset.exp)}"]`);
     if(row){row.classList.toggle('hide');btn.textContent=row.classList.contains('hide')?'展开':'收起'}
@@ -9873,10 +9937,11 @@ function shipGroupRow(g, parts){
 }
 function shipShellRowHtml(g,s){
   const reg=s.registered;
-  const ammo=reg?`<input data-am="ammoCount" data-belt="${esc(s.id)}" value="${num(s.mod.ammoCount)}"
+  const ammo=reg?`<input data-am="ammoCount" data-mod="${esc(s.id)}" data-belt="${esc(s.id)}" value="${num(s.mod.ammoCount)}"
       data-orig="${num(s.mod.ammoCount)}" placeholder="wpcost ammoCount" title="备弹 ammoCount">
-    <input data-am="maxCount" data-belt="${esc(s.id)}" value="${num(s.mod.maxCount)}"
-      data-orig="${num(s.mod.maxCount)}" placeholder="wpcost maxCount" title="备弹 maxCount">`
+    <input data-am="maxCount" data-mod="${esc(s.id)}" data-belt="${esc(s.id)}" value="${num(s.mod.maxCount)}"
+      data-orig="${num(s.mod.maxCount)}" placeholder="wpcost maxCount" title="备弹 maxCount">
+    <button type="button" class="sm" data-revert-ammo="1" data-mod="${esc(s.id)}" title="把该弹种的备弹 ammoCount/maxCount 还原为原版（client 归档原值），只动这两个数，不动别的弹种">还原备弹</button>`
     :'<span class="hint">wpcost 无此弹种（无备弹条目）</span>';
   const rows=s.bullets.map(bl=>{
     const kin=bl.kinetic||{};
@@ -11510,9 +11575,9 @@ function collectChanges(){
     const am={};
     $$('#tabbox input[data-am]').forEach(inp=>{
       if(inp.value===inp.dataset.orig) return;
-      const k=inp.dataset.belt;
-      am[k]=am[k]||{kind:'ammo_count',unit:curUnit,mod:inp.dataset.belt};
-      am[k][inp.dataset.am]=inp.value;
+      const mod=inp.dataset.mod||inp.dataset.belt;   // mod = 真实 wpcost 改装键（b.modKey）；belt 仅兜底
+      am[mod]=am[mod]||{kind:'ammo_count',unit:curUnit,mod};
+      am[mod][inp.dataset.am]=inp.value;
     });
     Object.values(am).forEach(x=>ch.push(x));
     // 载具携弹量
@@ -11812,7 +11877,7 @@ $('#btnInstall').onclick=async()=>{
   const rep=j&&j.install;
   if(j&&j.ok){
     appliedChanges+=changeFieldCount(changes);   // 这批改动已进内存（按字段计数）
-    $$('#tabbox input.changed,#tabbox select.changed').forEach(i=>{i.dataset.orig=i.value;i.classList.remove('changed')});
+    refreshOrigAfterSave();
     if(rep&&rep.ok){
       appliedChanges=0;                          // 安装成功 → 内存改动已落盘
       // B6：装机后磁盘已变 → 前端所有缓存都要失效，否则再点回载具/弹药库还是旧数据
@@ -12012,8 +12077,21 @@ $('#btnBackups').onclick=async()=>{
    「上一页 / 下一页」按版本翻页，翻页自动收起详情并回到顶部。
    数据按 新 → 旧 排；正文沿用原来的 .changelog h4 / h5 / ul 结构，详情里的表格用 .cld-body table。 */
 const CHANGELOG_PAGES=[
+  {v:'v3.6.9', body:`
+    <h4>v3.6.9 · 2026-12-08 <span class="tag ok">最新</span></h4>
+    <div class="announce">
+      <p class="announce-t">【更新通告】</p>
+      <p>界面字体可切换（宋体/仿宋/楷体/等线…），修弹药编辑 3 个 BUG，新增「还原备弹」与设备改装件无前置修复。</p>
+    </div>
+    <h5>新增 / 修复（2026-12-08）</h5>
+    <ul>
+      <li><b>界面字体切换</b>：「⚙ 更多 → 字体」七选一（默认按语言 / 宋体 / 仿宋 / 楷体 / 等线 / 华文宋体 / 微软雅黑），选择持久保存。</li>
+      <li><b>弹药编辑修复</b>：改备弹不再误删别的弹种（按 modKey 精确写入）；改回数字能正常保存（data-orig 刷新不再依赖 changed 类）；「还原」入口理顺（↺ 还原=载具本体，弹药用「还原此武器原值」）。</li>
+      <li><b>新增「还原备弹」</b>：弹药页备弹旁一键把 ammoCount/maxCount 还原为原版，只动这两个数、不碰别的弹种。</li>
+      <li><b>设备改装件无前置</b>：激光测距/夜视等设备改装件漏删 reqModification 导致锁灰装不上，已修。</li>
+    </ul>`},
   {v:'v3.6.8', body:`
-    <h4>v3.6.8 · 2026-12-08 <span class="tag ok">最新</span></h4>
+    <h4>v3.6.8 · 2026-12-08</h4>
     <div class="announce">
       <p class="announce-t">【更新通告】</p>
       <p>载具参数页新增<b>一键还原</b>，把载具本体改过的参数还原回原版。</p>

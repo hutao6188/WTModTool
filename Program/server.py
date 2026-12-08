@@ -239,7 +239,7 @@ def _normalize_elec_entry(e):
     显示但装配不了——所以这里无条件补字段（set_* 新建叶子是允许的）。"""
     if e is None:
         e = W.DictSection()   # 源条目/模板取不到时兜底成空块，避免 in 报 NoneType
-    for k in ("prevModification", "weaponUpgrade1", "weaponUpgrade2", "weaponUpgrade3",
+    for k in ("reqModification", "prevModification", "weaponUpgrade1", "weaponUpgrade2", "weaponUpgrade3",
               "tutorialMission"):
         if Name.of(k) in e:
             del e[Name.of(k)]
@@ -8649,6 +8649,7 @@ class Store:
         "new_belt": "_kind_new_belt",
         "weapon_mag": "_kind_weapon_mag",
         "ammo_count": "_kind_ammo_count",
+        "revert_ammo_count": "_kind_revert_ammo_count",
         "sum_weapons": "_kind_sum_weapons",
         "payload": "_kind_payload",
         "new_bullet": "_kind_new_bullet",
@@ -10028,6 +10029,58 @@ class Store:
             W.set_int(e, "maxCount", int(float(ch["maxCount"])))
         self.char.put(W.WPC, wc)
         return {"wpcost": wkey, "mod": used, "requested": want}
+
+    def _kind_revert_ammo_count(self, ch):
+        """还原某弹种的备弹：把 char:wpcost/<unit>/modifications/<modKey> 的 ammoCount/maxCount
+        写回「client 归档原值」（未改前的值）。只动这两个数，绝不碰别的弹种条目 / 别的字段。
+
+        与 _kind_ammo_count 同一链路：写进内存 edited → /api/pending 自动生成待改动 → 用户点
+        「保存并安装到游戏」落地。modKey 由前端 data-mod 传入（精确键，不做 belt2keys 猜测，
+        避免误写别的弹种）。
+        """
+        wkey = self.wpcost_key(ch["unit"]) or ch.get("wpcostKey")
+        if not wkey:
+            raise KeyError("wpcost 里没有这台载具")
+        mod = str(ch.get("mod") or "")
+        if not mod:
+            raise KeyError("缺 mod（wpcost 改装键）")
+        # 1) 读 client 归档原值：raw() 永远返回归档字节，不受内存 edited 污染。
+        #    raw+dec 必须在 char 包锁里做（zstd dctx 非线程安全，同 _kind_restore_vehicle 铁律）。
+        with self.char.lock:
+            orig_wc = W.dec(self.char.raw(W.WPC), self.char.arch)
+        ou = W.first(orig_wc, wkey)
+        om = W.first(ou, "modifications") if isinstance(ou, dict) else None
+        oe = W.first(om, mod) if isinstance(om, dict) else None
+        if not isinstance(oe, dict):
+            raise KeyError(f"wpcost/{wkey}/modifications 里没有 {mod}（原值也读不到，无法还原）")
+        # 2) 读当前内存树，定位同一弹种条目（只改它）
+        wc = self.char.load(W.WPC)
+        u = W.first(wc, wkey)
+        m = W.first(u, "modifications") if isinstance(u, dict) else None
+        e = W.first(m, mod) if isinstance(m, dict) else None
+        if not isinstance(e, dict):
+            raise KeyError(f"wpcost/{wkey}/modifications 里没有 {mod}")
+
+        def _norm(v):
+            return None if v is None else int(float(v))
+
+        orig_ammo = _norm(W.gv(oe, "ammoCount"))
+        orig_max = _norm(W.gv(oe, "maxCount"))
+        changed = False
+        for field, oval in (("ammoCount", orig_ammo), ("maxCount", orig_max)):
+            cur = _norm(W.gv(e, field))
+            if oval is None:
+                # 原值没有该字段 → 删掉内存里的，真正还原成「未写这个字段」的状态
+                if Name.of(field) in e:
+                    del e[Name.of(field)]
+                    changed = True
+            elif cur != oval:
+                W.set_int(e, field, oval)
+                changed = True
+        if changed:
+            self.char.put(W.WPC, wc)
+        return {"wpcost": wkey, "mod": mod,
+                "ammoCount": orig_ammo, "maxCount": orig_max, "changed": changed}
 
     def _kind_sum_weapons(self, ch):
         wkey = self.wpcost_key(ch["unit"])
