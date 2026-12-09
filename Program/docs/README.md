@@ -1,4 +1,4 @@
-﻿# WT 改模工具（战雷离线版 / 网页版）
+# WT 改模工具（战雷离线版 / 网页版）
 
 > 版本：v3.4.3
 
@@ -87,8 +87,15 @@ F:\WarThunderOffline\runtime\python\python.exe E:\DSH\_wt\WTModTool\server.py
 - **弹夹长度**三处可改：
   - `bulletCount`（每发弹的条数，Σ = 弹夹长度，如猎豹 4×160 = 640）
   - `bulletsCartridge`（该 section 的整条弹链装填数）
-  - `ammoCount / maxCount`（`char:config/wpcost.blk → units/<unit>/modifications/<belt>`，
-    决定"游戏里能带多少发"）
+  - `ammoCount / maxCount`（`char:config/wpcost.blk → units/<unit>/modifications/<belt>`）
+    —— 注意这是**改装/补给经济口径**，不是游戏内携弹量：游戏后端
+    `backend/modifications.py` 用 `ammoCount` 当「每次购买的发数」（`needed=ceil(count/ammoCount)`）、
+    `maxCount` 当「补给库存上限」；原厂车 `ammoCount` 恒为 1，`maxCount` 恰好 = 3 × 载具携弹量
+    （VT5 38→114、T-34-85 60→180），是被携弹量派生出来的数。改它**不会**改游戏里能带多少发。
+- **坦克/舰船「总弹量」（游戏里能带多少发）** = 载具 blk 的
+  `commonWeapons/Weapon[...]/bullets`（每门炮一条；炮文件的 `weapon.bullets` 对地面炮是 `-1` 占位）。
+  工具里对应「弹药」页武器卡片的「总弹量（本车携弹）」（change kind = `vehicle_bullets`）
+  与「性能」页的「总弹量（主炮）」。
 - **整条弹链 ×N**：一次把 `explosiveMass / mass / countPortion / hitpower` 乘以倍数。
 - **新增弹种**：
   1. `deepcopy` 一个真实存在的同类弹种（section 或单发弹）；
@@ -363,7 +370,7 @@ dynModel 的顶点块不是 zstd，是 RAD **Oodle** 流（虎王 H 实测块头
 | GET | `/api/status` | 就绪状态、载具数、分类进度、待写成员、上次装机结果、游戏/其它 python 进程检测 |
 | GET | `/api/units` | 载具索引 `[{id,name,kind,country,cls}]` |
 | GET | `/api/tank/<unit>` | **装甲页数据**：`tree`（hull/turret/mask/其它）、`groups`（含组默认值/是否内部件）、`parts`（385 个部件的 thickness/quality/class/max/继承标记/位置组/非装甲标记）、`engine`、`turret`、`stats`、`wpcostKey` |
-| GET | `/api/ammo/<unit>` | **弹药页数据**：`weapons[]`（炮文件、挂点、weapon 统计、`belts[]`）、每条弹链的 `bullets[]`（含 `shatter.segments` / `hitpower` / `kinetic` / `bulletCount`）、`mods`（wpcost 的 ammoCount/maxCount）、`weaponPresets` |
+| GET | `/api/ammo/<unit>` | **弹药页数据**：`weapons[]`（炮文件、挂点、weapon 统计、`belts[]`、`vehicleBullets` = 载具 blk 的 `commonWeapons/Weapon/bullets`）、每条弹链的 `bullets[]`（含 `shatter.segments` / `hitpower` / `kinetic` / `bulletCount`）、`mods`（wpcost 的 ammoCount/maxCount = 改装/补给口径）、`weaponPresets` |
 | GET | `/api/air/<unit>` | **飞机页数据**：`armor.groups[]`（DamageParts 分组 = 材质类 + 部件 hp/伤害倍率/防火HP + 材质库字段）、`aero`（安定面/舵面系数）、`stats`、`docs` |
 | POST | `/api/save` | **批量改动**（见下），只进内存；带 `"install": true` 可保存后立刻装机 |
 | POST | `/api/install` | 装机（预检 → 打包 → digest → 备份 → 双写 → 清单 → 七项完整性） |
@@ -402,7 +409,11 @@ dynModel 的顶点块不是 zstd，是 RAD **Oodle** 流（虎王 H 实测块头
    "explosiveMassFactor":2,"massFactor":1,"countPortionFactor":1,"hitpowerFactor":1},
   // 弹夹 / 备弹 / 武器弹数
   {"kind":"belt_mag","blk":"...","belt":"35mm_kda_HE","bulletCount":200,"bulletsCartridge":800},
+  // wpcost 改装/补给经济口径（不是游戏内携弹量）：
   {"kind":"ammo_count","unit":"...","mod":"35mm_kda_HE","ammoCount":800,"maxCount":10},
+  // 坦克/舰船「总弹量」= 载具 blk commonWeapons/Weapon[...]/bullets（按炮 blk 定位，可只改一门）
+  {"kind":"vehicle_bullets","unit":"cn_vt_5",
+   "blk":"gamedata/weapons/groundModels_weapons/105mm_ZPL151A_user_cannon.blk","bullets":120},
   {"kind":"weapon_mag","blk":"...","bullets":800,"bulletsCartridge":800},
   {"kind":"sum_weapons","unit":"...","preset":"...","weaponmask":11,"sum_weapons":{"gun":2}},
   // 新增弹种

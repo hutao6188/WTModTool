@@ -150,6 +150,8 @@ input,select{font:inherit;color:var(--txt);background:var(--card2);border:1px so
 border-radius:var(--radius-md);padding:var(--input-pad-y) var(--input-pad-x);outline:none}
 input:focus,select:focus{border-color:var(--acc)}
 input.changed,select.changed{border-color:var(--warn);background:var(--color-status-warning-bg)}
+/* 发动机/质量「高级参数」：非法输入实时红框（只提示，不写盘、不提交） */
+input.ae-bad,select.ae-bad{border-color:var(--bad);background:var(--color-status-danger-bg)}
 input[type=checkbox]{width:auto;vertical-align:-2px}
 /* ---- 页签（并列）：横条 + 下划线高亮，和分段控件/筛选 chips 明确区分 ---- */
 #tabs{flex:none;display:flex;gap:2px;padding:0 14px;border-bottom:1px solid var(--line);background:var(--color-bg-surface)}
@@ -7786,10 +7788,16 @@ async function renderMesh(){
 function openAmmoDistributeDialog(){
   const d=M;
   if(!d||!d.weapons){ toast('先打开一架飞机/载具的弹药页'); return; }
-  const guns=(d.weapons||[]).filter(w=>w.stats&&w.stats.bullets!=null);
+  /* 地面车（坦克/舰船）：携弹量在载具 blk 的 commonWeapons/Weapon/bullets（data-vb 输入框）；
+     飞机/直升机：weapon.bullets + 载具 blk 镜像（data-wm 输入框）。 */
+  const ground=!!(d.kind!=='air'&&d.kind!=='helicopter');
+  const guns=ground
+    ?(d.weapons||[]).filter(w=>w.vehicleBullets!=null)
+    :(d.weapons||[]).filter(w=>w.stats&&w.stats.bullets!=null);
   if(!guns.length){ toast('该载具没有可分配携弹量的枪炮'); return; }
-  const inpOf=blk=>document.querySelector('#tabbox input[data-wm="bullets"][data-blk="'+cssq(blk||'')+'"]');
+  const inpOf=blk=>document.querySelector('#tabbox input[data-'+(ground?'vb':'wm')+'="bullets"][data-blk="'+cssq(blk||'')+'"]');
   const nm=w=>{ const b=(w.blk||'').split('/').pop().replace(/\.blk$/,''); return wname?wname(b,b):b; };
+  const curVal=w=>ground?num(w.vehicleBullets):num(w.stats.bullets);
   const rows=guns.map((w,i)=>{
     const cur=inpOf(w.blk), n=Math.max(1,(w.mounts||[]).length);
     let m1=null;
@@ -7798,14 +7806,18 @@ function openAmmoDistributeDialog(){
       '<td class="mono" title="'+esc(w.blk||'')+'">'+esc(nm(w))+'</td>'+
       '<td>×'+n+'</td>'+
       '<td class="hint">'+(m1!=null?esc(String(m1))+' kg/发':'—')+'</td>'+
-      '<td><input data-ad-per="'+i+'" type="number" min="0" step="1" value="'+(cur?esc(cur.value):num(w.stats.bullets))+'"></td>'+
+      '<td><input data-ad-per="'+i+'" type="number" min="0" step="1" value="'+(cur?esc(cur.value):curVal(w))+'"></td>'+
       '<td><input data-ad-total="'+i+'" type="number" min="0" step="1" placeholder="总数"><button class="sm" data-ad-split="'+i+'">均分</button></td>'+
       '</tr>';
   }).join('');
-  $('#dlg').innerHTML='<h3>总备弹分配 <span class="badge">'+esc(d.unit||'')+'</span></h3>'+
-    '<div class="hint" style="margin-bottom:8px">每行是一种枪炮（「×N」= 该枪炮的挂载数量）。可以直接改<b>单门携弹</b>；也可以填「总数」后点<b>均分</b>——按挂载数量平分，不能整除时自动上调到最近的整除值并提示。<br><b style="color:var(--warn)">注意</b>：这里改的是武器文件的 <code>weapon.bullets</code>（显示值）。飞机真正带弹量通常由<b>下面弹链的「备弹 ammoCount」（wpcost）</b>决定，两个都要调，否则游戏里不变。</div>'+
+  $('#dlg').innerHTML='<h3>'+(ground?'总弹量分配':'总备弹分配')+' <span class="badge">'+esc(d.unit||'')+'</span></h3>'+
+    '<div class="hint" style="margin-bottom:8px">每行是一种枪炮（「×N」= 该枪炮的挂载数量）。可以直接改<b>单门携弹</b>；也可以填「总数」后点<b>均分</b>——按挂载数量平分，不能整除时自动上调到最近的整除值并提示。<br>'+
+    (ground
+      ?'<b style="color:var(--warn)">注意</b>：这里改的是<b>载具 blk 的 <code>commonWeapons/Weapon/bullets</code></b>（游戏里这门炮能带多少发），多门炮各改各的；弹链旁的「补给 ammoCount/maxCount」（wpcost）是改装/补给经济口径，<b>不影响携弹量</b>。'
+      :'<b style="color:var(--warn)">注意</b>：这里改的是武器文件的 <code>weapon.bullets</code>（显示值）。飞机真正生效的每门备弹是载具 blk 的 <code>commonWeapons/Weapon/bullets</code>，本工具会同步写入两处。')+
+    '</div>'+
     '<div style="max-height:46vh;overflow:auto"><table style="width:100%">'+
-      '<thead><tr><th>枪炮</th><th>挂载</th><th title="取自武器 blk 的 bullet/mass（真实 30mm 约 0.33 kg；若显示很大说明该弹质量被改过）">单发质量</th><th>单门携弹</th><th>总备弹量 → 均分</th></tr></thead>'+
+      '<thead><tr><th>枪炮</th><th>挂载</th><th title="取自武器 blk 的 bullet/mass（真实 30mm 约 0.33 kg；若显示很大说明该弹质量被改过）">单发质量</th><th>单门携弹</th><th>'+(ground?'该炮总弹量':'总备弹量')+' → 均分</th></tr></thead>'+
       '<tbody>'+rows+'</tbody></table></div>'+
     '<div class="alert info" style="margin-top:8px">合计：<b id="ad_sum">—</b><span id="ad_wt_box" style="margin-left:14px">估算携弹重量：<b id="ad_wt">—</b></span><div id="ad_warn" style="display:none;margin-top:4px;color:var(--warn)">⚠ 携弹过重：游戏会把弹药质量计入整机重量，过多会导致无法起飞或机动严重变差。</div></div>'+
     '<div class="foot"><button class="ghost" data-close>取消</button><button class="primary" id="ad_apply">填入并返回</button></div>';
@@ -7833,14 +7845,14 @@ function openAmmoDistributeDialog(){
     const wsum=weight();
     if(s) s.textContent=sum()+' 发';
     if(wt) wt.textContent=wsum>0?('≈ '+Math.round(wsum)+' kg'):'—';
-    if(wn) wn.style.display=(wsum>2000)?'block':'none';
+    if(wn) wn.style.display=(!ground&&wsum>2000)?'block':'none';
   };
   $$('#dlg input[data-ad-per]').forEach(inp=>inp.addEventListener('input',refresh));
   $$('#dlg button[data-ad-split]').forEach(btn=>btn.onclick=()=>{
     const i=+btn.dataset.adSplit, n=nOf(i);
     const tInp=document.querySelector('[data-ad-total="'+i+'"]');
     const total=parseInt(tInp.value||0);
-    if(!(total>0)){ toast('请先填该枪炮的总备弹量'); return; }
+    if(!(total>0)){ toast('请先填该枪炮的总'+(ground?'弹量':'备弹量')); return; }
     const per=Math.ceil(total/n), real=per*n;
     perEl(i).value=String(per); refresh();
     const msg=$('#ad_msg');
@@ -7951,8 +7963,14 @@ async function customWeaponDialog(){
       }
       cands.sort((a,b)=>String(a.name).localeCompare(String(b.name)));
     }
-    // 蛋巢（火箭巢/挂架容器）：挂架库里的容器，归入「其他」；母体取它的内层单枚火箭
-    // （挂架本身的编辑走单独的「改挂架」入口 rackEditDialog，不混进这里）
+    // 蛋巢（火箭巢/挂架容器）：挂架库里的一个容器产出**两种**母体候选，按 blk 去重后并存：
+    //   ① 内层单发弹（老行为）：母体 = 容器引用的那枚弹 → 做「单体自制弹」（改装药/核弹化）
+    //   ② 挂架本身（新）：母体 = 整个 container → 做「自制挂架」（深拷贝容器，只改
+    //      引用弹 blk / 一次挂几发 bullets / 挂架阻力 dragCx，保留 mesh/emitter 等容器语义）
+    // ②带 isContainer/refBlk/bullets：提交时后端 _kind_custom_weapon 的容器分支才会被走到
+    //   （以前只推①、从没给候选赋 isContainer，容器分支等于死代码）。
+    // 注意：挂架文件的「原地换弹」还是走单独入口 rackEditDialog（改原版挂架、同型号全局生效），
+    // 和这里「复制出一个新挂架」是两回事。
     if(!RACK_LIB){ try{ RACK_LIB=await api('/api/rack-library'); }catch(e){ RACK_LIB=null; } }
     if(RACK_LIB){
       const have=new Set(cands.map(w=>String(w.blk).toLowerCase()));
@@ -7960,10 +7978,19 @@ async function customWeaponDialog(){
         for(const s of (g.subs||[])){
           for(const r of (s.racks||[])){
             const inner=(r.ref&&r.ref.blk)||'';
-            if(!inner || have.has(String(inner).toLowerCase())) continue;
-            have.add(String(inner).toLowerCase());
-            cands.push({blk:inner, name:(r.name||r.blk||'').split('/').pop().replace(/\.blk$/,''),
-                        category:'pod', podBlk:r.blk, bullets:r.bullets});
+            const base=(r.name||r.blk||'').split('/').pop().replace(/\.blk$/,'');
+            // ① 内层单发弹（沿用原来的候选形状）
+            if(inner && !have.has(String(inner).toLowerCase())){
+              have.add(String(inner).toLowerCase());
+              cands.push({blk:inner, name:base, category:'pod', podBlk:r.blk, bullets:r.bullets});
+            }
+            // ② 挂架本身 → 自制挂架（容器母体）
+            const rb=String(r.blk||'');
+            if(rb && !have.has(rb.toLowerCase())){
+              have.add(rb.toLowerCase());
+              cands.push({blk:rb, name:'挂架·'+base, category:'pod',
+                          isContainer:true, refBlk:inner, bullets:r.bullets});
+            }
           }
         }
       }
@@ -8065,8 +8092,12 @@ async function customWeaponDialog(){
         // 多个变体（us_hvar_raf / us_hvar_usaaf / …）的官方中文名都是「HVAR」，
         // 只显示中文名会变成一长串同名的「HVAR」没法选。带上文件名一起显示。
         const same=items.filter(x=>(x.name||x.cnName||'')===(w.name||w.cnName||'')).length;
-        return `<button class="sm ${selParent&&selParent.blk===w.blk?'on':''}" data-pick-p="${esc(w.blk)}" title="${esc(w.blk)}" style="text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:flex;align-items:center;gap:6px">
+        // 挂架容器候选额外标一个 ×N（一次挂几发），跟同名/同前缀的内层弹候选区分开
+        const cnt=(w.isContainer&&w.bullets!=null)
+          ?`<span class="hint" style="flex:none;font-size:10px;opacity:.75">×${esc(num(w.bullets))}</span>`:'';
+        return `<button class="sm ${selParent&&selParent.blk===w.blk?'on':''}" data-pick-p="${esc(w.blk)}" title="${esc(w.blk)}${w.isContainer?' · 挂架容器（复制整个挂架做自制挂架）':''}" style="text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:flex;align-items:center;gap:6px">
           <span style="overflow:hidden;text-overflow:ellipsis">${esc(label)}</span>
+          ${cnt}
           ${same>1?`<span class="hint" style="flex:none;font-size:10px;opacity:.75">${esc(stem)}</span>`:''}
         </button>`;
       }).join('')
@@ -8074,7 +8105,13 @@ async function customWeaponDialog(){
     });
     $$('#cw_pdrawer button[data-pick-p]').forEach(b=>b.onclick=()=>{
       selParent=cands.find(w=>w.blk===b.dataset.pickP)||null;
-      $('#cw_psel').textContent=selParent?('已选：'+selParent.name):'未选择';
+      // 选中挂架容器候选时给明确提示：它复制出来的是「挂架」，不是单发弹
+      $('#cw_psel').textContent=selParent
+        ?('已选：'+selParent.name+(selParent.isContainer
+            ?('（挂架容器：一次挂 '+(selParent.bullets==null?'母体原发数'
+                :(num(selParent.bullets)+' 发'))+'）')
+            :''))
+        :'未选择';
       // 火箭/蛋巢没有核爆字段（nearHitPower 等是炸弹专属）→ 禁用原子弹模式
       const _isRocket=!!(selParent && (selParent.category==='rocket' || selParent.category==='pod'));
       const _nuke=document.querySelector('input[name="cw_mode"][value="nuke"]');
@@ -8283,9 +8320,11 @@ function renderAmmo(){
     <button class="sm" onclick="customWeaponDialog()" title="玩家自制武器：选母体武器，常规/原子弹模式，改装药与弹道参数">自制武器</button>
     <button class="sm" id="btnExplosives" title="gamedata/damage_model/explosive.blk → explosiveTypes/<装药>/strengthEquivalent（相对 TNT 强度，全局表，改一处影响所有用该装药的弹药）">装药能量密度（全局）</button></h3>
     <div class="alert info">弹链 = 炮文件里的一个顶层 section（地面/舰炮）或顶层 <code>bullet</code> 列表（飞机机炮）；
-      导弹/炸弹走 <code>rocket</code>/<code>bomb</code> 块。<b>弹巢容量</b> = 各发 <code>bulletCount</code> 之和；
-      <b>备弹</b> = char/wpcost 里的 <code>ammoCount</code>（游戏里能带多少发）。改弹夹不会改备弹，两个都要调。
-      炮文件是<b>多车共用</b>的：本车改装列表（<code>modifications</code>）里没有的弹种游戏内用不到，默认不显示。</div></div>`;
+      导弹/炸弹走 <code>rocket</code>/<code>bomb</code> 块。<b>弹巢容量</b> = 各发 <code>bulletCount</code> 之和。
+      <b>坦克/舰船「总弹量」（游戏里能带多少发）= 载具 blk 的 <code>commonWeapons/Weapon/bullets</code></b>，
+      就在下面武器卡片的「总弹量（本车携弹）」里改；炮文件的 <code>weapon.bullets</code> 对地面炮是 -1 占位，不参与计数。
+      弹链旁的「补给 ammoCount/maxCount」是 <code>char/wpcost</code> 的改装/补给经济口径（每次购买发数 / 补给库上限），
+      <b>改它不会改携弹量</b>。炮文件是<b>多车共用</b>的：本车改装列表（<code>modifications</code>）里没有的弹种游戏内用不到，默认不显示。</div></div>`;
 
   $('#tabbox').innerHTML=head+dartBlockHtml(d)+ammoWeaponCards(d)+
     `<div class="card"><h3>添加弹药</h3>
@@ -8713,6 +8752,9 @@ function bindDarts(){
 }
 
 function ammoWeaponCards(d){
+  /* 地面载具（坦克/舰船/人）的「携弹量」在**载具 blk** 的 commonWeapons/Weapon/bullets 里；
+     飞机/直升机的每门备弹由 weapon.bullets + 载具 blk 镜像双写（data-wm 通道，别动）。 */
+  const ground=d.kind!=='air'&&d.kind!=='helicopter';
   return d.weapons.map((w,wi)=>{
     if(!w.exists&&!w.mounts.filter(m=>m.blk).length) return '';
     const isRocket=w.category==='rocket'||(w.category||'').startsWith('missile');
@@ -8740,14 +8782,21 @@ function ammoWeaponCards(d){
       <button class="sm" onclick="newBeltDialog('${esc(w.path||'')}','${esc(w.name||'')}')" title="按选定弹种与数量新建一条弹链（会复制源弹链结构）">新建弹链</button>
       <button class="sm ghost" data-revert-weapon="${esc(w.path||'')}" title="丢弃该武器文件（含 _default 副本）本会话的全部 in-memory 编辑，回到归档原值。注意：只还原炮文件里的 weapon.bullets / 弹参数；wpcost 的「备弹 ammoCount」改动用每条弹链旁的「还原备弹」按钮">还原此武器原值</button>
       ${w.error?`<span class="tag bad">${esc(w.error)}</span>`:''}</h3>
-      ${hasOwnBody?'':`<div class="kv" style="margin:4px 0">
+      ${hasOwnBody?'':(ground?(w.vehicleBullets==null?'':`<div class="kv" style="margin:4px 0">
+        <div><label title="总弹量 = 载具 blk 的 commonWeapons/Weapon/bullets：游戏里这门炮能带多少发（实测 cn_vt_5 主炮 = 38 发）">总弹量（本车携弹）★</label>
+          <input data-vb="bullets" data-blk="${esc(w.blk||'')}" value="${num(w.vehicleBullets)}" data-orig="${num(w.vehicleBullets)}"
+            placeholder="commonWeapons/Weapon/bullets"
+            title="总弹量（commonWeapons/Weapon/bullets）：游戏里这门炮能带多少发。改大 = 带弹更多；改小 = 更少。留空 = 不改"></div>
+        <div style="align-self:end"><button class="sm" type="button" onclick="openAmmoDistributeDialog()" title="按门设携弹量，或填该炮总弹量后均分">总备弹分配</button></div>
+        <div style="grid-column:1/-1"><span class="hint">这一项<b>就是游戏里能带多少发</b>：载具 blk 的 <code>commonWeapons/Weapon/bullets</code>（多门炮各改各的）。炮文件里的 <code>weapon.bullets</code> 对地面炮是 <code>-1</code> 占位、不参与计数；下面每条弹链的「备弹 ammoCount/maxCount」是<b>改装/补给经济口径</b>（每次购买发数 / 补给库上限），改它不会改游戏内携弹量。</span></div>
+      </div>`):`<div class="kv" style="margin:4px 0">
         <div><label title="weapon.bullets：炮文件里的携弹量。飞机真正生效的每门备弹是载具 blk 的 commonWeapons/Weapon/bullets，本工具会同步写入两处">携弹量（每门）</label>
           <input data-wm="bullets" data-blk="${esc(w.path||'')}" value="${num(w.stats.bullets)}" data-orig="${num(w.stats.bullets)}" placeholder="weapon.bullets" title="weapon.bullets：整门炮的总携弹量。改大 = 带更多；改小 = 更少"></div>
         <div><label title="weapon.bulletsCartridge：一次压几个弹夹/弹巢容量">备弹夹数（弹巢容量，一般不改）</label>
           <input data-wm="bulletsCartridge" data-blk="${esc(w.path||'')}" value="${num(w.stats.bulletsCartridge)}" data-orig="${num(w.stats.bulletsCartridge)}" placeholder="weapon.bulletsCartridge" title="weapon.bulletsCartridge：整门炮一次能压几个弹夹（弹巢容量）。一般不用改"></div>
         <div style="align-self:end"><button class="sm" type="button" onclick="openAmmoDistributeDialog()" title="按门设携弹量，或填总备弹量后均分">总备弹分配</button></div>
-        <div style="grid-column:1/-1"><span class="hint">这两项是<b>整门炮共用</b>的武器参数。坦克/舰船真正能带多少发，由下面每条弹链的「备弹（wpcost ammoCount）」决定。</span></div>
-      </div>`}
+        <div style="grid-column:1/-1"><span class="hint">这两项是<b>整门炮共用</b>的武器参数。飞机真正生效的每门备弹是载具 blk 的 <code>commonWeapons/Weapon/bullets</code>（本工具会同步写两处）；弹链旁的「备弹 ammoCount」是改装/补给口径。</span></div>
+      </div>`)}
       ${hasOwnBody?'':`<div class="kv" style="margin:4px 0">
         <div><label title="shotFreq：每秒发射数；装填间隔 = 1 / shotFreq">射速（发/秒）</label>
           <input data-rl="shotFreq" data-blk="${esc(w.path||'')}" value="${num(w.stats.shotFreq)}" data-orig="${num(w.stats.shotFreq)}" placeholder="shotFreq" title="射速：每秒发射数。88mm KwK43 shotFreq=0.117 ≈ 8.5 秒/发；机枪 shotFreq=100 ≈ 100 发/秒"></div>
@@ -8765,6 +8814,13 @@ function ammoWeaponCards(d){
 function beltHtml(w,b){
   const shared=ammoBeltShared(w,b);
   const added=!!b.addedByTool;         // 由「加入此炮弹」登记进本车（可移除）
+  /* 地面车（坦克/舰船）：wpcost 的 ammoCount/maxCount 只是**改装/补给经济口径**
+     （游戏 backend/modifications.py：ammoCount=每次购买发数、maxCount=补给库存上限），
+     改它并不改游戏里能带多少发 —— 携弹量在武器卡片的「总弹量」（commonWeapons/Weapon/bullets）。 */
+  const ground=!!(M&&M.kind!=='air'&&M.kind!=='helicopter');
+  const amTip=ground
+    ?'wpcost 的 ammoCount/maxCount 是改装/补给经济口径（每次购买发数 / 补给库存上限），改它不会改游戏内携弹量；要改携弹请用上面武器卡片的「总弹量」'
+    :'wpcost 里登记的 ammoCount（每次购买/补给发数）与 maxCount（补给库存上限）。飞机真正生效的每门备弹是载具 blk 的 commonWeapons/Weapon/bullets（本工具双写）';
   const reg=b.registered?`<span class="tag ok">已注册 wpcost</span>`:`<span class="tag">未注册</span>`;
   const mod=b.mod?`<span class="tag">ammoCount ${num(b.mod.ammoCount)} · maxCount ${num(b.mod.maxCount)}</span>`:'';
   const mag=`
@@ -8776,13 +8832,13 @@ function beltHtml(w,b){
       <span title="备弹夹数（bulletsCartridge）：这门炮一次能压几个弹夹。改大 = 备弹夹更多">备弹夹</span>
       <input data-bm="bulletsCartridge" data-blk="${esc(w.path||'')}" data-belt="${esc(b.id)}"
         value="${num(b.bulletsCartridge)}" data-orig="${num(b.bulletsCartridge)}" placeholder="备弹夹数" title="备弹夹数（bulletsCartridge）：改大 = 备弹夹更多">
-      ${b.registered?`<span title="wpcost 里登记的备弹总数（ammoCount）与上限（maxCount）。这是游戏里「能带多少发」的权威字段">备弹</span>
+      ${b.registered?`<span title="${esc(amTip)}">${ground?'补给':'备弹'}</span>
       <input data-am="ammoCount" data-mod="${esc(b.modKey)}" data-belt="${esc(b.id)}" value="${num(b.mod.ammoCount)}"
-        data-orig="${num(b.mod.ammoCount)}" placeholder="备弹总数" title="备弹总数（wpcost ammoCount）：决定游戏里能带多少发。改大 = 带弹更多；改小 = 更少">
+        data-orig="${num(b.mod.ammoCount)}" placeholder="${ground?'每次购买发数':'备弹总数'}" title="ammoCount（wpcost）：${esc(amTip)}">
       <input data-am="maxCount" data-mod="${esc(b.modKey)}" data-belt="${esc(b.id)}" value="${num(b.mod.maxCount)}"
-        data-orig="${num(b.mod.maxCount)}" placeholder="备弹上限" title="备弹上限（wpcost maxCount）：备弹组数上限">
-      <button type="button" class="sm" data-revert-ammo="1" data-mod="${esc(b.modKey)}" title="把该弹种的备弹 ammoCount/maxCount 还原为原版（client 归档原值），只动这两个数，不动别的弹种">还原备弹</button>`:''}
-      <span class="hint" title="弹夹总发数 = 单发装填数 × 弹种数；备弹 = wpcost.ammoCount（真正决定带多少发）">弹夹=单发数之和；备弹=wpcost 登记数</span></div>`;
+        data-orig="${num(b.mod.maxCount)}" placeholder="${ground?'补给库存上限':'备弹上限'}" title="maxCount（wpcost）：${esc(amTip)}">
+      <button type="button" class="sm" data-revert-ammo="1" data-mod="${esc(b.modKey)}" title="把该弹种的 ammoCount/maxCount 还原为原版（client 归档原值），只动这两个数，不动别的弹种">还原${ground?'补给':'备弹'}</button>`:''}
+      <span class="hint" title="${esc(amTip)}">弹夹=单发数之和；${ground?'补给=wpcost 经济字段':'备弹=wpcost 登记数'}</span></div>`;
 
   const rows=b.bullets.map(bl=>{
     const sh=bl.shatter;
@@ -9274,7 +9330,7 @@ function powerFieldsHtml(d){
         title="填白板转速。想王牌=X，白板填 X÷0.51 左右"></div>
       <div><label title="白板转速（高低机 speedPitch，度/秒）。王牌 ≈ 白板 ×0.8(mulSpeedPitch)，再乘乘员技能">白板转速（高低机）°/s</label><input id="pw_pitch" value="${num(d.turret.speedPitch)}" data-orig="${num(d.turret.speedPitch)}"
         title="填白板转速。想王牌=X，白板填 X÷0.8 左右"></div>
-      <div><label title="weapon.bullets：主炮弹巢容量（注意坦克真正带多少发由弹药页的「备弹 wpcost ammoCount」决定）">weapon.bullets</label><input id="pw_bul" value="${num(d.turret.bullets)}" data-orig="${num(d.turret.bullets)}" title="主炮弹巢容量 weapon.bullets：改大 = 弹巢更多。实际带弹量看弹药页的备弹（ammoCount）"></div>
+      <div><label title="总弹量 = 载具 blk 的 commonWeapons/Weapon/bullets（主炮游戏里能带多少发）。多门炮请到「弹药」页按门各改各的">总弹量（主炮）★</label><input id="pw_bul" value="${num(d.turret.bullets)}" data-orig="${num(d.turret.bullets)}" title="总弹量（commonWeapons/Weapon/bullets）：游戏里主炮能带多少发。改大 = 带弹更多；改小 = 更少"></div>
     </div>
     <div class="kv" style="margin-top:10px">
       <div style="grid-column:1/-1;font-weight:600;color:var(--acc)">火炮射界（俯仰角 + 水平射界）</div>
@@ -12036,7 +12092,208 @@ function airEngineHtml(d){
       <code>Engine0 / Engine1</code>（功率 Power、转速 RPM、静态推力 ThrustMax0），质量在 <code>Mass</code>。
       改「空重 / 满油 / 起飞重量」会直接影响能否起飞与机动；推重比 / 功重比见上方联动参考。</div>
     ${engRows}
-    ${massRows?`<details class="fold" open><summary>质量 Mass</summary><div class="kv">${massRows}</div></details>`:''}</div>`;
+    ${massRows?`<details class="fold" open><summary>质量 Mass</summary><div class="kv">${massRows}</div></details>`:''}
+    ${airEngineAdvHtml(d)}</div>`;
+}
+
+/* ==================================================================== 飞机「发动机 / 质量」高级参数
+ * 需求：在「动力」页现有发动机/质量输入旁，再加一组「绝对值 + 倍率」输入框：
+ *   推力基准 ThrustMax0（N）/ 推力网格缩放 tableThrustMult（倍率）
+ *   油量倍率 fuelMult / 油耗绝对值 fuelBurn / 油耗倍率 fuelBurnMult / 空重 EmptyMass（kg）
+ * 统一「留空 = 不改」：输入框默认空、placeholder 显示当前值；提交成功后把 data-orig 刷成
+ * 刚提交的值，collectChanges() 因此不会重复提交同一项。
+ *
+ * 后端契约（server.py 的 _kind_air_engine，已实测）：
+ *   engines[]: {name, srcName, thrustMax0, tableThrustMult, ...}
+ *   change **顶层**: fuelMult / fuelBurn / fuelBurnMult —— 油耗是顶层字段（后端读 ch.get('fuelBurn')），
+ *                    按 srcName 去重后写该机所有 EngineTypeN/Main 的 4 个 FuelConsumptionOn*；
+ *                    塞进 engines[] 里的 fuelBurn 后端不读，所以本页发顶层。
+ *   mass: {EmptyMass, ...}
+ */
+const AE_TIP={
+  thrustmax0:'推力基准绝对值 ThrustMax0（N）：写入 EngineTypeN/Main/ThrustMax/ThrustMax0，是推重比 T/W 的参考基准。必须 > 0；留空 = 不改。与上方「静态推力 N（ThrustMax0）」是同一个字段，两边都填以本组为准。喷气机真正生效的推力上限在 EngineN/Nozzle0/ThrustMax（可用「按功率自动匹配联动」一起调）。',
+  tablemult:'推力网格整体缩放 tableThrustMult（倍率，默认 1）：把 ThrustMax 那张「高度 × 速度」网格里除 Altitude_* / Velocity_* 轴以外的所有数值叶子乘这个系数。1 = 不动；> 1 全高度全速度推力变大；留空 = 不改。',
+  fuelmult:'油量倍率 fuelMult（默认 1）：同时放大 Mass/MaxFuelMass0、FuelAccumulatorCapacity0 和 Mass/Parts 里各油箱容量，保证「各油箱合计 = MaxFuelMass0」。留空 = 不改。',
+  fuelburn:'油耗绝对值 fuelBurn（0~1 之间的小数）：把 FuelConsumptionOnIdle / HalfThr / FullThr / WEP 四项直接设成这个数。与「油耗倍率」二选一；两项都填时绝对值覆盖倍率；留空 = 不改。',
+  fuelburnmult:'油耗倍率 fuelBurnMult（默认 1）：在当前油耗上乘这个系数（0.5 = 省一半油）。与「油耗绝对值」二选一；两项都填时绝对值覆盖倍率；留空 = 不改。',
+  emptymass:'空重 EmptyMass（kg）：与上方「质量 Mass」里的空重是同一个字段（两边都填以本组为准）。必须 > 0；留空 = 不改。',
+};
+const AE_RULES={
+  thrustmax0:{label:'推力基准 ThrustMax0', chk:v=>(v>0?'':'必须 > 0')},
+  tablemult:{label:'推力网格缩放 tableThrustMult', chk:v=>(v>0?'':'必须 > 0')},
+  fuelmult:{label:'油量倍率 fuelMult', chk:v=>(v>0?'':'必须 > 0')},
+  fuelburn:{label:'油耗绝对值 fuelBurn', chk:v=>((v>0&&v<10)?'':'必须 0 < x < 10')},
+  fuelburnmult:{label:'油耗倍率 fuelBurnMult', chk:v=>(v>0?'':'必须 > 0')},
+  emptymass:{label:'空重 EmptyMass', chk:v=>(v>0?'':'必须 > 0')},
+};
+/* 按后端返回的引擎槽渲染（Engine0/Engine1…；只有 EngineType0 的机型就一条）+ 油量/油耗/空重一组 */
+function airEngineAdvHtml(d){
+  const box=(d&&d.engines)||{}, es=box.engines||[], ms=box.mass||{};
+  const cur=v=>(v==null||v==='')?'—':num(v);
+  // 同一个 EngineTypeN 被多个挂载槽引用时提醒：推力基准写的是同一个字段
+  const seen={}, dups=[];
+  es.forEach(e=>{ const s=String(e.srcName||e.name||''); if(!s) return;
+    if(seen[s]){ if(dups.indexOf(s)<0) dups.push(s); } else seen[s]=1; });
+  const slotHtml=es.map((e,i)=>{
+    const nm=String(e.name||('Engine'+i)), src=String(e.srcName||e.name||nm);
+    return `<div class="agrp"><div class="agrp-head"><b>${esc(nm)}</b>
+      <span class="hint">写 ${esc(src)}</span><span class="sp"></span>
+      <span class="hint ae-cur" data-ae-cur="slot:${i}">当前 ThrustMax0 ${cur(e.thrustMax0)} N · 功率 ${cur(e.power)} 马力</span></div>
+      <div class="kv">
+        <div><label title="${esc(AE_TIP.thrustmax0)}">推力基准 ThrustMax0 <span class="hint">N · 留空不改</span></label>
+          <input data-ae-thrustmax0="${esc(nm+'|'+src)}" data-orig="" title="${esc(AE_TIP.thrustmax0)}"
+            placeholder="留空 = 不改（当前 ${cur(e.thrustMax0)}）"></div>
+        <div><label title="${esc(AE_TIP.tablemult)}">推力网格缩放 tableThrustMult <span class="hint">倍率 · 默认 1</span></label>
+          <input data-ae-tablemult="${esc(nm+'|'+src)}" data-orig="" title="${esc(AE_TIP.tablemult)}"
+            placeholder="留空 = 不改（例：1.05）"></div>
+      </div></div>`;
+  }).join('');
+  const dupHtml=dups.length
+    ? `<div class="hint">注意：<b>${dups.map(s=>esc(s)).join('、')}</b> 被多个引擎槽共用 —— 推力基准写的是同一个
+       <code>ThrustMax0</code>，填一处会同时影响这些槽（都填以最后一个为准）。</div>`:'';
+  return `<details class="fold" open><summary>发动机 / 质量 · 高级参数（推力网格 · 油量 · 油耗 · 空重）</summary>
+    <div class="alert info">这一组是<b>绝对值 + 倍率</b>，全部 <b>留空 = 不改</b>；非法数字会标红并拒绝提交。
+      填完点「应用本组到内存」（只写服务端内存、不装机），之后统一用顶栏 <b>「保存并安装到游戏」</b>落盘。</div>
+    ${dupHtml}
+    ${slotHtml}
+    <div class="agrp"><div class="agrp-head"><b>油量 / 油耗 / 空重</b><span class="sp"></span>
+      <span class="hint ae-cur" data-ae-cur="mass">当前 EmptyMass ${cur(ms.EmptyMass)} kg · MaxFuelMass0 ${cur(ms.MaxFuelMass0)} kg</span></div>
+      <div class="kv">
+        <div><label title="${esc(AE_TIP.fuelmult)}">油量倍率 fuelMult <span class="hint">倍率 · 默认 1</span></label>
+          <input data-ae-fuelmult data-orig="" title="${esc(AE_TIP.fuelmult)}" placeholder="留空 = 不改（例：1.5）"></div>
+        <div><label title="${esc(AE_TIP.fuelburn)}">油耗绝对值 fuelBurn <span class="hint">0~1 · 留空不改</span></label>
+          <input data-ae-fuelburn data-orig="" title="${esc(AE_TIP.fuelburn)}" placeholder="留空 = 不改（例：0.001）"></div>
+        <div><label title="${esc(AE_TIP.fuelburnmult)}">油耗倍率 fuelBurnMult <span class="hint">倍率 · 默认 1</span></label>
+          <input data-ae-fuelburnmult data-orig="" title="${esc(AE_TIP.fuelburnmult)}" placeholder="留空 = 不改（例：0.5）"></div>
+        <div><label title="${esc(AE_TIP.emptymass)}">空重 EmptyMass <span class="hint">kg · 留空不改</span></label>
+          <input data-ae-emptymass data-orig="" title="${esc(AE_TIP.emptymass)}" placeholder="留空 = 不改（当前 ${cur(ms.EmptyMass)}）"></div>
+      </div></div>
+    <div class="hint">油耗两项二选一：<b>绝对值</b> fuelBurn 把 4 个 FuelConsumptionOn* 直接设成该数；
+      <b>倍率</b> fuelBurnMult 在当前值上乘系数。两项都填 → 绝对值覆盖倍率结果。
+      油量倍率会同步放大所有油箱容量（保证合计 = MaxFuelMass0）；只改 MaxFuelMass0 一个数，游戏会按小的那个卡油量。</div>
+    <div style="margin-top:8px"><button class="sm primary" id="ae_apply" onclick="applyAirEngineAdv()"
+      title="把本组「非空且已改动」的参数写入服务端内存（不装机、不写盘）；生成一条 air_engine 改动，之后点顶栏「保存并安装到游戏」才落地">
+      应用本组到内存</button> <span class="hint" id="ae_state"></span></div>
+  </details>`;
+}
+/* 读一个 data-ae-* 输入框：
+ *   null     = 留空（不改）或与上次已提交值相同 → 不提交
+ *   number   = 有效数字
+ *   {bad:…}  = 非法 → 标红 + 记录原因（调用方决定是否整体拒交）
+ */
+function _aeRead(inp, rule){
+  if(!inp) return null;
+  const raw=String(inp.value==null?'':inp.value).trim();
+  const orig=String(inp.dataset.orig==null?'':inp.dataset.orig).trim();
+  if(raw==='' || raw===orig){ inp.classList.remove('ae-bad'); return null; }
+  const n=Number(raw);
+  let why='';
+  if(!isFinite(n)) why='不是有效数字';
+  else if(rule && rule.chk) why=rule.chk(n)||'';
+  inp.classList.toggle('ae-bad',!!why);
+  return why ? {bad:(rule?rule.label:'参数')+'「'+raw+'」'+why} : n;
+}
+/* 收集本组改动（只返回非空且已改动的项）。bad 列表给「应用本组到内存」按钮用：
+ * 有非法项时整体拒交（toast + 标红）；collectChanges 自动落内存时静默跳过非法项。 */
+function airEngineAdvCollect(){
+  const out={engines:[], mass:{}, fuelMult:null, fuelBurn:null, fuelBurnMult:null, bad:[], n:0};
+  const es=((AIR&&AIR.engines)||{}).engines||[];
+  const pick=(attr,dsKey,key)=>($$('#tabbox input[data-ae-'+attr+']')
+    .find(i=>String(i.dataset[dsKey]||'')===key)||null);
+  const take=(inp,rule,onOk)=>{
+    const r=_aeRead(inp,rule);
+    if(r==null) return;
+    if(typeof r==='object'){ out.bad.push(r.bad); return; }
+    onOk(r); out.n++;
+  };
+  es.forEach(e=>{
+    const nm=String(e.name||''), src=String(e.srcName||e.name||nm), key=nm+'|'+src;
+    const rec={name:nm, srcName:src};
+    let any=false;
+    take(pick('thrustmax0','aeThrustmax0',key), AE_RULES.thrustmax0, v=>{ rec.thrustMax0=v; any=true; });
+    take(pick('tablemult','aeTablemult',key), AE_RULES.tablemult, v=>{ rec.tableThrustMult=v; any=true; });
+    if(any) out.engines.push(rec);
+  });
+  take($('#tabbox input[data-ae-fuelmult]'), AE_RULES.fuelmult, v=>{ out.fuelMult=v; });
+  take($('#tabbox input[data-ae-fuelburn]'), AE_RULES.fuelburn, v=>{ out.fuelBurn=v; });
+  take($('#tabbox input[data-ae-fuelburnmult]'), AE_RULES.fuelburnmult, v=>{ out.fuelBurnMult=v; });
+  take($('#tabbox input[data-ae-emptymass]'), AE_RULES.emptymass, v=>{ out.mass.EmptyMass=v; });
+  return out;
+}
+/* 提交本组到服务端内存（POST /api/save，无 install）→ 一条 air_engine change */
+async function applyAirEngineAdv(){
+  if(!curUnit || !AIR){ toast('先打开一台飞机的「动力」页再填这组参数'); return; }
+  const r=airEngineAdvCollect();
+  if(r.bad.length){ toast('有非法值，未提交（已标红）：'+esc(r.bad.slice(0,3).join('；')),10000,true); return; }
+  if(!r.n){ toast('这组参数没有改动（留空 = 不改）'); return; }
+  const payload={kind:'air_engine', unit:curUnit, engines:r.engines};
+  if(Object.keys(r.mass).length) payload.mass=r.mass;
+  if(r.fuelMult!=null) payload.fuelMult=r.fuelMult;
+  if(r.fuelBurn!=null) payload.fuelBurn=r.fuelBurn;
+  if(r.fuelBurnMult!=null) payload.fuelBurnMult=r.fuelBurnMult;
+  const btn=$('#ae_apply'), oldTxt=btn?btn.textContent:'';
+  if(btn){ btn.disabled=true; btn.textContent='写入中…'; }
+  let j=null;
+  try{ j=await post('/api/save',{changes:[payload]}); }
+  finally{ if(btn){ btn.disabled=false; btn.textContent=oldTxt||'应用本组到内存'; } }
+  const res=((j&&j.results)||[])[0]||{};
+  if(!j || !j.ok || !res.ok){
+    toast('写入失败：'+esc(res.error||(j&&j.error)||'未知错误'),10000,true);
+    return;
+  }
+  // 已进内存：把本组输入框的 data-orig 刷成刚提交的值，避免 collectChanges 再次提交同一项
+  $$('#tabbox input[data-ae-thrustmax0], #tabbox input[data-ae-tablemult], #tabbox input[data-ae-fuelmult], #tabbox input[data-ae-fuelburn], #tabbox input[data-ae-fuelburnmult], #tabbox input[data-ae-emptymass]').forEach(inp=>{
+    const raw=String(inp.value==null?'':inp.value).trim();
+    if(raw!=='') inp.dataset.orig=raw;
+    inp.classList.remove('ae-bad','changed');
+  });
+  appliedChanges++; updateDirtyBadge();
+  try{ await refetchData(); }catch(_){}
+  try{ airEngineAdvHints(); }catch(_){}
+  const wrote=(Array.isArray(res.wrote)&&res.wrote.length)
+    ? ('（写了 '+res.wrote.length+' 处：'+res.wrote.slice(0,3).join('、')+'）') : '';
+  toast('已加入待写入（记得点保存并安装到游戏）'+esc(wrote),9000);
+}
+/* 刷新「当前 …」提示 + placeholder（提交成功后用，不重渲染、不冲掉别处未提交的输入） */
+function airEngineAdvHints(){
+  const box=(AIR&&AIR.engines)||{}, es=box.engines||[], ms=box.mass||{};
+  const cur=v=>(v==null||v==='')?'—':num(v);
+  $$('#tabbox .ae-cur').forEach(el=>{
+    const k=String(el.dataset.aeCur||'');
+    if(k==='mass') el.textContent='当前 EmptyMass '+cur(ms.EmptyMass)+' kg · MaxFuelMass0 '+cur(ms.MaxFuelMass0)+' kg';
+    else if(k.indexOf('slot:')===0){
+      const e=es[+k.slice(5)]||{};
+      el.textContent='当前 ThrustMax0 '+cur(e.thrustMax0)+' N · 功率 '+cur(e.power)+' 马力';
+    }
+  });
+  $$('#tabbox input[data-ae-thrustmax0]').forEach((inp,i)=>{
+    const e=es[i]; if(e) inp.placeholder='留空 = 不改（当前 '+cur(e.thrustMax0)+'）';
+  });
+  const em=$('#tabbox input[data-ae-emptymass]');
+  if(em) em.placeholder='留空 = 不改（当前 '+cur(ms.EmptyMass)+'）';
+}
+/* 边输入边校验（非法标红 + 状态行提示）；合法值由 bindAirPerf 的 recalc 同步到推重比参考 */
+function bindAirEngineAdv(){
+  const attrOf=inp=>{
+    for(const k of Object.keys(inp.dataset)){
+      if(k.slice(0,2)!=='ae') continue;
+      const low=k.slice(2).toLowerCase();
+      if(AE_RULES[low]) return low;
+    }
+    return '';
+  };
+  $$('#tabbox input[data-ae-thrustmax0], #tabbox input[data-ae-tablemult], #tabbox input[data-ae-fuelmult], #tabbox input[data-ae-fuelburn], #tabbox input[data-ae-fuelburnmult], #tabbox input[data-ae-emptymass]')
+    .forEach(inp=>{
+      inp.addEventListener('input',()=>{
+        const raw=String(inp.value==null?'':inp.value).trim();
+        const st=$('#ae_state');
+        if(raw===''){ inp.classList.remove('ae-bad'); if(st) st.textContent=''; return; }
+        const n=Number(raw), rule=AE_RULES[attrOf(inp)];
+        const why=(!isFinite(n))?'不是有效数字':((rule&&rule.chk)?rule.chk(n):'');
+        inp.classList.toggle('ae-bad',!!why);
+        if(st) st.textContent = why ? ('⚠ '+(rule?rule.label:'参数')+'：'+why) : '';
+      });
+    });
 }
 
 /* 建议 1：按推重比自动匹配联动（与 air_tw change 对应）
@@ -12196,19 +12453,30 @@ function bindAirPerf(){
   const box=AIR&&AIR.engines; if(!box) return;
   const recalc=()=>{
     let power=0, thrust=0;
+    // 高级参数组的「推力基准 ThrustMax0」按槽覆盖同槽 data-aeng 的 thrustMax0（以它为准）
+    const aeThr={};
+    $$('#tabbox input[data-ae-thrustmax0]').forEach(inp=>{
+      const nm=String(inp.dataset.aeThrustmax0||'').split('|')[0];
+      const x=parseFloat(inp.value);
+      if(nm && isFinite(x) && x>0) aeThr[nm]=x;
+    });
     $$('#tabbox input[data-aeng]').forEach(inp=>{
-      const f=String(inp.dataset.aeng).split('|')[1];
+      const parts=String(inp.dataset.aeng).split('|');
+      const nm=parts[0], f=parts[1];
       const x=parseFloat(inp.value);
       if(!isFinite(x)) return;
       if(f==='power') power+=x;
-      if(f==='thrustMax0') thrust+=x;
+      if(f==='thrustMax0') thrust+=(aeThr[nm]!=null?aeThr[nm]:x);
     });
     let mass=0;
     const take=$('#tabbox input[data-amass="Takeoff"]');
     const empty=$('#tabbox input[data-amass="EmptyMass"]');
     const fuel=$('#tabbox input[data-amass="MaxFuelMass0"]');
+    const aeEmptyInp=$('#tabbox input[data-ae-emptymass]');
+    const aeEmpty=aeEmptyInp?parseFloat(aeEmptyInp.value):NaN;
     const nv=e=>e&&isFinite(parseFloat(e.value))?parseFloat(e.value):0;
-    mass=nv(take)||(nv(empty)+nv(fuel));
+    const emptyV=(isFinite(aeEmpty)&&aeEmpty>0)?aeEmpty:nv(empty);   // 高级参数组的空重优先
+    mass=nv(take)||(emptyV+nv(fuel));
     const set=(id,txt)=>{const e=$('#'+id); if(e) e.textContent=txt;};
     set('pf_pw',(power?num(power):'—')+' 马力');
     set('pf_thr',(thrust?num(thrust):'—')+' kgf');
@@ -12216,7 +12484,7 @@ function bindAirPerf(){
     set('pf_tw',(mass>0&&thrust>0)?(num(thrust/mass)+((AIR&&AIR.perf&&AIR.perf.twTrustworthy===false)?'（推力字段不可用，仅供参考）':'')):'—');   // ThrustMax0 单位 kgf → T/W = kgf/kg
     set('pf_pwt',(mass>0&&power>0)?num(power/(mass/1000)):'—');
   };
-  $$('#tabbox input[data-aeng], #tabbox input[data-amass]').forEach(inp=>inp.addEventListener('input',recalc));
+  $$('#tabbox input[data-aeng], #tabbox input[data-amass], #tabbox input[data-ae-thrustmax0], #tabbox input[data-ae-emptymass]').forEach(inp=>inp.addEventListener('input',recalc));
   recalc();
 }
 function renderAirPower(){
@@ -12225,6 +12493,7 @@ function renderAirPower(){
   $('#tabbox').innerHTML=airHeadHtml(d)+airPerfHtml(d)+airEngineHtml(d)+airFuelHtml(d);
   bindAirInputs();
   bindAirPerf();
+  bindAirEngineAdv();      // 高级参数组（推力基准/网格缩放/油量/油耗/空重）：留空不改 + 非法标红
 }
 
 
@@ -12341,6 +12610,16 @@ function collectChanges(){
       wm[k][inp.dataset.wm]=inp.value;
     });
     Object.values(wm).forEach(x=>ch.push(x));
+    // 坦克/舰船「总弹量」（载具 blk 的 commonWeapons/Weapon/bullets，按炮 blk 定位）
+    const vb={};
+    $$('#tabbox input[data-vb]').forEach(inp=>{
+      if(inp.value===inp.dataset.orig) return;
+      if(String(inp.value).trim()==='') return;      // 留空 = 不改
+      const k=inp.dataset.blk||'';
+      vb[k]=vb[k]||{kind:'vehicle_bullets',unit:curUnit,blk:k};
+      vb[k][inp.dataset.vb]=inp.value;
+    });
+    Object.values(vb).forEach(x=>ch.push(x));
     // 射速 / 装填时间（炮的 shotFreq 发/秒 + 机枪的 reloadTime 秒）
     const rl={};
     $$('#tabbox input[data-rl]').forEach(inp=>{
@@ -12618,7 +12897,26 @@ function collectChanges(){
       if(inp.value===inp.dataset.orig||inp.value.trim()==='') return;
       mass[inp.dataset.amass]=inp.value; any=true;
     });
-    if(any) ch.push({kind:'air_engine', unit:curUnit, engines:Object.values(byName), mass});
+    /* 高级参数组（推力基准 / 推力网格缩放 / 油量倍率 / 油耗绝对值 / 油耗倍率 / 空重）：
+       留空 = 不改；非法值静默跳过（点「应用本组到内存」时会 toast 并整体拒交）。
+       合法项并入同一条 air_engine change，一次提交。 */
+    const ae=airEngineAdvCollect();
+    (ae.engines||[]).forEach(x=>{
+      const rec=byName[x.name]||(byName[x.name]={name:x.name, srcName:x.srcName||x.name});
+      if(x.thrustMax0!=null) rec.thrustMax0=x.thrustMax0;
+      if(x.tableThrustMult!=null) rec.tableThrustMult=x.tableThrustMult;
+      any=true;
+    });
+    Object.assign(mass, ae.mass||{});
+    if(ae.n) any=true;
+    if(any){
+      const payload={kind:'air_engine', unit:curUnit, engines:Object.values(byName), mass};
+      // 油耗/油量是 change 顶层字段（后端 ch.get('fuelBurn')/ch.get('fuelMult')），不是塞进 engines
+      if(ae.fuelMult!=null) payload.fuelMult=ae.fuelMult;
+      if(ae.fuelBurn!=null) payload.fuelBurn=ae.fuelBurn;
+      if(ae.fuelBurnMult!=null) payload.fuelBurnMult=ae.fuelBurnMult;
+      ch.push(payload);
+    }
   }
 
   return ch;

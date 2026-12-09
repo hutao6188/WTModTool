@@ -5611,14 +5611,22 @@ class Store:
         self._mod_mounts = None   # 新增配方 → 挂载状态要重算
 
     def _restore_custom_weapons(self):
-        """开机把本地记录的自制武器重新建回内存（重启不丢）。"""
+        """开机把本地记录的自制武器重新建回内存（重启不丢）。
+
+        自制挂架（母体是 container）必须把 refBlk/bullets 一起喂回去，
+        否则重建出来的容器只会沿用母体的引用弹与发数（换了弹/改了发数的挂架 = 设置丢失）。
+        """
         for rel, r in list(self._mod_weapon_recipes().items()):
             try:
                 if self.aces.resolve(rel):
                     continue
                 self._apply_one("custom_weapon", {"blk": r.get("parent"), "newId": r.get("id"),
                                                   "mode": r.get("mode") or "conv",
-                                                  "fields": r.get("fields") or {}})
+                                                  "fields": r.get("fields") or {},
+                                                  # 挂架容器配方（老配方没有这三个键 → 空值 = 沿用母体）
+                                                  "isContainer": bool(r.get("isContainer")),
+                                                  "refBlk": r.get("refBlk") or "",
+                                                  "bullets": r.get("bullets")})
             except Exception:
                 pass
 
@@ -7866,6 +7874,12 @@ class Store:
             mounts = g["mounts"]
             g.update(d)
             g["mounts"] = mounts
+            # 载具级携弹量（坦克「总弹量」）：commonWeapons/Weapon/bullets，按挂点收集。
+            # 炮文件里的 stats.bullets 是 weapon.bullets —— 地面炮普遍是 -1（占位），
+            # 不能当作「这辆车能带几发」（旧版界面就把它当成了携弹量，玩家反馈改不了）。
+            vb = [m.get("bullets") for m in mounts]
+            g["vehicleBullets"] = next((x for x in vb if x is not None), None)
+            g["vehicleBulletsAll"] = vb
         wkey = self.wpcost_key(unit)
         mods, wpreset = {}, {}
         custom = {}
@@ -9222,6 +9236,7 @@ class Store:
         "air_tw": "_kind_air_tw",
         "engine": "_kind_engine",
         "turret": "_kind_turret",
+        "vehicle_bullets": "_kind_vehicle_bullets",
         "optics": "_kind_optics",
         "transmission": "_kind_transmission",
         "air_part": "_kind_air_part",
@@ -10011,11 +10026,67 @@ class Store:
         w = W.first(W.first(t, "commonWeapons"), "Weapon")
         if not isinstance(w, dict):
             raise KeyError("该载具没有 commonWeapons/Weapon")
-        for f in ("speedYaw", "speedPitch", "bullets"):
+        wrote = []
+        for f in ("speedYaw", "speedPitch"):
             if ch.get(f) not in (None, ""):
                 W.set_float(w, f, float(ch[f]))
+                wrote.append(f)
+        # 「总弹量」= commonWeapons/Weapon/bullets，**必须写 Int**（原字段就是 Int(38)）：
+        # 旧代码走 set_float 会写成 38.0，虽然游戏多半仍能读，但字段类型被改掉，待改动预览/
+        # 归档 diff 会显示成「类型变了」，也不利于「还原原值」逐字段比对。
+        if ch.get("bullets") not in (None, ""):
+            W.set_int(w, "bullets", int(float(ch["bullets"])))
+            wrote.append("commonWeapons/Weapon/bullets")
         self.aces.put(rel, t)
-        return {"blk": rel}
+        return {"blk": rel, "wrote": wrote}
+
+    def _kind_vehicle_bullets(self, ch):
+        r"""坦克/舰船「总弹量（携弹量）」：写载具 blk 的 `commonWeapons/Weapon[...]/bullets`。
+
+        实测结论（cn_vt_5 / T-34-85 / Tiger H1 / IS-2 / Abrams / T-72A / ZTZ-99A 等 307 台扫描）：
+          * 游戏里一门炮能带多少发 = 载具 blk 的 `commonWeapons/Weapon/bullets`
+            （cn_vt_5 的 105mm = 38 发；同车 7.62mm=1750、12.7mm=300 也在这）；
+          * 炮文件里的 `weapon.bullets` 对地面炮是 -1（占位，不参与计数）；
+          * `char/config/wpcost.blk` 的 `modifications/<弹种>/ammoCount|maxCount` 是
+            **改装经济/补给口径**，不是游戏内携弹量：游戏 backend/modifications.py 里
+            ammoCount = 每次购买的发数（needed = ceil(count/ammoCount)）、maxCount = 补给
+            库存上限（_supply_limit / refill_ammunition_stock）；对原厂车 ammoCount 恒为 1，
+            maxCount 又恰好 = 3 × bullets（VT5 38→114、T-34-85 60→180、虎式 92→276…），
+            是被 bullets 派生出来的数。**改它不会改游戏里能带多少发** —— 这就是旧版
+            「坦克总弹量改不了」的根因（把补给口径当成了携弹量）。
+        """
+        rel, t = self._unit_tree(ch["unit"])
+        if ch.get("bullets") in (None, ""):
+            raise KeyError("缺 bullets（总弹量）")
+        n = int(float(ch["bullets"]))
+        if n < 1 or n > 100000:
+            raise KeyError("总弹量不合法（1~100000）：%s" % (ch["bullets"],))
+        want_blk = str(ch.get("blk") or "").replace("\\", "/").lower()
+        want_trig = str(ch.get("trigger") or "")
+        cw = W.first(t, "commonWeapons")
+        if not isinstance(cw, dict):
+            raise KeyError("该载具没有 commonWeapons（不是坦克/舰船？飞机请用「武器挂载」页的携弹量）")
+        hit, wrote, triggers = 0, [], []
+        for w in W.all_of(cw, "Weapon"):
+            if not isinstance(w, dict) or W.gv(w, "bullets") is None:
+                continue                       # dummy_weapon 这类占位炮没有 bullets
+            wb = str(W.gvt(w, "blk") or "").replace("\\", "/").lower()
+            trig = str(W.gvt(w, "trigger") or "")
+            if want_blk:
+                if wb != want_blk:
+                    continue
+            elif want_trig and trig != want_trig:
+                continue
+            W.set_int(w, "bullets", n)
+            hit += 1
+            triggers.append(trig or wb)
+            wrote.append("commonWeapons/Weapon[%s]/bullets=%d" % (trig or wb, n))
+        if not hit:
+            raise KeyError("commonWeapons 里没有匹配的 Weapon 条目（blk=%s trigger=%s）"
+                           % (ch.get("blk") or "-", want_trig or "-"))
+        self.aces.put(rel, t)
+        return {"blk": rel, "bullets": n, "mounts": hit,
+                "triggers": triggers, "wrote": wrote}
 
     def _kind_optics(self, ch):
         """炮镜/望远镜放大倍率（FOV 越小倍率越高）。cockpit=炮手镜，commanderView=车长镜。"""
@@ -10576,7 +10647,11 @@ class Store:
         # 容器自己没有 bomb/rocket 块（装药在它引用的那枚弹上），所以这里只改三样：
         #   引用哪枚弹（refBlk → tree.blk） / 一次挂几发（bullets） / 挂架自身阻力（dragCx）。
         # 以前母体选挂架时会被换成「里面那枚弹」，结果拿到的是单发弹而不是挂架。
-        is_container = bool(W.gv(tree, "container"))
+        is_container = bool(W.gv(tree, "container")) or bool(ch.get("isContainer"))
+        # 配方要记住「这个容器引用哪枚弹 / 一次挂几发」，重启时 _restore_custom_weapons
+        # 才能原样重建；以前不存这两项 → 重启后容器还在，但引用弹和发数被打回母体的值。
+        _ref_used = ""
+        _bullets_used = None
         if is_container:
             if mode == "nuke":
                 raise KeyError("复合挂架母体不能做成原子弹：挂架本身没有装药，核爆参数要套在弹上")
@@ -10597,6 +10672,9 @@ class Store:
                     W.set_float(tree, "dragCx", float(fields["dragCx"]))
                 except Exception:
                     pass
+            # 记下「实际生效」的引用弹 / 发数（含没传、沿用母体的情形），供配方持久化重建用
+            _ref_used = str(W.gvt(tree, "blk") or "")
+            _bullets_used = W.num_plain(W.gv(tree, "bullets"))
             # 下面那些「改装药参数」的写法对容器无效 —— 给个一次性 dict 兜住，
             # 免得每处都要判空（写进这个 dict 不会影响 tree）。
             node = {}
@@ -10665,7 +10743,11 @@ class Store:
         try:
             self._mark_custom_weapon(new_rel, {"rel": new_rel, "id": new_id,
                                                "parent": src_rel, "mode": mode,
-                                               "fields": fields})
+                                               "fields": fields,
+                                               # 挂架配方：重启后要能原样重建（复制谁 + 引用哪枚弹 + 几发）
+                                               "isContainer": bool(is_container),
+                                               "refBlk": _ref_used,
+                                               "bullets": _bullets_used})
         except Exception:
             pass
         # ---- P2：把新武器登记进 wpcost（否则「＋」/预设编组找不到它，游戏里也挂不上）。
