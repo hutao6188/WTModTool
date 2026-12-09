@@ -140,7 +140,7 @@ BASE_ACES = _base_aces()
 
 # 工具自身版本号：**必须跟发行号一致**（/api/status 的 toolVersion 直接透出它，
 # 玩家反馈问题时靠它定位构建；历史上停在 1.1.2 导致"发行 v3.1.0、接口报 1.1.2"）
-TOOL_VERSION = "3.8.1"
+TOOL_VERSION = "3.8.2"
 
 
 def work_dir(tag="tool", keep=2):
@@ -329,10 +329,21 @@ def parse_fat_blk(raw):
 
 
 def _leaf_sig(v):
-    """标量的稳定签名（类型 + 值），用于逐路径比对。"""
+    """标量的稳定签名（类型 + 值），用于逐路径比对。
+
+    blk 的 Float 是 32 位：内存里可能存着双精度（UI 输入 564.971751），打包后量化为
+    float32（564.9717407226562）。直接 repr 比对会误报「序列化往返校验失败：内容会丢失」，
+    所以浮点先量化到 float32 再比（真正丢节点/改值的差异仍会被检出）。
+    """
     val = getattr(v, "value", v)
     if isinstance(val, (bytes, bytearray)):
         val = bytes(val)
+    if isinstance(val, float):
+        try:
+            import struct as _struct
+            val = _struct.unpack("<f", _struct.pack("<f", val))[0]
+        except Exception:
+            pass
     try:
         tname = type(v).__name__
     except Exception:

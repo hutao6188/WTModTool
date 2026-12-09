@@ -1431,7 +1431,7 @@ html.dark .ammo-card:hover{background:var(--color-bg-surface)}
 </head>
 <body>
 <script>
-window.__WTV='v3.8.1';
+window.__WTV='v3.8.2';
 /* 把 JS 报错直接显示在页面上（排查用，不影响正常使用） */
 (function(){
   function show(msg){
@@ -1456,7 +1456,7 @@ window.__WTV='v3.8.1';
   <!-- ===== 第一行：浏览区（品牌 | 浏览 | 工具 | 声明）===== -->
   <div class="hdr-row hdr-main" role="group" aria-label="顶栏浏览区">
     <div class="hdr-grp">
-      <h1>WT 改模工具 <span class="badge">v3.8.1</span></h1>
+      <h1>WT 改模工具 <span class="badge">v3.8.2</span></h1>
       <span id="st" class="badge warn">连接中…</span>
       <span id="cnt" class="badge"></span>
     </div>
@@ -2772,7 +2772,8 @@ async function renderAmmoCatalog(){
   let html='';
   if(MOD_ONLY){
     html+=`<div class="card"><h3>玩家自制武器 <span class="sub">用母体复制的自制炸弹/火箭</span>
-      <button class="sm" onclick="customWeaponDialog()">＋ 自制武器</button></h3>
+      <button class="sm" onclick="customWeaponDialog()">＋ 自制武器</button>
+      <button class="sm ghost" onclick="rackEditDialog()" title="单独入口：选一个复合挂架，换它引用的弹药（不校验兼容性；改的是挂架文件，同型号全局生效）">改挂架</button></h3>
       <div class="hint">这里只显示自制武器。三步必需：① 生成 → ② 到「挂载」页用「＋ 弹药」把它挂到某个挂点 → ③ 保存并安装。只生成不挂载，游戏里不会出现（卡片上会标「未挂载（游戏内不可见）」）。</div></div>`;
   }
   // 合并所有国家的 items（按 blk 去重），不分国别，整齐卡片排列
@@ -5733,7 +5734,23 @@ function openAmmoCompare(){
 /* ==================================================================== 状态轮询 */
 let pollTimer=null;
 const WARM_LABELS={ammo_lib:'弹药库',fieldopts:'弹种选项',rack_lib:'挂架库',ammo_cat:'弹药管理',elec:'电子设备',avionics:'航电目录'};
+/* 状态轮询必须**只有一条链**。
+   原来 poll() 结尾自己 setTimeout(poll,...) 排下一轮，同时又有个 setInterval(poll,3000)：
+   每次 interval 打出来的 poll 结束后又各自排一条新链 → 链数越滚越多（页面挂几小时就
+   上万条 /api/status 堆在浏览器连接池里，最后 net::ERR_INSUFFICIENT_RESOURCES、
+   整个页面卡死「点了完全没反应」）。
+   现在：加防重入 + 只由 poll() 自己排下一轮，interval 那一份去掉。 */
+let _pollBusy=false;
 async function poll(){
+  if(_pollBusy) return;
+  _pollBusy=true;
+  try{ await pollBody(); }
+  finally{
+    _pollBusy=false;
+    setTimeout(poll,(window._status&&window._status.busy)?1200:4000);
+  }
+}
+async function pollBody(){
   const j=await api('/api/status').catch(()=>({}));
   // 网络错误对象只有 {error,timeout}，没有 port；真实 /api/status 响应必带 port。
   // 用 'port' in j 区分「服务端 boot 失败」与「请求超时/断连」，避免把网络抖动误报成启动失败。
@@ -5801,7 +5818,6 @@ async function poll(){
   if(j.meta&&!j.meta.running&&!window._metaDone){window._metaDone=1;loadUnits()}
   window._status=j;
   updateDirtyBadge();
-  setTimeout(poll,j.busy?1200:4000);
 }
 
 /* ==================================================================== 载具列表 */
@@ -7936,6 +7952,7 @@ async function customWeaponDialog(){
       cands.sort((a,b)=>String(a.name).localeCompare(String(b.name)));
     }
     // 蛋巢（火箭巢/挂架容器）：挂架库里的容器，归入「其他」；母体取它的内层单枚火箭
+    // （挂架本身的编辑走单独的「改挂架」入口 rackEditDialog，不混进这里）
     if(!RACK_LIB){ try{ RACK_LIB=await api('/api/rack-library'); }catch(e){ RACK_LIB=null; } }
     if(RACK_LIB){
       const have=new Set(cands.map(w=>String(w.blk).toLowerCase()));
@@ -8136,7 +8153,9 @@ async function customWeaponDialog(){
     if(!selParent){ toast('先选母体武器'); return; }
     const id=($('#cw_id').value||'').trim();
     if(!id){ toast('填新武器 id'); return; }
-    const mode=document.querySelector('input[name="cw_mode"]:checked').value;
+    // 挂架母体只做常规（容器没装药，核爆参数得套在弹上）
+    const isC=!!selParent.isContainer;
+    const mode=isC ? 'conv' : document.querySelector('input[name="cw_mode"]:checked').value;
     const fields={};
     if(selExp && mode!=='nuke') fields.explosiveType=selExp;
     ['cw_exm|explosiveMass','cw_drag|dragCx','cw_mass|mass','cw_len|length'].forEach(p=>{
@@ -8144,7 +8163,10 @@ async function customWeaponDialog(){
       if(v!=='') fields[k]=v;
     });
     if(($('#cw_icon').value||'').trim()) fields.iconType=$('#cw_icon').value.trim();
-    const j=await post('/api/save',{changes:[{kind:'custom_weapon',unit:curUnit,blk:selParent.blk,newId:id,mode,fields}]});
+    // 挂架母体：把「引用哪枚弹 / 一次挂几发」一起传下去（后端复制整个 container，保留 container 语义）
+    const _payload={kind:'custom_weapon',unit:curUnit,blk:selParent.blk,newId:id,mode,fields};
+    if(isC){ _payload.refBlk=selParent.refBlk||''; _payload.bullets=selParent.bullets; }
+    const j=await post('/api/save',{changes:[_payload]});
     const r=(j.results||[])[0]||{};
     if(!j.ok||!r.ok){ toast('生成失败：'+esc(r.error||''),9000); return; }
     appliedChanges++;
@@ -9567,6 +9589,104 @@ function devicesHtml(d){
     ${groups||'<div class="hint">该类型载具没有可注入的设备块。</div>'}
   </div>`;
 }
+/* ==================================================================== 雷达参数面板（航电页专用）
+   改的是 gamedata/sensors/<雷达>.blk 本身（全局共享，所有用这台雷达的载具一起变）。
+   字段可达 300+ 项 → 折叠 + 关键字过滤（纯前端按字段 id 匹配），逐项输入框 + 一键批量写入。
+   写入走 kind='radar_field'（后端 DEV.set_radar_field 按叶子原类型写）。 */
+function radarFieldsPanelHtml(radar){
+  if(!radar || !radar.fields || !radar.fields.length) return '';
+  const fs=radar.fields;
+  const relBlk=String(radar.blk||('gamedata/sensors/'+(radar.stem||'')+'.blk')).replace(/^gamedata\//,'');
+  return `<details class="fold" style="grid-column:1/-1" data-avrf>
+    <summary>雷达参数（${fs.length} 项，全局共享）</summary>
+    <div class="alert warn" style="margin:6px 0 8px">改的是 <code>${esc(relBlk)}</code>（雷达传感器文件本身，<b>全局共享</b>：所有用这台雷达的载具一起变）。
+      改完点下面「写入雷达参数」，再点右上角「保存并安装到游戏」才生效。</div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:2px 0 8px">
+      <input type="search" data-avrf-search placeholder="输入关键字过滤字段（如 power、mprf、scanPatterns）" autocomplete="off" style="max-width:340px;flex:1 1 220px">
+      <span class="hint" data-avrf-count>显示 ${fs.length} / ${fs.length} 项</span>
+    </div>
+    <div class="kv" data-avrf-list>
+      ${fs.map(f=>`<div data-avrf-item data-id="${esc(f.id)}"><label title="${esc(f.id)}">${esc(f.label)}</label>
+        <input data-rf="${esc(f.id)}" data-kind="${esc(f.kind)}" value="${num(f.value)}" data-orig="${num(f.value)}" placeholder="${esc(f.id)}" inputmode="decimal"></div>`).join('')}
+      <div class="hint" data-avrf-empty style="display:none;grid-column:1/-1">没有匹配的字段，改个关键字试试。</div>
+    </div>
+    <div style="margin:8px 0 2px"><button type="button" class="sm primary" data-avrf-apply="1">写入雷达参数</button>
+      <span class="hint" style="margin-left:6px">只提交与原始值不同的项；空值、非数字会被跳过。</span></div>
+  </details>`;
+}
+/* 委托绑定：搜索框 input + 写入按钮 click 各绑 1 次（容器随 innerHTML 重建，天然不重复） */
+function bindRadarFieldsPanel(box){
+  if(!box || box.dataset.avrfBound) return;
+  box.dataset.avrfBound='1';
+  const countEl=box.querySelector('[data-avrf-count]');
+  const emptyEl=box.querySelector('[data-avrf-empty]');
+  const items=[...box.querySelectorAll('[data-avrf-item]')];
+  const total=items.length;
+  box.addEventListener('input',ev=>{
+    const t=ev.target;
+    if(!t||!t.matches||!t.matches('[data-avrf-search]')) return;
+    const kw=String(t.value||'').trim().toLowerCase();
+    let shown=0;
+    items.forEach(el=>{
+      const hit=!kw||String(el.dataset.id||'').toLowerCase().includes(kw);
+      el.style.display=hit?'':'none';
+      if(hit) shown++;
+    });
+    if(countEl) countEl.textContent=kw?('显示 '+shown+' / '+total+' 项'):('显示 '+total+' / '+total+' 项');
+    if(emptyEl) emptyEl.style.display=shown?'none':'';
+  });
+  box.addEventListener('click',async ev=>{
+    const btn=(ev.target&&ev.target.closest)?ev.target.closest('[data-avrf-apply]'):null;
+    if(!btn) return;
+    const changes=[], targets=[], badIds=[];
+    box.querySelectorAll('input[data-rf]').forEach(inp=>{
+      const raw=String(inp.value==null?'':inp.value).trim();
+      if(raw==='') return;                                       // 空值跳过
+      if(raw===String(inp.dataset.orig)) return;                 // 未改动跳过
+      const n=Number(raw);
+      if(!isFinite(n)){ badIds.push(inp.dataset.rf); return; }    // 非数字跳过
+      changes.push({kind:'radar_field',unit:curUnit,field:inp.dataset.rf,value:n});
+      targets.push(inp);
+    });
+    if(badIds.length) toast('这些项不是有效数字，已跳过：'+esc(badIds.slice(0,5).join('、'))+(badIds.length>5?(' 等 '+badIds.length+' 项'):''),7000,true);
+    if(!changes.length){ toast('雷达参数没有改动'); return; }
+    const label=btn.textContent;
+    btn.disabled=true; btn.textContent='写入中…';
+    let j=null;
+    try{ j=await post('/api/save',{changes}); }
+    catch(e){ j={ok:false,error:String((e&&e.message)||e)}; }
+    btn.disabled=false; btn.textContent=label;
+    if(j&&j.ok){
+      const okN=((j.results||[]).filter(r=>r.ok)).length||changes.length;
+      targets.forEach(inp=>{ inp.dataset.orig=inp.value.trim(); });  // 写成功后同步基准值，避免重复提交同一项
+      appliedChanges+=okN; updateDirtyBadge();
+      toast('已写入 '+okN+' 项雷达参数（记得点保存并安装到游戏）',5000);
+    }else{
+      const errs=(((j&&j.results)||[]).filter(r=>!r.ok)).map(r=>r.error).filter(Boolean);
+      const msg=errs.length?errs.join('；'):String((j&&j.error)||'未知错误');
+      toast('写入失败：'+esc(msg),8000,true);
+    }
+  });
+}
+/* 切换雷达型号后，重取数据只替换这一块面板（不整页重建，避免勾选/滚动丢失） */
+async function refreshRadarFieldsPanel(){
+  try{
+    const d2=await api('/api/avionics/'+encodeURIComponent(curUnit));
+    if(!d2||d2.error) return false;
+    const want=radarFieldsPanelHtml(d2.radar);
+    const old=document.querySelector('#tabbox details[data-avrf]');
+    if(old) old.remove();
+    if(want){
+      const cb=document.querySelector('#tabbox input[data-av="radar"]');
+      const lab=cb?cb.closest('label'):null;
+      if(!lab) return false;
+      lab.insertAdjacentHTML('afterend',want);
+    }
+    const box=document.querySelector('#tabbox details[data-avrf]');
+    if(box) bindRadarFieldsPanel(box);
+    return true;
+  }catch(e){ return false; }
+}
 function avionicsHtml(d){
   if(!d || d.error) return `<div class="alert">${esc((d&&d.error)||'读取失败')}</div>`;
   const fc=d.fireControl||{};
@@ -9650,6 +9770,8 @@ function avionicsHtml(d){
         <summary>IRCM kit 参数（frequency/azimuth/覆盖扇区/欺骗频段）</summary>
         ${cmKitFieldHtml('ircm')}
       </details>`;
+  // 雷达参数（316 项太长）：折叠 + 关键字过滤 + 逐项输入 + 一键写入（渲染/绑定见 radarFieldsPanelHtml）
+  const radarFieldsHtml=radarFieldsPanelHtml(radar);
   return `<div class="card"><h3>航电注入 <span class="sub">直接改 ${esc(d.unit)} 的 blk（火控/RWR/雷达）</span></h3>
     <div class="alert warn">${esc(d.note||'')}</div>
     <div class="ee-grid">
@@ -9689,6 +9811,7 @@ function avionicsHtml(d){
         <select data-avsel="radar">${radarSel}</select>
         <span class="ee-detail">${radarDetail}</span>
       </label>
+      ${radarFieldsHtml}
       ${eotRow}
       ${cmItems}
     </div>
@@ -9935,7 +10058,8 @@ async function renderElectronics(){
       }
       const params=isCm?{kit:sel.value}:{stem:sel.value};
       const j=await post('/api/save',{changes:[{kind:'avionics',unit:curUnit,key,on:true,params}]});
-      if(j.ok){ bumpDirtyNow(); toast('型号已更新'); await refreshElectronicsRow('av', key); }
+      if(j.ok){ bumpDirtyNow(); toast('型号已更新'); await refreshElectronicsRow('av', key);
+        if(key==='radar') await refreshRadarFieldsPanel(); }   // 换雷达后字段面板要跟着换（否则改到别的雷达上）
       else{ const bad=(j.results||[]).filter(r=>!r.ok); toast('更新失败：'+bad.map(b=>esc(b.error)).join('；'),6000); }
       updateDirtyBadge();
     });
@@ -9962,6 +10086,9 @@ async function renderElectronics(){
       await refreshElectronicsRow('dv','radar');
     };
   });
+
+  // —— 航电页「雷达参数」面板：搜索过滤 + 批量写入（委托到 details 容器，不逐元素绑 300+ 个）——
+  bindRadarFieldsPanel(document.querySelector('#tabbox details[data-avrf]'));
 
   // —— ECM/IRCM kit 内部参数写入（全局 kit 文件，只改叶子）——
   $$('#tabbox [data-cmapply]').forEach(btn=>{
@@ -10672,10 +10799,22 @@ function hpMatrixExpHtml(preset, meta){
     const n=(a&&a.blks&&a.blks.length>1)?a.blks.length:1;
     if(a&&blk){
       const icon=hpItemIcon(it,blk);
+      // 挂架（容器）：容器项的 cnName 描述的是「里面装的弹」，挂架本身只有 blk 文件名，
+      // 所以展开明细里单独补一个挂架标签，否则只能看到弹名、找不到自己选的挂架
+      const rackTag=(it&&it.container)
+        ? ` <span class="tag" title="挂架（容器）文件：${esc(blk)}">挂架 ${esc(blk.split('/').pop().replace(/\.blk$/i,''))}</span>`
+        : '';
+      // 换挂架弹：和「按挂点编辑（高级）」里挂架子行的「替换」是同一个动作
+      const rackBtn=(it&&it.container)
+        ? `<button class="sm ghost" data-rack-set="${esc(it.path||blk)}" title="改这个挂架引用的弹药（改挂架文件的 blk 字段，同型挂架全局生效）">换挂架弹</button>`
+        : '';
+      // 加挂架：从挂架库选一个复合挂架 → 复制成 _user → 挂到这个挂点（后端按 slotIndex 挂）
+      const addRackBtn=`<button class="sm ghost" data-hp-rack="${s.index}" data-hp-rack-group="${esc(preset.name||'')}" title="从挂架库选一个复合挂架，复制成 _user 挂到这个挂点，并加进当前编组">加挂架</button>`;
       return `<div class="hp-exp-row">
         <span class="hp-exp-slot">挂点 #${s.index}</span>
-        <span class="hp-exp-item"><img class="hp-ico" src="/api/icon/${encodeURIComponent(icon)}" loading="lazy" alt="" onerror="this.style.visibility='hidden'">${esc(hpItemName(it,blk))}${n>1?' ×'+n:''}</span>
+        <span class="hp-exp-item"><img class="hp-ico" src="/api/icon/${encodeURIComponent(icon)}" loading="lazy" alt="" onerror="this.style.visibility='hidden'">${esc(hpItemName(it,blk))}${n>1?' ×'+n:''}${rackTag}</span>
         <span class="hp-ops">
+          ${rackBtn}${addRackBtn}
           <button class="sm" data-hp-repl="${esc(blk)}" data-slot="${esc(preset.name||'')}" data-kind="preset">替换</button>
           <button class="sm danger" data-hp-set-ammo="${esc(preset.name||'')}" data-ammo="${esc(blk)}" data-delta="-1" data-slot="${s.index}" data-preset="${esc(a.preset||'')}">删除</button>
         </span></div>`;
@@ -10683,7 +10822,10 @@ function hpMatrixExpHtml(preset, meta){
     return `<div class="hp-exp-row">
       <span class="hp-exp-slot">挂点 #${s.index}</span>
       <span class="hp-exp-item hint">（空）</span>
-      <span class="hp-ops"><button class="sm" data-hp-add-preset="${esc(preset.name||'')}" data-slot="${s.index}">添加</button></span></div>`;
+      <span class="hp-ops">
+        <button class="sm" data-hp-add-preset="${esc(preset.name||'')}" data-slot="${s.index}">添加</button>
+        <button class="sm ghost" data-hp-rack="${s.index}" data-hp-rack-group="${esc(preset.name||'')}" title="从挂架库选一个复合挂架，复制成 _user 挂到这个挂点，并加进当前编组">加挂架</button>
+      </span></div>`;
   }).join('');
   return `<div class="hp-exp"><div class="hint">展开视图：该预设编组在所有挂点上的挂载（按挂点顺序）</div>${rows}</div>`;
 }
@@ -10834,7 +10976,7 @@ function hardpointsHtml(m,d){
     return ia-ib;
   }).map(hardpointRow).join('');
   return cwCard+`<div class="card"><h3>挂载 · 预设编组 <span class="sub">来源 gamedata/flightmodels/${esc(d.unit)}.blk</span>
-      <span class="sp"></span><button class="sm" data-hp-newgroup title="新增一个预设编组（空挂点）">+ 预设编组</button></h3>
+      <span class="sp"></span><button class="sm ghost" onclick="rackEditDialog()" title="选一个复合挂架，换它引用的弹药（不校验兼容性）">改挂架</button><button class="sm" data-hp-newgroup title="新增一个预设编组（空挂点）">+ 预设编组</button></h3>
     <div class="alert info"><b>综合图</b>：列 = 挂点位置（按 tier 偏移 +7~−7，左翼尖→中线→右翼尖，固定 15 列），行 = 预设编组。
       灰格 = 该机型没有这个位置；绿格 = 空挂点（点它添加）；亮格 = 已挂载（点图标替换，悬停看详情，行首展开看明细）。
       「+ 预设编组」= 新建一整行空编组。</div>
@@ -11075,7 +11217,7 @@ async function renderHardpointMap(unit,hs){
     };
   });
 }
-function newHardpointAmmoDialog(slotIndex){
+function newHardpointAmmoDialog(slotIndex, groupName){
   const d=M;
   const slotLabel = slotIndex==null ? '（预设挂点）' : slotIndex;
   $('#dlg').innerHTML=`<h3>给挂点 ${esc(String(slotLabel))} 自由挂载弹药</h3>
@@ -11161,9 +11303,20 @@ function newHardpointAmmoDialog(slotIndex){
     const base=(sel.stem||'').replace(/\.blk$/i,'');
     const newId=$('#ha_id').value.trim()||(base+'_user');
     const j=await post('/api/save',{changes:[{kind:'hardpoint_add_ammo',unit:curUnit,blk:sel.blk,newId,slotIndex}]});
+    const r0=(j.results||[])[0]||{};
+    if(!j.ok||!r0.ok){ closeDlg(); toast('失败：'+esc(r0.error||j.error)); return; }
+    // 从「预设编组」展开明细的「添加 → 自由挂载」进来时会带编组名：挂完必须把它写进该编组，
+    // 否则综合图那个格子还是空的、游戏里也选不到（编组定义里没有这条 Weapon{slot,preset}）。
+    if(groupName && slotIndex!=null && r0.presetName){
+      try{
+        await post('/api/save',{changes:[{kind:'preset_group_set_ammo',unit:curUnit,name:groupName,
+          ammo:r0.newBlk||sel.blk, slot:slotIndex, preset:r0.presetName, delta:1}]});
+      }catch(e){ toast('写进编组异常：'+esc((e&&e.message)||e),12000,true); }
+    }
     closeDlg();
-    if(j.ok){appliedChanges++;updateDirtyBadge();toastUnitChange('已挂载 '+esc(newId)+' → '+esc(j.results[0].attached||''));reloadAirPayload()}
-    else toast('失败：'+esc(j.results?.[0]?.error||j.error));
+    appliedChanges++;updateDirtyBadge();
+    toastUnitChange('已挂载 '+esc(newId)+(groupName?('　并加入编组 '+esc(groupName)):''));
+    reloadAirPayload();
   };
 }
 function presetAddAmmoDialog(presetName, slotIndex){
@@ -11240,7 +11393,7 @@ function presetAddAmmoDialog(presetName, slotIndex){
   if (_freeBtn) _freeBtn.onclick = () => {
     const si = (want!=null ? Number(want) : null);
     closeDlg();
-    newHardpointAmmoDialog(si);
+    newHardpointAmmoDialog(si, presetName);
   };
   $('#pa_go').onclick=async()=>{
     if(sel==null){ toast('先选一行'); return; }
@@ -11253,11 +11406,46 @@ function presetAddAmmoDialog(presetName, slotIndex){
   };
 }
 function bindHardpoints(){
-  $$('#tabbox button[data-hp-add]').forEach(btn=>btn.onclick=()=>newHardpointAmmoDialog(+btn.dataset.hpAdd));
-  $$('#tabbox button[data-hp-rack]').forEach(btn=>btn.onclick=()=>newRackDialog(+btn.dataset.hpRack));
-  $$('#tabbox button[data-hp-add-p]').forEach(btn=>btn.onclick=()=>newHardpointAmmoDialog(null));
-  $$('#tabbox button[data-hp-rack-p]').forEach(btn=>btn.onclick=()=>newRackDialog(null));
-  $$('#tabbox button[data-rack-set]').forEach(btn=>btn.onclick=()=>rackSetAmmoDialog(btn.dataset.rackSet));
+  // 加弹药 / 加挂架 / 换挂架弹 / 编组级按钮：统一改成**事件委托**（绑在 #tabbox 上，只绑一次）。
+  // 逐元素 onclick 在矩阵重渲染（新增编组、加挂架、加弹）之后就失效了 → 表现为「点了没反应」。
+  const _btb=$('#tabbox');
+  if(_btb && !_btb.__hpBtnBound){
+    _btb.__hpBtnBound=true;
+    _btb.addEventListener('click', async ev=>{
+      const el=(ev.target&&ev.target.closest)?ev.target.closest('#tabbox button'):null;
+      if(!el||!_btb.contains(el)) return;
+      // 本次渲染时已经逐元素绑过的按钮，交给它自己处理，避免同一次点击跑两遍
+      if(el.onclick) return;
+      const d=el.dataset||{};
+      try{
+        if(d.hpAdd!=null && d.hpAdd!==''){ newHardpointAmmoDialog(+d.hpAdd); return; }
+        if(d.hpRack!=null && d.hpRack!==''){ newRackDialog(+d.hpRack, d.hpRackGroup||''); return; }
+        if(d.rackSet){ rackSetAmmoDialog(d.rackSet); return; }
+        if(d.hpReplIcon){ replaceAmmoDialog(d.hpReplIcon, d.slot, d.kind); return; }
+        if(d.hpRepl){ replaceAmmoDialog(d.hpRepl, d.slot, d.kind||'preset'); return; }
+        if(d.repl){ replaceAmmoDialog(d.repl, d.slot, d.kind); return; }
+        if(d.hpAddPreset!=null && d.hpAddPreset!==''){ presetAddAmmoDialog(d.hpAddPreset, d.slot); return; }
+        if(d.hpSetAmmo){
+          const j=await post('/api/save',{changes:[{kind:'preset_group_set_ammo',unit:curUnit,name:d.hpSetAmmo,ammo:d.ammo,delta:Number(d.delta)||0,slot:d.slot,preset:d.preset}]});
+          if(j.ok){appliedChanges++;updateDirtyBadge();toast((Number(d.delta)>0?'已增加':'已移除')+'弹药',4000);reloadAirPayload();}
+          else toast('失败：'+esc(j.results?.[0]?.error||j.error));
+          return;
+        }
+        if(d.hpAddMore){
+          const j=await post('/api/save',{changes:[{kind:'preset_group_set_ammo',unit:curUnit,name:d.hpAddMore,ammo:d.ammo,delta:1,slot:d.slot,preset:d.preset}]});
+          if(j.ok){appliedChanges++;updateDirtyBadge();toast('已增加弹药',4000);reloadAirPayload();}
+          else toast('失败：'+esc(j.results?.[0]?.error||j.error));
+          return;
+        }
+        // 编组级的「+ 弹药 / + 挂架」：后端 hardpoint_add_ammo 只按具体挂点(slotIndex)挂载，
+        // 编组级传 null 会「文件复制了但没挂上」，所以这里明确引导到展开明细里按挂点操作。
+        if(('hpAddP' in d) || ('hpRackP' in d)){
+          toast('先点这个编组行首展开明细，再在具体挂点那一行点「添加 / 加挂架」',7000,true);
+          return;
+        }
+      }catch(e){ toast('操作失败：'+esc((e&&e.message)||e),9000,true); }
+    });
+  }
   $$('#tabbox button[data-hp-newgroup]').forEach(btn=>btn.onclick=async()=>{
     const n=((M.hardpoints||[]).filter(h=>h.kind==='preset').length)+1;
     const name=prompt('新预设编组名称：', 'preset_'+n);
@@ -11266,13 +11454,29 @@ function bindHardpoints(){
     if(j.ok){appliedChanges++;updateDirtyBadge();toast('已新建预设编组 '+esc(name.trim()));reloadAirPayload();}
     else toast('失败：'+esc(j.results?.[0]?.error||j.error));
   });
-  // 综合图：点预设名展开/折叠该行的明细
-  $$('#tabbox [data-hp-expand]').forEach(el=>el.onclick=()=>{
-    const tr=el.closest('tr.hp-mx-row');
-    if(!tr) return;
-    const exp=tr.nextElementSibling;
-    if(exp && exp.classList.contains('hp-mx-exp')) exp.hidden=!exp.hidden;
-  });
+  // 综合图：点预设名展开/折叠该行的明细。
+  // 必须用**事件委托**绑在 #tabbox 上（只绑一次）：矩阵在「新增编组 / 加挂架 / 加弹」后
+  // 会整体重渲染，逐元素 onclick 只能绑到当时存在的那些行 —— 重画之后（尤其是用户新建的
+  // 编组）就「点了展不开」。委托绑在容器上，重渲染多少次都有效。
+  const _tb=$('#tabbox');
+  if(_tb && !_tb.__hpExpBound){
+    _tb.__hpExpBound=true;
+    _tb.addEventListener('click', ev=>{
+      const el=(ev.target && ev.target.closest) ? ev.target.closest('[data-hp-expand]') : null;
+      if(!el || !_tb.contains(el)) return;
+      const tr=el.closest('tr.hp-mx-row');
+      if(!tr) return;
+      const exp=tr.nextElementSibling;
+      if(exp && exp.classList.contains('hp-mx-exp')){
+        exp.hidden=!exp.hidden;
+        if(!exp.hidden){
+          // 矩阵在 max-height:62vh 的滚动框里（.hp-mx-wrap）：展开**最后一行**时明细被挤在
+          // 可视区外，看起来就像「点了没反应」。展开后把它滚进视野（block:nearest 不会乱跳）。
+          try{ exp.scrollIntoView({block:'nearest'}); }catch(_){/* 老浏览器忽略 */}
+        }
+      }
+    });
+  }
   // 综合图：挂载格子悬停卡 + 点击换弹
   const _hpc=$('#hp-card');
   if(_hpc){
@@ -11473,6 +11677,56 @@ function rackSetAmmoDialog(rackBlk){
     else toast('失败：'+esc(j.results?.[0]?.error||j.error));
   };
 }
+/* 单独入口「改挂架」：先选一个复合挂架，下一步换它引用的弹药。
+   后端 rack_set_ammo 不做兼容性校验；改的是挂架文件本身，同型号挂架全局生效。 */
+async function rackEditDialog(){
+  $('#dlg').innerHTML=`<h3>改挂架 · 换挂架上的弹药</h3>
+    <div class="alert info">选一个复合挂架（<code>gamedata/weapons/containers/*.blk</code>）→ 下一步选它要挂的弹药。
+      <b>不做兼容性校验</b>（想挂什么都行）；改的是<b>挂架文件本身</b>，同型号挂架全局生效。只进内存，装机才落盘。</div>
+    <div class="toolbar"><input id="cwr_q" placeholder="搜索挂架名 / 当前引用武器" style="width:280px">
+      <span class="hint" id="cwr_cnt"></span></div>
+    <div id="cwr_list" style="max-height:340px;overflow:auto"><div class="hint">读取挂架库…</div></div>
+    <div class="foot"><button class="ghost" data-close>取消</button>
+      <button class="primary" id="cwr_go" disabled>下一步：换弹药</button></div>`;
+  $('#dlg').classList.add('open');$('#dlg').classList.add('wide');$('#mask').classList.add('open');
+  let racks=[], sel=null;
+  const render=()=>{
+    const q=($('#cwr_q').value||'').trim().toLowerCase();
+    const shown=racks.filter(r=>!q
+      || String(r.blk||'').toLowerCase().includes(q)
+      || String(r.name||'').toLowerCase().includes(q)
+      || String((r.ref&&r.ref.blk)||'').toLowerCase().includes(q));
+    const html=shown.map(r=>{
+      const cur=(r.ref&&r.ref.blk)?(wname(r.ref.blk,r.ref.blk)||String(r.ref.blk).split('/').pop()):'（未引用）';
+      return `<div class="hp-pick"><button class="sm ${sel===r?'on':''}" data-cwr-pick="${racks.indexOf(r)}" title="${esc(r.blk||'')}">${esc(wname(r.name,r.name))}</button>
+        <span class="hint">×${num(r.bullets)} · 现引用 ${esc(cur)}</span></div>`;
+    }).join('');
+    setHtml('#cwr_list', html||'<div class="hint">没有匹配的挂架</div>');
+    setText('#cwr_cnt', `共 ${shown.length} / ${racks.length} 个挂架`);
+    $$('#cwr_list button[data-cwr-pick]').forEach(b=>b.onclick=()=>{
+      sel=racks[+b.dataset.cwrPick];
+      $$('#cwr_list button[data-cwr-pick]').forEach(x=>x.classList.toggle('on',x===b));
+      $('#cwr_go').disabled=false;
+    });
+  };
+  try{
+    const lib=await api('/api/rack-library');
+    racks=[];
+    (lib.groups||[]).forEach(g=>(g.subs||[]).forEach(s=>(s.racks||[]).forEach(r=>racks.push(r))));
+  }catch(e){
+    setHtml('#cwr_list','<div class="alert">挂架库读取失败：'+esc(e.message||e)+'</div>');
+    return;
+  }
+  render();
+  $('#cwr_q').oninput=render;
+  $('#cwr_go').onclick=()=>{
+    if(!sel){ toast('先选一个挂架'); return; }
+    const _blk=sel.blk;
+    closeDlg();
+    // 第二步复用「修改复合挂架引用的弹药」那个弹窗（它本来就不做兼容性校验）
+    rackSetAmmoDialog(_blk);
+  };
+}
 /* 「修改」：原地弹窗显示该弹药的编辑器（导弹 / 炸弹），应用时只收集本弹窗里的输入 */
 async function modAmmoDialog(blk){
   if(!blk){ toast('缺 blk'); return; }
@@ -11523,7 +11777,7 @@ async function modAmmoDialog(blk){
     else toast('失败：'+esc(j.results?.[0]?.error||j.error));
   };
 }
-function newRackDialog(slotIndex){
+function newRackDialog(slotIndex, groupName){
   const slotLabel = slotIndex==null ? '（预设挂点）' : slotIndex;
   $('#dlg').innerHTML=`<h3>给挂点 ${esc(String(slotLabel))} 新增复合挂架</h3>
     <div class="alert info">从挂架库（<code>gamedata/weapons/containers/*.blk</code>）选一个容器 →
@@ -11602,9 +11856,27 @@ function newRackDialog(slotIndex){
     const r=state.sel; if(!r){toast('先选一个挂架');return}
     const newId=r.name+'_user';
     const j=await post('/api/save',{changes:[{kind:'hardpoint_add_ammo',unit:curUnit,blk:r.blk,newId,slotIndex}]});
+    const res=(j.results||[])[0]||{};
+    if(!j.ok||!res.ok){ closeDlg(); toast('失败：'+esc(res.error||j.error)); return; }
+    // 关键：hardpoint_add_ammo 只往挂点塞 slot 级 WeaponPreset，不写进任何「预设编组」——
+    // 那样综合图那个格子还是空的、游戏里也选不到这一发。从编组展开明细点进来的（带 groupName）
+    // 就顺手把它加进该编组，这样工具里立刻能看到预览。
+    if(groupName && slotIndex!=null){
+      const _nid=String(res.presetName||res.newId||newId);
+      const newBlk=String(r.blk).replace(/\/[^/]+$/, '/'+_nid+'.blk');
+      try{
+        const j2=await post('/api/save',{changes:[
+          {kind:'preset_group_set_ammo',unit:curUnit,name:groupName,ammo:newBlk,delta:1,slot:slotIndex},
+          {kind:'preset_group_link',unit:curUnit,group:groupName,slot:slotIndex,preset:_nid}
+        ]});
+        const r2=(j2.results||[])[1]||{};
+        if(!j2.ok||r2.ok===false) toast('已挂到挂点，但写进编组失败：'+esc(r2.error||j2.error||'未知原因'),14000,true);
+      }catch(e){ toast('写进编组异常：'+esc((e&&e.message)||e),14000,true); }
+    }
     closeDlg();
-    if(j.ok){appliedChanges++;updateDirtyBadge();toastUnitChange('已挂载 '+esc(newId)+' → '+esc(j.results[0].attached||''));reloadAirPayload()}
-    else toast('失败：'+esc(j.results?.[0]?.error||j.error));
+    appliedChanges++;updateDirtyBadge();
+    toastUnitChange('已挂载 '+esc(newId)+(groupName?('　并加入编组 '+esc(groupName)):''));
+    reloadAirPayload();
   };
 }
 async function reloadAirPayload(){
@@ -12545,7 +12817,18 @@ $('#btnBackups').onclick=async()=>{
    数据按 新 → 旧 排；正文沿用原来的 .changelog h4 / h5 / ul 结构，详情里的表格用 .cld-body table。 */
 const CHANGELOG_PAGES=[
   {v:'v3.8.1', body:`
-    <h4>v3.8.1 · 2026-12-09 <span class="tag ok">最新</span></h4>
+    <h4>v3.8.2 · 2026-12-09 <span class="tag ok">最新</span></h4>
+        <ul>
+          <li>挂载：点预设编组行首展开明细（最末一行展开会自动滚进视野），按钮改事件委托，重渲染后不再失效。</li>
+          <li>挂载：<b>加挂架 / 添加</b> 成功后自动写进当前预设编组（<code>Weapon{slot,preset}</code>），综合图格子立刻出现预览，游戏里也能选到。</li>
+          <li>挂载：新增「<b>改挂架</b>」独立入口（挂载页 + 玩家自制武器页）：选复合挂架 → 换它引用的弹药，不校验兼容性。</li>
+          <li>挂载：换挂架弹时会按新弹药重算容器的 <code>blk</code> / <code>trigger</code> / <code>iconType</code>（外观 <code>mesh</code> 保留），支持同时设发数（<code>bullets</code>，如全部 ×8）。</li>
+          <li>弹药目录：自制挂架（<code>weapons/containers/*_user.blk</code>）也收进「玩家自制武器」，不再找不到。</li>
+          <li>3D 预览：六视图（前/后/顶/底/左/右）+ 物理原点（坦克方向机 / 飞机气动中心 / 舰船水线）。</li>
+          <li>3D 预览：多层爆反（<code>ex_armor_*</code>）默认实体渲染 + 逐块描边。</li>
+          <li>修复：状态轮询双链自我繁殖导致请求堆积（上万条 pending → <code>ERR_INSUFFICIENT_RESOURCES</code>、页面卡死点不动），改为单链 + 防重入。</li>
+        </ul>
+        <h4>v3.8.1 · 2026-12-09</h4>
     <div class="announce">
       <p class="announce-t">【更新通告】</p>
       <p>挂载页与自制武器补丁：修好矩阵 +/− 与展开视图「删除」缺参数（点了报「缺少 slot」）；自由挂载给空空导弹选 emitter 不再落到火箭巢/副油箱；修掉「玩家自定义挂载」免费行带 <code>validIfBought</code> 导致无法出击的根因；新增「删除自制武器」功能。</p>
@@ -13510,7 +13793,7 @@ async function viewErrorLog(){
 (async function(){
   poll(); loadMaterials(); loadFieldOptions(); loadExplosives(); loadWeaponNames(); await loadUnits();
   // 持续轮询服务状态：启动/重启期间横幅能自动收起，状态徽标也不会停在旧值
-  if(!pollTimer) pollTimer=setInterval(poll,3000);
+  // 轮询由 poll() 自己 setTimeout 串成单链（见 poll 上方注释），不要再叠加 setInterval
   window.addEventListener('beforeunload',()=>{ if(pollTimer){clearInterval(pollTimer); pollTimer=null;} });
   if(UNITS.length){
     const saved=_loadState();

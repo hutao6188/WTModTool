@@ -23,7 +23,7 @@
 """
 import copy
 
-from blk.types import Name, Int2
+from blk.types import Name, Int2, Int, Float, Bool
 
 import wtlib as W
 
@@ -1049,37 +1049,97 @@ RADAR_EDIT_FIELDS = (
 )
 
 
-def _blk_path_get(node, path):
+def _split_idx(part):
+    """把路径段拆成 (键名, 下标或 None)：`band[3]` → ("band", 3)，`transivers` → ("transivers", None)。
+
+    下标只用于「一个键下真有多个元素」的列表（如 band[8] / targetTypeId[94]）；
+    blk 里「列表包一个 dict」的单元素包装由 W.first() 自动解包，路径里不带 [0]。
+    """
+    i = part.rfind("[")
+    if i > 0 and part.endswith("]"):
+        try:
+            return part[:i], int(part[i + 1:-1])
+        except ValueError:
+            return part, None
+    return part, None
+
+
+def _leaf_kind(node):
+    """按叶子原始类型决定写法：Bool→bool / Int→int / 其它→float。
+
+    写错类型会把 blk 的类型标记一起改掉（Int 写成 Float），引擎按 i 读时可能出错，
+    所以自动枚举出来的字段按原类型写回。
+    """
+    tn = type(node).__name__
+    if tn == "Bool":
+        return "bool"
+    if tn == "Int":
+        return "int"
+    return "float"
+
+
+def _path_walk(node, parts):
+    """按路径段数组走树（支持 `key[i]` 下标）；走不到就返回 None。"""
     cur = node
-    for part in path.split("/"):
+    for part in parts:
         if not isinstance(cur, dict):
             return None
-        cur = W.first(cur, part)
+        key, idx = _split_idx(part)
+        if idx is None:
+            cur = W.first(cur, key)
+        else:
+            vals = W.all_of(cur, key)
+            cur = vals[idx] if -len(vals) <= idx < len(vals) else None
     return cur
 
 
+def _blk_path_get(node, path):
+    return _path_walk(node, path.split("/"))
+
+
 def _blk_path_set(node, path, value, kind):
-    """按原类型写叶子（只改已存在的字段）；返回 (before, after) 或 None。"""
+    """按原类型写叶子（只改已存在的字段）；返回 (before, after) 或 None。
+
+    支持 `key[i]`：一个键下多个元素时按下标原地改（band[3] 这种 Int 列表）。
+    """
     parts = path.split("/")
-    parent = node
-    for part in parts[:-1]:
-        if not isinstance(parent, dict):
-            return None
-        parent = W.first(parent, part)
-    leaf = parts[-1]
-    if not isinstance(parent, dict) or W.first(parent, leaf) is None:
+    parent = _path_walk(node, parts[:-1])
+    if not isinstance(parent, dict):
         return None
-    before = getattr(W.first(parent, leaf), "value", W.first(parent, leaf))
+    key, idx = _split_idx(parts[-1])
+    if idx is None:
+        cur = W.first(parent, key)
+        if cur is None:
+            return None
+        before = getattr(cur, "value", cur)
+        try:
+            if kind == "int":
+                W.set_int(parent, key, int(round(float(value))))
+            elif kind == "bool":
+                W.set_bool(parent, key, bool(value))
+            else:
+                W.set_float(parent, key, float(value))
+        except Exception:
+            return None
+        after = getattr(W.first(parent, key), "value", W.first(parent, key))
+        return before, after
+    lst = parent.get(Name.of(key))
+    if not isinstance(lst, (list, tuple)) or not (-len(lst) <= idx < len(lst)):
+        return None
+    leaf = lst[idx]
+    if isinstance(leaf, (dict, list, tuple)):
+        return None
+    before = getattr(leaf, "value", leaf)
     try:
         if kind == "int":
-            W.set_int(parent, leaf, int(round(float(value))))
+            lst[idx] = Int(int(round(float(value))))
         elif kind == "bool":
-            W.set_bool(parent, leaf, bool(value))
+            lst[idx] = Bool(bool(value))
         else:
-            W.set_float(parent, leaf, float(value))
+            lst[idx] = Float(float(value))
     except Exception:
         return None
-    after = getattr(W.first(parent, leaf), "value", W.first(parent, leaf))
+    after = getattr(lst[idx], "value", lst[idx])
     return before, after
 
 
@@ -1145,10 +1205,39 @@ def _search_radar_entries(tree, aces=None):
     return out
 
 
-def radar_fields(tree, aces):
-    """雷达可编辑参数（读 sensor blk 的当前值）；没装雷达 → []。"""
-    ent = _radar_entry_with_fields(tree, aces)
+def _radar_entry_for_blk(aces, blk):
+    """按「指定的那本雷达」建条目（航电页要列的是这台飞机实际装的那本雷达，
+    不是同车 sensors 里顺手排在前面的 ESM/自动跟踪器）。"""
+    if aces is None or not blk:
+        return None
+    try:
+        rel = aces.resolve(blk)
+        if rel is None:
+            return None
+        t = aces.load(rel)
+    except Exception:
+        return None
+    if not isinstance(t, dict):
+        return None
+    return {"entry": None, "blk": rel, "rel": rel, "tree": t}
+
+
+def radar_fields(tree, aces, blk=None):
+    """雷达可编辑参数（读 sensor blk 的当前值）；没装雷达 → []。
+
+    blk 给定时直接读那一本传感器文件（航电页按实际雷达列字段）；不给就按登记表挑
+    一条「真有这些参数」的雷达。两者都落空时兜底取第一条读得到树的雷达 ——
+    全字段可调（自动枚举）本来就要求「只要 blk 能读到就列出数值叶子」。
+    """
+    ent = _radar_entry_for_blk(aces, blk) if blk else None
     if ent is None:
+        ent = _radar_entry_with_fields(tree, aces)
+    if ent is None:
+        for _e in _radar_entries(tree, aces):
+            if _e.get("tree") is not None:
+                ent = _e
+                break
+    if ent is None or ent.get("tree") is None:
         return []
     out = []
     for path, label, kind in RADAR_EDIT_FIELDS:
@@ -1158,6 +1247,40 @@ def radar_fields(tree, aces):
         out.append({"id": path, "label": label, "kind": kind,
                     "value": getattr(node, "value", node),
                     "sensor": ent["blk"].rsplit("/", 1)[-1][:-4]})
+    # —— 全字段可调：把登记表之外的所有数值叶子也列出来（transivers.*.power / antenna.* 等）——
+    seen = {f["id"] for f in out}
+    sensor = ent["blk"].rsplit("/", 1)[-1][:-4]
+
+    def _walk(node, path=""):
+        """递归枚举数值叶子。路径拼法必须和 _blk_path_get/_blk_path_set 一致：
+
+        * dict → 加一级 `键`；
+        * 列表 → 只有**多个元素**才带下标 `[i]`（band[3] / targetTypeId[7]）；
+          单元素列表是 blk 的「列表包一个值」包装（transivers: [dict]、power: [Float]），
+          W.first() 会自动解包，路径里**不能再带 [0]**，否则读/写都找不到节点。
+        """
+        if isinstance(node, list):
+            if len(node) == 1:
+                _walk(node[0], path)
+            else:
+                for i, v in enumerate(node):
+                    _walk(v, path + ("[%d]" % i))
+        elif isinstance(node, dict):
+            for k in node.keys():
+                _walk(node[k], path + ("/" if path else "") + str(getattr(k, "value", k)))
+        else:
+            tn = type(node).__name__
+            if tn == "Bool":      # 布尔不是「数值叶子」，不列（按数值写会把 Bool 改成 Float）
+                return
+            v = getattr(node, "value", node)
+            if isinstance(v, (int, float)) and path and path not in seen:
+                seen.add(path)
+                out.append({"id": path, "label": path, "kind": _leaf_kind(node),
+                            "value": v, "sensor": sensor, "auto": True})
+    try:
+        _walk(ent["tree"])
+    except Exception:
+        pass
     return out
 
 
@@ -1166,16 +1289,19 @@ def set_radar_field(tree, aces, field_id, value):
     entries = _radar_entries(tree, aces)
     if not entries:
         raise KeyError("该车没有雷达（或传感器文件读不到），无法改雷达参数")
-    kind = dict((pid, k) for pid, _lbl, k in RADAR_EDIT_FIELDS).get(str(field_id))
+    reg = dict((pid, k) for pid, _lbl, k in RADAR_EDIT_FIELDS)
+    kind = reg.get(str(field_id))
     if kind is None:
-        raise KeyError(f"不是可编辑的雷达参数：{field_id}")
+        kind = "float"      # 登记表之外默认按 float；下面按叶子原类型再纠正一次
     # 在「真有这个字段」的那条雷达上改（别写进没有该字段的自动跟踪雷达）
     for ent in entries:
         if ent.get("rel") is None or ent.get("tree") is None:
             continue
-        if _blk_path_get(ent["tree"], field_id) is None:
+        node = _blk_path_get(ent["tree"], field_id)
+        if node is None:
             continue
-        r = _blk_path_set(ent["tree"], field_id, value, kind)
+        _k = kind if str(field_id) in reg else _leaf_kind(node)   # 自动枚举的字段：按原类型写
+        r = _blk_path_set(ent["tree"], field_id, value, _k)
         if r is None:
             continue
         return {"blk": ent["rel"], "sensor": ent["blk"].rsplit("/", 1)[-1][:-4],

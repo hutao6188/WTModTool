@@ -5928,6 +5928,25 @@ class Store:
             if key not in tpod_by_key or not stem_l.endswith("_fov"):
                 tpod_by_key[key] = p          # 基底优先于 _fov
         paths.extend(tpod_by_key.values())
+        # 自制挂架（container）：只把「玩家自己的」复合挂架补进目录（_user 副本 / 自制清单登记的）。
+        # 以前只扫 bombguns/rocketguns/torpedoes，所以「+ 加挂架」复制出来的 xxx_user.blk 在
+        # 「玩家自制武器」里根本找不到（列表显示 14 种，就是不包含它）。原版 900 多个容器不收，
+        # 那些走「挂架库」，不然目录会被撑爆。
+        try:
+            _modset = self._mod_weapon_set()
+        except Exception:
+            _modset = set()
+        _have = set(paths)
+        for _p in self.aces.paths():
+            _pl = _p.lower()
+            if not _pl.endswith(".blk") or "/containers/" not in _pl:
+                continue
+            if _p in _have:
+                continue
+            _stem_l = _pl.rsplit("/", 1)[-1][:-4]
+            if _stem_l.endswith("_user") or "_user_" in _stem_l or _pl in _modset:
+                paths.append(_p)
+                _have.add(_p)
         # 成员级增量缓存：装机/回滚只重写 aces.vromfs.bin，弹药文件字节基本没变 →
         # 按「路径 + 成员内容 sha1」复用上一条结果，装机后的重建从 ~32s 降到 ~2s。
         # 国别/自制标记依赖 wpcost 与自制清单 → 这两个变了整份缓存失效。
@@ -8340,6 +8359,14 @@ class Store:
         tree = self.aces.load(rel)
         self._ensure_avionics()
         r = AV.report(tree, self._avionics_meta)
+        # 雷达可编辑字段（登记字段 + sensor blk 全数值叶子）挂到 radar 条目上：
+        # 按这台飞机**实际装的那本雷达**（radar.blk）枚举，别拿同车 sensors 里顺手的 ESM。
+        _rd = r.get("radar") if isinstance(r, dict) else None
+        if isinstance(_rd, dict) and _rd.get("blk"):
+            try:
+                _rd["fields"] = DEV.radar_fields(tree, self.aces, blk=_rd["blk"])
+            except Exception:
+                _rd["fields"] = []
         cm_kits = W.air_countermeasure_info(tree)
         cm_catalog = self._air_cm_catalog()
         cm_meta = self._air_cm_meta or {}
@@ -9206,6 +9233,7 @@ class Store:
         "bullet_mult": "_kind_bullet_mult",
         "belt_mag": "_kind_belt_mag",
         "custom_weapon": "_kind_custom_weapon",
+        "preset_group_link": "_kind_preset_group_link",
         "custom_weapon_remove": "_kind_custom_weapon_remove",
         "new_belt": "_kind_new_belt",
         "weapon_mag": "_kind_weapon_mag",
@@ -9525,6 +9553,36 @@ class Store:
         self.aces.put(rel, t)
         return {"blk": rel, **r}
 
+    @staticmethod
+    def _unwrap_blk(n):
+        """把 blk 的「列表包一个 dict」解成 dict（如 EngineType0: [ {Main: [...] } ]）。
+
+        blk 里每个节点的值都是列表：`{'EngineType0': [ {...} ]}`。W.first() 只解一层，
+        遇到嵌套/多层包装（或调用方直接拿到列表）时 isinstance(x, dict) 会判 False，
+        整段写入被跳过 —— 统一用这个解包，不是 dict 一律返回 None 让调用方 continue。
+        """
+        while isinstance(n, (list, tuple)) and len(n) == 1:
+            n = n[0]
+        return n if isinstance(n, dict) else None
+
+    @staticmethod
+    def _blk_leaf_num(v):
+        """取 blk 标量叶子的数值：兼容「值统一是 [Float]」的列表包装。
+
+        已经是 dict / 多层列表 / p2 向量 / 字符串时返回 None（交给调用方继续递归），
+        只有能确定是单个数值叶子才返回数字。
+        """
+        if isinstance(v, (list, tuple)):
+            if len(v) != 1:
+                return None
+            v = v[0]
+        if isinstance(v, (dict, list, tuple)):
+            return None
+        x = W.num_plain(v)
+        if isinstance(x, bool) or not isinstance(x, (int, float)):
+            return None
+        return x
+
     def _kind_air_engine(self, ch):
         """飞机发动机/质量：改 flightmodels/fm/<unit>.blk 的 EngineN/Main 与 Mass 块。
         （坦克的 VehiclePhys/engine 只对坦克有效，飞机没有那个块。）"""
@@ -9537,9 +9595,9 @@ class Store:
         for e in (ch.get("engines") or []):
             nm = str(e.get("name") or "")
             src = str(e.get("srcName") or nm)   # 类型式（me_264）写回 EngineType0 而非空实例 Engine0
-            node = W.first(fm, src)
-            m = W.first(node, "Main") if isinstance(node, dict) else None
-            if not isinstance(m, dict):
+            node = self._unwrap_blk(W.first(fm, src))
+            m = self._unwrap_blk(W.first(node, "Main")) if node is not None else None
+            if m is None:
                 continue
             for f, key in (("power", "Power"), ("rpmNom", "RPMNom"),
                            ("rpmMax", "RPMMax"), ("rpmMaxAllowed", "RPMMaxAllowed"),
@@ -9553,23 +9611,145 @@ class Store:
                         raise KeyError(f"{nm}/Power={e[f]} 过大（正常螺旋桨机 300~3000）")
                     W.set_float(m, key, _v)
                     wrote.append(f"{src}/{key}")
+            _tm = e.get("tableThrustMult")
+            if _tm not in (None, ""):
+                # 真正生效的推力在 EngineTypeN/Main/ThrustMax 的「高度 x 速度」网格上：
+                # 把网格里所有数值叶子（排除 Altitude_*/Velocity_* 轴）整体乘一个系数。
+                try:
+                    _k = float(_tm)
+                    _tmnode = self._unwrap_blk(W.first(m, "ThrustMax"))
+                    if _tmnode is not None:
+                        _cnt = [0]
+
+                        def _scale_grid(n):
+                            """把网格里所有数值叶子乘系数（z 轴 Altitude_*/Velocity_* 不动）。
+
+                            关键：blk 的叶子值是 [Float]（列表包标量），必须先解包判「是不是
+                            单个数值」，不能见 list 就当子节点递归 —— 否则永远写不到值。
+                            """
+                            if isinstance(n, dict):
+                                for kk in list(n.keys()):
+                                    ks = str(getattr(kk, "value", kk))
+                                    if ks.startswith("Altitude_") or ks.startswith("Velocity_"):
+                                        continue
+                                    cur = self._blk_leaf_num(n[kk])
+                                    if cur is None:
+                                        _scale_grid(n[kk])
+                                    else:
+                                        # 用原 key 对象写回，保持 [Float] 的列表形状
+                                        n[kk] = [W.Float(float(cur) * _k)]
+                                        _cnt[0] += 1
+                            elif isinstance(n, (list, tuple)):
+                                for v in n:
+                                    _scale_grid(v)
+
+                        _scale_grid(_tmnode)
+                        if _cnt[0]:
+                            wrote.append("%s/Main/ThrustMax 网格 x%s (%d 点)" % (src, _k, _cnt[0]))
+                except Exception:
+                    pass
+            _mult = e.get("nozzleThrustMult")
+            if _mult not in (None, ""):
+                # 喷气机（EF-2000 这类）推力上限在 EngineN/Nozzle0/ThrustMax，不在 Main/ThrustMax/ThrustMax0
+                try:
+                    _m = float(_mult)
+                    _nz = self._unwrap_blk(W.first(node, "Nozzle0"))
+                    if _nz is not None:
+                        _cur = W.num_plain(W.gv(_nz, "ThrustMax"))
+                        if _cur:
+                            W.set_float(_nz, "ThrustMax", _cur * _m)
+                            wrote.append("%s/Nozzle0/ThrustMax x%s" % (nm, _m))
+                except Exception:
+                    pass
             if e.get("thrustMax0") not in (None, ""):
-                thr = W.first(m, "ThrustMax")
-                if isinstance(thr, dict):
+                thr = self._unwrap_blk(W.first(m, "ThrustMax"))
+                if thr is not None:
                     W.set_float(thr, "ThrustMax0", float(e["thrustMax0"]))
                     wrote.append(f"{src}/ThrustMax0")
             # 真正决定「最大功率/起飞功率」的是 Compressor 的功率-高度曲线，
             # 只改 Main/Power 游戏里几乎没变化。
             comp = e.get("compressor") or {}
-            cp = W.first(node, "Compressor")   # Compressor 是 Main 的兄弟节点
-            if isinstance(cp, dict):
+            cp = self._unwrap_blk(W.first(node, "Compressor"))   # Compressor 是 Main 的兄弟节点
+            if cp is not None:
                 for ck in ("Power0", "PowerConstRPM0", "PowerAtCeiling0"):
                     if comp.get(ck) not in (None, ""):
                         W.set_float(cp, ck, float(comp[ck]))
                         wrote.append(f"{nm}/Compressor/{ck}")
-        ms = W.first(fm, "Mass")
+        # 油耗：FuelConsumptionOn* 在 EngineTypeN/Main 里。同一个 EngineType 会被
+        # Engine0/Engine1… 多处引用（前端也是每台发动机各发一条），必须按 srcName 去重，
+        # 否则同一组叶子会被处理两次。
+        #   fuelBurnMult —— 倍率（在当前值上乘）
+        #   fuelBurn     —— 绝对值（4 个字段直接写成这个数，想“油耗设成 0.001”用它）
+        _fb = ch.get("fuelBurnMult")
+        _fa = ch.get("fuelBurn")
+        if _fb not in (None, "") or _fa not in (None, ""):
+            _fk = None if _fb in (None, "") else float(_fb)
+            _fv = None if _fa in (None, "") else float(_fa)
+            if _fk is not None and _fk <= 0:
+                raise KeyError(f"fuelBurnMult 必须为正数（当前 {ch['fuelBurnMult']}）")
+            if _fv is not None and _fv <= 0:
+                raise KeyError(f"fuelBurn 必须为正数（当前 {ch['fuelBurn']}）")
+            _done = set()
+            _cnt_mul = 0
+            _cnt_abs = 0
+            for e in (ch.get("engines") or []):
+                src = str(e.get("srcName") or e.get("name") or "")
+                if not src or src in _done:
+                    continue
+                _done.add(src)
+                _m = self._unwrap_blk(W.first(self._unwrap_blk(W.first(fm, src)), "Main"))
+                if _m is None:
+                    continue
+                for _f in ("FuelConsumptionOnIdle", "FuelConsumptionOnHalfThr",
+                           "FuelConsumptionOnFullThr", "FuelConsumptionOnWEP"):
+                    if W.first(_m, _f) is None:
+                        continue
+                    if _fk is not None:
+                        _cur = self._blk_leaf_num(W.first(_m, _f))
+                        if _cur is None:
+                            continue
+                        W.set_float(_m, _f, float(_cur) * _fk)
+                        _cnt_mul += 1
+                    if _fv is not None:           # 绝对值后写，覆盖倍率结果
+                        W.set_float(_m, _f, _fv)
+                        _cnt_abs += 1
+            if _cnt_mul:
+                wrote.append("发动机油耗 FuelConsumptionOn* x%s (%d 项)" % (_fk, _cnt_mul))
+            if _cnt_abs:
+                wrote.append("发动机油耗 FuelConsumptionOn* = %s (%d 项)" % (_fa, _cnt_abs))
+        ms = self._unwrap_blk(W.first(fm, "Mass"))
         mm = ch.get("mass") or {}
-        if isinstance(ms, dict):
+        if ms is not None:
+            # 油量倍率：MaxFuelMass0 是「可选择的最大载油量」，但真正存油的是
+            # Mass/Parts/tankN_capacity（原版两者之和严格相等，改一个不改另一个会被游戏
+            # 按小的那个卡住）。所以整体同倍率放大，保持「总容量 = 各油箱之和」。
+            _fuel = ch.get("fuelMult")
+            if _fuel not in (None, ""):
+                _fk = float(_fuel)
+                if _fk <= 0:
+                    raise KeyError(f"fuelMult 必须为正数（当前 {ch['fuelMult']}）")
+                _cnt_mf = 0
+                for _f in ("MaxFuelMass0", "FuelAccumulatorCapacity0"):
+                    _cur = self._blk_leaf_num(W.first(ms, _f))
+                    if _cur:
+                        W.set_float(ms, _f, float(_cur) * _fk)
+                        _cnt_mf += 1
+                _parts = self._unwrap_blk(W.first(ms, "Parts"))
+                _cnt_tank = 0
+                if _parts is not None:
+                    for _k in list(_parts.keys()):
+                        _ks = str(getattr(_k, "value", _k))
+                        if not _ks.endswith("_capacity"):
+                            continue
+                        _cur = self._blk_leaf_num(_parts[_k])
+                        if _cur is None:
+                            continue
+                        _parts[_k] = [W.Float(float(_cur) * _fk)]
+                        _cnt_tank += 1
+                if _cnt_mf:
+                    wrote.append("Mass/MaxFuelMass0,+蓄压器 x%s" % _fk)
+                if _cnt_tank:
+                    wrote.append("Mass/Parts 油箱容量 x%s (%d 个)" % (_fk, _cnt_tank))
             for f in ("EmptyMass", "Takeoff", "MaxFuelMass0", "OilMass"):
                 if mm.get(f) not in (None, ""):
                     W.set_float(ms, f, float(mm[f]))
@@ -10319,6 +10499,55 @@ class Store:
             out["twins"] = tw
         return out
 
+    def _kind_preset_group_link(self, ch):
+        """把某个挂点上刚挂上的 WeaponPreset 加进指定「预设编组」。
+
+        综合图的行/格子读的是编组定义文件 gamedata/flightModels/weaponPresets/<group>.blk
+        里的 Weapon{slot, preset} 列表；只改 wpcost 的 custom_presets 不会生成条目 ——
+        所以「加了挂架/弹药但格子里还是空」的根因就在这。
+        """
+        group = str(ch.get("group") or "").strip()
+        preset_name = str(ch.get("preset") or "").strip()
+        slot_index = ch.get("slot")
+        if not group or not preset_name:
+            raise KeyError("缺 group / preset")
+        rel = self.aces.resolve("gamedata/flightModels/weaponPresets/%s.blk" % group)
+        if not rel:
+            raise KeyError("找不到预设编组文件：%s" % group)
+        tree = self.aces.load(rel)
+        for w in W.all_of(tree, "Weapon"):
+            if isinstance(w, dict) and (W.gvt(w, "preset") or "").strip() == preset_name:
+                return {"group": group, "preset": preset_name, "added": False}
+        tmpl = None
+        for w in W.all_of(tree, "Weapon"):
+            if not isinstance(w, dict):
+                continue
+            if slot_index is not None and W.num_plain(W.gv(w, "slot")) == int(slot_index):
+                tmpl = w
+                break
+        if tmpl is None:
+            for w in W.all_of(tree, "Weapon"):
+                if isinstance(w, dict):
+                    tmpl = w
+                    break
+        node = W.copy.deepcopy(tmpl) if tmpl is not None else {}
+        for _bad in ("blk", "emitter", "trigger", "bullets"):
+            try:
+                node.pop(Name.of(_bad), None)
+            except Exception:
+                pass
+        if slot_index is not None:
+            try:
+                W.set_int(node, "slot", int(slot_index))
+            except Exception:
+                pass
+        W.set_str(node, "preset", preset_name)
+        key = Name.of("Weapon")
+        cur = list(tree.get(key) or [])
+        tree[key] = cur + [node]
+        self.aces.put(rel, tree)
+        return {"group": group, "preset": preset_name, "slot": slot_index, "added": True}
+
     def _kind_custom_weapon(self, ch):
         """自制武器：以现有武器为母体，复制出一件新武器并可改装药 / 核弹参数。
 
@@ -10343,12 +10572,41 @@ class Store:
             raise KeyError("缺 newId")
         mode = str(ch.get("mode") or "conv")
         fields = ch.get("fields") or {}
-        node = W.first(tree, "bomb")
-        if not isinstance(node, dict):
-            r = W.rocket_of(tree)
-            node = r if isinstance(r, dict) else None
-        if not isinstance(node, dict):
-            raise KeyError("母体武器没有 bomb/rocket 块，不能改装药参数")
+        # ---- 母体是复合挂架（container）→ 复制整个容器，做成「自制挂架」 ----
+        # 容器自己没有 bomb/rocket 块（装药在它引用的那枚弹上），所以这里只改三样：
+        #   引用哪枚弹（refBlk → tree.blk） / 一次挂几发（bullets） / 挂架自身阻力（dragCx）。
+        # 以前母体选挂架时会被换成「里面那枚弹」，结果拿到的是单发弹而不是挂架。
+        is_container = bool(W.gv(tree, "container"))
+        if is_container:
+            if mode == "nuke":
+                raise KeyError("复合挂架母体不能做成原子弹：挂架本身没有装药，核爆参数要套在弹上")
+            _ref = str(ch.get("refBlk") or "").strip()
+            if _ref:
+                _rrel = self.aces.resolve(_ref)
+                if not _rrel:
+                    raise KeyError("要引用的弹药不存在：%s" % _ref)
+                W.set_str(tree, "blk", _rrel)
+            _b = ch.get("bullets")
+            if _b not in (None, ""):
+                try:
+                    W.set_int(tree, "bullets", int(float(_b)))
+                except Exception:
+                    pass
+            if fields.get("dragCx") not in (None, ""):
+                try:
+                    W.set_float(tree, "dragCx", float(fields["dragCx"]))
+                except Exception:
+                    pass
+            # 下面那些「改装药参数」的写法对容器无效 —— 给个一次性 dict 兜住，
+            # 免得每处都要判空（写进这个 dict 不会影响 tree）。
+            node = {}
+        else:
+            node = W.first(tree, "bomb")
+            if not isinstance(node, dict):
+                r = W.rocket_of(tree)
+                node = r if isinstance(r, dict) else None
+            if not isinstance(node, dict):
+                raise KeyError("母体武器没有 bomb/rocket 块，不能改装药参数")
 
         if mode == "nuke":
             nrel = self.aces.resolve("gamedata/weapons/bombguns/us_b28_ang45.blk")
@@ -10392,10 +10650,16 @@ class Store:
         if mode == "nuke":
             W.set_str(node, "iconType", "bombs_heavy_nuke")
 
-        sub = "bombguns" if "bombguns" in src_rel else ("rocketguns" if "rocketguns" in src_rel else "bombguns")
-        new_rel = "gamedata/weapons/%s/%s.blk" % (sub, new_id)
+        if is_container:
+            # 容器放在和母体同一个目录（weapons/containers/），别硬塞进 bombguns
+            new_rel = src_rel.rsplit("/", 1)[0] + "/" + new_id + ".blk"
+        else:
+            sub = "bombguns" if "bombguns" in src_rel else ("rocketguns" if "rocketguns" in src_rel else "bombguns")
+            new_rel = "gamedata/weapons/%s/%s.blk" % (sub, new_id)
         # 写前校验武器链：弹体节点 / mesh / bulletName 必须能对上（核弹也要过这一关）
-        self._validate_weapon_chain(str(ch.get("unit") or ""), tree, new_rel, [], None)
+        # 容器母体只改了 blk / bullets / dragCx，武器链还是母体原样 → 不再跑弹体校验器。
+        if not is_container:
+            self._validate_weapon_chain(str(ch.get("unit") or ""), tree, new_rel, [], None)
         self.aces.put_new(new_rel, tree)
         # 归类标记只存在工具侧清单里，绝不写进武器文件（避免影响游戏导入）
         try:
@@ -12529,7 +12793,7 @@ class Store:
                         ws2[Name.of(new_id)] = [np]
             self.char.put(W.WPC, wc)
         return {"blk": src_rel, "newRel": new_rel, "newId": new_id,
-                "attached": attached, "wpcost": wkey,
+                "attached": attached, "wpcost": wkey, "newBlk": new_rel, "presetName": (new_id if attached else None),
                 # 这次挂载写进了游戏挂载列表（aces 预设 + char wpcost）
                 "mountedPoints": max(1, mount_count),
                 "mountState": "已挂载 %d 个挂点（游戏内可见）" % max(1, mount_count),
@@ -12827,7 +13091,30 @@ class Store:
         if not ar:
             raise KeyError(f"弹药不存在：{ammo_blk}")
         old = W.gvt(tree, "blk")
+        # 换弹不能只改 blk：容器是「用 old 母体复制出来的」，它自己还带着母体的外观/挂载字段，
+        # 游戏里就出现「制导变成新弹了，但模型还是老弹」。这里按新弹药重算容器骨架：
+        #   blk=引用弹药 / trigger=挂载类型 / iconType=图标，并清掉母体残留的外观字段。
         W.set_str(tree, "blk", ar)
+        try:
+            _at = self.aces.load(ar)
+            _trig = W.weapon_trigger(_at, ar)
+            if _trig:
+                W.set_str(tree, "trigger", _trig)
+            _icon = (W.gvt(_at, "iconType") or "")
+            if not _icon:
+                _rn = W.rocket_of(_at) or W.first(_at, "bomb")
+                _icon = W.gvt(_rn, "iconType") if isinstance(_rn, dict) else ""
+            if _icon:
+                W.set_str(tree, "iconType", _icon)
+        except Exception:
+            pass
+        # 可选：同时改发数（bullets）——「全部换成 ×8 联装」这类需求
+        _b = ch.get("bullets")
+        if _b not in (None, ""):
+            try:
+                W.set_int(tree, "bullets", int(float(_b)))
+            except Exception:
+                pass
         self.aces.put(rel, tree)
         # ---- 同步该挂架在 wpcost 里的账目（数量/质量/类别位），否则统计全是旧的
         synced = None
