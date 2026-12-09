@@ -7283,6 +7283,12 @@ function v3Shell(){
     <div class="v3d-viewbar" role="toolbar" aria-label="3D 视图控制">
       <span class="lb">视图</span>
       <button type="button" class="sm ghost" id="v3-reset" title="把镜头恢复到默认的左前上方 3/4 视角">重置视角</button>
+      <button type="button" class="sm ghost" data-v3-view="front" title="正前视图（机头朝你）">前</button>
+      <button type="button" class="sm ghost" data-v3-view="back" title="正后视图">后</button>
+      <button type="button" class="sm ghost" data-v3-view="top" title="顶视图">顶</button>
+      <button type="button" class="sm ghost" data-v3-view="bottom" title="底视图">底</button>
+      <button type="button" class="sm ghost" data-v3-view="left" title="左视图">左</button>
+      <button type="button" class="sm ghost" data-v3-view="right" title="右视图">右</button>
       <button type="button" class="sm ghost" id="v3-body" title="车体底图只是外观粗块（26% 灰蓝、不可编辑），可以单独藏掉">隐藏车体底图</button>
       <button type="button" class="sm ghost" id="v3-fit" title="把镜头缩放到当前高亮的那一块（先在 3D 或列表里点一块）">缩放到选中</button>
       <span class="hint">鼠标：左键转 · 滚轮远近 · 右键平移</span>
@@ -7548,6 +7554,9 @@ function bindV3Shell(){
   const T=()=>window.WT3D;
   /* ===== 视图控制（高亮/镜头）===== */
   $('#v3-reset').onclick=()=>{const t=T(); if(t) t.resetView();};
+  $$('#tabbox [data-v3-view]').forEach(btn=>{
+    btn.onclick=()=>{ const t=T(); if(t) t.setView(btn.dataset.v3View); };
+  });
   $('#v3-body').onclick=()=>{
     V3OPT.showBody=!V3OPT.showBody;
     $('#v3-body').textContent=V3OPT.showBody?'隐藏车体底图':'显示车体底图';

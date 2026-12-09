@@ -41,6 +41,7 @@ const COL_OUTLINE_SEL = 0xff3b30;   // 选中轮廓：红
 const COL_SEL_EM = 0x7f1d1d;        // 选中光晕：暗红
 const COL_ENGINE = 0xf97316;        // 发动机：橙
 const COL_ENGINE_EM = 0x7c2d12;
+const COL_ERA_EDGE = 0x475569;       // 爆反/附加装甲块描边：深灰蓝（多层爆反分层的轮廓线）
 const OPACITY_DEFAULT = 0.60;
 const OPACITY_MIN = 0.20;
 const OPACITY_MAX = 1.00;
@@ -83,7 +84,7 @@ const state = {
   mesh: null, geometry: null, materials: [], submeshes: [], canvas: null,
   container: null, selected: -1, hovered: -1,
   baseColors: [], baseOpacity: [], vis: [],
-  bbox: null, ready: false, onPick: null, onFilter: null,
+  bbox: null, origin: null, ready: false, onPick: null, onFilter: null,
   opts: {
     opacity: OPACITY_DEFAULT, destroyed: false, onlyArmor: false,
     showBody: true, q: '',
@@ -92,7 +93,7 @@ const state = {
     // 6 部位细筛（车体/炮塔/炮盾/附加/内部/其它）：和「装甲」页签的 chips 共用一份状态
     kinds: { hull: true, turret: true, mask: true, shield: true, inner: true, other: true },
   },
-  edgeCache: new Map(), outlineSel: null, outlineHover: null,
+  edgeCache: new Map(), outlineSel: null, outlineHover: null, eraOutlines: null,
   blink: null, ro: null, _mv: 0,
 };
 
@@ -297,6 +298,9 @@ function styleOf(s) {
     color = COL_ENGINE; emissive = COL_ENGINE_EM; emissiveIntensity = 0.45;
   } else if (isGhost(s)) {
     color = COL_BODY; opacity = 0.26;
+  } else if (s.era) {
+    // 爆反/附加装甲块：默认实体渲染（多层爆反要一眼分得清层），半透明改由面板滑杆控制
+    opacity = 1;
   } else if (layer === 'outer') {
     opacity = state.opts.opacity;
   } else if (layer === 'inner') {
@@ -361,22 +365,29 @@ export function show(data) {
   state.geometry = geo;
   state.scene.add(mesh);
 
-  // 包围盒 + 默认视角（左前上方 3/4）
+  // 包围盒 + 物理原点（坦克=方向机中心/飞机=气动中心/舰船=吃水线，服务端算好传过来）
   const bb = new THREE.Box3().setFromBufferAttribute(geo.getAttribute('position'));
   state.bbox = bb;
+  state.origin = (data.origin && data.origin.length >= 3)
+    ? new THREE.Vector3(data.origin[0], data.origin[1], data.origin[2]) : null;
   applyVisibility();
+  buildEraOutlines();
   resetView();
   return { triangles: idx.length / 3, groups: mats.length };
 }
 
-export function resetView() {
+function viewCenter() {
+  return state.origin ? state.origin.clone() : state.bbox.getCenter(new THREE.Vector3());
+}
+
+function focusView(dir) {
   if (!state.bbox) return;
-  const c = state.bbox.getCenter(new THREE.Vector3());
+  const c = viewCenter();
   const size = state.bbox.getSize(new THREE.Vector3());
   const radius = Math.max(size.x, size.y, size.z) * 0.62 + 1e-3;
   const dist = radius / Math.tan((state.camera.fov * Math.PI / 180) / 2) * 1.15;
-  const dir = new THREE.Vector3(0.92, 0.62, 0.78).normalize();
-  state.camera.position.copy(c).addScaledVector(dir, dist);
+  const d = dir.clone().normalize();
+  state.camera.position.copy(c).addScaledVector(d, dist);
   // 动态适配大模型（舰船 100~250m）：相机最大距离和远景裁剪面跟着模型尺寸走，
   // 否则舰船会被 maxDistance=60 卡住、放不进 3D 框。
   state.controls.maxDistance = Math.max(60, dist * 4);
@@ -385,6 +396,26 @@ export function resetView() {
   state.camera.updateProjectionMatrix();
   state.controls.target.copy(c);
   state.controls.update();
+}
+
+export function resetView() {
+  focusView(new THREE.Vector3(0.92, 0.62, 0.78));   // 左前上方 3/4
+}
+
+/* 六视图：绕物理原点（或包围盒中心）的正交视角。
+   WT 世界坐标：x=前后（机长）、z=左右（翼展）、y=上下。 */
+export function setView(name) {
+  const D = {
+    front:  [ 1, 0, 0],   // 正前（机头朝你）
+    back:   [-1, 0, 0],   // 正后
+    top:    [ 0, 1, 0],   // 顶视
+    bottom: [ 0,-1, 0],   // 底视
+    left:   [ 0, 0, 1],   // 左侧
+    right:  [ 0, 0,-1],   // 右侧
+  };
+  const d = D[name];
+  if (!d) return;
+  focusView(new THREE.Vector3(d[0], d[1], d[2]));
 }
 
 export function clear() {
@@ -397,6 +428,11 @@ export function clear() {
   }
   dropOutline('sel');
   dropOutline('hover');
+  if (state.eraOutlines) {
+    state.scene.remove(state.eraOutlines);
+    state.eraOutlines.traverse(o => { if (o.material) o.material.dispose(); });
+    state.eraOutlines = null;
+  }
   state.edgeCache.forEach(g => { try { g.dispose(); } catch (e) { /* ignore */ } });
   state.edgeCache.clear();
   state.blink = null;
@@ -530,6 +566,35 @@ function edgesFor(i) {
   return eg;
 }
 
+/* 爆反/附加装甲块（era 标记）的常驻描边：多层爆反要一眼分清层。
+   用 EdgesGeometry 逐块抽轮廓渲染成细线；可见性变化时重建。 */
+function buildEraOutlines() {
+  if (state.eraOutlines) {
+    state.scene.remove(state.eraOutlines);
+    // 只释放 LineBasicMaterial；几何是 edgeCache 共享的 EdgesGeometry，不能顺手 dispose
+    state.eraOutlines.traverse(o => { if (o.material) o.material.dispose(); });
+    state.eraOutlines = null;
+  }
+  const grp = new THREE.Group();
+  grp.name = 'era-outlines';
+  let count = 0;
+  state.submeshes.forEach((s, i) => {
+    if (!s.era || state.vis[i] === false) return;
+    const eg = edgesFor(i);
+    if (!eg) return;
+    const line = new THREE.LineSegments(eg, new THREE.LineBasicMaterial({
+      color: COL_ERA_EDGE, transparent: false, depthWrite: false,
+    }));
+    line.renderOrder = 15;
+    line.frustumCulled = false;
+    grp.add(line);
+    count++;
+  });
+  state.scene.add(grp);
+  state.eraOutlines = grp;
+  return count;
+}
+
 function dropOutline(kind) {
   const key = kind === 'sel' ? 'outlineSel' : 'outlineHover';
   const cur = state[key];
@@ -622,6 +687,7 @@ export function applyVisibility() {
   // 轮廓跟着可见性走
   if (state.outlineSel) state.outlineSel.visible = state.selected >= 0 && state.vis[state.selected] !== false;
   if (state.outlineHover) state.outlineHover.visible = state.hovered >= 0 && state.vis[state.hovered] !== false;
+  buildEraOutlines();
   if (state.onFilter) state.onFilter({ visible: n, total: state.submeshes.length });
   return n;
 }
@@ -723,7 +789,7 @@ export function info() {
 }
 
 window.WT3D = {
-  mount, show, clear, resetView, selectSub, selectByName, zoomToSub,
+  mount, show, clear, resetView, setView, selectSub, selectByName, zoomToSub,
   setArmorQuality, setOpacity, setDestroyedVisible, setBodyVisible, setFilter,
   applyVisibility, isVisible, visibleByRules, partKind, visibleCount, visibleIndices, stats,
   qualityColor, info, submeshAtFace, pickFromHits, buildRangeEdges,

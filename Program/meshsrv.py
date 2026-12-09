@@ -612,7 +612,7 @@ def _collision_plates(g, model):
     return {"vertices": verts, "indices": idx, "submeshes": subs, "bbox": [lo, hi]}
 
 
-def _build_payload(unit, tank_page, kind, use_body=True, use_xray=False):
+def _build_payload(unit, tank_page, kind, use_body=True, use_xray=False, origin=None):
     model = tank_page.get("model")
     if not model:
         raise ValueError("这台载具的 blk 里没有 model 字段，找不到模型包")
@@ -845,6 +845,18 @@ def _build_payload(unit, tank_page, kind, use_body=True, use_xray=False):
     stats["collisionPlates"] = len(col["submeshes"]) if col is not None else 0
     stats["collisionSkippedDmg"] = len(col_hull_bases & dmg_bases) if col is not None else 0
     stats["engine"] = _engine_info(g, model, merged["submeshes"])
+    # 物理原点：坦克 = 方向机中心（bone_turret 节点世界坐标）；飞机/舰船退回包围盒中心
+    _turret = None
+    for _n, _w in (skel or {}).items():
+        if "turret" in str(_n).lower():
+            _turret = [_w[12], _w[13], _w[14]]
+            break
+    _ship_origin = None
+    if kind == "ship" and merged.get("bbox"):
+        lo, hi = merged["bbox"]
+        # 吃水线 ≈ 龙骨往上 60% 船高（无现成 draft 字段，用经验比例）
+        _ship_origin = [(lo[0] + hi[0]) / 2, lo[1] + 0.6 * (hi[1] - lo[1]), (lo[2] + hi[2]) / 2]
+    merged["origin"] = origin if origin is not None else (_turret or _ship_origin)
     return merged, stats, warnings
 
 
@@ -908,6 +920,7 @@ def _decorate(geom, stats, tank_page, warnings):
                "state": s.get("state") or "intact",
                "suffix": s.get("suffix"),
                "base": s.get("base") or strip_suffix(s["name"]),
+                "era": bool(str(s.get("base") or strip_suffix(s["name"]) or "").lower().startswith("ex_armor")),
                "module": bool(s.get("module")) or (s.get("source") == "xray"),
                "engine": bool(_ENGINE_RE.match(s.get("base") or "")),
                "propBlur": bool(s.get("propBlur")),
@@ -956,10 +969,12 @@ def _decorate(geom, stats, tank_page, warnings):
             "vertices": geom["vertices"], "indices": geom["indices"],
             "submeshes": subs, "bbox": [[round(c, 4) for c in geom["bbox"][0]],
                                         [round(c, 4) for c in geom["bbox"][1]]],
+            "origin": ([round(c, 4) for c in geom["origin"]] if geom.get("origin")
+                       else [round((geom["bbox"][0][i] + geom["bbox"][1][i]) / 2, 4) for i in range(3)]),
             "stats": stats, "warnings": warnings}
 
 
-def mesh_for(unit, tank_page, use_body=True, use_xray=False):
+def mesh_for(unit, tank_page, use_body=True, use_xray=False, origin=None):
     """对外入口。同一台车「带 / 不带 X 光」各占一份缓存，最多 CACHE_MAX 份。"""
     t0 = time.time()
     key = unit if not use_xray else unit + "|xray"
@@ -970,7 +985,7 @@ def mesh_for(unit, tank_page, use_body=True, use_xray=False):
             geom, stats, warnings = _cache[key]
     if not hit:
         geom, stats, warnings = _build_payload(unit, tank_page, tank_page.get("kind"),
-                                               use_body=use_body, use_xray=use_xray)
+                                               use_body=use_body, use_xray=use_xray, origin=origin)
         with _cache_lock:
             _cache[key] = (geom, stats, warnings)
             _cache.move_to_end(key)

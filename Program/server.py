@@ -6706,6 +6706,40 @@ class Store:
         }
 
     # ---------------- 弹药 / 弹链
+    def _wing_arm(self, fm):
+        """递归找 Aerodynamics/WingPlane 下的 Arm Float3 → [x,y,z]（主翼气动中心）。"""
+        def _find(o):
+            if isinstance(o, dict):
+                for k, v in o.items():
+                    if str(k) == "Arm" and not isinstance(v, (dict, list)):
+                        try:
+                            vals = [float(x) for x in v]
+                            if len(vals) == 3:
+                                return vals
+                        except Exception:
+                            pass
+                    r = _find(v)
+                    if r:
+                        return r
+            elif isinstance(o, list):
+                for v in o:
+                    r = _find(v)
+                    if r:
+                        return r
+            return None
+        return _find(W.first(fm, "Aerodynamics"))
+
+    def _mesh_origin(self, unit, kind):
+        """3D 预览物理原点：飞机 = 主翼气动中心（fmFile 的 WingPlane/Arm）。坦克/舰船由网格端算。"""
+        if kind != "air":
+            return None
+        try:
+            frel = self.air_fm_rel(unit)
+            if not frel:
+                return None
+            return self._wing_arm(self.aces.load(frel))
+        except Exception:
+            return None
     def _dart_info(self, bnode):
         """一发弹的钢针（Lanz-Odermatt）参数；不是钢针返回 None。
 
@@ -15333,7 +15367,8 @@ class Handler(BaseHTTPRequestHandler):
                 if gz is None:
                     page = STORE.tank_page(unit)
                     try:
-                        out = MESH.mesh_for(unit, page, use_xray=use_xray)
+                        _origin = STORE._mesh_origin(unit, page.get("kind") if isinstance(page, dict) else "")
+                        out = MESH.mesh_for(unit, page, use_xray=use_xray, origin=_origin)
                     except Exception as e:
                         return self._send(422, {"error": "模型解码失败：" + str(e),
                                                 "unit": unit,
