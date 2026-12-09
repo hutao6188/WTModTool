@@ -8172,7 +8172,7 @@ async function customWeaponDialog(){
     appliedChanges++;
     const slotEl=$('#cw_slot');
     const slot=slotEl?slotEl.value:'';
-    let mounted=false;
+    let mounted=false, mountedGroup='';
     if(slot!==''){
       const j2=await post('/api/save',{changes:[{kind:'hardpoint_add_ammo',unit:curUnit,blk:r.newRel,newId:id+'_mount',slotIndex:+slot}]});
       const r2=(j2.results||[])[0]||{};
@@ -8182,13 +8182,39 @@ async function customWeaponDialog(){
           +'　→ 游戏内还看不到；请到「挂载」页用「＋ 弹药」重试',12000);
         return;
       }
+      // v3.8.2：hardpoint_add_ammo 只往挂点塞 slot 级 WeaponPreset，不写任何「预设编组」——
+      // 不补这一条的话综合图那个格子还是空的、游戏里也选不到这一发。
+      // 目标编组取本车默认/第一个预设编组；M 不是本车数据时现拉一次 /api/ammo/<unit>。
+      let _mM=M;
+      if(!_mM || (_mM.unit && String(_mM.unit)!==String(curUnit))){
+        try{ _mM=await api('/api/ammo/'+encodeURIComponent(curUnit)); }catch(e){ _mM=null; }
+      }
+      const _grp=(_mM&&_mM.hardpoints||[]).find(h=>h.kind==='preset');
+      const groupName=_grp?_grp.name:'';
+      let groupWritten='';
+      if(groupName && r2.presetName){
+        try{
+          const j3=await post('/api/save',{changes:[{kind:'preset_group_set_ammo',unit:curUnit,name:groupName,
+            ammo:r2.newBlk||r.newRel, slot:+slot, preset:r2.presetName, delta:1}]});
+          const r3=(j3.results||[])[0]||{};
+          if(j3.ok && r3.ok!==false) groupWritten=groupName;
+          else toast('已挂到挂点，但写进编组失败：'+esc(r3.error||j3.error||'未知原因'),14000,true);
+        }catch(e){ toast('写进编组异常：'+esc((e&&e.message)||e),12000,true); }
+      }
       mounted=true;
+      mountedGroup=groupWritten;
     }
     closeDlg();
     AMMO_CAT=null;   // 新武器/挂载都改了 wpcost 或容器 → 「玩家自制武器」列表的状态要重拉
     if(mounted){
-      toast(`已生成 ${esc(id)} 并挂到挂点 ${esc(String(slot))}（已写进游戏挂载列表，游戏内可见）`
-        +`　·　此改动仅在单位 ${esc(unitTag(curUnit))} 上生效；记得点「保存并安装」`,12000);
+      if(mountedGroup){
+        toast(`已生成 ${esc(id)} 并挂到挂点 ${esc(String(slot))}，且已写入编组 <b>${esc(mountedGroup)}</b>（游戏内可见）`
+          +`　·　此改动仅在单位 ${esc(unitTag(curUnit))} 上生效；记得点「保存并安装」`,12000);
+      }else{
+        toast(`已生成 ${esc(id)} 并挂到挂点 ${esc(String(slot))}，但<b>还没写进预设编组</b>：`
+          +`还需到「挂载」页展开编组明细，点「添加」把它加进编组（否则综合图该格为空、游戏里也选不到）`
+          +`　·　此改动仅在单位 ${esc(unitTag(curUnit))} 上生效；记得点「保存并安装」`,14000);
+      }
     }else{
       toast(`已生成 ${esc(id)} —— 已写入游戏容器，但<b>还没挂到任何挂点，游戏内看不到</b>。`
         +`<b>目前它不属于任何载具</b>：请到「挂载」页用「＋ 弹药」把它加到具体某台车的挂点上，再点「保存并安装」`,14000);
@@ -11866,11 +11892,11 @@ function newRackDialog(slotIndex, groupName){
       const newBlk=String(r.blk).replace(/\/[^/]+$/, '/'+_nid+'.blk');
       try{
         const j2=await post('/api/save',{changes:[
-          {kind:'preset_group_set_ammo',unit:curUnit,name:groupName,ammo:newBlk,delta:1,slot:slotIndex},
+          {kind:'preset_group_set_ammo',unit:curUnit,name:groupName,ammo:newBlk,delta:1,slot:slotIndex,preset:_nid},
           {kind:'preset_group_link',unit:curUnit,group:groupName,slot:slotIndex,preset:_nid}
         ]});
-        const r2=(j2.results||[])[1]||{};
-        if(!j2.ok||r2.ok===false) toast('已挂到挂点，但写进编组失败：'+esc(r2.error||j2.error||'未知原因'),14000,true);
+        const _bad=(j2.results||[]).find(x=>x && x.ok===false);
+        if(!j2.ok||_bad) toast('已挂到挂点，但写进编组失败：'+esc((_bad&&_bad.error)||j2.error||'未知原因'),14000,true);
       }catch(e){ toast('写进编组异常：'+esc((e&&e.message)||e),14000,true); }
     }
     closeDlg();
@@ -11881,6 +11907,7 @@ function newRackDialog(slotIndex, groupName){
 }
 async function reloadAirPayload(){
   AMMO_CAT=null;           // 挂载/删除会改 wpcost 挂载账本 → 弹药目录里的「已挂载」状态要重拉
+  RACK_LIB=null;           // 新建/改挂架会改容器清单 → 「加挂架」列表必须重拉，否则看不到新挂架
   const m=await api('/api/ammo/'+encodeURIComponent(curUnit));
   if(!m.error){M=m;renderTab()}
 }
