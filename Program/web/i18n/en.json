@@ -3798,5 +3798,9 @@
 "ui.text.10655": "registering on this vehicle failed: {t1}",
 "ui.text.10656": "remember to apply and install",
 "ui.text.10657": "Enter a belt name",
-"ui.text.10658": "Give at least one round a count (default 0 = not included)"
+"ui.text.10658": "Give at least one round a count (default 0 = not included)",
+"ui.text.10660": "Overspeed breakup limit Vne (km/h)",
+"ui.text.10661": "Mach breakup limit VneMach",
+"ui.text.10662": "Control speed limit VneControl (km/h)",
+"ui.text.10663": "empty = unchanged (not G overload)"
 }
