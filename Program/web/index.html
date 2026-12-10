@@ -2647,8 +2647,8 @@ const AMMO_PICK_CATS=[
   {id:'bomb',        cn:'炸弹',       icon:'💣'},
   {id:'guided_bomb', cn:'制导炸弹',   icon:'🎯'},
   {id:'rocket',      cn:'火箭弹',     icon:'🚀'},
-  {id:'agm',         cn:'对地导弹',   icon:'↘'},
-  {id:'aam',         cn:'空对空导弹', icon:'↑'},
+  {id:'missile',     cn:'炮射导弹 / 导弹', icon:'🚀'},   // ② atgm/agm/aam/missile 统一一栏，不再混进炮弹
+  {id:'mod_apfsds',  cn:'玩家自制钢针', icon:'🧪'},        // ④ 自制 apds_fs 钢针单独一栏
   {id:'targeting_pod',cn:'瞄准吊舱',  icon:'🔭'},
   {id:'gunpod',      cn:'机枪机炮吊舱', icon:'🔫'},
   {id:'torpedo',     cn:'鱼雷',       icon:'🐟'},
@@ -2670,10 +2670,12 @@ function ammoPickCat(cat,it){
   if(c==='bomb' || c==='depth_charge') return 'bomb';
   if(c==='guided_bomb') return 'guided_bomb';
   if(c==='rocket') return 'rocket';
-  if(c==='missile_aam') return 'aam';
-  // 对地导弹：空地/反坦克/其它制导对地（导弹里的对地一大类），与空对空分开
-  if(c==='missile_agm' || c==='missile_atgm' || c==='missile') return 'agm';
-  if(c.includes('missile') || c==='aam' || c==='atgm' || c==='agm') return 'agm';
+  // ② 导弹（炮射/反坦克/空对地/空对空）统一归「炮射导弹 / 导弹」一栏：
+  //    炮弹（AP/APDS/HE/HEAT…）与导弹是两套东西，混在一栏玩家很难找。
+  // ④ 玩家自制钢针（apds_fs 类 / *_user 钢针）单独归「玩家自制钢针」
+  if(/apds_fs|apfsds/.test(stem) && (c==='mod' || /_user/.test(stem))) return 'mod_apfsds';
+  if(c==='missile_aam' || c==='missile_agm' || c==='missile_atgm' || c==='missile') return 'missile';
+  if(c.includes('missile') || c==='aam' || c==='atgm' || c==='agm') return 'missile';
   if(c.includes('rocket')) return 'rocket';
   if(c.includes('bomb') || c==='other' || c==='container') return 'bomb';   // 反潜深弹/未知仍归炸弹
   return 'bomb';
@@ -8379,8 +8381,18 @@ function renderAmmo(){
      但一辆车游戏里能用哪些，由载具 blk 的 modifications 决定（API 已给每条弹链标 mod/registered）。
      默认只显示「本车有的」，其余收起来（可勾选查看），避免 IS-2 显示出 3BM7/3BK10 这种它没有的弹。 */
   const beltStats=ammoBeltStats(d);
+  /* ① 制导方式 → 前置部件：驾束/激光半主动要激光照射器、雷达弹要雷达、红外弹要 IRST/热成像。
+     这里先按每门炮的 guidance 列表**标注需求**（黄字），再异步查 /api/devices 把「本车未装」标红。 */
+  const _gdNeeds=(g)=>{
+    const m={激光:'laser_range_finder',半主动雷达:'radar',主动雷达:'radar',红外:'thermal'};
+    const out=[];
+    (g||[]).forEach(k=>{const v=m[k]; if(v&&!out.includes(v)) out.push(v);});
+    return out;
+  };
   const head=`<div class="card"><h3>${esc(d.name)} <span class="sub">${esc(d.unit)} · ${esc(d.kind)} · wpcost ${esc(d.wpcostKey||'—')}</span>
     <span class="tag">武器 ${d.weapons.length}</span>
+    <button class="sm" id="btnDarts2" title="${esc(I18N.t('ui.text.10610'))}"
+      onclick="(()=>{const c=document.getElementById('dartCard'); if(c){c.scrollIntoView({behavior:'smooth',block:'start'}); c.classList.add('pulse'); setTimeout(()=>c.classList.remove('pulse'),1200);} else toast(I18N.t('ui.text.10616'));})()">${esc(I18N.t('ui.text.10610'))}</button>
     ${nMissile?`<span class="tag mis">导弹/炸弹 ${nMissile}</span>`:''}
     <span class="tag" id="ammoBeltCnt" title="本车游戏里实际能用的弹链数（默认弹链 + 本车改装列表里有的弹种）；勾上「显示本车没有的弹种」后把额外那些也计进来">弹链 ${AMMO_SHOW_SHARED?beltStats.total:beltStats.shown}</span>
     ${beltStats.extra?`<span class="tag bad" id="ammoBeltMore" title="这些弹链只存在于共享的炮文件里，本车 blk 的 modifications 没有它们 —— 游戏内用不到。勾下面的勾可以显示/编辑">另有 ${beltStats.extra} 个本车没有</span>`:''}
@@ -8394,7 +8406,14 @@ function renderAmmo(){
       <b>坦克/舰船「总弹量」（游戏里能带多少发）= 载具 blk 的 <code>commonWeapons/Weapon/bullets</code></b>，
       就在下面武器卡片的「总弹量（本车携弹）」里改；炮文件的 <code>weapon.bullets</code> 对地面炮是 -1 占位，不参与计数。
       弹链旁的「补给 ammoCount/maxCount」是 <code>char/wpcost</code> 的改装/补给经济口径（每次购买发数 / 补给库上限），
-      <b>改它不会改携弹量</b>。炮文件是<b>多车共用</b>的：本车改装列表（<code>modifications</code>）里没有的弹种游戏内用不到，默认不显示。</div></div>`;
+      <b>改它不会改携弹量</b>。炮文件是<b>多车共用</b>的：本车改装列表（<code>modifications</code>）里没有的弹种游戏内用不到，默认不显示。</div>
+      <div class="am-tools" style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+        <button class="sm primary" id="amBtnAdd" title="${esc(I18N.t('ui.text.10617'))}">${esc(I18N.t('ui.text.10618'))}</button>
+        <button class="sm" id="amBtnBeltDel" title="${esc(I18N.t('ui.text.10619'))}">${esc(I18N.t('ui.text.10620'))}</button>
+        <button class="sm" id="amBtnMag" title="${esc(I18N.t('ui.text.10621'))}">${esc(I18N.t('ui.text.10622'))}</button>
+        <button class="sm" id="amBtnDart" title="${esc(I18N.t('ui.text.10610'))}">${esc(I18N.t('ui.text.10610'))}</button>
+        <span class="hint" id="amDirty"></span>
+      </div></div>`;
 
   $('#tabbox').innerHTML=head+dartBlockHtml(d)+ammoWeaponCards(d)+
     `<div class="card"><h3>添加弹药</h3>
@@ -8405,6 +8424,33 @@ function renderAmmo(){
   $('#tabbox').classList.toggle('show-shared', !!AMMO_SHOW_SHARED);
   bindAmmo();
   bindDarts();
+  /* ⑤ 高频操作条绑定：加弹 / 删弹链 / 改弹匣 / 钢针 一步可达；右边实时显示「未装机」状态 */
+  const _jump=(sel,emptyMsg)=>{
+    const el=document.querySelector(sel);
+    if(el){ el.scrollIntoView({behavior:'smooth',block:'center'}); if(el.focus) try{el.focus()}catch(e){} }
+    else toast(emptyMsg,8000);
+  };
+  const bAdd=$('#amBtnAdd'); if(bAdd) bAdd.onclick=()=>{ const el=$('#btnAddAmmo'); if(el&&el.click) el.click(); else toast(I18N.t('ui.text.10623'),8000); };
+  const bBD=$('#amBtnBeltDel'); if(bBD) bBD.onclick=()=>_jump('[data-belt-del]', I18N.t('ui.text.10614'));
+  const bMag=$('#amBtnMag'); if(bMag) bMag.onclick=()=>_jump('[data-bm]', I18N.t('ui.text.10615'));
+  const bDart=$('#amBtnDart'); if(bDart) bDart.onclick=()=>_jump('#dartCard', I18N.t('ui.text.10616'));
+  const dirty=$('#amDirty');
+  if(dirty){
+    const n=(typeof appliedChanges==='number')?appliedChanges:0;
+    dirty.textContent = n>0 ? I18N.t('ui.text.10624',{t1:n}) : I18N.t('ui.text.10625');
+    dirty.superTitle='未装机';
+  }
+  /* ① 前置部件提示（不硬拦，只黄牌）：按本车已装设备，把缺的制导前置设备提示出来 */
+  const _needsAll=[];
+  (d.weapons||[]).forEach(w=>{ _gdNeeds(w.guidance||[]).forEach(k=>{ if(_needsAll.indexOf(k)<0) _needsAll.push(k); }); });
+  if(_needsAll.length && curUnit){
+    const cn={laser_range_finder:I18N.t('ui.text.10626'),radar:I18N.t('ui.text.10627'),thermal:I18N.t('ui.text.10628')};
+    api('/api/devices/'+encodeURIComponent(curUnit)).then(r=>{
+      const eq={}; ((r&&r.groups)||[]).forEach(g=>(g.items||[]).forEach(it=>{ if(it.equipped) eq[it.key]=true; }));
+      const miss=_needsAll.filter(k=>!eq[k]).map(k=>cn[k]||k);
+      if(miss.length) toast(I18N.t('ui.text.10613',{t1:miss.join(' / ')}),14000,true);
+    }).catch(()=>{});
+  }
 }
 
 /* 一门炮的整张卡片（坦克「弹药」与飞机「武器挂载」里的机炮共用） */
@@ -8821,6 +8867,12 @@ function bindDarts(){
   });
 }
 
+function guidanceNeedTags(w){
+  const needs=_gdNeeds(w.guidance||[]);
+  if(!needs.length) return '';
+  const cn={laser_range_finder:'激光照射器',radar:'雷达',thermal:'红外/热成像'};
+  return needs.map(k=>`<span class="tag warn" data-needdev="${esc(k)}" title="${esc(I18N.t('ui.text.10611'))}">${esc(I18N.t('ui.text.10612',{t1:cn[k]||k}))}</span>`).join('');
+}
 function ammoWeaponCards(d){
   /* 地面载具（坦克/舰船/人）的「携弹量」在**载具 blk** 的 commonWeapons/Weapon/bullets 里；
      飞机/直升机的每门备弹由 weapon.bullets + 载具 blk 镜像双写（data-wm 通道，别动）。 */
