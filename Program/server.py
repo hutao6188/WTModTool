@@ -11443,7 +11443,7 @@ class Store:
         if belt.get("kind") != "section":
             raise KeyError("只能删除具名 section 弹链：%s" % name)
         low = name.lower()
-        tool_made = low.endswith("_user") or "_user_" in low
+        tool_made = bool(re.search(r"_user\d*$", low)) or "_user_" in low
         if not tool_made and not ch.get("allowBuiltin"):
             raise ValueError(
                 "「%s」看起来是原厂弹链，默认不允许删除（炮文件多车共用，删了所有同炮的车都会少这条）。"
@@ -11474,6 +11474,13 @@ class Store:
         name = str(ch.get("name") or "").strip()
         if not name:
             raise KeyError("缺弹链名")
+        # 工具建的弹链统一带 _user 后缀：① 前端删除按钮只对 *_user 弹链显示；
+        # ② belt_remove 只允许删工具建的弹链（共享炮文件被多车共用，原厂弹链不能乱删）。
+        # 用户没写后缀时自动补，并在返回体里标 autoSuffix（前端提示实际名字）。
+        _auto_suffix = False
+        if not re.search(r"_user\d*$", name.lower()):
+            name = name + "_user"
+            _auto_suffix = True
         belts = W.gun_belts(gun)
         if not belts:
             raise KeyError("这把炮没有弹链")
@@ -11516,6 +11523,19 @@ class Store:
         if ch.get("isBulletBelt") is not None:
             W.set_bool(gun, "isBulletBelt", bool(ch["isBulletBelt"]))
         self.aces.put(rel, gun)
+        # 登记进本车 wpcost：没有这条登记，游戏里这条弹链的弹种**解析不到**
+        # （表现就是装完机进游戏看到「滚木」/占位图标）。前端一直传 register/label，以前后端没读。
+        _wreg = None
+        if ch.get("register") is not False and ch.get("unit"):
+            try:
+                _src_mod = str(src_belt.get("id") or "")
+                if not _src_mod:
+                    _src_mod = next((str(W.gvt(bn, "bulletName") or "") for bn in out
+                                     if W.gvt(bn, "bulletName")), "")
+                _wreg = self._register_ammo(ch["unit"], _src_mod, name,
+                                            str(ch.get("label") or name), None, 0)
+            except Exception as _re:
+                _wreg = {"ok": False, "error": str(_re)[:200]}
 
         def _mirror(t, _p):
             if W.first(t, name) is not None:
@@ -11557,6 +11577,11 @@ class Store:
             return True
 
         tw = self._mirror_weapon_edit(self._twin_weapon_rels(rel), _mirror, None, "new_belt")
+        _out = {"blk": rel, "name": name, "bullets": len(out), "source": src_belt["id"],
+                "autoSuffix": _auto_suffix, "twins": tw}
+        if _wreg is not None:
+            _out["wpcostRegister"] = _wreg
+        return _out
         # 登记进游戏改装表（否则游戏里看不到这条弹链）
         reg, warn = None, None
         want_reg = ch.get("register")

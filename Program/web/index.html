@@ -7953,10 +7953,10 @@ function newBeltDialog(blk, gunName){
     bullets.push({key, type:x.bulletType||'', cn:x.bulletType||key});
   }));
   const rows=bullets.map((b,i)=>`<tr><td class="mono">${esc(b.key)}</td><td>${esc(b.type)}</td>
-    <td><input data-nb-cnt="${i}" type="number" min="0" step="1" value="10"></td></tr>`).join('');
+    <td><input data-nb-cnt="${i}" type="number" min="0" step="1" value="0" placeholder="0 = 不加入"></td></tr>`).join('');
   $('#dlg').innerHTML=`<h3>新建弹链 <span class="badge">${esc(gunName||m.name||'')}</span></h3>
     ${noSection?`<div class="alert bad">这门炮只有默认弹链（&lt;default&gt;，顶层 bullet 列表），没有具名 section 可以复制，所以建不了新弹链。替代做法：用「添加弹药」把弹种加进默认弹链，或直接改默认弹链里的弹；若确实需要具名弹链，请先在炮文件里让它有 section（本工具暂不支持凭空建 section）。</div>`:''}
-    <div class="hint">弹链就是「按顺序发射预定的单发炮弹」。填名字、给每种弹填数量，工具会复制源弹链结构并按这些数量重建。源 section：<b>${esc(srcBelt.id)}</b>（自动取第一条具名 section，避免 &lt;default&gt; 虚拟弹链）</div>
+    <div class="hint">弹链就是「按顺序发射预定的单发炮弹」。<b>默认数量是 0 = 不加入</b>：只给你要的那几种弹填数量（例如只给钢针填 10），工具就只重建这一种；填 0 的弹种不会进新弹链。源 section：<b>${esc(srcBelt.id)}</b>（自动取第一条具名 section，避免 &lt;default&gt; 虚拟弹链）。弹链名没写 <code>_user</code> 会自动补上（否则删不掉）。</div>
     <div class="kv"><div><label>新弹链名</label><input id="nb_name" placeholder="例如 88mm_kwk43_chain_user"></div>
       <div><label>设为弹链供弹</label><label class="rwr-switch"><input type="checkbox" id="nb_belt"${beltDefault?' checked':''}> isBulletBelt</label></div></div>
     <div style="max-height:38vh;overflow:auto"><table style="width:100%"><thead><tr><th>弹种（bulletName）</th><th>类型</th><th>数量</th></tr></thead><tbody>${rows}</tbody></table></div>
@@ -7980,7 +7980,12 @@ function newBeltDialog(blk, gunName){
     const r=(j.results||[])[0]||{};
     if(!j.ok||!r.ok){ toast('失败：'+esc(r.error||''),8000); return; }
     appliedChanges++; closeDlg();
-    toast(`已创建弹链 ${nm}（${r.bullets} 个弹种节点），记得应用改动并安装`,8000);
+    const _wr=r.wpcostRegister;
+    let _m=`已创建弹链 ${r.name||nm}（${r.bullets} 个弹种节点）`;
+    if(r.autoSuffix) _m+='　·　名字已自动补 _user（否则删不掉）';
+    if(_wr){ _m += (_wr.ok===false)?('　·　登记本车失败：'+esc(_wr.error||'')):'　·　已登记到本车 wpcost'; }
+    _m+='　记得应用改动并安装';
+    toast(_m,12000);
   };
 }
 
@@ -8999,7 +9004,7 @@ function beltHtml(w,b){
       ${added?`<button type="button" class="sm danger" data-ammo-lock="${esc(w.path||'')}|${esc(b.id)}"
         title="从本车移除这条弹种（只删本工具加的 wpcost 条目与占位块，不动共享炮文件）">移除此炮弹</button>`:''}
       <button class="sm" data-mult="${esc(w.path||'')}|${esc(b.id)}">整条弹链（所有弹位） ×N</button>
-      ${b.kind==='section'&&/(^|_)_user$/i.test(b.id)?`<button class="sm danger" data-belt-del="${esc(w.path||'')}|${esc(b.id)}"
+      ${b.kind==='section'&&/(^|_)_user\d*$/i.test(b.id)?`<button class="sm danger" data-belt-del="${esc(w.path||'')}|${esc(b.id)}"
         title="删除这条弹链（belt_remove）：只删工具建的 *_user section。炮文件多车共用，删了同炮的车都会少这条">删弹链</button>`:''}
     </div>
     <div class="bb">${shared&&b.canAdd?`<div class="hint" style="margin:2px 0 5px">「加入此炮弹」只把这发弹登记进本车（免费、无前置；<b>不改共享炮文件</b>，不影响别的车）。保存并安装后，<b>进游戏「改装」界面可能需要免费购买 / 装配一次</b>，弹种才会出现在弹药列表。</div>`:''}${added?`<div class="hint" style="margin:2px 0 5px">这是本工具加进来的弹种（只写在本车 wpcost）。游戏里若没看到，去改装界面免费购买 / 装配一次；不想保留点右上「移除此炮弹」。</div>`:''}${mag}
