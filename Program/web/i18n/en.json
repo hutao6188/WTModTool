@@ -3753,5 +3753,6 @@
 "ui.text.10044": "Free text; empty = show the file name (internal id unchanged)",
 "ui.text.10045": "Display only — the file name / internal id above stays unchanged.",
 "ui.text.10046": "The display name is only for this tool and the in-game UI (any language, spaces allowed); it never changes the file name. Empty = show the file name. On creation it is registered in lang/units_weaponry.csv under weapons/<id>.",
-"ui.text.10047": "Display name registered: {t1} (install required for in-game effect)"
+"ui.text.10047": "Display name registered: {t1} (install required for in-game effect)",
+"ui.text.10048": "{t1} ammo edit(s) were out of date (the belt changed) and were skipped automatically. Refresh the page and edit again."
 }

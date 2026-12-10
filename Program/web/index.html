@@ -2944,6 +2944,19 @@ function ammoItemHtml(it){
 }
 
 /* 玩家自制武器：删除（清配方 + 容器文件；已挂载会提示先卸挂载） */
+/* 重新拉取弹药目录并重渲染。
+   ★ 以前这个函数**只有调用点没有定义**（`typeof reloadAmmoCatalog==='function'` 恒假），
+     所以「新建自制武器 / 删除自制武器 / 删除子弹药变体」后列表都不刷新：
+     删了还在显示、新建了不出现、重启后又冒出来 —— 用户反馈的 ①②③ 主因就是它。
+   这里统一清掉前端缓存（弹药目录 + 挂架库）并按当前视图重渲染。 */
+async function reloadAmmoCatalog(){
+  AMMO_CAT=null; RACK_LIB=null;
+  try{ if(curUnit) UNIT_CACHE.delete(curUnit); }catch(e){}
+  try{ if(typeof mode!=='undefined' && mode==='ammo'){ await renderAmmoCatalog(); return true; } }catch(e){}
+  try{ if(curUnit && typeof reloadAmmo==='function') await reloadAmmo(); }catch(e){}
+  return true;
+}
+
 async function cwDel(blk){
   const it=findAmmoItem(blk)||{};
   const m=Number(it.mounted||0);
@@ -2954,9 +2967,9 @@ async function cwDel(blk){
   const j=await post('/api/save',{changes:[{kind:'custom_weapon_remove',rel:blk}]});
   if(j.ok){
     const r=(j.results&&j.results[0])||{};
-    toast('已删除 '+(it.name||blk)+(Number(r.mounts)>0?('（仍有 '+r.mounts+' 个挂载未卸，记得去卸）'):''),6000);
-    if(typeof reloadAmmoCatalog==='function') reloadAmmoCatalog();
-    else AMMO_CAT=null;
+    toast('已删除 '+(it.name||blk)+(Number(r.mounts)>0?('（仍有 '+r.mounts+' 个挂载未卸，记得去卸）'):'')
+      +(r.hadRecipe===false?'（注意：没找到它的配方记录，可能它不是本工具生成的）':''),6000);
+    await reloadAmmoCatalog();          // ★ 删除后立即重拉，不再等切页/重启
   } else {
     toast('失败：'+esc((j.results&&j.results[0]&&j.results[0].error)||j.error));
   }
@@ -3104,7 +3117,7 @@ function bindAmmoCatalog(){
     const blk=btn.dataset.variantDel;
     if(!confirm('删除这个子弹药变体？\n'+blk)) return;
     const j=await post('/api/save',{changes:[{kind:'ammo_variant_remove',blk}]});
-    if(j.ok){toast('已删除 '+esc(blk),5000);if(typeof reloadAmmoCatalog==='function')reloadAmmoCatalog();}
+    if(j.ok){toast('已删除 '+esc(blk),5000);await reloadAmmoCatalog();}
     else toast('失败：'+esc(j.results?.[0]?.error||j.error));
   });
 }
@@ -8166,7 +8179,10 @@ async function customWeaponDialog(){
       if(selParent){
         const idEl=$('#cw_id');
         if(idEl && !idEl.value.trim()){
-          const stem=String(selParent.blk).split('/').pop().replace(/\.blk$/i,'').replace(/[^A-Za-z0-9_]/g,'_').toLowerCase();
+          let stem=String(selParent.blk).split('/').pop().replace(/\.blk$/i,'').replace(/[^A-Za-z0-9_]/g,'_').toLowerCase();
+          // 父本本身就是自制武器（*_user / *_user2…）时先剥掉尾部，避免越叠越长
+          // （历史上堆出了 9m120_x4_left_ataka_user_user2_user_kh38 这种链式名）
+          stem=stem.replace(/_user\d*$/,'').replace(/_kh38$/,'');
           const mode=(document.querySelector('input[name="cw_mode"]:checked')||{}).value;
           idEl.value=stem+(mode==='nuke'?'_nuke_user':'_user');
         }
@@ -8292,7 +8308,8 @@ async function customWeaponDialog(){
       mountedGroup=groupWritten;
     }
     closeDlg();
-    AMMO_CAT=null;   // 新武器/挂载都改了 wpcost 或容器 → 「玩家自制武器」列表的状态要重拉
+    // 新武器/挂载都改了 wpcost 或容器 → 立刻清缓存并重拉（否则列表不出现新武器）
+    await reloadAmmoCatalog();
     if(mounted){
       if(mountedGroup){
         toast(`已生成 ${esc(id)} 并挂到挂点 ${esc(String(slot))}，且已写入编组 <b>${esc(mountedGroup)}</b>（游戏内可见）`
@@ -8895,7 +8912,7 @@ function beltHtml(w,b){
     const tag=bl.bulletType?`<span class="tag">${esc(bl.bulletType)}</span>`:'';
     return `<tr>
       <td>#${bl.i} ${tag}</td>
-      <td class="pname" title="${esc(bl.bulletName||'')}">${esc(wname(bl.bulletName,bl.bulletType))}</td>
+        <td class="pname" title="${esc(bl.bulletName||'')}">${esc(wname(bl.bulletName,bl.bulletType)||((bl.bulletType&&('('+bl.bulletType+')'))||('弹种 #'+bl.i)))}</td>
       <td><input data-bf="mass" data-blk="${esc(w.path||'')}" data-belt="${esc(b.id)}" data-ci="${bl.i}"
             value="${num(bl.mass)}" data-orig="${num(bl.mass)}"></td>
       <td><input data-bf="explosiveMass" data-blk="${esc(w.path||'')}" data-belt="${esc(b.id)}" data-ci="${bl.i}"
@@ -9009,8 +9026,13 @@ function bindAmmo(){
     if(!blk||!bname){toast('缺 blk / bulletName');return}
     if(!confirm('从这条弹链删除这发弹药？\n'+bname)) return;
     const j=await post('/api/save',{changes:[{kind:'bullet_remove',unit:curUnit,blk,belt,bulletName:bname}]});
-    if(j.ok){toast('已删除 '+esc(bname),5000);}
-    else toast('失败：'+esc(j.results?.[0]?.error||j.error));
+    const r=(j.results||[])[0]||{};
+    if(j.ok&&r.ok!==false){
+      toast('已删除 '+esc(bname),5000);
+      // ★ 必须重渲染：删完弹后弹链弹数变了，DOM 里还留着旧行/旧 data-ci，
+      //   下一次保存（哪怕只是改发动机）就会把越界的 index 一起提交 → 后端报「弹序号越界」。
+      try{ await reloadAmmo(); }catch(e){}
+    }else toast('失败：'+esc(r.error||j.error),12000,true);
   });
   /* 删弹链（belt_remove）：只对本工具建的 *_user section 显示按钮；原厂弹链由后端护栏拒绝 */
   $$('#tabbox button[data-belt-del]').forEach(btn=>btn.onclick=async()=>{
@@ -12691,12 +12713,33 @@ function collectChanges(){
       const t=touch(inp.dataset.blk,inp.dataset.belt,inp.dataset.ci);
       t.kinetic=t.kinetic||{}; t.kinetic[inp.dataset.kf]=inp.value;
     });
+    /* 弹链当前弹数（用于丢弃「过期」的 bullet 改动）：
+       DOM 是渲染时的快照；如果期间加了/删了弹（或换了单位），旧行上的 data-ci
+       就会大于当前弹数 → 后端 _kind_bullet 直接报「弹序号越界」，
+       而这个报错往往混在「改发动机/改别的」的批次里，用户看起来莫名其妙。 */
+    const _beltLenOf=(blk,belt)=>{
+      try{
+        const ws=((M&&M.weapons)||[]);
+        const key=String(blk||'').toLowerCase();
+        const w=ws.find(x=>{
+          const p=String(x.path||x.blk||'').toLowerCase();
+          return p===key || p.endsWith('/'+key.replace(/^.*\//,'')) || key.endsWith('/'+p.replace(/^.*\//,''));
+        });
+        if(!w) return null;
+        const b=(w.belts||[]).find(x=>String(x.id)===String(belt));
+        return b?((b.bullets||[]).length):null;
+      }catch(e){ return null; }
+    };
+    let _staleBullets=0;
     Object.values(per).forEach(t=>{
+      const _n=_beltLenOf(t.blk,t.belt);
+      if(_n!=null && (t.index<0 || t.index>=_n)){ _staleBullets++; return; }   // 过期项：丢弃
       const hp=t.hitpower?Object.entries(t.hitpower).map(([k,v])=>[k,v]):null;
       ch.push({kind:'bullet',blk:t.blk,belt:t.belt,index:t.index,fields:t.fields,
                shatter:t.shatter,kinetic:t.kinetic,hitpower:hp});
     // 弹夹
     });
+    if(_staleBullets>0) toast(I18N.t('ui.text.10048',{t1:_staleBullets}),9000,true);
     const bm={};
     $$('#tabbox input[data-bm]').forEach(inp=>{
       if(inp.value===inp.dataset.orig) return;

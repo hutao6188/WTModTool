@@ -5620,8 +5620,20 @@ class Store:
         自制挂架（母体是 container）必须把 refBlk/bullets 一起喂回去，
         否则重建出来的容器只会沿用母体的引用弹与发数（换了弹/改了发数的挂架 = 设置丢失）。
         """
+        _seen_ids = set()
         for rel, r in list(self._mod_weapon_recipes().items()):
             try:
+                r = r or {}
+                _pid = str(r.get("id") or "").strip()
+                _ppar = str(r.get("parent") or "").strip()
+                # 坏配方（历史遗留的空 id/parent）直接跳过，别拿空值去 put_new 造怪文件
+                if not _pid or not _ppar:
+                    continue
+                # 同名 id 去重：叠层 _user 配方里常有多条指向同一 id → 只重建一次（防「多冒一个」）
+                if _pid.lower() in _seen_ids:
+                    continue
+                _seen_ids.add(_pid.lower())
+                rel = str(rel or "").strip() or (str(_ppar).rsplit("/", 1)[0] + "/" + _pid + ".blk")
                 if self.aces.resolve(rel):
                     continue
                 self._apply_one("custom_weapon", {"blk": r.get("parent"), "newId": r.get("id"),
@@ -5963,6 +5975,22 @@ class Store:
         # 成员级增量缓存：装机/回滚只重写 aces.vromfs.bin，弹药文件字节基本没变 →
         # 按「路径 + 成员内容 sha1」复用上一条结果，装机后的重建从 ~32s 降到 ~2s。
         # 国别/自制标记依赖 wpcost 与自制清单 → 这两个变了整份缓存失效。
+        # 自制清单一律并入候选集：新建的武器（id 不一定带 _user）即使还没登记 wpcost、
+        # 也没被 bombguns/rocketguns/containers 的类目规则覆盖，也必须出现在「玩家自制武器」里。
+        try:
+            _have2 = {str(x).lower() for x in paths}
+            for _mr in list(_modset or ()):
+                _mr2 = str(_mr)
+                try:
+                    _hit = self.aces.resolve(_mr2)
+                except Exception:
+                    _hit = None
+                if _hit and str(_hit).lower() not in _have2:
+                    paths.append(_hit)
+                    _have2.add(str(_hit).lower())
+                    _have.add(_hit)
+        except Exception:
+            pass
         _hdr = {"v": ITEM_VER,
                 "char": _stat_sig(W.CHAR),
                 "cw": _stat_sig(TOOL_DIR / "_custom_weapons.json")}
@@ -10999,6 +11027,11 @@ class Store:
         new_id = str(ch.get("newId") or "").strip()
         if not new_id:
             raise KeyError("缺 newId")
+        chain_warn = None
+        if "_user_user" in new_id.lower():
+            chain_warn = ("这个 id 是在一件自制武器上又自制出来的链式名（%s）。能生成，"
+                          "但建议起个短一点的独立 id，否则列表里会堆出 xxx_user_user2_user 这种难分辨的名字。"
+                          % new_id)
         mode = str(ch.get("mode") or "conv")
         fields = ch.get("fields") or {}
         # ---- 母体是复合挂架（container）→ 复制整个容器，做成「自制挂架」 ----
@@ -11182,12 +11215,18 @@ class Store:
                     label_cn=_disp, prefer="weaponry")
             except Exception as _le:
                 note("自制武器登记显示名失败（不影响生成）：%r" % (_le,))
+        try:
+            _cache_drop("ammo_library", "ammo_catalog")   # 新建后列表要能立刻出现
+        except Exception:
+            pass
+        self._ammo_cat = None      # 内存目录视图也必须重算（否则仍返回旧列表，看不到新武器）
+        self._ammo_lib = None
         _mounted = 0
         try:
             _mounted = int(self._mod_weapon_mounts().get(new_rel.lower(), 0) or 0)
         except Exception:
             _mounted = 0
-        return {"newRel": new_rel, "newId": new_id, "mode": mode,
+        _out = {"newRel": new_rel, "newId": new_id, "mode": mode,
                 "displayName": _disp or None,
                 "lang": _lang_info,
                 "parent": src_rel,
@@ -11201,6 +11240,9 @@ class Store:
                          "请到「挂载」页用「＋ 弹药」把它加到某个挂点，再点「保存并安装」。"
                          if _mounted <= 0 else
                          "已写入容器，并且已经挂到 %d 个挂点（游戏内可见）。" % _mounted)}
+        if chain_warn:
+            _out["warning"] = chain_warn
+        return _out
 
     def _kind_custom_weapon_remove(self, ch):
         """删除一件自制武器：清配方 + aces 文件 + 挂载账本（已挂载的挂点会一并卸掉）。
@@ -11208,10 +11250,42 @@ class Store:
         与 `_kind_custom_weapon` 反向：生成写了 aces 文件 + `_custom_weapons.json` 配方，
         删除就把这两处清掉；若它还挂在挂点上，再走一次卸挂载（wpcost + 机体预设）。
         """
-        rel = str(ch.get("rel") or ch.get("blk") or "").strip().lower()
-        if not rel:
+        raw = str(ch.get("rel") or ch.get("blk") or "").strip()
+        if not raw:
             raise KeyError("缺 rel（自制武器的 blk 路径）")
         recipes = self._mod_weapon_recipes()
+        # rel 归一：前端可能传 ① 归档成员路径 ② wpcost 键（bombguns_xxx）③ 裸文件名。
+        # 以前只按「小写成员路径」精确匹配配方 → 传键/文件名时**配方删不掉**，
+        # 重启后 _restore_custom_weapons 又照着配方把武器建回来 = 「删了还在 / 多冒一个」。
+        rel = raw.replace("\\", "/").lstrip("/").lower()
+        matched_by = "rel"
+        if rel not in recipes:
+            cands = []
+            try:
+                r2 = self.aces.resolve(raw)
+                if r2:
+                    cands.append(str(r2).replace("\\", "/").lstrip("/").lower())
+            except Exception:
+                pass
+            cands += [rel, rel + ".blk"]
+            stem = rel.rsplit("/", 1)[-1]
+            if stem.endswith(".blk"):
+                stem = stem[:-4]
+            for k in list(recipes.keys()):
+                rid = str((recipes[k] or {}).get("id") or "").lower()
+                if not rid:
+                    continue
+                _base = k.rsplit("/", 1)[-1][:-4]
+                # 传进来的可能是 wpcost 键（bombguns_xxx）/目录前缀形式，用「后缀匹配」兜底
+                if (rid == stem or _base == stem
+                        or stem.endswith("_" + rid) or stem.endswith("_" + _base)
+                        or _base.endswith("_" + stem)):
+                    cands.append(k)
+            for c in cands:
+                if c in recipes:
+                    rel = c
+                    matched_by = "id/alias"
+                    break
         had_recipe = rel in recipes
         if had_recipe:
             recipes.pop(rel, None)
@@ -11238,7 +11312,19 @@ class Store:
             mounts = int(self._mod_weapon_mounts().get(rel, 0) or 0)
         except Exception:
             mounts = 0
-        return {"rel": rel, "hadRecipe": had_recipe, "blkRemoved": removed_blk,
+        # 删除后必须让弹药库/弹药目录的磁盘缓存失效：改动只在内存（归档指纹没变），
+        # 不清就会读回「删除前」的列表 → 界面上删了还在。
+        try:
+            _cache_drop("ammo_library", "ammo_catalog")
+        except Exception:
+            pass
+        # 内存缓存也要显式作废：删除后 aces.edited 可能已经空了，
+        # apply() 末尾的 `if self.aces.edited:` 不再成立 → _ammo_cat 不清就会继续返回旧目录
+        # （用户看到的「删了还在显示」）。
+        self._ammo_cat = None
+        self._ammo_lib = None
+        return {"rel": rel, "matchedBy": matched_by,
+                "hadRecipe": had_recipe, "blkRemoved": removed_blk,
                 "mounts": mounts,
                 "note": ("已删除配方 + 容器文件。" if mounts <= 0 else
                          "配方 + 容器文件已删，但它还挂在 %d 个挂点上——"
