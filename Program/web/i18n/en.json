@@ -3754,5 +3754,12 @@
 "ui.text.10045": "Display only — the file name / internal id above stays unchanged.",
 "ui.text.10046": "The display name is only for this tool and the in-game UI (any language, spaces allowed); it never changes the file name. Empty = show the file name. On creation it is registered in lang/units_weaponry.csv under weapons/<id>.",
 "ui.text.10047": "Display name registered: {t1} (install required for in-game effect)",
-"ui.text.10048": "{t1} ammo edit(s) were out of date (the belt changed) and were skipped automatically. Refresh the page and edit again."
+"ui.text.10048": "{t1} ammo edit(s) were out of date (the belt changed) and were skipped automatically. Refresh the page and edit again.",
+"ui.text.10600": "Also register it on this vehicle (add this shell)",
+"ui.text.10601": "Without registering, the shell only exists in the shared gun file and cannot be selected in game. Registering writes only this vehicle's wpcost — other vehicles are untouched.",
+"ui.text.10602": "Gear speed limit GearDestructionIndSpeed (km/h)",
+"ui.text.10603": "Empty = unchanged (current {t1} km/h)",
+"ui.text.10604": "Registered in this vehicle's wpcost (selectable in game)",
+"ui.text.10605": "Registering on this vehicle failed (shell was added; use \"Add this shell\" manually): {t1}",
+"ui.text.10606": "Gear speed limit GearDestructionIndSpeed (km/h): touching down or rolling faster than this breaks the gear — gear damage is governed by this limit, not by part hp. Raise it to allow faster touchdowns; part hp is edited separately in the Armor tab. Empty = unchanged; skipped automatically if the model lacks the field."
 }

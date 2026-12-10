@@ -10022,6 +10022,20 @@ class Store:
             if _cnt_abs:
                 wrote.append("发动机油耗 FuelConsumptionOn* = %s (%d 项)" % (_fa, _cnt_abs))
         ms = self._unwrap_blk(W.first(fm, "Mass"))
+        # 起落架限速 Mass/GearDestructionIndSpeed（km/h）：接地/滑跑速度超过它就判「起落架折断」，
+        # 与部件 hp 无关（hp 只影响被打时耐打）。留空 = 不改；机型没有该字段 → 不新建、不报错。
+        if ch.get("gearSpeed") not in (None, ""):
+            try:
+                _gs = float(ch["gearSpeed"])
+            except Exception:
+                raise KeyError("起落架限速不是有效数字：%s" % (ch["gearSpeed"],))
+            if _gs <= 0:
+                raise KeyError("起落架限速必须 > 0（km/h）")
+            if ms is not None and W.first(ms, "GearDestructionIndSpeed") is not None:
+                W.set_float(ms, "GearDestructionIndSpeed", _gs)
+                wrote.append("Mass/GearDestructionIndSpeed=%.0f km/h" % _gs)
+            else:
+                wrote.append("Mass/GearDestructionIndSpeed(该机型无此字段，已跳过)")
         mm = ch.get("mass") or {}
         if ms is not None:
             # 油量倍率：MaxFuelMass0 是「可选择的最大载油量」，但真正存油的是
@@ -13929,12 +13943,28 @@ class Store:
         shorts = ch.get("short") or labels
         langr = W.lang_add_key(self.lang, base, new_id, label_cn=labels,
                                short_cn=shorts, prefer="weaponry")
+        # 一键登记到「本车」wpcost（前端弹种对话框默认勾选）：
+        # bullet_add 只把弹写进**共享炮文件**；不登记 wpcost 的话本车改装/弹药页选不到，
+        # 用户还得手动再点一次「＋ 加入此炮弹」。这里直接复用 _register_ammo：
+        #   ① char:wpcost/<本车>/modifications/<new_id>（**只写本车**，绝不改炮文件、不污染别的车）
+        #   ② char:config/modifications.blk/<new_id>：effects.additiveBulletMod = new_id
+        #   ③ lang + _ammo_unlocks.json 记账（以后删弹只允许删这里记过的）
+        # 失败不影响加弹本身，把错误放进返回体让前端提示。
+        _wreg = None
+        if ch.get("unit") and ch.get("registerWpcost") is not False:
+            try:
+                _src_mod = str(W.gvt(srcb, "bulletName") or "") or str(ch.get("sourceBelt") or "")
+                _wreg = self._register_ammo(ch["unit"], _src_mod, new_id, labels, shorts, 0)
+            except Exception as _re:
+                _wreg = {"ok": False, "error": str(_re)[:200]}
         out = {"blk": target_rel, "belt": tbelt["id"], "newId": new_id,
                "sourceBlk": src_rel, "lang": langr}
         if tw:
             out["twins"] = tw
         if _bt_warn:
             out["warning"] = _bt_warn
+        if _wreg is not None:
+            out["wpcostRegister"] = _wreg
         return out
 
     def _kind_bullet_remove(self, ch):

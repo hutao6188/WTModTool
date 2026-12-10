@@ -9250,6 +9250,9 @@ function addAmmoDialog(){
     <div class="addammo-target">
       <div><label>挂到哪门炮的哪条弹链</label><select id="aa_target" style="width:100%">${targets.map((t,i)=>`<option value="${i}">${esc(t.label)}</option>`).join('')}</select></div>
       <div><label>搜索弹名 / 弹种</label><input id="aa_q" style="width:100%" placeholder="如 100mm_br_412d / apfsds"></div>
+      <div style="grid-column:1/-1"><label class="rwr-switch"><input type="checkbox" id="aa_reg" checked>
+        ${esc(I18N.t('ui.text.10600'))}</label>
+        <span class="hint">${esc(I18N.t('ui.text.10601'))}</span></div>
     </div>
     <div id="aa_groups"><div class="hint">正在同步数据中…（首次需解析游戏数据，之后秒开）</div></div>
     <div id="aa_editor"></div>
@@ -9385,14 +9388,23 @@ function addAmmoDialog(){
     const shatter={};
     const cp=rd('aa_cp'); if(cp!==undefined) shatter.countPortion=cp;
     const urs=rd('aa_urs'); if(urs==='1') shatter.useRealShatters=true; else if(urs==='0') shatter.useRealShatters=false;
+    const _regBox=$('#aa_reg');
     const ch={kind:'bullet_add',unit:curUnit,blk:t.blk,belt:t.belt,
       sourceBlk:s.blk,sourceBelt:s.belt,sourceIndex:s.index,
       newId:rd('aa_id'),label:rd('aa_label'),short:rd('aa_short'),
-      bulletType:rd('aa_bt'),fields,bulletCount:rd('aa_cnt'),shatter};
+      bulletType:rd('aa_bt'),fields,bulletCount:rd('aa_cnt'),shatter,
+      // 默认勾选：同时把这条弹登记进**本车** wpcost（否则游戏里改装/弹药页选不到）
+      registerWpcost: !!(_regBox && _regBox.checked)};
     const j=await post('/api/save',{changes:[ch]}); closeDlg();
     if(j.ok){
       const r=j.results[0];
-      toast('已挂载 '+esc(r.newId||'')+' → '+esc(r.blk||'')+'/'+esc(r.belt||'')+'　lang: '+esc((r.lang?.keys||[]).join(', ')),8000);
+      const _wr=r.wpcostRegister;
+      let _msg='已挂载 '+esc(r.newId||'')+' → '+esc(r.blk||'')+'/'+esc(r.belt||'')+'　lang: '+esc((r.lang?.keys||[]).join(', '));
+      if(_wr){
+        if(_wr.ok!==false) _msg+='　·　'+I18N.t('ui.text.10604');
+        else _msg+='　·　'+I18N.t('ui.text.10605',{t1:esc(_wr.error||'')});
+      }
+      toast(_msg,12000);
       await reloadAmmo();
     }
     else toast('失败：'+esc(j.results?.[0]?.error||j.error));
@@ -12255,6 +12267,7 @@ const AE_TIP={
   fuelburn:'油耗绝对值 fuelBurn（0~1 之间的小数）：把 FuelConsumptionOnIdle / HalfThr / FullThr / WEP 四项直接设成这个数。与「油耗倍率」二选一；两项都填时绝对值覆盖倍率；留空 = 不改。',
   fuelburnmult:'油耗倍率 fuelBurnMult（默认 1）：在当前油耗上乘这个系数（0.5 = 省一半油）。与「油耗绝对值」二选一；两项都填时绝对值覆盖倍率；留空 = 不改。',
   emptymass:'空重 EmptyMass（kg）：与上方「质量 Mass」里的空重是同一个字段（两边都填以本组为准）。必须 > 0；留空 = 不改。',
+  gearspeed:'起落架限速 GearDestructionIndSpeed（km/h）：接地/滑跑速度超过它就判定「起落架折断」——断腿看的是这个限速，不是部件 hp。改大 = 允许更快接地不断腿；hp 在「装甲」页部件表里单独调。留空 = 不改；机型没有该字段时会自动跳过。',
 };
 const AE_RULES={
   thrustmax0:{label:'推力基准 ThrustMax0', chk:v=>(v>0?'':'必须 > 0')},
@@ -12263,6 +12276,7 @@ const AE_RULES={
   fuelburn:{label:'油耗绝对值 fuelBurn', chk:v=>((v>0&&v<10)?'':'必须 0 < x < 10')},
   fuelburnmult:{label:'油耗倍率 fuelBurnMult', chk:v=>(v>0?'':'必须 > 0')},
   emptymass:{label:'空重 EmptyMass', chk:v=>(v>0?'':'必须 > 0')},
+  gearspeed:{label:'起落架限速 GearDestructionIndSpeed', chk:v=>(v>0?'':'必须 > 0')},
 };
 /* 按后端返回的引擎槽渲染（Engine0/Engine1…；只有 EngineType0 的机型就一条）+ 油量/油耗/空重一组 */
 function airEngineAdvHtml(d){
@@ -12305,6 +12319,8 @@ function airEngineAdvHtml(d){
           <input data-ae-fuelburnmult data-orig="" title="${esc(AE_TIP.fuelburnmult)}" placeholder="留空 = 不改（例：0.5）"></div>
         <div><label title="${esc(AE_TIP.emptymass)}">空重 EmptyMass <span class="hint">kg · 留空不改</span></label>
           <input data-ae-emptymass data-orig="" title="${esc(AE_TIP.emptymass)}" placeholder="留空 = 不改（当前 ${cur(ms.EmptyMass)}）"></div>
+        <div><label title="${esc(AE_TIP.gearspeed)}">${esc(I18N.t('ui.text.10602'))}</label>
+          <input data-ae-gear data-orig="" title="${esc(AE_TIP.gearspeed)}" placeholder="${esc(I18N.t('ui.text.10603',{t1:cur(ms.GearDestructionIndSpeed)}))}"></div>
       </div></div>
     <div class="hint">油耗两项二选一：<b>绝对值</b> fuelBurn 把 4 个 FuelConsumptionOn* 直接设成该数；
       <b>倍率</b> fuelBurnMult 在当前值上乘系数。两项都填 → 绝对值覆盖倍率结果。
@@ -12356,6 +12372,7 @@ function airEngineAdvCollect(){
   take($('#tabbox input[data-ae-fuelburn]'), AE_RULES.fuelburn, v=>{ out.fuelBurn=v; });
   take($('#tabbox input[data-ae-fuelburnmult]'), AE_RULES.fuelburnmult, v=>{ out.fuelBurnMult=v; });
   take($('#tabbox input[data-ae-emptymass]'), AE_RULES.emptymass, v=>{ out.mass.EmptyMass=v; });
+  take($('#tabbox input[data-ae-gear]'), AE_RULES.gearspeed, v=>{ out.gear=v; });
   return out;
 }
 /* 提交本组到服务端内存（POST /api/save，无 install）→ 一条 air_engine change */
@@ -12369,6 +12386,7 @@ async function applyAirEngineAdv(){
   if(r.fuelMult!=null) payload.fuelMult=r.fuelMult;
   if(r.fuelBurn!=null) payload.fuelBurn=r.fuelBurn;
   if(r.fuelBurnMult!=null) payload.fuelBurnMult=r.fuelBurnMult;
+  if(r.gear!=null) payload.gearSpeed=r.gear;   // 起落架限速 Mass/GearDestructionIndSpeed（km/h）
   const btn=$('#ae_apply'), oldTxt=btn?btn.textContent:'';
   if(btn){ btn.disabled=true; btn.textContent='写入中…'; }
   let j=null;
@@ -12622,7 +12640,7 @@ function bindAirPerf(){
     set('pf_tw',(mass>0&&thrust>0)?(num(thrust/mass)+((AIR&&AIR.perf&&AIR.perf.twTrustworthy===false)?'（推力字段不可用，仅供参考）':'')):'—');   // ThrustMax0 单位 kgf → T/W = kgf/kg
     set('pf_pwt',(mass>0&&power>0)?num(power/(mass/1000)):'—');
   };
-  $$('#tabbox input[data-aeng], #tabbox input[data-amass], #tabbox input[data-ae-thrustmax0], #tabbox input[data-ae-emptymass]').forEach(inp=>inp.addEventListener('input',recalc));
+  $$('#tabbox input[data-aeng], #tabbox input[data-amass], #tabbox input[data-ae-thrustmax0], #tabbox input[data-ae-emptymass], #tabbox input[data-ae-gear]').forEach(inp=>inp.addEventListener('input',recalc));
   recalc();
 }
 function renderAirPower(){
