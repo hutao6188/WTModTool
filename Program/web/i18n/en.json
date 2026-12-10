@@ -3789,5 +3789,14 @@
 "ui.text.10638": "quality {t1}",
 "ui.text.10639": "Equivalent/protection comes from this group's material (armorclasses.blk, global) — edit it in the Armor card.",
 "ui.text.10640": "Add one more {t1} (hardpoint {t2})",
-"ui.text.10641": "Remove one {t1} (hardpoint {t2})"
+"ui.text.10641": "Remove one {t1} (hardpoint {t2})",
+"ui.text.10650": "A belt is \"a fixed sequence of single rounds\". Default quantity 0 = not included: fill a count only for the rounds you want (e.g. 10 for APFSDS) and only those are rebuilt. Source section: {t1} (first named section is used automatically). If the belt name lacks _user, it is appended automatically (otherwise it cannot be deleted).",
+"ui.text.10651": "0 = not included",
+"ui.text.10652": "Belt {t1} created ({t2} round node(s))",
+"ui.text.10653": "name auto-suffixed with _user (otherwise it cannot be deleted)",
+"ui.text.10654": "registered in this vehicle's wpcost",
+"ui.text.10655": "registering on this vehicle failed: {t1}",
+"ui.text.10656": "remember to apply and install",
+"ui.text.10657": "Enter a belt name",
+"ui.text.10658": "Give at least one round a count (default 0 = not included)"
 }

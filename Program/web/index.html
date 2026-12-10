@@ -7953,10 +7953,10 @@ function newBeltDialog(blk, gunName){
     bullets.push({key, type:x.bulletType||'', cn:x.bulletType||key});
   }));
   const rows=bullets.map((b,i)=>`<tr><td class="mono">${esc(b.key)}</td><td>${esc(b.type)}</td>
-    <td><input data-nb-cnt="${i}" type="number" min="0" step="1" value="0" placeholder="0 = 不加入"></td></tr>`).join('');
+    <td><input data-nb-cnt="${i}" type="number" min="0" step="1" value="0" placeholder="${esc(I18N.t('ui.text.10651'))}"></td></tr>`).join('');
   $('#dlg').innerHTML=`<h3>新建弹链 <span class="badge">${esc(gunName||m.name||'')}</span></h3>
     ${noSection?`<div class="alert bad">这门炮只有默认弹链（&lt;default&gt;，顶层 bullet 列表），没有具名 section 可以复制，所以建不了新弹链。替代做法：用「添加弹药」把弹种加进默认弹链，或直接改默认弹链里的弹；若确实需要具名弹链，请先在炮文件里让它有 section（本工具暂不支持凭空建 section）。</div>`:''}
-    <div class="hint">弹链就是「按顺序发射预定的单发炮弹」。<b>默认数量是 0 = 不加入</b>：只给你要的那几种弹填数量（例如只给钢针填 10），工具就只重建这一种；填 0 的弹种不会进新弹链。源 section：<b>${esc(srcBelt.id)}</b>（自动取第一条具名 section，避免 &lt;default&gt; 虚拟弹链）。弹链名没写 <code>_user</code> 会自动补上（否则删不掉）。</div>
+    <div class="hint">${esc(I18N.t('ui.text.10650',{t1:srcBelt.id}))}</div>
     <div class="kv"><div><label>新弹链名</label><input id="nb_name" placeholder="例如 88mm_kwk43_chain_user"></div>
       <div><label>设为弹链供弹</label><label class="rwr-switch"><input type="checkbox" id="nb_belt"${beltDefault?' checked':''}> isBulletBelt</label></div></div>
     <div style="max-height:38vh;overflow:auto"><table style="width:100%"><thead><tr><th>弹种（bulletName）</th><th>类型</th><th>数量</th></tr></thead><tbody>${rows}</tbody></table></div>
@@ -7966,14 +7966,14 @@ function newBeltDialog(blk, gunName){
   $('#nb_go').onclick=async()=>{
     if(noSection){ toast(I18N.t('ui.toast.196'),12000,true); return; }
     const nm=($('#nb_name').value||'').trim();
-    if(!nm){ toast('请填弹链名'); return; }
+    if(!nm){ toast(I18N.t('ui.text.10657')); return; }
     const order=[];
     bullets.forEach((b,i)=>{
       const el=document.querySelector('[data-nb-cnt="'+i+'"]');
       const cnt=parseInt(el&&el.value||0)||0;
       if(cnt>0) order.push({bullet:b.key, count:cnt});
     });
-    if(!order.length){ toast('至少给一种弹填数量'); return; }
+    if(!order.length){ toast(I18N.t('ui.text.10658')); return; }
     const j=await post('/api/save',{changes:[{kind:'new_belt',blk,unit:curUnit,name:nm,
       source:srcBelt.id, order, isBulletBelt:$('#nb_belt').checked,
       register:true, label:nm}]});   // 默认登记进 wpcost（否则游戏里看不到新弹链）
@@ -7981,11 +7981,15 @@ function newBeltDialog(blk, gunName){
     if(!j.ok||!r.ok){ toast('失败：'+esc(r.error||''),8000); return; }
     appliedChanges++; closeDlg();
     const _wr=r.wpcostRegister;
-    let _m=`已创建弹链 ${r.name||nm}（${r.bullets} 个弹种节点）`;
-    if(r.autoSuffix) _m+='　·　名字已自动补 _user（否则删不掉）';
-    if(_wr){ _m += (_wr.ok===false)?('　·　登记本车失败：'+esc(_wr.error||'')):'　·　已登记到本车 wpcost'; }
-    _m+='　记得应用改动并安装';
-    toast(_m,12000);
+    const _parts=[I18N.t('ui.text.10652',{t1:r.name||nm,t2:(r.bullets||0)})];
+    if(r.autoSuffix) _parts.push(I18N.t('ui.text.10653'));
+    if(_wr){
+      _parts.push(_wr.ok===false
+        ? I18N.t('ui.text.10655',{t1:_wr.error||''})
+        : I18N.t('ui.text.10654'));
+    }
+    _parts.push(I18N.t('ui.text.10656'));
+    toast(_parts.join('　·　'),12000);
   };
 }
 
@@ -12357,6 +12361,9 @@ const AE_TIP={
   fuelburnmult:'油耗倍率 fuelBurnMult（默认 1）：在当前油耗上乘这个系数（0.5 = 省一半油）。与「油耗绝对值」二选一；两项都填时绝对值覆盖倍率；留空 = 不改。',
   emptymass:'空重 EmptyMass（kg）：与上方「质量 Mass」里的空重是同一个字段（两边都填以本组为准）。必须 > 0；留空 = 不改。',
   gearspeed:'起落架限速 GearDestructionIndSpeed（km/h）：接地/滑跑速度超过它就判定「起落架折断」——断腿看的是这个限速，不是部件 hp。改大 = 允许更快接地不断腿；hp 在「装甲」页部件表里单独调。留空 = 不改；机型没有该字段时会自动跳过。',
+  vne:'超速解体限速 Vne（km/h）：机体结构允许的最大空速，超过即「机体解体」（不是拉杆的 G 过载）。多数螺旋桨/早期喷气有 Vne；部分喷气机只有 VneControl。改大 = 更快才解体。留空 = 不改；没有该字段自动跳过。',
+  vnemach:'马赫解体限速 VneMach（Mach）：高速机的马赫上限，超过同样会解体（与 Vne 取先到者）。改大 = 更快才解体。留空 = 不改；没有该字段自动跳过。',
+  vnectl:'受控速度上限 VneControl（km/h）：部分喷气机（如 MiG-15）用它代替 Vne 作为结构限速。改大 = 更快才解体。留空 = 不改；没有该字段自动跳过。',
 };
 const AE_RULES={
   thrustmax0:{label:'推力基准 ThrustMax0', chk:v=>(v>0?'':'必须 > 0')},
@@ -12366,6 +12373,9 @@ const AE_RULES={
   fuelburnmult:{label:'油耗倍率 fuelBurnMult', chk:v=>(v>0?'':'必须 > 0')},
   emptymass:{label:'空重 EmptyMass', chk:v=>(v>0?'':'必须 > 0')},
   gearspeed:{label:'起落架限速 GearDestructionIndSpeed', chk:v=>(v>0?'':'必须 > 0')},
+  vne:{label:'超速解体限速 Vne', chk:v=>(v>0?'':'必须 > 0')},
+  vnemach:{label:'马赫解体限速 VneMach', chk:v=>(v>0?'':'必须 > 0')},
+  vnectl:{label:'受控速度上限 VneControl', chk:v=>(v>0?'':'必须 > 0')},
 };
 /* 按后端返回的引擎槽渲染（Engine0/Engine1…；只有 EngineType0 的机型就一条）+ 油量/油耗/空重一组 */
 function airEngineAdvHtml(d){
@@ -12410,6 +12420,12 @@ function airEngineAdvHtml(d){
           <input data-ae-emptymass data-orig="" title="${esc(AE_TIP.emptymass)}" placeholder="留空 = 不改（当前 ${cur(ms.EmptyMass)}）"></div>
         <div><label title="${esc(AE_TIP.gearspeed)}">${esc(I18N.t('ui.text.10602'))}</label>
           <input data-ae-gear data-orig="" title="${esc(AE_TIP.gearspeed)}" placeholder="${esc(I18N.t('ui.text.10603',{t1:cur(ms.GearDestructionIndSpeed)}))}"></div>
+        <div><label title="${esc(AE_TIP.vne)}">${esc(I18N.t('ui.text.10660'))}</label>
+          <input data-ae-vne data-orig="" title="${esc(AE_TIP.vne)}" placeholder="${esc(I18N.t('ui.text.10663',{t1:cur(fm.Vne)}))}"></div>
+        <div><label title="${esc(AE_TIP.vnemach)}">${esc(I18N.t('ui.text.10661'))}</label>
+          <input data-ae-vnemach data-orig="" title="${esc(AE_TIP.vnemach)}" placeholder="${esc(I18N.t('ui.text.10663',{t1:cur(fm.VneMach)}))}"></div>
+        <div><label title="${esc(AE_TIP.vnectl)}">${esc(I18N.t('ui.text.10662'))}</label>
+          <input data-ae-vnectl data-orig="" title="${esc(AE_TIP.vnectl)}" placeholder="${esc(I18N.t('ui.text.10663',{t1:cur(fm.VneControl)}))}"></div>
       </div></div>
     <div class="hint">油耗两项二选一：<b>绝对值</b> fuelBurn 把 4 个 FuelConsumptionOn* 直接设成该数；
       <b>倍率</b> fuelBurnMult 在当前值上乘系数。两项都填 → 绝对值覆盖倍率结果。
@@ -12462,6 +12478,9 @@ function airEngineAdvCollect(){
   take($('#tabbox input[data-ae-fuelburnmult]'), AE_RULES.fuelburnmult, v=>{ out.fuelBurnMult=v; });
   take($('#tabbox input[data-ae-emptymass]'), AE_RULES.emptymass, v=>{ out.mass.EmptyMass=v; });
   take($('#tabbox input[data-ae-gear]'), AE_RULES.gearspeed, v=>{ out.gear=v; });
+  take($('#tabbox input[data-ae-vne]'), AE_RULES.vne, v=>{ out.vne=v; });
+  take($('#tabbox input[data-ae-vnemach]'), AE_RULES.vnemach, v=>{ out.vneMach=v; });
+  take($('#tabbox input[data-ae-vnectl]'), AE_RULES.vnectl, v=>{ out.vneControl=v; });
   return out;
 }
 /* 提交本组到服务端内存（POST /api/save，无 install）→ 一条 air_engine change */
@@ -12476,6 +12495,9 @@ async function applyAirEngineAdv(){
   if(r.fuelBurn!=null) payload.fuelBurn=r.fuelBurn;
   if(r.fuelBurnMult!=null) payload.fuelBurnMult=r.fuelBurnMult;
   if(r.gear!=null) payload.gearSpeed=r.gear;   // 起落架限速 Mass/GearDestructionIndSpeed（km/h）
+  if(r.vne!=null) payload.vne=r.vne;               // 超速解体限速 Vne（km/h）
+  if(r.vneMach!=null) payload.vneMach=r.vneMach;   // 马赫解体限速 VneMach
+  if(r.vneControl!=null) payload.vneControl=r.vneControl; // 受控速度上限 VneControl
   const btn=$('#ae_apply'), oldTxt=btn?btn.textContent:'';
   if(btn){ btn.disabled=true; btn.textContent='写入中…'; }
   let j=null;
@@ -12729,7 +12751,7 @@ function bindAirPerf(){
     set('pf_tw',(mass>0&&thrust>0)?(num(thrust/mass)+((AIR&&AIR.perf&&AIR.perf.twTrustworthy===false)?'（推力字段不可用，仅供参考）':'')):'—');   // ThrustMax0 单位 kgf → T/W = kgf/kg
     set('pf_pwt',(mass>0&&power>0)?num(power/(mass/1000)):'—');
   };
-  $$('#tabbox input[data-aeng], #tabbox input[data-amass], #tabbox input[data-ae-thrustmax0], #tabbox input[data-ae-emptymass], #tabbox input[data-ae-gear]').forEach(inp=>inp.addEventListener('input',recalc));
+  $$('#tabbox input[data-aeng], #tabbox input[data-amass], #tabbox input[data-ae-thrustmax0], #tabbox input[data-ae-emptymass], #tabbox input[data-ae-gear], #tabbox input[data-ae-vne], #tabbox input[data-ae-vnemach], #tabbox input[data-ae-vnectl]').forEach(inp=>inp.addEventListener('input',recalc));
   recalc();
 }
 function renderAirPower(){

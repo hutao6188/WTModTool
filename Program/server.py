@@ -10036,6 +10036,26 @@ class Store:
                 wrote.append("Mass/GearDestructionIndSpeed=%.0f km/h" % _gs)
             else:
                 wrote.append("Mass/GearDestructionIndSpeed(该机型无此字段，已跳过)")
+        # 超速解体（结构限速 Vne）：真正决定「机体超速解体」的是 fm 顶层的
+        #   Vne（km/h，多数螺旋桨/早期喷气）/ VneMach（马赫限速）/ VneControl（受控速度上限，
+        #   部分喷气机只有它、没有 Vne，如 mig-15）。
+        # 注意：这**不是** G 过载（拉杆解体）——G 过载在 Mass/WingCritOverload（Float2），未在本组开放。
+        for _f, _k, _unit in (("vne", "Vne", "km/h"),
+                              ("vneControl", "VneControl", "km/h"),
+                              ("vneMach", "VneMach", "Mach")):
+            if ch.get(_f) in (None, ""):
+                continue
+            try:
+                _vv = float(ch[_f])
+            except Exception:
+                raise KeyError("%s 不是有效数字：%s" % (_k, ch[_f]))
+            if _vv <= 0:
+                raise KeyError("%s 必须 > 0" % _k)
+            if W.first(fm, _k) is not None:
+                W.set_float(fm, _k, _vv)
+                wrote.append("%s=%.3f %s（超速解体限速）" % (_k, _vv, _unit))
+            else:
+                wrote.append("%s(该机型无此字段，已跳过)" % _k)
         mm = ch.get("mass") or {}
         if ms is not None:
             # 油量倍率：MaxFuelMass0 是「可选择的最大载油量」，但真正存油的是
