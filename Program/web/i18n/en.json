@@ -3787,5 +3787,7 @@
 "ui.text.10636": "thickness {t1}",
 "ui.text.10637": "equiv. protection {t1}",
 "ui.text.10638": "quality {t1}",
-"ui.text.10639": "Equivalent/protection comes from this group's material (armorclasses.blk, global) — edit it in the Armor card."
+"ui.text.10639": "Equivalent/protection comes from this group's material (armorclasses.blk, global) — edit it in the Armor card.",
+"ui.text.10640": "Add one more {t1} (hardpoint {t2})",
+"ui.text.10641": "Remove one {t1} (hardpoint {t2})"
 }
