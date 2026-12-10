@@ -6021,9 +6021,12 @@ function crossUnitsStripHtml(){
   const cards=shown.map(it=>{
     const nm=it.displayName||it.id;
     const cn=(it.nameCn&&it.nameCn!==nm)?it.nameCn:'';
-    const canOpen=!!unitById(it.unit);
+    // 打开「副本自己」而不是母体：原来 data-cross-open 用的是 it.unit（母体 id）→
+    // 点跨国副本 = 打开原国籍那台车，改什么都写母体（用户反馈的"复制品仅继承原数据"）。
+    // 服务端 unit_rel() 已支持按需把副本的独立 blk 载入 aces，所以直接用 it.id。
+    const openId=String(it.id||'');
     const meta=crossMetaLine(it);
-    return `<div class="ttv" data-cross-card="${esc(it.id)}" data-cross-open="${canOpen?esc(it.unit):''}"
+    return `<div class="ttv" data-cross-card="${esc(it.id)}" data-cross-open="${esc(openId)}"
       title="${esc(it.id)}｜母体：${esc(it.unit||'—')}${cn?'（'+esc(cn)+'）':''}｜${esc(meta)}">
       ${crossUnitImg(it)}
       <div class="tt-info">
@@ -6051,7 +6054,7 @@ function bindCrossStrip(){
     el.onclick=async ev=>{
       if(ev.target.closest('[data-cross-rm]')) return;
       const uid=el.dataset.crossOpen;
-      if(!uid){ toast('这个副本的母体不在载具索引里，无法打开修改页',6000); return; }
+      if(!uid){ toast('这个副本没有 id，无法打开修改页',6000); return; }
       toast(I18N.t('ui.toast.030')+' '+uid+I18N.t('ui.text.9300'),7000);
       if((await flushPendingEdits())===false) return; await openUnit(uid);
     };

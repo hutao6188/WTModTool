@@ -3037,7 +3037,87 @@ class Store:
             act = self.aces.resolve(rel)
             if act:
                 return kind, act
+        # 跨国/自定义副本：独立 blk 由 `_cross_mod_materialize()` 写在 **Mod 包内**
+        # （`Mod/wt_cross_nation/native/<id>.blk`），不在 aces → 以前这里返回 None，
+        # 前端 `data-cross-card` 就回退到 `it.unit`（母体 id），点副本 = 打开母体，
+        # 改什么都写到原国籍那台车。现在把它**按需载入 aces 作为独立成员**：
+        # 点击/修改/还原都针对副本自己的 blk，母体不受影响。
+        try:
+            hit = self._cross_own_rel(unit)
+        except Exception as _e:
+            note("跨国副本解析失败（%s）：%r" % (unit, _e))
+            hit = None
+        if hit:
+            return hit
         return None, None
+
+    # ---------------- 跨国/自定义副本：独立 blk（Mod 包 native/ → aces 按需载入）
+    MOD_NATIVE_SUB = {"tank": "gamedata/units/tankmodels",
+                      "ship": "gamedata/units/ships",
+                      "air": "gamedata/flightmodels"}
+
+    def _cross_mod_native_map(self):
+        """{副本 id(lower): (kind, 磁盘 Path)} —— 跨国外卡的独立单位 blk（Mod 包 native/ 下）。"""
+        cached = getattr(self, "_cross_native_map", None)
+        if cached is not None:
+            return cached
+        out = {}
+        try:
+            base = self._cross_mod_dir()
+            doc = json.loads((base / "vehicles.json").read_text(encoding="utf-8-sig"))
+            rows = doc.get("vehicles") if isinstance(doc, dict) else doc
+            for r in (rows or []):
+                if not isinstance(r, dict):
+                    continue
+                uid = str(r.get("id") or "").strip().lower()
+                nf = str(r.get("nativeFile") or "").strip().replace("\\", "/").lstrip("/")
+                if not uid or not nf:
+                    continue
+                p = base / nf
+                if not p.is_file():
+                    continue
+                low = nf.lower()
+                kind = "ship" if "/ships" in low else ("air" if "flightmodels" in low else "tank")
+                out[uid] = (kind, p)
+        except Exception:
+            out = {}
+        self._cross_native_map = out
+        return out
+
+    def _cross_own_rel(self, unit):
+        """副本 id → (kind, aces rel)；首次调用把 Mod native blk 载入 aces（幂等）。"""
+        uid = str(unit or "").strip().lower()
+        hit = (self._cross_mod_native_map() or {}).get(uid)
+        if not hit:
+            return None
+        kind, path = hit
+        sub = self.MOD_NATIVE_SUB.get(kind, "gamedata/units/tankmodels")
+        rel = "%s/%s.blk" % (sub, uid)
+        act = self.aces.resolve(rel)
+        if act:
+            return kind, act
+        tree = W.dec(path.read_bytes(), self.aces.arch)
+        if tree is None:
+            return None
+        self.aces.put_new(rel, tree)
+        note("跨国副本已按独立载具载入：%s → %s（之后改它不会动母体）" % (uid, rel))
+        return kind, rel
+
+    def _cross_flush_native(self):
+        """装机后：把**被工具改过**的副本 blk 写回 Mod 包 native 文件（游戏实际加载的就是这份）。"""
+        n = 0
+        for uid, (kind, path) in list((self._cross_mod_native_map() or {}).items()):
+            sub = self.MOD_NATIVE_SUB.get(kind, "gamedata/units/tankmodels")
+            act = self.aces.resolve("%s/%s.blk" % (sub, uid))
+            if not act or act not in self.aces.edited:
+                continue
+            try:
+                path.write_bytes(self.aces.member_bytes(act))
+                n += 1
+            except Exception as _e:
+                note("跨国副本回写失败（%s）：%r" % (uid, _e))
+        self._cross_native_map = None
+        return n
 
     def wpcost_key(self, unit):
         return self._wc.get(str(unit).lower())
@@ -14740,6 +14820,15 @@ class Store:
                 rep["mountSummary"] = ms
                 self._mod_mounts = None   # 装机后按新归档重算
                 note(ms["containerNote"] + ("；" + ms["mountNote"] if ms.get("mountNote") else ""))
+            if rep.get("ok"):
+                # 跨国/自定义副本：工具改的是 aces 里的独立成员，游戏读的是 Mod 包 native blk
+                # → 装机后把这批**被改过**的副本写回 Mod 包，否则游戏里看到的还是旧值。
+                try:
+                    _n_cross = self._cross_flush_native()
+                    if _n_cross:
+                        note("跨国副本已回写 %d 个 Mod native blk" % _n_cross)
+                except Exception as _e:
+                    note("跨国副本回写失败（不影响装机）：%r" % (_e,))
             if rep.get("ok"):
                 # WOP 后端还读 data/weapon-entitlements.json + data/respawn-support-catalog.json：
                 # 不同步 → 机库能选但出生报「无效的载具挂载预设 / Unknown spawn weapon preset」。
