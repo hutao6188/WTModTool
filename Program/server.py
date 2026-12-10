@@ -13856,8 +13856,38 @@ class Store:
         new_id = ch.get("newId") or f"{base}_user"
         nb = W.copy.deepcopy(srcb)
         W.set_str(nb, "bulletName", new_id)
-        if ch.get("bulletType"):
-            W.set_str(nb, "bulletType", ch["bulletType"])
+        _bt_warn = None
+        # 弹种类型必须真实存在于 damage_model/projectile_types/（含炮射导弹 atgm_*_tank）。
+        # 以前允许随便覆盖 bulletType → 写成不存在的类型，游戏里这发弹直接无效/看不见（写坏）。
+        _want_bt = str(ch.get("bulletType") or "").strip()
+        if _want_bt:
+            try:
+                _pt = self.aces.resolve("gamedata/damage_model/projectile_types/%s.blk" % _want_bt)
+            except Exception:
+                _pt = None
+            if not _pt:
+                raise ValueError(
+                    "bulletType「%s」在 gamedata/damage_model/projectile_types/ 里不存在，"
+                    "写进去这发弹在游戏里会失效。炮射导弹要用 atgm_he_tank / atgm_ke_tank / "
+                    "atgm_tandem_tank / atgm_vt_fuze_tank（写之前先在弹药库挑一发已有的炮射导弹，"
+                    "整节点复制会连制导参数一起带过来）。" % _want_bt)
+            W.set_str(nb, "bulletType", _want_bt)
+        # 引导类弹药提示：炮射导弹/导弹的制导在 bullet 节点里（guidance/seeker/…），
+        # 复制整节点就够；但**坦克炮**只能用 atgm_*_tank 系列，飞机挂的 AAM/AGM 不能塞进炮膛。
+        _src_bt = str(W.gvt(srcb, "bulletType") or "").lower()
+        _guided = (_src_bt.startswith(("atgm", "sam", "aam", "agm")) or
+                   isinstance(W.first(srcb, "guidance"), dict) or
+                   isinstance(W.first(srcb, "seeker"), dict))
+        if _guided:
+            _is_tank_gun = "groundmodels_weapons" in str(target_rel).lower() or \
+                str(ch.get("unitKin") or "") in ("tank",)
+            if _is_tank_gun and not _src_bt.startswith("atgm"):
+                _bt_warn = ("这是一发引导弹药（%s），但坦克炮只能用 atgm_*_tank 系列的炮射导弹；"
+                            "建议改从已带炮射导弹的坦克炮（如 125mm_2A46 系）里复制那条弹。"
+                            % (_src_bt or "guided"))
+            elif not _is_tank_gun and _src_bt.startswith("atgm"):
+                _bt_warn = ("atgm 炮射导弹是坦克炮专用弹种；飞机/直升机请用「挂载」页挂 AGM/AAM 武器，"
+                            "不要把它当机炮弹链里的弹。")
         fields = {k: v for k, v in (ch.get("fields") or {}).items() if v not in (None, "")}
         if fields:
             W.set_bullet(nb, fields=fields)
@@ -13903,6 +13933,8 @@ class Store:
                "sourceBlk": src_rel, "lang": langr}
         if tw:
             out["twins"] = tw
+        if _bt_warn:
+            out["warning"] = _bt_warn
         return out
 
     def _kind_bullet_remove(self, ch):
