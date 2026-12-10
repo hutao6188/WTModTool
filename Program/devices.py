@@ -621,7 +621,10 @@ def equipped(tree, key, aces=None):
                 return True
         return False
     if key == "ballistic_computer":
-        return any(W.first(tree, f) is not None for f in BALLISTIC_FLAGS)
+        # **必须看值不能只看"存在"**：大量飞机 blk 原版就带着 haveCCIPForGun:false 这类布尔，
+        # 只判 `W.first(...) is not None` 会把「有字段但值是 false」的螺旋桨机（如 I-16 24型）
+        # 误报成「已开弹道计算机」→ 电子模块页默认勾选、玩家以为改装已生效（P1 反馈）。
+        return any(bool(W.num_plain(W.first(tree, f))) for f in BALLISTIC_FLAGS)
     if key == "ircm":
         # 光电对抗 = 顶层 counterMeasures（_inj_ircm/_rm_ircm 就是加/删这一块）
         return W.first(tree, "counterMeasures") is not None
@@ -691,8 +694,13 @@ def detail(tree, key, aces=None):
         ps = W.first(g, "power_system_dm") if g is not None else None
         return "未装" if not isinstance(ps, dict) else f"hp={W.num_plain(W.gv(ps,'hp'))} armorThrough={W.num_plain(W.gv(ps,'armorThrough'))}"
     if key == "ballistic_computer":
-        on = [f for f in BALLISTIC_FLAGS if W.first(tree, f) is not None]
-        return "未装" if not on else "已开：" + "、".join(on)
+        on = [f for f in BALLISTIC_FLAGS if bool(W.num_plain(W.first(tree, f)))]
+        if on:
+            return "已开：" + "、".join(on)
+        present = [f for f in BALLISTIC_FLAGS if W.first(tree, f) is not None]
+        if present:
+            return "未装（原版留了 %d 个 false 标志，本工具按「未装」处理）" % len(present)
+        return "未装"
     if key == "ircm":
         cm = W.first(tree, "counterMeasures")
         if not isinstance(cm, dict):
@@ -1222,6 +1230,178 @@ def _radar_entry_for_blk(aces, blk):
     return {"entry": None, "blk": rel, "rel": rel, "tree": t}
 
 
+# ---------------------------------------------------------------- 雷达字段友好标签（五语）
+# 为什么需要：sensor blk 里的字段是引擎的英文物理名/路径（transivers/mprf/sideLobesSensitivity），
+# 玩家看不懂。界面按「中文标签（主）+ 原始路径（副）」显示，未收录的字段回退原始 key
+# （绝不吞字段）。分组按路径第一段（transivers/signals/scanPatterns/fsms…），不同雷达类型
+# （脉冲/多普勒/PESA/AESA/火控/搜索）只是叶子多少不同，同一套标签通用。
+RADAR_SEGMENTS = {
+    "transivers": {"zh": "收发机", "en": "Transceivers", "ja": "送受信機", "ru": "Приёмопередатчики", "ko": "송수신기"},
+    "transiver": {"zh": "收发机", "en": "Transceiver", "ja": "送受信機", "ru": "Приёмопередатчик", "ko": "송수신기"},
+    "mprf": {"zh": "中重频", "en": "MPRF", "ja": "中PRF", "ru": "СЧПИ", "ko": "중PRF"},
+    "hprf": {"zh": "高重频", "en": "HPRF", "ja": "高PRF", "ru": "ВЧПИ", "ko": "고PRF"},
+    "lprf": {"zh": "低重频", "en": "LPRF", "ja": "低PRF", "ru": "НЧПИ", "ko": "저PRF"},
+    "gtm": {"zh": "地面目标模式", "en": "GTM", "ja": "地上目標モード", "ru": "Режим GTM", "ko": "지상 표적 모드"},
+    "search": {"zh": "搜索", "en": "Search", "ja": "搜索", "ru": "Поиск", "ko": "탐색"},
+    "track": {"zh": "跟踪", "en": "Track", "ja": "追尾", "ru": "Сопровождение", "ko": "추적"},
+    "tws": {"zh": "边扫边跟 TWS", "en": "TWS", "ja": "TWS", "ru": "TWS", "ko": "TWS"},
+    "acm": {"zh": "近距格斗 ACM", "en": "ACM", "ja": "ACM", "ru": "ACM", "ko": "ACM"},
+    "irst": {"zh": "红外搜索跟踪 IRST", "en": "IRST", "ja": "IRST", "ru": "IRST", "ko": "IRST"},
+    "signals": {"zh": "信号", "en": "Signals", "ja": "信号", "ru": "Сигналы", "ko": "신호"},
+    "signal": {"zh": "信号", "en": "Signal", "ja": "信号", "ru": "Сигнал", "ko": "신호"},
+    "scanPatterns": {"zh": "扫描方式", "en": "Scan patterns", "ja": "走査パターン", "ru": "Режимы сканирования", "ko": "주사 패턴"},
+    "fsms": {"zh": "状态机", "en": "FSM", "ja": "状態遷移", "ru": "Автоматы", "ko": "상태 머신"},
+    "antenna": {"zh": "天线", "en": "Antenna", "ja": "アンテナ", "ru": "Антенна", "ko": "안테나"},
+    "distance": {"zh": "距离", "en": "Range", "ja": "距離", "ru": "Дальность", "ko": "거리"},
+    "dopplerSpeed": {"zh": "多普勒速度", "en": "Doppler speed", "ja": "ドップラー速度", "ru": "Доплер. скорость", "ko": "도플러 속도"},
+    "top": {"zh": "通用", "en": "General", "ja": "共通", "ru": "Общее", "ko": "일반"},
+}
+
+RADAR_FIELD_L10N = {
+    # 核心 / 数据链（item 4：可改的「同时接战/数据链数量」）
+    "weaponTargetsMax": {"zh": "数据链：同时引导上限", "en": "Datalink: max guided targets", "ja": "データリンク：同時誘導上限", "ru": "Даталинк: лимит одноврем. наведения", "ko": "데이터링크: 동시 유도 상한"},
+    "launchedMissilesPredictedPositionsMax": {"zh": "数据链：同时预测弹位上限", "en": "Datalink: max predicted missile slots", "ja": "データリンク：同時予測弾位上限", "ru": "Даталинк: лимит прогноз. позиций ракет", "ko": "데이터링크: 동시 예측 탄 위치 상한"},
+    # 收发机通用
+    "power": {"zh": "发射功率", "en": "Transmit power", "ja": "送信出力", "ru": "Мощность излучения", "ko": "송신 출력"},
+    "band": {"zh": "频段", "en": "Band", "ja": "周波数帯", "ru": "Диапазон", "ko": "주파수 대역"},
+    "rcs": {"zh": "目标 RCS", "en": "Target RCS", "ja": "目標RCS", "ru": "ЭПР цели", "ko": "표적 RCS"},
+    "range": {"zh": "作用距离", "en": "Range", "ja": "探知距離", "ru": "Дальность", "ko": "탐지 거리"},
+    "rangeMax": {"zh": "最大距离", "en": "Max range", "ja": "最大距離", "ru": "Макс. дальность", "ko": "최대 거리"},
+    "rangeMin": {"zh": "最小距离", "en": "Min range", "ja": "最小距離", "ru": "Мин. дальность", "ko": "최소 거리"},
+    "sideLobesAttenuation": {"zh": "旁瓣抑制", "en": "Side-lobe attenuation", "ja": "サイドローブ減衰", "ru": "Подавление бок. лепестков", "ko": "사이드로브 감쇠"},
+    "sideLobesSensitivity": {"zh": "旁瓣灵敏度", "en": "Side-lobe sensitivity", "ja": "サイドローブ感度", "ru": "Чувствит. бок. лепестков", "ko": "사이드로브 감도"},
+    "angleHalfSens": {"zh": "半功率角（天线波束宽）", "en": "Half-power beam width", "ja": "半値角（ビーム幅）", "ru": "Ширина луча", "ko": "반전력 빔 폭"},
+    "antennaAngleHalfSens": {"zh": "天线半波束角", "en": "Antenna half-beam angle", "ja": "アンテナ半ビーム角", "ru": "Полуугол луча", "ko": "안테나 반빔 각"},
+    "elevation": {"zh": "天线俯仰", "en": "Antenna elevation", "ja": "アンテナ俯仰", "ru": "Угол места антенны", "ko": "안테나 상하각"},
+    "azimuth": {"zh": "天线方位", "en": "Antenna azimuth", "ja": "アンテナ方位", "ru": "Азимут антенны", "ko": "안테나 방위"},
+    "azimuthLimits": {"zh": "方位范围", "en": "Azimuth limits", "ja": "方位範囲", "ru": "Пределы азимута", "ko": "방위 범위"},
+    "elevationLimits": {"zh": "俯仰范围", "en": "Elevation limits", "ja": "俯仰範囲", "ru": "Пределы угла места", "ko": "상하각 범위"},
+    "width": {"zh": "宽度/门宽", "en": "Width", "ja": "幅", "ru": "Ширина", "ko": "폭"},
+    "minValue": {"zh": "最小值", "en": "Min value", "ja": "最小値", "ru": "Мин. значение", "ko": "최솟값"},
+    "maxValue": {"zh": "最大值", "en": "Max value", "ja": "最大値", "ru": "Макс. значение", "ko": "최댓값"},
+    "angularAccuracy": {"zh": "角度精度", "en": "Angular accuracy", "ja": "角度精度", "ru": "Угловая точность", "ko": "각도 정밀도"},
+    "distanceAccuracy": {"zh": "测距精度", "en": "Range accuracy", "ja": "測距精度", "ru": "Точность дальности", "ko": "거리 정밀도"},
+    "track": {"zh": "可跟踪", "en": "Can track", "ja": "追尾可", "ru": "Сопровождение", "ko": "추적 가능"},
+    "targetId": {"zh": "目标识别", "en": "Target ID", "ja": "目標識別", "ru": "Опознавание цели", "ko": "표적 식별"},
+    "friendFoeId": {"zh": "敌我识别", "en": "IFF", "ja": "敵味方識別", "ru": "Свой-чужой", "ko": "아군 적군 식별"},
+    "groundClutter": {"zh": "地面杂波", "en": "Ground clutter", "ja": "地面クラッタ", "ru": "Отражения от земли", "ko": "지면 클러터"},
+    "aircraftAsTarget": {"zh": "以飞机为目标", "en": "Aircraft as targets", "ja": "航空機を目標", "ru": "Цели-самолёты", "ko": "항공기 표적"},
+    "groundVehiclesAsTarget": {"zh": "以地面车辆为目标", "en": "Ground vehicles as targets", "ja": "地上車両を目標", "ru": "Цели-наземная техника", "ko": "지상 차량 표적"},
+    "shipsAsTarget": {"zh": "以舰船为目标", "en": "Ships as targets", "ja": "艦船を目標", "ru": "Цели-корабли", "ko": "함정 표적"},
+    "detectWeapon": {"zh": "探测弹药", "en": "Detect weapons", "ja": "弾薬を探知", "ru": "Обнаружение боеприпасов", "ko": "탄약 탐지"},
+    "rangeFinder": {"zh": "测距", "en": "Rangefinder", "ja": "測距", "ru": "Дальномер", "ko": "거리측정"},
+    "dopplerSpeedFinder": {"zh": "多普勒测速", "en": "Doppler speed finding", "ja": "ドップラー測速", "ru": "Доплер. измерение скорости", "ko": "도플러 속도 측정"},
+    "absDopplerSpeed": {"zh": "绝对多普勒速度", "en": "Absolute Doppler speed", "ja": "絶対ドップラー速度", "ru": "Абс. доплер. скорость", "ko": "절대 도플러 속도"},
+    "mainBeamDopplerSpeed": {"zh": "主波束多普勒速度", "en": "Main-beam Doppler speed", "ja": "主ビームドップラー速度", "ru": "Доплер по главному лучу", "ko": "주빔 도플러 속도"},
+    "mainBeamNotchWidth": {"zh": "主波束缺口宽度", "en": "Main-beam notch width", "ja": "主ビームノッチ幅", "ru": "Ширина провала главного луча", "ko": "주빔 노치 폭"},
+    "mainBeamNotchMaxElevation": {"zh": "主波束缺口最大俯仰", "en": "Main-beam notch max elevation", "ja": "主ビームノッチ最大仰角", "ru": "Макс. угол провала", "ko": "주빔 노치 최대 상하각"},
+    "dynamicRange": {"zh": "动态范围", "en": "Dynamic range", "ja": "ダイナミックレンジ", "ru": "Динамический диапазон", "ko": "다이내믹 레인지"},
+    "targetRadiusMin": {"zh": "目标最小半径", "en": "Min target radius", "ja": "目標最小半径", "ru": "Мин. радиус цели", "ko": "표적 최소 반경"},
+    "type": {"zh": "类型", "en": "Type", "ja": "種類", "ru": "Тип", "ko": "유형"},
+    "hmd": {"zh": "头盔瞄准联动", "en": "HMD slaving", "ja": "HMD連動", "ru": "Привязка к HMD", "ko": "HMD 연동"},
+    "scanPattern": {"zh": "扫描模式", "en": "Scan pattern", "ja": "走査パターン", "ru": "Режим сканирования", "ko": "주사 패턴"},
+    "scanPeriod": {"zh": "扫描周期", "en": "Scan period", "ja": "走査周期", "ru": "Период сканирования", "ko": "주사 주기"},
+    "scanSector": {"zh": "扫描扇区", "en": "Scan sector", "ja": "走査セクター", "ru": "Сектор сканирования", "ko": "주사 섹터"},
+    "alpha": {"zh": "滤波 α", "en": "Filter alpha", "ja": "フィルタα", "ru": "Фильтр α", "ko": "필터 α"},
+    "betta": {"zh": "滤波 β", "en": "Filter beta", "ja": "フィルタβ", "ru": "Фильтр β", "ko": "필터 β"},
+    "rateLim": {"zh": "速率限幅", "en": "Rate limit", "ja": "レート制限", "ru": "Ограничение скорости", "ko": "변화율 제한"},
+    "rateLimTimeOut": {"zh": "速率限幅超时", "en": "Rate limit timeout", "ja": "レート制限タイムアウト", "ru": "Тайм-аут ограничения", "ko": "변화율 제한 시간 초과"},
+    "inertialTimeMax": {"zh": "惯性外推时长", "en": "Max inertial extrapolation", "ja": "慣性外挿時間", "ru": "Макс. инерц. экстраполяция", "ko": "관성 외삽 시간"},
+    "accelLim": {"zh": "加速度限幅", "en": "Acceleration limit", "ja": "加速度制限", "ru": "Ограничение ускорения", "ko": "가속도 제한"},
+    "accelLimTimeOut": {"zh": "加速度限幅超时", "en": "Acceleration limit timeout", "ja": "加速度制限タイムアウト", "ru": "Тайм-аут ограничения ускор.", "ko": "가속도 제한 시간 초과"},
+    "limit": {"zh": "数量上限", "en": "Limit", "ja": "上限数", "ru": "Предел", "ko": "상한"},
+    "timeOut": {"zh": "超时", "en": "Timeout", "ja": "タイムアウト", "ru": "Тайм-аут", "ko": "시간 초과"},
+    "rangeMult": {"zh": "距离倍率", "en": "Range multiplier", "ja": "距離倍率", "ru": "Множитель дальности", "ko": "거리 배율"},
+    "showMissileLaunchZone": {"zh": "显示导弹发射区", "en": "Show missile launch zone", "ja": "ミサイル発射域を表示", "ru": "Показывать зону пуска", "ko": "미사일 발사 구역 표시"},
+    "showMissileDgftLaunchZone": {"zh": "显示格斗发射区", "en": "Show dogfight launch zone", "ja": "格闘戦発射域を表示", "ru": "Показывать зону ближнего боя", "ko": "근접전 발사 구역 표시"},
+    "showMissileAimLead": {"zh": "显示导弹提前量", "en": "Show missile aim lead", "ja": "ミサイル先導量を表示", "ru": "Показывать упреждение ракеты", "ko": "미사일 조준 선행량 표시"},
+}
+# 第二批（task: 打包前收口）——按检查员《批次2-用户反馈复核》的 Top90 叶子名清单补齐，
+# 目标是让 CAPTOR-M 这类 316 字段的雷达「80%+ 字段有中文名」。未收录的仍回退原始 key。
+RADAR_FIELD_L10N.update({
+    "period": {"zh": "扫描周期(s)", "en": "Scan period (s)", "ja": "走査周期(秒)", "ru": "Период сканирования (с)", "ko": "주사 주기(초)"},
+    "barHeight": {"zh": "条带高度(度)", "en": "Bar height (deg)", "ja": "バー高さ(度)", "ru": "Высота строки (град)", "ko": "바 높이(도)"},
+    "barsCount": {"zh": "条带数", "en": "Bar count", "ja": "バー数", "ru": "Число строк", "ko": "바 수"},
+    "rollStabLimit": {"zh": "横滚稳定限制", "en": "Roll stab. limit", "ja": "ロール安定限界", "ru": "Предел стаб. по крену", "ko": "롤 안정 한계"},
+    "pitchStabLimit": {"zh": "俯仰稳定限制", "en": "Pitch stab. limit", "ja": "ピッチ安定限界", "ru": "Предел стаб. по тангажу", "ko": "피치 안정 한계"},
+    "yawStabLimit": {"zh": "偏航稳定限制", "en": "Yaw stab. limit", "ja": "ヨー安定限界", "ru": "Предел стаб. по рысканию", "ko": "요 안정 한계"},
+    "pos": {"zh": "位置", "en": "Position", "ja": "位置", "ru": "Позиция", "ko": "위치"},
+    "value": {"zh": "数值", "en": "Value", "ja": "値", "ru": "Значение", "ko": "값"},
+    "num": {"zh": "数量", "en": "Number", "ja": "数量", "ru": "Количество", "ko": "수량"},
+    "signalWidthMin": {"zh": "最小信号宽度", "en": "Min signal width", "ja": "最小信号幅", "ru": "Мин. ширина сигнала", "ko": "최소 신호 폭"},
+    "azimuthWidth": {"zh": "方位角宽(度)", "en": "Azimuth width (deg)", "ja": "方位幅(度)", "ru": "Ширина по азимуту (град)", "ko": "방위 폭(도)"},
+    "elevationWidth": {"zh": "俯仰角宽(度)", "en": "Elevation width (deg)", "ja": "仰角幅(度)", "ru": "Ширина по углу места (град)", "ko": "상하각 폭(도)"},
+    "widthRange": {"zh": "宽度范围", "en": "Width range", "ja": "幅の範囲", "ru": "Диапазон ширины", "ko": "폭 범위"},
+    "sensorIndex": {"zh": "传感器索引", "en": "Sensor index", "ja": "センサ索引", "ru": "Индекс сенсора", "ko": "센서 인덱스"},
+    "dirRateLim": {"zh": "角速度限制", "en": "Angular rate limit", "ja": "角速度制限", "ru": "Предел угл. скорости", "ko": "각속도 제한"},
+    "centerElevation": {"zh": "中心仰角(度)", "en": "Center elevation (deg)", "ja": "中心仰角(度)", "ru": "Центр. угол места (град)", "ko": "중심 상하각(도)"},
+    "pauseMax": {"zh": "最大停顿", "en": "Max pause", "ja": "最大休止", "ru": "Макс. пауза", "ko": "최대 휴지"},
+    "distanceWidth": {"zh": "距离波门宽度", "en": "Range gate width", "ja": "距離ゲート幅", "ru": "Ширина строба дальности", "ko": "거리 게이트 폭"},
+    "distanceRelWidthMin": {"zh": "相对距离波门下限", "en": "Min relative range gate", "ja": "相対距離ゲート下限", "ru": "Мин. относит. строб дальности", "ko": "상대 거리 게이트 하한"},
+    "posGateMaxTime": {"zh": "位置波门最长时间", "en": "Position gate max time", "ja": "位置ゲート最大時間", "ru": "Макс. время строба позиции", "ko": "위치 게이트 최대 시간"},
+    "dopplerSpeedGateMaxTime": {"zh": "多普勒波门最长时间", "en": "Doppler gate max time", "ja": "ドップラーゲート最大時間", "ru": "Макс. время доплер. строба", "ko": "도플러 게이트 최대 시간"},
+    "posGateRangeInitial": {"zh": "位置波门初始距离", "en": "Position gate initial range", "ja": "位置ゲート初期距離", "ru": "Нач. дальность строба позиции", "ko": "위치 게이트 초기 거리"},
+    "pulseWidth": {"zh": "脉宽(s)", "en": "Pulse width (s)", "ja": "パルス幅(秒)", "ru": "Ширина импульса (с)", "ko": "펄스 폭(초)"},
+    "prf": {"zh": "脉冲重复频率 PRF", "en": "PRF", "ja": "PRF", "ru": "ЧПИ (PRF)", "ko": "PRF"},
+    "pulsePower": {"zh": "脉冲功率", "en": "Pulse power", "ja": "パルス出力", "ru": "Импульсная мощность", "ko": "펄스 출력"},
+    "timeMin": {"zh": "最短时间", "en": "Min time", "ja": "最小時間", "ru": "Мин. время", "ko": "최소 시간"},
+    "matchSector": {"zh": "匹配扇区", "en": "Match sector", "ja": "一致セクター", "ru": "Сектор совпадения", "ko": "일치 섹터"},
+    "txSidelobes": {"zh": "发射副瓣", "en": "Tx side lobes", "ja": "送信サイドローブ", "ru": "Бок. лепестки передачи", "ko": "송신 사이드로브"},
+    "signalHoldTime": {"zh": "信号保持时间", "en": "Signal hold time", "ja": "信号保持時間", "ru": "Время удержания сигнала", "ko": "신호 유지 시간"},
+    "targetHoldTime": {"zh": "目标保持时间", "en": "Target hold time", "ja": "目標保持時間", "ru": "Время удержания цели", "ko": "표적 유지 시간"},
+    "newTargetHoldTime": {"zh": "新目标保持时间", "en": "New target hold time", "ja": "新目標保持時間", "ru": "Время удержания новой цели", "ko": "신규 표적 유지 시간"},
+    "dopplerSpeedWidth": {"zh": "多普勒速度宽度", "en": "Doppler speed width", "ja": "ドップラー速度幅", "ru": "Ширина доплер. скорости", "ko": "도플러 속도 폭"},
+    "dopplerSpeedRelWidthMin": {"zh": "相对多普勒下限", "en": "Min relative Doppler", "ja": "相対ドップラー下限", "ru": "Мин. относит. доплер", "ko": "상대 도플러 하한"},
+    "priority": {"zh": "优先级", "en": "Priority", "ja": "優先度", "ru": "Приоритет", "ko": "우선순위"},
+    "maxUnambiguousValue": {"zh": "最大无模糊值", "en": "Max unambiguous value", "ja": "最大非曖昧値", "ru": "Макс. однозначное значение", "ko": "최대 모호성 없는 값"},
+    "dt": {"zh": "时间步长", "en": "Time step", "ja": "時間ステップ", "ru": "Шаг времени", "ko": "시간 간격"},
+    "limTimeOut": {"zh": "限制超时", "en": "Limit timeout", "ja": "制限タイムアウト", "ru": "Тайм-аут ограничения", "ko": "제한 시간 초과"},
+    "closureRateMin": {"zh": "最小接近率", "en": "Min closure rate", "ja": "最小接近率", "ru": "Мин. скорость сближения", "ko": "최소 접근률"},
+    "angularRateMax": {"zh": "最大角速度", "en": "Max angular rate", "ja": "最大角速度", "ru": "Макс. угл. скорость", "ko": "최대 각속도"},
+    "emission": {"zh": "辐射状态", "en": "Emission", "ja": "放射状態", "ru": "Излучение", "ko": "방사 상태"},
+    "trackedTargetsMax": {"zh": "同时跟踪目标数", "en": "Max tracked targets", "ja": "同時追尾数", "ru": "Макс. сопровождаемых целей", "ko": "동시 추적 표적 수"},
+})
+for _i in range(1, 8):
+    RADAR_FIELD_L10N["range%d" % _i] = {
+        "zh": "距离档 %d(m)" % _i, "en": "Range step %d (m)" % _i,
+        "ja": "距離段 %d(m)" % _i, "ru": "Дальность %d (м)" % _i,
+        "ko": "거리 단계 %d(m)" % _i,
+    }
+
+
+# 数据链/同时接战类字段（item 4：界面上单独成组、给「可改」入口）
+RADAR_DATALINK_FIELDS = (
+    "weaponTargetsMax",
+    "launchedMissilesPredictedPositionsMax",
+)
+
+
+def radar_l10n_for(path):
+    """字段路径 → 五语标签 dict（未收录 → None，界面回退原始 key）。"""
+    segs = [s for s in str(path or "").split("/") if s]
+    if not segs:
+        return None
+    return RADAR_FIELD_L10N.get(segs[-1])
+
+
+def radar_group_of(path):
+    """字段路径 → 分组 id（第一个非 list 段；顶层字段 → 'top'）+ 五语分组名。"""
+    segs = [s for s in str(path or "").split("/") if s]
+    gid = segs[0] if len(segs) > 1 else "top"
+    lab = RADAR_SEGMENTS.get(gid) or {"zh": gid, "en": gid, "ja": gid, "ru": gid, "ko": gid}
+    return gid, lab
+
+
+def _l10n_join(seg_l10n, leaf_l10n, raw_leaf):
+    """拼「分组·字段」五语标签；缺的用原始 key 兜底。"""
+    out = {}
+    for lang in ("zh", "en", "ja", "ru", "ko"):
+        seg = (seg_l10n or {}).get(lang) or ""
+        leaf = (leaf_l10n or {}).get(lang) or raw_leaf
+        out[lang] = (seg + " · " + leaf) if seg else leaf
+    return out
+
+
 def radar_fields(tree, aces, blk=None):
     """雷达可编辑参数（读 sensor blk 的当前值）；没装雷达 → []。
 
@@ -1240,13 +1420,30 @@ def radar_fields(tree, aces, blk=None):
     if ent is None or ent.get("tree") is None:
         return []
     out = []
+
+    def _item(path, kind, value, sensor, auto=False):
+        """统一文案字段：label（五语主标签）/ raw（原始路径，副）/ group（分组）+ curated（数据链）。"""
+        leaf = [s for s in str(path).split("/") if s][-1] if path else ""
+        l10n = radar_l10n_for(path)
+        gid, gl10n = radar_group_of(path)
+        labels = _l10n_join(gl10n, l10n, leaf)
+        it = {"id": path, "raw": path, "kind": kind, "value": value, "sensor": sensor,
+              "label": labels["zh"], "labels": labels,
+              "group": gid, "groupLabel": gl10n.get("zh"), "groupLabels": gl10n}
+        if l10n:
+            it["labelKnown"] = True
+        if leaf in RADAR_DATALINK_FIELDS:
+            it["curated"] = "datalink"
+        if auto:
+            it["auto"] = True
+        return it
+
     for path, label, kind in RADAR_EDIT_FIELDS:
         node = _blk_path_get(ent["tree"], path)
         if node is None:
             continue
-        out.append({"id": path, "label": label, "kind": kind,
-                    "value": getattr(node, "value", node),
-                    "sensor": ent["blk"].rsplit("/", 1)[-1][:-4]})
+        out.append(_item(path, kind, getattr(node, "value", node),
+                         ent["blk"].rsplit("/", 1)[-1][:-4]))
     # —— 全字段可调：把登记表之外的所有数值叶子也列出来（transivers.*.power / antenna.* 等）——
     seen = {f["id"] for f in out}
     sensor = ent["blk"].rsplit("/", 1)[-1][:-4]
@@ -1275,8 +1472,7 @@ def radar_fields(tree, aces, blk=None):
             v = getattr(node, "value", node)
             if isinstance(v, (int, float)) and path and path not in seen:
                 seen.add(path)
-                out.append({"id": path, "label": path, "kind": _leaf_kind(node),
-                            "value": v, "sensor": sensor, "auto": True})
+                out.append(_item(path, _leaf_kind(node), v, sensor, auto=True))
     try:
         _walk(ent["tree"])
     except Exception:

@@ -1433,7 +1433,7 @@ html.dark .ammo-card:hover{background:var(--color-bg-surface)}
 </head>
 <body>
 <script>
-window.__WTV='v3.8.2';
+window.__WTV='v3.8.3';
 /* 把 JS 报错直接显示在页面上（排查用，不影响正常使用） */
 (function(){
   function show(msg){
@@ -1458,7 +1458,7 @@ window.__WTV='v3.8.2';
   <!-- ===== 第一行：浏览区（品牌 | 浏览 | 工具 | 声明）===== -->
   <div class="hdr-row hdr-main" role="group" aria-label="顶栏浏览区">
     <div class="hdr-grp">
-      <h1>WT 改模工具 <span class="badge">v3.8.2</span></h1>
+      <h1>WT 改模工具 <span class="badge">v3.8.3</span></h1>
       <span id="st" class="badge warn">连接中…</span>
       <span id="cnt" class="badge"></span>
     </div>
@@ -1615,6 +1615,31 @@ const num=v=>{
   if(Number.isInteger(n)) return String(n);
   return String(parseFloat(n.toFixed(4)));
 };
+/* 射速展示（2026-12-10 用户反馈）：KV-2 的 shotFreq=0.0417 是「发/秒」，玩家容易读成「0.0417 秒/发」。
+   规则：慢炮（<1 发/秒）**优先显示「≈ X 秒/发」**，快炮维持发/秒（总览/标签只放一个，避免误读）。 */
+function shotFreqShort(v){
+  const x=Number(v);
+  if(!isFinite(x)||x<=0) return '';
+  if(x<1) return I18N.t('ui.text.9976',{t1:Math.round(1/x)});
+  return I18N.t('ui.text.9977',{t1:x});
+}
+/* 挂载权重黄牌提示（**不拦选择**）：
+   游戏的「挂载超过本场锁定权重」判定在 backend/dynamic_battle_ratings.validate_loadout()，
+   数据 DATA 在游戏目录里、后端没有逐挂载权重接口（只能整轮跑 python 验一次，太慢），
+   所以这里**退化**为：飞机/直升机选中挂载时给一句通用提示 + 指向设置页的全局开关；
+   开关已开（/api/noloadoutbr active）时不再提示。 */
+let NLB_ON=false, NLB_LOADED=false;
+async function nlbState(){
+  if(NLB_LOADED) return NLB_ON;
+  try{ const s=await api('/api/noloadoutbr'); NLB_ON=!!(s&&(s.active||s.enabled)); NLB_LOADED=true; }catch(e){}
+  return NLB_ON;
+}
+function warnMountWeight(){
+  const k=(M&&M.kind)||'';
+  if(k!=='air'&&k!=='helicopter') return;      // 坦克/舰船没有预设编组权重
+  const go=()=>{ if(!NLB_ON) toast(I18N.t('ui.text.10029'),10000); };
+  if(!NLB_LOADED) nlbState().then(go); else go();
+}
 /* 主题切换（深色/浅色） */
 function applyTheme(dark){
   document.documentElement.classList.toggle('dark',dark);
@@ -2326,7 +2351,14 @@ function flushPendingEdits(){
       const j=await post('/api/save',{changes});
       if(!j||!j.ok){
         const bad=((j&&j.results)||[]).filter(r=>!r.ok);
-        showSaveError(bad.length?bad.map(b=>esc(b.kind+' → '+b.error)).join('；'):esc((j&&j.error)||'未知错误'));
+        let msg=bad.length?bad.map(b=>esc(b.kind+' → '+b.error)).join('；'):esc((j&&j.error)||'未知错误');
+        /* 弹序号/弹链类错误几乎都是「页面里的弹链数据比归档旧」（增删过弹、或装机后没刷新）：
+           光报错用户不知道怎么办，补一句可执行的提示。 */
+        if(bad.some(b=>/弹序号越界|弹链不存在|弹链里没有/.test(String((b&&b.error)||'')))){
+          /* 动态拼接串（随错误内容变化）DOM 反查翻不到 → 必须显式取译文 */
+          msg+=I18N.t('ui.text.9964');
+        }
+        showSaveError(msg);
         updateDirtyBadge();
         return false;
       }
@@ -7889,6 +7921,9 @@ function newBeltDialog(blk, gunName){
   if(!belts.length){ toast('这门炮没有可用的弹链'); return; }
   // 源弹链必须是具名 section：<default> 只是顶层 bullet 的虚拟 id，不能直接当 section 复制
   const srcBelt=belts.find(b=>b.kind==='section')||belts[0];
+  // 前后端一致性护栏：只有 <default> 的炮（如 155mm_m777）后端**必然**拒绝（没有可复制的 section），
+  // 以前对话框照开、点「创建」才报错 —— 这里提前把原因和替代路径说清楚，不让用户白填。
+  const noSection=!belts.some(b=>b.kind==='section');
   const beltDefault=!!(m.stats&&(m.stats.isBulletBelt===true||m.stats.isBulletBelt===1));
   const bullets=[];
   const seen=new Set();
@@ -7901,14 +7936,16 @@ function newBeltDialog(blk, gunName){
   const rows=bullets.map((b,i)=>`<tr><td class="mono">${esc(b.key)}</td><td>${esc(b.type)}</td>
     <td><input data-nb-cnt="${i}" type="number" min="0" step="1" value="10"></td></tr>`).join('');
   $('#dlg').innerHTML=`<h3>新建弹链 <span class="badge">${esc(gunName||m.name||'')}</span></h3>
+    ${noSection?`<div class="alert bad">这门炮只有默认弹链（&lt;default&gt;，顶层 bullet 列表），没有具名 section 可以复制，所以建不了新弹链。替代做法：用「添加弹药」把弹种加进默认弹链，或直接改默认弹链里的弹；若确实需要具名弹链，请先在炮文件里让它有 section（本工具暂不支持凭空建 section）。</div>`:''}
     <div class="hint">弹链就是「按顺序发射预定的单发炮弹」。填名字、给每种弹填数量，工具会复制源弹链结构并按这些数量重建。源 section：<b>${esc(srcBelt.id)}</b>（自动取第一条具名 section，避免 &lt;default&gt; 虚拟弹链）</div>
     <div class="kv"><div><label>新弹链名</label><input id="nb_name" placeholder="例如 88mm_kwk43_chain_user"></div>
       <div><label>设为弹链供弹</label><label class="rwr-switch"><input type="checkbox" id="nb_belt"${beltDefault?' checked':''}> isBulletBelt</label></div></div>
     <div style="max-height:38vh;overflow:auto"><table style="width:100%"><thead><tr><th>弹种（bulletName）</th><th>类型</th><th>数量</th></tr></thead><tbody>${rows}</tbody></table></div>
-    <div class="foot"><button class="ghost" data-close>取消</button><button class="primary" id="nb_go">创建弹链</button></div>`;
+    <div class="foot"><button class="ghost" data-close>取消</button><button class="primary" id="nb_go"${noSection?' disabled':''}>创建弹链</button></div>`;
   $('#dlg').classList.add('open'); $('#dlg').classList.remove('wide'); $('#mask').classList.add('open');
   $$('#dlg button[data-close]').forEach(b=>b.onclick=closeDlg);
   $('#nb_go').onclick=async()=>{
+    if(noSection){ toast(I18N.t('ui.toast.196'),12000,true); return; }
     const nm=($('#nb_name').value||'').trim();
     if(!nm){ toast('请填弹链名'); return; }
     const order=[];
@@ -8777,7 +8814,7 @@ function ammoWeaponCards(d){
       ${catTag}${torpTag}${presetTag}
       <span class="tag">挂点×${w.mounts.length}</span>
       ${w.stats.bullets?`<span class="tag" title="weapon.bullets：这门炮的携弹量">携弹 ${w.stats.bullets}</span>`:''}
-      ${w.stats.shotFreq?`<span class="tag" title="射速（shotFreq）：装填间隔 = 1/shotFreq">${w.stats.shotFreq} 发/秒</span>`:''}
+      ${w.stats.shotFreq?`<span class="tag" title="射速（shotFreq，发/秒）：装填间隔 = 1 / shotFreq">${shotFreqShort(w.stats.shotFreq)}</span>`:''}
       ${w.stats.isBulletBelt?'<span class="tag" title="isBulletBelt：这条弹链按弹链装填">弹链装填</span>':''}
       <button class="sm" onclick="newBeltDialog('${esc(w.path||'')}','${esc(w.name||'')}')" title="按选定弹种与数量新建一条弹链（会复制源弹链结构）">新建弹链</button>
       <button class="sm ghost" data-revert-weapon="${esc(w.path||'')}" title="丢弃该武器文件（含 _default 副本）本会话的全部 in-memory 编辑，回到归档原值。注意：只还原炮文件里的 weapon.bullets / 弹参数；wpcost 的「备弹 ammoCount」改动用每条弹链旁的「还原备弹」按钮">还原此武器原值</button>
@@ -8798,12 +8835,12 @@ function ammoWeaponCards(d){
         <div style="grid-column:1/-1"><span class="hint">这两项是<b>整门炮共用</b>的武器参数。飞机真正生效的每门备弹是载具 blk 的 <code>commonWeapons/Weapon/bullets</code>（本工具会同步写两处）；弹链旁的「备弹 ammoCount」是改装/补给口径。</span></div>
       </div>`)}
       ${hasOwnBody?'':`<div class="kv" style="margin:4px 0">
-        <div><label title="shotFreq：每秒发射数；装填间隔 = 1 / shotFreq">射速（发/秒）</label>
+        <div><label title="射速（shotFreq，发/秒）：装填间隔 = 1 / shotFreq">${w.stats.shotFreq>0&&w.stats.shotFreq<1?I18N.t('ui.text.9980',{t1:Math.round(1/w.stats.shotFreq)}):I18N.t('ui.text.678')}</label>
           <input data-rl="shotFreq" data-blk="${esc(w.path||'')}" value="${num(w.stats.shotFreq)}" data-orig="${num(w.stats.shotFreq)}" placeholder="shotFreq" title="射速：每秒发射数。88mm KwK43 shotFreq=0.117 ≈ 8.5 秒/发；机枪 shotFreq=100 ≈ 100 发/秒"></div>
         ${w.stats.reloadTime!=null?`<div><label title="reloadTime：换弹/装填时间（秒）">换弹时间（秒）</label>
           <input data-rl="reloadTime" data-blk="${esc(w.path||'')}" value="${num(w.stats.reloadTime)}" data-orig="${num(w.stats.reloadTime)}" placeholder="reloadTime" title="换弹时间（机枪弹链换弹等），单位秒"></div>`:''}
         <div style="grid-column:1/-1"><span class="hint">${w.stats.shotFreq>0
-          ? (w.stats.shotFreq>=1 ? `当前 ≈ ${Math.round(w.stats.shotFreq*60)} 发/分（${num(w.stats.shotFreq)} 发/秒）` : `当前装填间隔 ≈ ${(1/w.stats.shotFreq).toFixed(2)} 秒/发`)
+          ? (w.stats.shotFreq>=1 ? I18N.t('ui.text.9982',{t1:Math.round(w.stats.shotFreq*60),t2:num(w.stats.shotFreq)}) : I18N.t('ui.text.9983',{t1:(1/w.stats.shotFreq).toFixed(1)}))
           : ''}${w.stats.shotFreq>0?' · ':''}整门炮共用</span></div>
       </div>`}
       ${w.category==='container'?`<div class="hint" style="margin:8px 0 0">这是<b>挂架 / 火箭巢容器</b>：这里改的是「每巢发数、吊舱阻力」这类<b>容器</b>属性。火箭弹本体（质量 / 推力 / 装药 / 阻力）在<b>「弹药」页</b>对应的火箭条目里改；改弹体时会连字节相同的 <code>_default</code> 副本一起写，游戏里才一定生效。</div>`:''}
@@ -8877,6 +8914,8 @@ function beltHtml(w,b){
       ${added?`<button type="button" class="sm danger" data-ammo-lock="${esc(w.path||'')}|${esc(b.id)}"
         title="从本车移除这条弹种（只删本工具加的 wpcost 条目与占位块，不动共享炮文件）">移除此炮弹</button>`:''}
       <button class="sm" data-mult="${esc(w.path||'')}|${esc(b.id)}">整条弹链（所有弹位） ×N</button>
+      ${b.kind==='section'&&/(^|_)_user$/i.test(b.id)?`<button class="sm danger" data-belt-del="${esc(w.path||'')}|${esc(b.id)}"
+        title="删除这条弹链（belt_remove）：只删工具建的 *_user section。炮文件多车共用，删了同炮的车都会少这条">删弹链</button>`:''}
     </div>
     <div class="bb">${shared&&b.canAdd?`<div class="hint" style="margin:2px 0 5px">「加入此炮弹」只把这发弹登记进本车（免费、无前置；<b>不改共享炮文件</b>，不影响别的车）。保存并安装后，<b>进游戏「改装」界面可能需要免费购买 / 装配一次</b>，弹种才会出现在弹药列表。</div>`:''}${added?`<div class="hint" style="margin:2px 0 5px">这是本工具加进来的弹种（只写在本车 wpcost）。游戏里若没看到，去改装界面免费购买 / 装配一次；不想保留点右上「移除此炮弹」。</div>`:''}${mag}
       <div style="max-height:420px;overflow:auto"><table>
@@ -8959,6 +8998,17 @@ function bindAmmo(){
     const j=await post('/api/save',{changes:[{kind:'bullet_remove',unit:curUnit,blk,belt,bulletName:bname}]});
     if(j.ok){toast('已删除 '+esc(bname),5000);}
     else toast('失败：'+esc(j.results?.[0]?.error||j.error));
+  });
+  /* 删弹链（belt_remove）：只对本工具建的 *_user section 显示按钮；原厂弹链由后端护栏拒绝 */
+  $$('#tabbox button[data-belt-del]').forEach(btn=>btn.onclick=async()=>{
+    const [blk,belt]=btn.dataset.beltDel.split('|');
+    if(!blk||!belt){toast(I18N.t('ui.toast.198'));return}
+    /* confirm() 不是 DOM，i18n 的 DOM 层翻译碰不到 → 必须显式取译文（belt 是数据名，原样传入） */
+    if(!confirm(I18N.t('ui.text.9965',{t1:belt}))) return;
+    const j=await post('/api/save',{changes:[{kind:'belt_remove',unit:curUnit,blk,belt}]});
+    const r=(j.results||[])[0]||{};
+    if(j.ok&&r.ok){ toast(I18N.t('ui.toast.197',{t1:esc(belt)})+(r.note?'（'+esc(r.note)+'）':''),9000); reloadAmmo(); }
+    else toast(I18N.t('ui.toast.011')+esc(r.error||j.error||I18N.t('ui.js.122')),12000,true);
   });
   $$('#tabbox button[data-mult]').forEach(btn=>btn.onclick=()=>{
     const [blk,belt]=btn.dataset.mult.split('|');
@@ -9314,6 +9364,7 @@ function addAmmoDialog(){
 /* ==================================================================== 动力（坦克「动力」/ 飞机「气动」里都复用这一块） */
 function powerFieldsHtml(d){
   const air=d.kind==='air';
+  const tr=(d&&d.transmission)||{};
   return `<div class="card"><h3>${esc(d.name)} <span class="sub">${esc(d.unit)}</span></h3>
     ${air?`<div class="alert"><b>飞机引擎单位是牛顿</b>：5000 kgf = 49000 N；
       <code>ThrustMax</code> 是<b>按高度/速度的表</b>，不能换成标量；
@@ -9349,14 +9400,24 @@ function powerFieldsHtml(d){
     </div>
     <div class="kv" style="margin-top:10px">
       <div style="grid-column:1/-1;font-weight:600;color:var(--acc)">传动系统（速度上限 · 车体转向 · 档位传动比）</div>
-      <div><label title="maxFwdSpeed：物理「速度上限」（引擎每帧封顶），不是实际极速。实测 1384 台里 1324 台都是 75，只有本来就慢的车（野蜂 42、M55/AS90 60）才更低。改大基本不会提速——真实极速由 转速×齿轮比×驱动轮半径 决定，想提速请调下面的档位传动比、或去「动力」页调 maxRPM/马力。">前进速度上限 km/h</label><input data-trans="maxFwdSpeed" value="${num((d.transmission||{}).maxFwdSpeed)}" data-orig="${num((d.transmission||{}).maxFwdSpeed)}" title="物理封顶值，不是实际极速"></div>
+      <div><label title="maxFwdSpeed：物理「速度上限」（引擎每帧封顶），不是实际极速。真实极速由 转速×档位比×驱动轮半径 决定（详见下方说明）。">前进速度上限 km/h</label><input data-trans="maxFwdSpeed" value="${num((d.transmission||{}).maxFwdSpeed)}" data-orig="${num((d.transmission||{}).maxFwdSpeed)}" title="物理封顶值，不是实际极速"></div>
       <div><label title="maxRevSpeed：倒车物理速度上限（km/h），同样不是实际极速">倒车速度上限 km/h</label><input data-trans="maxRevSpeed" value="${num((d.transmission||{}).maxRevSpeed)}" data-orig="${num((d.transmission||{}).maxRevSpeed)}" title="物理封顶值，不是实际极速"></div>
       <div><label title="maxAngSpeed：车体转向角速度上限（度/秒）">车体转向 °/s</label><input data-trans="maxAngSpeed" value="${num((d.transmission||{}).maxAngSpeed)}" data-orig="${num((d.transmission||{}).maxAngSpeed)}" title="车体转向角速度上限"></div>
-      <div style="grid-column:1/-1"><span class="hint">「速度上限」是引擎的物理封顶（绝大多数车都是 75/10/30），<b>调高不会让车跑更快</b>；真实极速由 <code>maxRPM × 档位传动比 × mechanics/driveGearRadius</code> 决定 —— 想提速改下面的传动比或去「动力」页改转速/马力，调低上限才会真的降速。</span></div>
+      <div style="grid-column:1/-1"><span class="hint">${esc(I18N.t('ui.text.10001'))}</span></div>
       ${((d.transmission||{}).gearRatios||[]).map((r,i)=>{
-        const k=r<0?'倒车':r===0?'空档':'前进';
-        return `<div><label title="档位 ${i}：${k}档，传动比 gearRatios/ratio（越大越低速高扭矩，越小越高速低扭矩）">${k}档${i}</label><input data-trans-gear="${i}" value="${num(r)}" data-orig="${num(r)}" title="传动比"></div>`;
+        const kn=r<0?I18N.t('ui.js.515'):r===0?I18N.t('ui.js.516'):I18N.t('ui.js.517');
+        return `<div><label title="${esc(I18N.t('ui.text.10012',{t1:i,t2:kn}))}">${esc(I18N.t('ui.text.9996',{t1:kn,t2:i}))}</label><input data-trans-gear="${i}" value="${num(r)}" data-orig="${num(r)}" title="${esc(I18N.t('ui.attr.243'))}"></div>`;
       }).join('')}
+      <div style="grid-column:1/-1;font-weight:600;color:var(--acc);margin-top:6px">传动机构（真正决定极速 · VehiclePhys/mechanics）</div>
+      <div><label title="driveGearRadius：驱动轮半径（米）。极速 ∝ 半径，调大 = 更快（过大加速变肉）。BT-5 实测 0.25">驱动轮半径 m</label><input data-trans="driveGearRadius" value="${num(tr.driveGearRadius)}" data-orig="${num(tr.driveGearRadius)}" placeholder="0.25" inputmode="decimal"></div>
+      <div><label title="mainGearRatio：主减速比（最终传动）。极速 ∝ 1/主减速比，调小 = 更快（扭矩变小）">主减速比</label><input data-trans="mainGearRatio" value="${num(tr.mainGearRatio)}" data-orig="${num(tr.mainGearRatio)}" placeholder="1.88" inputmode="decimal"></div>
+      <div><label title="sideGearRatio：侧减速比（左右侧传动）。极速 ∝ 1/侧减速比">侧减速比</label><input data-trans="sideGearRatio" value="${num(tr.sideGearRatio)}" data-orig="${num(tr.sideGearRatio)}" placeholder="4.4" inputmode="decimal"></div>
+      <div><label title="maxBrakeForce：最大制动力（牛顿）。越大刹车/原地转向越猛">最大制动力 N</label><input data-trans="maxBrakeForce" value="${num(tr.maxBrakeForce)}" data-orig="${num(tr.maxBrakeForce)}" placeholder="40000" inputmode="decimal"></div>
+      <div><label title="steerType：转向类型（clutch_braking 离合制动 / differential 差速转向 …）。老车多为 clutch_braking">转向类型</label><input data-trans="steerType" value="${esc(tr.steerType||'')}" data-orig="${esc(tr.steerType||'')}" placeholder="clutch_braking"></div>
+      <div style="grid-column:1/-1" class="hint">${esc(I18N.t('ui.text.10000',{t1:num((tr.theory||{}).fwdKmh),t2:num((tr.theory||{}).revKmh),t3:num((tr.theory||{}).rpm),t4:num((tr.theory||{}).driveGearRadius),t5:num((tr.theory||{}).topRatio),t6:num((tr.theory||{}).mainGearRatio),t7:num((tr.theory||{}).sideGearRatio)}))}</div>
+      <div><label title="按目标极速反算：填想要的 km/h，工具把「最高前进档」的档位比改成刚好跑到这个速度（用当前 maxRPM / 半径 / 主 / 侧减速比）。留空 = 不改">目标前进极速 km/h</label><input data-trans="targetFwdSpeed" data-orig="" value="" placeholder="例如 105" inputmode="decimal"></div>
+      <div><label title="按目标倒车极速反算：填想要的 km/h，工具改倒档的档位比。留空 = 不改">目标倒车极速 km/h</label><input data-trans="targetRevSpeed" data-orig="" value="" placeholder="例如 20" inputmode="decimal"></div>
+      <div style="grid-column:1/-1"><span class="hint">${esc(I18N.t('ui.text.10002'))}</span></div>
     </div>
     <div class="hint">${air?'':`<button class="sm" id="btnOverheat" title="炮管过热参数（全局表）：连续射击多久过热 / 冷却多久 / 过热后残留温度。改一处影响所有载具">炮管过热（全局表）</button>　`}改完点右上角「保存并安装到游戏」一次性落盘。</div>
   </div>`;
@@ -9679,24 +9740,43 @@ function radarFieldsPanelHtml(radar){
   if(!radar || !radar.fields || !radar.fields.length) return '';
   const fs=radar.fields;
   const relBlk=String(radar.blk||('gamedata/sensors/'+(radar.stem||'')+'.blk')).replace(/^gamedata\//,'');
+  const L=(window.I18N&&I18N.lang)||'zh';
+  /* 字段名 → 友好标签：后端 devices.py 的 RADAR_FIELD_L10N 给五语，缺的回退原始 key。
+     显示「中文标签（主）+ 原始路径（副）」，两个都能被搜索命中。 */
+  const l10n=f=>(f.labels&&f.labels[L])||f.label||f.id;
+  const grpLabel=f=>((f.groupLabels&&f.groupLabels[L])||f.groupLabel||f.group||'top');
+  const ORDER=['top','transivers','signals','scanPatterns','fsms'];
+  const groups=new Map();
+  fs.forEach(f=>{ const g=f.group||'top'; if(!groups.has(g)) groups.set(g,[]); groups.get(g).push(f); });
+  const gkeys=[...groups.keys()].sort((a,b)=>{
+    const ia=ORDER.indexOf(a), ib=ORDER.indexOf(b);
+    return (ia<0?99+''.length+ORDER.length:ia)-(ib<0?99:ib) || String(a).localeCompare(String(b));
+  });
+  const known=fs.filter(f=>f.labelKnown).length;
+  const dl=fs.filter(f=>f.curated).length;
+  const item=f=>`<div data-avrf-item data-id="${esc(f.id)}" data-label="${esc(l10n(f))}" data-group="${esc(f.group||'top')}"${f.curated?' data-curated="'+esc(f.curated)+'"':''}>
+        <label title="${esc(f.id)}"><span class="rf-lbl">${esc(l10n(f))}</span>${f.curated?' <span class="tag ok">'+esc(I18N.t('ui.text.9970'))+'</span>':''}
+          <code class="rf-raw">${esc(f.id)}</code></label>
+        <input data-rf="${esc(f.id)}" data-kind="${esc(f.kind)}" value="${num(f.value)}" data-orig="${num(f.value)}" placeholder="${esc(f.id)}" inputmode="decimal"></div>`;
   return `<details class="fold" style="grid-column:1/-1" data-avrf>
-    <summary>雷达参数（${fs.length} 项，全局共享）</summary>
-    <div class="alert warn" style="margin:6px 0 8px">改的是 <code>${esc(relBlk)}</code>（雷达传感器文件本身，<b>全局共享</b>：所有用这台雷达的载具一起变）。
-      改完点下面「写入雷达参数」，再点右上角「保存并安装到游戏」才生效。</div>
+    <summary>${esc(I18N.t('ui.text.9966'))}（${fs.length}）</summary>
+    <div class="alert warn" style="margin:6px 0 8px">${esc(I18N.t('ui.text.9967',{t1:relBlk}))}</div>
+    <div class="alert info" style="margin:0 0 8px">${esc(I18N.t('ui.text.9968',{t1:(radar.categoryCn||radar.category||'—'),t2:groups.size,t3:known,t4:dl}))}</div>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:2px 0 8px">
-      <input type="search" data-avrf-search placeholder="输入关键字过滤字段（如 power、mprf、scanPatterns）" autocomplete="off" style="max-width:340px;flex:1 1 220px">
-      <span class="hint" data-avrf-count>显示 ${fs.length} / ${fs.length} 项</span>
+      <input type="search" data-avrf-search placeholder="${esc(I18N.t('ui.text.9969'))}" autocomplete="off" style="max-width:340px;flex:1 1 220px">
+      <label class="hint" style="display:flex;gap:4px;align-items:center"><input type="checkbox" data-avrf-onlydl> ${esc(I18N.t('ui.text.9971'))}（${dl}）</label>
+      <span class="hint" data-avrf-count>${fs.length} / ${fs.length}</span>
     </div>
     <div class="kv" data-avrf-list>
-      ${fs.map(f=>`<div data-avrf-item data-id="${esc(f.id)}"><label title="${esc(f.id)}">${esc(f.label)}</label>
-        <input data-rf="${esc(f.id)}" data-kind="${esc(f.kind)}" value="${num(f.value)}" data-orig="${num(f.value)}" placeholder="${esc(f.id)}" inputmode="decimal"></div>`).join('')}
-      <div class="hint" data-avrf-empty style="display:none;grid-column:1/-1">没有匹配的字段，改个关键字试试。</div>
+      ${gkeys.map(g=>`<div class="rf-grp" data-avrf-grp="${esc(g)}" style="grid-column:1/-1;margin:8px 0 2px;font-weight:600;color:var(--acc);border-bottom:1px solid var(--line,#2a3550)">${esc(grpLabel(groups.get(g)[0]))} <span class="hint">${groups.get(g).length}</span></div>
+        ${groups.get(g).map(item).join('')}`).join('')}
+      <div class="hint" data-avrf-empty style="display:none;grid-column:1/-1">${esc(I18N.t('ui.text.9972'))}</div>
     </div>
-    <div style="margin:8px 0 2px"><button type="button" class="sm primary" data-avrf-apply="1">写入雷达参数</button>
-      <span class="hint" style="margin-left:6px">只提交与原始值不同的项；空值、非数字会被跳过。</span></div>
+    <div style="margin:8px 0 2px"><button type="button" class="sm primary" data-avrf-apply="1">${esc(I18N.t('ui.text.9973'))}</button>
+      <span class="hint" style="margin-left:6px">${esc(I18N.t('ui.text.9974'))}</span></div>
   </details>`;
 }
-/* 委托绑定：搜索框 input + 写入按钮 click 各绑 1 次（容器随 innerHTML 重建，天然不重复） */
+/* 委托绑定：搜索框 input / 只看数据链 / 写入按钮 各绑 1 次（容器随 innerHTML 重建，天然不重复） */
 function bindRadarFieldsPanel(box){
   if(!box || box.dataset.avrfBound) return;
   box.dataset.avrfBound='1';
@@ -9704,18 +9784,29 @@ function bindRadarFieldsPanel(box){
   const emptyEl=box.querySelector('[data-avrf-empty]');
   const items=[...box.querySelectorAll('[data-avrf-item]')];
   const total=items.length;
-  box.addEventListener('input',ev=>{
-    const t=ev.target;
-    if(!t||!t.matches||!t.matches('[data-avrf-search]')) return;
-    const kw=String(t.value||'').trim().toLowerCase();
+  const applyFilter=()=>{
+    const kw=String((box.querySelector('[data-avrf-search]')||{}).value||'').trim().toLowerCase();
+    const onlyDl=!!(box.querySelector('[data-avrf-onlydl]')||{}).checked;
+    const shownGrp=new Set();
     let shown=0;
     items.forEach(el=>{
-      const hit=!kw||String(el.dataset.id||'').toLowerCase().includes(kw);
+      const hay=(String(el.dataset.id||'')+' '+String(el.dataset.label||'')).toLowerCase();
+      const hit=(!kw||hay.includes(kw)) && (!onlyDl || el.dataset.curated==='datalink');
       el.style.display=hit?'':'none';
-      if(hit) shown++;
+      if(hit){ shown++; shownGrp.add(el.dataset.group||'top'); }
     });
-    if(countEl) countEl.textContent=kw?('显示 '+shown+' / '+total+' 项'):('显示 '+total+' / '+total+' 项');
+    // 分组标题：该组一项可见都没有就藏起来，避免一堆空标题
+    box.querySelectorAll('[data-avrf-grp]').forEach(h=>{ h.style.display=shownGrp.has(h.dataset.avrfGrp)?'':'none'; });
+    if(countEl) countEl.textContent=shown+' / '+total;
     if(emptyEl) emptyEl.style.display=shown?'none':'';
+  };
+  box.addEventListener('input',ev=>{
+    const t=ev.target;
+    if(t&&t.matches&&(t.matches('[data-avrf-search]')||t.matches('[data-avrf-onlydl]'))) applyFilter();
+  });
+  box.addEventListener('change',ev=>{
+    const t=ev.target;
+    if(t&&t.matches&&t.matches('[data-avrf-onlydl]')) applyFilter();
   });
   box.addEventListener('click',async ev=>{
     const btn=(ev.target&&ev.target.closest)?ev.target.closest('[data-avrf-apply]'):null;
@@ -10352,7 +10443,7 @@ function shipWeaponsHtml(d){
         ${g.torpedo&&g.torpedo.explosiveMass!=null?`<span class="tag mis" title="鱼雷当量 explosiveMass">当量 ${num(g.torpedo.explosiveMass)}</span>`:''}
         ${g.bomb&&g.bomb.explosiveMass!=null?`<span class="tag mis" title="装药 explosiveMass">当量 ${num(g.bomb.explosiveMass)}</span>`:''}
         ${(g.presets||[]).length>1?`<span class="tag" title="${esc(g.presets.join(' / '))}">出现于 ${g.presets.length} 个预设</span>`:''}
-        ${g.stats.shotFreq?`<span class="tag">${g.stats.shotFreq} 发/秒</span>`:''}
+        ${g.stats.shotFreq?`<span class="tag">${shotFreqShort(g.stats.shotFreq)}</span>`:''}
         ${g.stats.dropSpeed!=null?`<span class="tag" title="投放初速 dropSpeed（weaponPresets 里逐具写的数值）">投深 ${g.stats.dropSpeedMin!=null&&g.stats.dropSpeedMin!==g.stats.dropSpeed?`${num(g.stats.dropSpeedMin)}~`:''}${num(g.stats.dropSpeed)} m/s</span>`:''}
         ${g.error?`<span class="tag bad">${esc(g.error)}</span>`:''}</div>
       <div class="bb">${g.shells.map(s=>shipShellRowHtml(g,s)).join('')||`<div class="hint">${g.category==='torpedo'?'鱼雷没有弹链，当量/口径见上方标签':'无可编辑弹种'}</div>`}</div></div>`).join('');
@@ -11316,6 +11407,11 @@ function newHardpointAmmoDialog(slotIndex, groupName){
   let sel=null, allItems=[];
   const CATS=AMMO_PICK_CATS;          // 吊舱/鱼雷/干扰弹各有自己的抽屉，不再全塞进「炸弹」
   const catOf=(cat,it)=>ammoPickCat(cat,it);
+  /* 该挂点尺寸上限（原有弹药的最大长度）：超出→标红 + 弹确认，但**不再禁选**
+     （2026-12-10 用户要求：允许选超限挂载 + 提示，穿模自负）。 */
+  const _mhSlot=(slotIndex!=null)?((M.hardpoints||[]).find(h=>h.kind==='slot'&&h.index===slotIndex)||null):null;
+  const slotMaxLen=_mhSlot?_mhSlot.maxLen:null;
+  const overLen=it=>slotMaxLen!=null && it && it.length!=null && it.length > slotMaxLen*1.02;
   const renderList=()=>{
     const q=($('#ha_q').value||'').trim().toLowerCase();
     const shown=allItems.filter(it=>!q || (it.name||'').toLowerCase().includes(q) || (it.stem||'').toLowerCase().includes(q));
@@ -11327,15 +11423,13 @@ function newHardpointAmmoDialog(slotIndex, groupName){
           <div class="hint" style="padding:6px 8px">还没有自制武器。<button class="sm" onclick="customWeaponDialog()">＋ 自制一件</button></div></details>`;
         return '';
       }
-      const _mh=(slotIndex!=null)?((M.hardpoints||[]).find(h=>h.kind==='slot'&&h.index===slotIndex)||null):null;
-      const slotMaxLen=_mh?_mh.maxLen:null;
       const rows=items.map(it=>{
-        // 尺寸上限：该挂点原有弹药的最大长度，超出即标红并禁选（小挂点挂大炸弹会穿模）
-        const over = slotMaxLen!=null && it.length!=null && it.length > slotMaxLen*1.02;
+        // 尺寸上限：该挂点原有弹药的最大长度 → 超了标红 + 选中时确认（允许，不 disabled）
+        const over = overLen(it);
         const st = (it.cat==='mod' && it.mountState)
           ? ` · <b style="color:${Number(it.mounted)>0?'var(--ok)':'var(--bad)'}">${esc(it.mountState)}</b>` : '';
-        return `<div class="hp-pick${over?' over':''}"><button class="sm ${sel&&sel.blk===it.blk?'on':''}" data-pick="${esc(it.blk)}" ${over?'disabled title="超出该挂点尺寸上限"':''}>${esc(it.name||it.stem)}</button>
-          <span class="hint">${esc(it.categoryCn||'')} · ${esc(it.stem||'')}${it.length!=null?(' · 长 '+num(it.length)+'m'):''}${st}${over?` · <b style="color:var(--bad)">超出上限 ${num(slotMaxLen)}m</b>`:''}</span></div>`;
+        return `<div class="hp-pick${over?' over':''}"><button class="sm ${sel&&sel.blk===it.blk?'on':''}" data-pick="${esc(it.blk)}"${over?` title="${esc(I18N.t('ui.text.10031'))}"`:''}>${esc(it.name||it.stem)}</button>
+          <span class="hint">${esc(it.categoryCn||'')} · ${esc(it.stem||'')}${it.length!=null?(' · 长 '+num(it.length)+'m'):''}${st}${over?` · <b style="color:var(--bad)">${esc(I18N.t('ui.text.10030',{t1:num(slotMaxLen)}))}</b>`:''}</span></div>`;
       }).join('');
       return `<details class="ammo-drawer" ${q?'open':''}>
         <summary>${c.icon} ${c.cn} <span class="cnt">${items.length} 个</span></summary>
@@ -11347,9 +11441,15 @@ function newHardpointAmmoDialog(slotIndex, groupName){
     });
     setText('#ha_cnt', `共 ${shown.length} 条`);
     $$('#ha_list button[data-pick]').forEach(b=>b.onclick=()=>{
-      sel=allItems.find(x=>x.blk===b.dataset.pick);
+      const it=allItems.find(x=>x.blk===b.dataset.pick);
+      if(overLen(it)){
+        /* 允许但提示：超限挂载可能穿模，确认后才选中（原生 confirm 不是 DOM → 必须走 I18N.t） */
+        if(!confirm(I18N.t('ui.text.10028',{t1:num(slotMaxLen),t2:num(it.length)}))) return;
+      }
+      sel=it;
       $$('#ha_list button[data-pick]').forEach(x=>x.classList.toggle('on',x===b));
       $('#ha_go').disabled=!sel;
+      warnMountWeight();
     });
   };
   api('/api/ammo-catalog').then(cat=>{
@@ -11665,7 +11765,7 @@ function replaceAmmoDialog(oldBlk, slot, kind){
     }).join('');
     setHtml('#rp_list', boxes||'<div class="hint">没有匹配的弹药</div>');
     setText('#rp_cnt', `共 ${shown.length} 条`);
-    $$('#rp_list button[data-pick]').forEach(b=>b.onclick=()=>{sel=allItems.find(x=>x.blk===b.dataset.pick);$$('#rp_list button[data-pick]').forEach(x=>x.classList.toggle('on',x===b));$('#rp_go').disabled=!sel;});
+    $$('#rp_list button[data-pick]').forEach(b=>b.onclick=()=>{warnMountWeight();sel=allItems.find(x=>x.blk===b.dataset.pick);$$('#rp_list button[data-pick]').forEach(x=>x.classList.toggle('on',x===b));$('#rp_go').disabled=!sel;});
   };
   api('/api/ammo-catalog').then(cat=>{
     allItems=[];const seen=new Set();
@@ -11730,7 +11830,7 @@ function rackSetAmmoDialog(rackBlk){
     }).join('');
     setHtml('#rs_list', boxes||'<div class="hint">没有匹配的弹药</div>');
     setText('#rs_cnt', `共 ${shown.length} 条`);
-    $$('#rs_list button[data-pick]').forEach(b=>b.onclick=()=>{sel=allItems.find(x=>x.blk===b.dataset.pick);$$('#rs_list button[data-pick]').forEach(x=>x.classList.toggle('on',x===b));$('#rs_go').disabled=!sel;});
+    $$('#rs_list button[data-pick]').forEach(b=>b.onclick=()=>{warnMountWeight();sel=allItems.find(x=>x.blk===b.dataset.pick);$$('#rs_list button[data-pick]').forEach(x=>x.classList.toggle('on',x===b));$('#rs_go').disabled=!sel;});
   };
   api('/api/ammo-catalog').then(cat=>{
     allItems=[];const seen=new Set();
@@ -13141,8 +13241,19 @@ $('#btnBackups').onclick=async()=>{
    「上一页 / 下一页」按版本翻页，翻页自动收起详情并回到顶部。
    数据按 新 → 旧 排；正文沿用原来的 .changelog h4 / h5 / ul 结构，详情里的表格用 .cld-body table。 */
 const CHANGELOG_PAGES=[
-  {v:'v3.8.1', body:`
-    <h4>v3.8.2 · 2026-12-09 <span class="tag ok">最新</span></h4>
+  {v:'v3.8.3', body:`
+    <h4>v3.8.3 · 2026-12-10 <span class="tag ok">最新</span></h4>
+        <ul>
+          <li>修复：装机误拒「序列化往返校验失败」（Float2 -0.0 数值等价误判）。</li>
+          <li>载具一键还原改走干净基线（每车原始快照 + 原版备份跨版本合并），不再写回坏值。</li>
+          <li>弹链：新增「删弹链」；只有默认弹链的炮前端提前禁用。</li>
+          <li>机枪弹匣改不动（写错字段）：容量由 <code>bulletsCartridge</code> 决定。</li>
+          <li>坦克极速/倒车真正可改：目标极速反算传动比 + 补齐传动机构字段。</li>
+          <li>雷达：字段中文标签 + 分组 + 数据链接战数。</li>
+          <li>螺旋桨机弹道计算机不再默认误勾选。</li>
+          <li>报错可诊断 + 负索引修复 + BR 上限 20→100 + 慢炮射速显示「秒/发」+ i18n 五语补全。</li>
+        </ul>
+    <h4>v3.8.2 · 2026-12-09</h4>
         <ul>
           <li>挂载：点预设编组行首展开明细（最末一行展开会自动滚进视野），按钮改事件委托，重渲染后不再失效。</li>
           <li>挂载：<b>加挂架 / 添加</b> 成功后自动写进当前预设编组（<code>Weapon{slot,preset}</code>），综合图格子立刻出现预览，游戏里也能选到。</li>
@@ -13849,6 +13960,14 @@ async function openSettingsDialog(){
       <p class="hint" id="st_noloadoutbr_msg" style="margin:6px 0 0">读取中…（关闭 = 原版校验，默认关闭）</p>
     </div>
     <div class="settings-sec" style="margin-top:14px">
+      <h4>${esc(I18N.t('ui.text.10032'))}</h4>
+      <div class="settings-row">
+        <button class="sm" id="st_bcsync">${esc(I18N.t('ui.text.10033'))}</button>
+        <span class="hint" id="st_bcsync_msg">${esc(I18N.t('ui.text.10034'))}</span>
+      </div>
+      <p class="hint" style="margin:6px 0 0">${esc(I18N.t('ui.text.10035'))}</p>
+    </div>
+    <div class="settings-sec" style="margin-top:14px">
       <h4>日本語表記</h4>
       <div class="settings-row">
         <select id="st_ja_notation" aria-label="日本語表記">
@@ -13946,6 +14065,40 @@ async function openSettingsDialog(){
     };
   }
 
+  /* ---- 修复后端挂载清单：自制武器很久以前做的，可能没进 weapon-entitlements /
+     respawn-support-catalog → 陆战（地面战）选不到/出生被判「无效挂载预设」（空战不受影响）。
+     这里显示诊断（还差几台车）+ 一键补登记（走装机同一条 _sync_backend_catalogs）。 ---- */
+  const bcSyncBtn=$('#st_bcsync'), bcSyncMsg=$('#st_bcsync_msg');
+  const refreshBc=async()=>{
+    if(!bcSyncMsg) return null;
+    try{
+      const d=await api('/api/backend-catalogs');
+      if(!d||d.ok===false){ bcSyncMsg.textContent=I18N.t('ui.text.10036')+((d&&d.error)?('：'+d.error):''); return d; }
+      if(!d.exists){ bcSyncMsg.textContent=I18N.t('ui.text.10038'); return d; }
+      bcSyncMsg.textContent=I18N.t('ui.text.10037',{t1:d.missing||0,t2:(d.units||[]).length});
+      return d;
+    }catch(e){ bcSyncMsg.textContent=I18N.t('ui.text.10036'); return null; }
+  };
+  if(bcSyncBtn) bcSyncBtn.onclick=async()=>{
+    const old=bcSyncMsg?bcSyncMsg.textContent:'';
+    bcSyncBtn.disabled=true;
+    if(bcSyncMsg) bcSyncMsg.textContent=I18N.t('ui.text.10039');
+    try{
+      const r=await post('/api/backend-catalogs/repair',{});
+      if(r&&r.ok){
+        toast(I18N.t('ui.text.10040',{t1:r.entitlementUnits||0,t2:r.catalogUnits||0}),10000);
+      }else{
+        toast(I18N.t('ui.text.10041')+'：'+esc((r&&r.error)||(r&&r.note)||''),14000);
+        if(bcSyncMsg) bcSyncMsg.textContent=old;
+      }
+      await refreshBc();
+    }catch(e){
+      toast(I18N.t('ui.text.10041')+'：'+esc((e&&e.message)||e),14000);
+      if(bcSyncMsg) bcSyncMsg.textContent=old;
+    }
+    bcSyncBtn.disabled=false;
+  };
+  refreshBc();
   /* ---- 便捷开关：解除「挂载超过权重」限制（写游戏 backend 补丁 + Mod/noloadoutbr + config） ---- */
   const nlbBox=$('#st_noloadoutbr'), nlbMsg=$('#st_noloadoutbr_msg');
   const refreshNlb=async()=>{

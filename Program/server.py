@@ -1497,7 +1497,7 @@ def _catalog_br(unit):
 
 BRM_MODES = ("army", "fleet")            # battleRatingsByMode 的合法模式（陆战 / 海战）
 BRM_SUBS = ("arcade", "realistic", "simulator")
-BRM_MIN, BRM_MAX = 1.0, 20.0             # BR 合理范围（超出直接拒绝，避免把分房改崩）
+BRM_MIN, BRM_MAX = 1.0, 100.0            # BR 范围（上限按用户要求放宽到 100；>20 属整活，慎用，避免把分房改崩）
 
 # BR 字段 → char.vromfs.bin 里 config/wpcost.blk 的 economicRank* 字段
 # （tools/build_unit_catalog.py 的反向映射；全库 11055 组实测核对 0 不一致）
@@ -2650,7 +2650,9 @@ class Store:
         self._unit_by_id = None     # unit id(lower) → unit dict（明细里标「所属载具」用）
         self._unit_by_blk = None    # 载具 blk 路径(lower) → unit dict
         self._utt = None            # char/config/unittags.blk 索引（图鉴类别/国别/发布日）
-        self._base_aces = None      # 底包 aces（data/client-base，读「原版载具 blk」用；惰性打开）
+        self._base_aces = None      # 底包 aces（读「原版载具 blk」用；惰性打开，优先原版备份）
+        self._base_aces_src = None  # (路径, 来源标签, 归档版本) —— 本次用的是哪一份还原数据源
+        self._restore_pkgs = None   # 全部还原数据源 [(label, Path, Package)]（惰性打开）
 
     # ---------------- 启动
     def boot(self):
@@ -2683,6 +2685,8 @@ class Store:
         self._unit_by_blk = None
         self._utt = None          # unittags 索引随 char 重开作废
         self._base_aces = None    # 底包归档句柄随重开作废（装机后 client-base 可能已换新）
+        self._base_aces_src = None
+        self._restore_pkgs = None # 还原数据源句柄随重开作废（原版备份/ client-base 都可能换新）
         # 免费声明防篡改自检：水印被删/被改 → 进入“文件已损坏”状态
         self.integrity_ok, self.integrity_msg = INTEG.check_html_file(ROOT / "index.html")
         if not self.integrity_ok:
@@ -6471,9 +6475,52 @@ class Store:
         }
 
     # ---------------- 装甲 / 动力
+    @staticmethod
+    def _trans_theory(t):
+        """按 WT 传动模型算「理论极速」（km/h）：
+
+            v = maxRPM × (2π/60) × driveGearRadius × 3.6 ÷ (档位比 × mainGearRatio × sideGearRatio)
+
+        实测校验（BT-5）：maxRPM=1650、driveGearRadius=0.25、main=1.88、side=4.4、
+        R 档 -1.89 → 9.9 km/h ≈ 游戏内倒车 10；F 最高档 0.371 → 50.7 km/h
+        （顶层 maxFwdSpeed=75 只是引擎每帧封顶，所以"改 maxFwdSpeed 不提速"）。
+        """
+        try:
+            vp = W.first(t, "VehiclePhys")
+            mech = W.first(vp, "mechanics") if isinstance(vp, dict) else None
+            eng = W.first(vp, "engine") if isinstance(vp, dict) else None
+            rpm = W.num_plain(W.gv(eng, "maxRPM")) if isinstance(eng, dict) else None
+            r = W.num_plain(W.gv(mech, "driveGearRadius")) if isinstance(mech, dict) else None
+            main = W.num_plain(W.gv(mech, "mainGearRatio")) if isinstance(mech, dict) else None
+            side = W.num_plain(W.gv(mech, "sideGearRatio")) if isinstance(mech, dict) else None
+            gr = W.first(mech, "gearRatios") if isinstance(mech, dict) else None
+            ratios = [W.num_plain(x) for x in W.all_of(gr, "ratio")] if isinstance(gr, dict) else []
+            fwd = [x for x in ratios if isinstance(x, (int, float)) and x > 0]
+            rev = [x for x in ratios if isinstance(x, (int, float)) and x < 0]
+            main = main or 1.0
+            side = side or 1.0
+            k = (2 * 3.141592653589793 / 60) * 3.6          # rpm → rad/s → km/h 系数
+            def kmh(ratio):
+                if not (rpm and r and ratio):
+                    return None
+                return round(rpm * k * r / (abs(ratio) * main * side), 2)
+            top = min(fwd) if fwd else None            # 传动比最小 = 速度最高档
+            return {"rpm": rpm, "driveGearRadius": r, "mainGearRatio": main,
+                    "sideGearRatio": side, "ratios": ratios,
+                    "topRatio": top, "revRatio": max(rev) if rev else None,
+                    "fwdKmh": kmh(top), "revKmh": kmh(max(rev) if rev else None)}
+        except Exception:
+            return {}
+
     def _transmission_info(self, t):
-        """传动系统：顶层 maxFwdSpeed/maxRevSpeed/maxAngSpeed（km/h、度/秒）+
-        VehiclePhys/mechanics/gearRatios/ratio 列表（负数=倒车档、0=空档、正数=前进档）。"""
+        """传动系统（给 UI）：
+
+        * 顶层 maxFwdSpeed/maxRevSpeed/maxAngSpeed —— **物理封顶**，改高一般不提速；
+        * VehiclePhys/mechanics —— driveGearRadius（驱动轮半径）、mainGearRatio（主减速比）、
+          sideGearRatio（侧减速比）、maxBrakeForce（最大制动力）、steerType（转向类型）、
+          gearRatios/ratio（档位比，负=倒、0=空、正=前进）；
+        * theory —— 按上面这些算出来的**理论极速**，改完能立刻看到"到底快了多少"。
+        """
         mech = W.first(W.first(t, "VehiclePhys"), "mechanics")
         gr = W.first(mech, "gearRatios") if isinstance(mech, dict) else None
         ratios = [W.num_plain(x) for x in W.all_of(gr, "ratio")] if isinstance(gr, dict) else []
@@ -6482,6 +6529,12 @@ class Store:
             "maxRevSpeed": W.num_plain(W.gv(t, "maxRevSpeed")),
             "maxAngSpeed": W.num_plain(W.gv(t, "maxAngSpeed")),
             "gearRatios": ratios,
+            "driveGearRadius": W.num_plain(W.gv(mech, "driveGearRadius")),
+            "mainGearRatio": W.num_plain(W.gv(mech, "mainGearRatio")),
+            "sideGearRatio": W.num_plain(W.gv(mech, "sideGearRatio")),
+            "maxBrakeForce": W.num_plain(W.gv(mech, "maxBrakeForce")),
+            "steerType": W.gvt(mech, "steerType"),
+            "theory": self._trans_theory(t),
         }
 
     def _optics_info(self, t):
@@ -8773,36 +8826,74 @@ class Store:
         return rel, self.aces.load(rel)
 
     # ---------------- 一键还原（载具本体 → 底包原版初始值）
-    def _base_aces_pkg(self):
-        """底包 aces（data/client-base/<版本>/aces.vromfs.bin）：读「原版载具 blk」用。
+    def _restore_source_defs(self):
+        """「一键还原」的数据源候选（按可信度排序）：[(label, Path)]。
 
-        惰性打开 + 缓存；boot/装机后由 boot() 重置。文件缺失（被启动器回滚/损坏）时返回 None，
-        此时该载具视为「无原版可还原」（但注意：这与「mod 新增载具」是两码事，前端统一按不可还原处理）。
+        ① **原版备份** `work/backups/aces-original.vromfs.bin` —— 唯一没被工具双写过的原版；
+        ② `client-base`（同版本，但装机时会被**双写**进工具改动，可能已是"改过的值"，
+           见 DEF-102）→ 只在 ① 里没有该载具时兜底。
         """
-        if self._base_aces is None:
-            if not (W.BASE_ACES and W.BASE_ACES.is_file()):
+        out = []
+        orig = getattr(W, "ORIGINAL_ACES", None)
+        if orig:
+            out.append(("原版备份", orig))
+        if W.BASE_ACES:
+            out.append(("client-base", W.BASE_ACES))
+        return out
+
+    def _restore_pkgs_all(self):
+        """把所有还原数据源都打开（惰性 + 缓存）：[(label, Path, Package)]。"""
+        if getattr(self, "_restore_pkgs", None) is None:
+            self._restore_pkgs = []
+            for label, path in self._restore_source_defs():
+                try:
+                    if not path.is_file():
+                        continue
+                    pkg = W.Package("base_aces:" + label, path)
+                    pkg.open()
+                except Exception as e:
+                    note("打开还原数据源失败（%s → %s）：%r" % (label, path, e))
+                    continue
+                self._restore_pkgs.append((label, path, pkg))
+        return self._restore_pkgs
+
+    def _base_aces_pkg(self):
+        """底包 aces（读「原版载具 blk」用）：优先原版备份，其次 client-base。
+
+        惰性打开 + 缓存；boot/装机后由 boot() 重置。文件缺失时返回 None，
+        此时该载具视为「无原版可还原」（与「mod 新增载具」一样，前端统一按不可还原处理）。
+        """
+        if getattr(self, "_base_aces", None) is None:
+            srcs = self._restore_pkgs_all()
+            if not srcs:
                 return None
-            pkg = W.Package("base_aces", W.BASE_ACES)
-            try:
-                pkg.open()
-            except Exception as e:
-                note("打开底包 aces 失败（%s）：%r" % (W.BASE_ACES, e))
-                return None
+            label, path, pkg = srcs[0]
             self._base_aces = pkg
+            self._base_aces_src = (str(path), label, W.archive_version(path))
+            if label != "原版备份":
+                note("还原底包：原版备份不可用，退回 %s（注意这份可能已被工具写入过）" % label)
         return self._base_aces
 
-    def _unit_original_rel(self, unit, rel=None):
-        """该载具在底包 aces 里的 blk 路径；查不到返回 None（= mod 新增载具，无原版）。"""
+    def _unit_original_src(self, unit, rel=None):
+        """在**所有**还原数据源里找到该载具的原版 blk。
+
+        返回 (label, Path, Package, 成员路径) 或 None（= mod 新增载具，两边都没有）。
+        逐个源查，保证「原版备份里没有、client-base 里有」的较新载具也能还原。
+        """
         if rel is None:
             _kind, rel = self.unit_rel(unit)
         if not rel:
             return None
-        base = self._base_aces_pkg()
-        if base is None:
-            return None
-        # rel 已是 client 归档里解析出的真实路径（大小写已对齐）；base 里再按它精确定位，
-        # 兜底 resolve()（兼容 flightmodels 的 fm/ → 根目录回退）。
-        return base.find(rel) or base.resolve(rel)
+        for label, path, pkg in self._restore_pkgs_all():
+            hit = pkg.find(rel) or pkg.resolve(rel)
+            if hit:
+                return (label, path, pkg, hit)
+        return None
+
+    def _unit_original_rel(self, unit, rel=None):
+        """该载具在还原数据源里的 blk 路径；查不到返回 None（= mod 新增载具，无原版）。"""
+        src = self._unit_original_src(unit, rel)
+        return src[3] if src else None
 
     def _tree_diff_count(self, old_tree, new_tree):
         """old_tree → new_tree 逐字段差多少条（与 /api/pending 的 _diff_section 同一口径：
@@ -8816,13 +8907,25 @@ class Store:
         return len(rows)
 
     def _kind_restore_vehicle(self, ch):
-        """一键还原：把该载具「本体数据」（单位 blk）还原成底包（client-base）原版初始值。
+        """一键还原：把该载具「本体数据」（单位 blk）还原成**原版**初始值。
+
+        数据源（task-10 定稿，逐级兜底、每级都有明确说明）：
+          ① **每车原版快照** `work/original-baseline/<clientVersion>/<unit>.blk`
+             —— 首次编辑该车前自动存的原版字节，同版本、逐字节原样，**只读、不参与装机双写**；
+          ② `work/backups/aces-original.vromfs.bin`（通常旧版本 → 逐字段合并，保留新版本字段）；
+          ③ `data/client-base/<ver>/aces.vromfs.bin`（同版本，但**含工具改动**，只能兜底并给警告）。
+        三个源都没有 → 明确报「该载具无原版可还原」（mod 新增载具属于这种）。
+
+        两种还原方式（按数据源与当前客户端的版本是否一致决定）：
+          * **同版本**（client-base，或原版备份恰好同版本）→ 整棵 blk 替换，最彻底；
+          * **跨版本**（原版备份通常是较早版本）→ 用 `W.restore_values_from()` **逐字段**把
+            原值合并进来，**保留**当前版本新增的字段/部件（整包替换会把 2.61 新增的
+            stopSignalLights/油箱部件等抹掉 → 载具结构损坏）。
 
         只动 aces.vromfs.bin 里的单位 blk（gamedata/units/*/*.blk、gamedata/flightmodels/*.blk），
         不含经济（char/wpcost.blk）、语言（lang）、目录（unit-catalog.json）。
-        实现 = 从底包读出原版 blk 树整棵写回 self.aces.edited[rel]；逐字段 diff 由
-        /api/pending 的 _diff_section 自动生成（edited vs 当前 client 归档），落地仍走 /api/install。
-        mod 新增载具（底包没有对应 blk）→ 报「无原版可还原」，前端据此把按钮置灰。
+        实现 = 直接写回 self.aces.edited[rel]；逐字段 diff 由 /api/pending 自动生成，落地仍走 /api/install。
+        mod 新增载具（两个源里都没有对应 blk）→ 报「无原版可还原」，前端据此把按钮置灰。
         """
         unit = str(ch.get("unit") or "").strip()
         if not unit:
@@ -8830,27 +8933,59 @@ class Store:
         _kind, rel = self.unit_rel(unit)
         if not rel:
             raise KeyError(f"找不到载具 {unit}（tankmodels / ships / flightmodels / humans 都没有）")
-        base = self._base_aces_pkg()
-        if base is None:
-            raise KeyError("底包 aces（%s）不可用，无法还原原版" % W.BASE_ACES.name)
-        orig_rel = base.find(rel) or base.resolve(rel)
-        if not orig_rel:
-            raise KeyError("mod 新增载具，无原版可还原（底包 %s 里没有 %s）"
-                           % (W.BASE_ACES.name, rel))
-        orig = base.load(orig_rel)
         # 与「当前 client 归档」比，而不是与内存里的 edited 比：还原要覆盖掉所有未安装改动。
         with self.aces.lock:
             cur = W.dec(self.aces.raw(rel), self.aces.arch)
-        n = self._tree_diff_count(cur, orig)
+        target, source, cross, added = None, None, False, 0
+        # ① 每车原版快照（同版本、逐字节原样）——最可靠，优先
+        snap_raw = W.baseline_load(unit)
+        if snap_raw:
+            try:
+                target = W.dec(snap_raw, self.aces.arch)
+                source = "每车原版快照"
+            except Exception as e:
+                note("原版快照解不开（%s）：%r —— 改用下一级数据源" % (W.baseline_path(unit), e))
+                target = None
+        if target is None:
+            # ② 原版备份（aces-original，通常旧版本 → 逐字段合并）/ ③ client-base（同版本但含工具改动）
+            src = self._unit_original_src(unit, rel)
+            if src is None:
+                raise KeyError(
+                    "该载具无原版可还原：①每车快照 %s 不存在；②原版备份 %s 里没有 %s；"
+                    "③client-base %s 里也没有。mod 新增载具属于这种（原版本就没有它），无需还原。"
+                    % (W.baseline_path(unit), getattr(W, "ORIGINAL_ACES", "—"), rel, W.BASE_ACES))
+            label, src_path, base, orig_rel = src
+            orig = base.load(orig_rel)
+            source = label
+            same_ver = (W.archive_version(src_path) == "%d.%d.%d.%d" % tuple(W.VERSION))
+            if same_ver:
+                target = orig                      # 同版本：整棵替换
+            else:
+                target = W.copy.deepcopy(cur)      # 跨版本：复制当前树后按字段覆盖原值
+                st = W.restore_values_from(target, orig)
+                added = int(st.get("added") or 0)
+                cross = True
+        note_txt = None
+        if source == "client-base":
+            note_txt = ("注意：这份 client-base 是「原厂 + 工具改动」的资源包，可能不含真正的原版值"
+                        "（DEF-102）——建议先给该车补一份原版快照（编辑任意字段即可自动生成）")
+        n = self._tree_diff_count(cur, target)
         if n == 0:
             # 游戏归档里的本体已是原版：没有「待改动」可生成，但仍要清掉内存里可能残留的
             # 未安装本体改动（用户点还原 = 丢弃该车本体的全部改动，含尚未安装的）。
             self.aces.edited.pop(rel, None)
             self.aces._trees.pop(rel, None)
-            return {"restored": False, "count": 0, "blk": rel,
-                    "note": "该载具已是原版，无需还原"}
-        self.aces.put(rel, orig)
-        return {"restored": True, "count": n, "blk": rel}
+            out = {"restored": False, "count": 0, "blk": rel, "source": source,
+                   "crossVersion": cross, "note": "该载具已是原版，无需还原"}
+            if note_txt:
+                out["warnings"] = [note_txt]
+            return out
+        self.aces.put(rel, target)
+        out = {"restored": True, "count": n, "blk": rel, "source": source,
+               "crossVersion": cross, "added": added}
+        if note_txt:
+            out["warnings"] = [note_txt]
+        return out
 
     # ---------------- 挂载自检（防「空挂载」）
     def _slot_mount_weapon(self, slot, skip_blk=None):
@@ -9184,10 +9319,51 @@ class Store:
         return bad_shape + orphan
 
     # ---------------- 写：一批改动
+    def _snapshot_units_before_edit(self, changes):
+        """**编辑前先记原数据**（task-10）：对本次要改的载具，若还没有原版快照，
+        就用"它此刻的归档字节"存一份到 `<GAME>/work/original-baseline/<ver>/<unit>.blk`。
+
+        时机很关键：必须在 `_apply_one` 之前读归档（之后内存树已被改，但归档仍是编辑前状态）。
+        只写一次、写后只读，永不参与装机双写 → 之后「还原」优先读它，不依赖会被污染的
+        client-base、也不依赖旧版本的 aces-original。
+
+        只对**载具级**改动做（弹链/武器等改的是共享炮文件，不按载具存快照）。
+        返回 [{"unit","created","path","sha256"}] 供 /api/save 回显。
+        """
+        out = []
+        units = []
+        # 「还原」不是编辑：不能因为 restore_vehicle 带了 unit 就把它**当前（可能是被污染的）**状态
+        # 当成"原版"存下来 —— 否则一次误操作就把坏值固化成"原版基线"。同理，纯查询/安装类 kind 也跳过。
+        SKIP_KINDS = {"restore_vehicle", "device_restore", "revert_weapon", "revert_ammo_count"}
+        for ch in changes or []:
+            if str(ch.get("kind") or "") in SKIP_KINDS:
+                continue
+            u = str(ch.get("unit") or "").strip()
+            if u and u not in units:
+                units.append(u)
+        for u in units:
+            try:
+                if W.baseline_has(u):
+                    continue
+                _kind, rel = self.unit_rel(u)
+                if not rel:
+                    continue
+                with self.aces.lock:
+                    raw = self.aces.raw(rel)
+                r = W.baseline_save(u, raw)
+                if r.get("ok"):
+                    out.append({"unit": u, "created": bool(r.get("created")),
+                                "path": r.get("path"), "sha256": r.get("sha256")})
+            except Exception as e:
+                note("原版快照失败（%s）：%r" % (u, e))
+        return out
+
     def apply(self, payload):
         results = []
         warns_all = []                  # P1-8：字段级区间提醒（不拒绝写入，前端标黄/提示）
         fields_all = []
+        # task-10：先把"原数据"存好（只写一次），再动内存树
+        snap = self._snapshot_units_before_edit(payload.get("changes") or [])
         with self._pending_lock:        # 与「待改动明细」互斥：明细不会读到改到一半的树
             for ch in payload.get("changes") or []:
                 k = ch.get("kind")
@@ -9214,6 +9390,8 @@ class Store:
             MESH.clear()            # 3D 网格几何缓存 + 响应字节缓存作废（装甲/模型已变）
         out = {"ok": all(r["ok"] for r in results), "results": results,
                "dirty": {p.key: p.dirty() for p in self.packages if p.edited}}
+        if snap:
+            out["baselineSnapshots"] = snap   # task-10：本次编辑前新存的原版快照（供前端/日志留痕）
         if warns_all:
             out["warnings"] = warns_all      # P1-8：整批提示（前端 toast + 标黄）
             out["warnFields"] = sorted(set(fields_all))
@@ -9244,6 +9422,7 @@ class Store:
         "air_aero": "_kind_air_aero",
         "air_fuel": "_kind_air_fuel",
         "bullet": "_kind_bullet",
+        "unset_leaf": "_kind_unset_leaf",
         "dart_pen": "_kind_dart_pen",
         "bullet_mult": "_kind_bullet_mult",
         "belt_mag": "_kind_belt_mag",
@@ -9251,6 +9430,7 @@ class Store:
         "preset_group_link": "_kind_preset_group_link",
         "custom_weapon_remove": "_kind_custom_weapon_remove",
         "new_belt": "_kind_new_belt",
+        "belt_remove": "_kind_belt_remove",
         "weapon_mag": "_kind_weapon_mag",
         "ammo_count": "_kind_ammo_count",
         "revert_ammo_count": "_kind_revert_ammo_count",
@@ -10109,17 +10289,46 @@ class Store:
         return {"blk": rel, "wrote": wrote}
 
     def _kind_transmission(self, ch):
-        """传动系统：顶层 maxFwdSpeed/maxRevSpeed/maxAngSpeed（前进/倒车极速、车体转向）
-        + 顶层 gearRatios/ratio 列表（负数=倒车档、0=空档、正数=前进档，传动比越大越低速高扭矩）。"""
+        """传动系统（两层，别混）：
+
+        ① **物理封顶**（顶层 maxFwdSpeed/maxRevSpeed/maxAngSpeed，km/h / °/s）——
+           引擎每帧封顶，实测 1384 台里 1324 台都是 75/10/30；**调高不会让车跑更快**。
+        ② **真实极速来源**（VehiclePhys/mechanics）：
+             v = maxRPM × (2π/60) × driveGearRadius × 3.6 ÷ (档位比 × mainGearRatio × sideGearRatio)
+           所以能提速的旋钮是：driveGearRadius ↑ / mainGearRatio ↓ / sideGearRatio ↓ /
+           最高前进档比 ↓ / 发动机 maxRPM ↑（「动力」页）。
+        本 kind 支持：
+          * scalars: maxFwdSpeed / maxRevSpeed / maxAngSpeed
+          * mechanics: driveGearRadius / mainGearRatio / sideGearRatio / maxBrakeForce（float）、
+            steerType（str：clutch_braking / differential …）
+          * gearRatios: 档位比数组（负=倒、0=空、正=前进）
+          * **targetFwdSpeed / targetRevSpeed（km/h）→ 反算最高档/倒档的档位比**写进去（推荐用法：
+            「我要 105 km/h」而不是自己猜档位比）
+        返回 theory（同 `_trans_theory`），让界面能立刻显示"改完理论极速 = X"。
+        """
         rel, t = self._unit_tree(ch["unit"])
+        mech = W.first(W.first(t, "VehiclePhys"), "mechanics")
         wrote = []
         for f in ("maxFwdSpeed", "maxRevSpeed", "maxAngSpeed"):
             if ch.get(f) not in (None, ""):
                 W.set_float(t, f, float(ch[f]))
                 wrote.append(f)
+        for f in ("driveGearRadius", "mainGearRatio", "sideGearRatio", "maxBrakeForce"):
+            if ch.get(f) not in (None, ""):
+                if not isinstance(mech, dict):
+                    raise KeyError("该载具没有 VehiclePhys/mechanics 块")
+                v = float(ch[f])
+                if f in ("driveGearRadius", "mainGearRatio", "sideGearRatio") and v <= 0:
+                    raise KeyError(f"{f} 必须是正数（当前 {ch[f]}）")
+                W.set_float(mech, f, v)
+                wrote.append(f)
+        if ch.get("steerType") not in (None, ""):
+            if not isinstance(mech, dict):
+                raise KeyError("该载具没有 VehiclePhys/mechanics 块")
+            W.set_str(mech, "steerType", str(ch["steerType"]))
+            wrote.append("steerType")
         ratios = ch.get("gearRatios")
         if ratios:
-            mech = W.first(W.first(t, "VehiclePhys"), "mechanics")
             gr = W.first(mech, "gearRatios") if isinstance(mech, dict) else None
             if not isinstance(gr, dict):
                 raise KeyError("该载具没有 VehiclePhys/mechanics/gearRatios 块")
@@ -10129,10 +10338,59 @@ class Store:
                     if i < len(cur) and v not in (None, ""):
                         cur[i] = Float(float(v))
                         wrote.append(f"ratio[{i}]")
+        # ── 反算：目标极速 → 档位比（用的是"改完这些字段之后"的 rpm/r/main/side）
+        th0 = self._trans_theory(t)
+        for key, is_rev in (("targetFwdSpeed", False), ("targetRevSpeed", True)):
+            if ch.get(key) in (None, ""):
+                continue
+            target = float(ch[key])
+            if target <= 0:
+                raise KeyError(f"{key} 必须是正数（当前 {ch[key]}）")
+            rpm = th0.get("rpm")
+            r = th0.get("driveGearRadius")
+            main = th0.get("mainGearRatio") or 1.0
+            side = th0.get("sideGearRatio") or 1.0
+            if not rpm or not r:
+                raise KeyError("这台车缺 maxRPM 或 driveGearRadius，无法按目标极速反算"
+                               "（可先手动填 driveGearRadius / 到「动力」页改 maxRPM）")
+            k = (2 * 3.141592653589793 / 60) * 3.6
+            need = rpm * k * r / target          # = |档位比| × main × side
+            ratio_abs = need / (main * side)
+            gr = W.first(mech, "gearRatios") if isinstance(mech, dict) else None
+            cur = gr.get(Name.of("ratio")) if isinstance(gr, dict) else None
+            if not isinstance(cur, list):
+                raise KeyError("该载具没有 gearRatios/ratio 列表，无法反算")
+            if is_rev:
+                idxs = [i for i, x in enumerate(cur) if W.num_plain(x) is not None
+                        and float(W.num_plain(x)) < 0]
+                if not idxs:
+                    raise KeyError("没有倒车档（gearRatios 里没有负值）")
+                i = min(idxs, key=lambda j: abs(float(W.num_plain(cur[j]))))  # 最慢倒档→最高速
+                cur[i] = Float(-abs(ratio_abs))
+                wrote.append(f"ratio[{i}]=-{round(ratio_abs, 4)}（按目标倒车 {target:g} km/h 反算）")
+            else:
+                idxs = [i for i, x in enumerate(cur) if W.num_plain(x) is not None
+                        and float(W.num_plain(x)) > 0]
+                if not idxs:
+                    raise KeyError("没有前进档（gearRatios 里没有正值）")
+                i = min(idxs, key=lambda j: float(W.num_plain(cur[j])))   # 传动比最小 = 最高速档
+                cur[i] = Float(abs(ratio_abs))
+                wrote.append(f"ratio[{i}]={round(ratio_abs, 4)}（按目标前进 {target:g} km/h 反算）")
         if not wrote:
             raise KeyError("没有可写的传动字段")
         self.aces.put(rel, t)
-        return {"blk": rel, "wrote": wrote}
+        theory = self._trans_theory(t)
+        out = {"blk": rel, "wrote": wrote, "theory": theory}
+        # 提示：物理封顶没动 + 理论极速已超上限 → 仍然跑不到（要让 maxFwdSpeed 一起跟上）
+        try:
+            cap = W.num_plain(W.gv(t, "maxFwdSpeed"))
+            if theory.get("fwdKmh") and cap and theory["fwdKmh"] > cap:
+                out["note"] = ("理论极速 %.1f km/h 已超过物理封顶 maxFwdSpeed=%g，游戏里会被封顶卡住："
+                               "把「速度上限」一起改成 ≥ %.1f 才真能跑到"
+                               % (theory["fwdKmh"], cap, theory["fwdKmh"]))
+        except Exception:
+            pass
+        return out
 
     def _kind_air_part(self, ch):
         """飞机 DamageParts 部件级：hp / genericDamageMult / fireProtectionHp。
@@ -10190,6 +10448,55 @@ class Store:
         self.aces.put(rel, fm)
         return {"blk": rel, "wrote": n}
 
+    def _kind_unset_leaf(self, ch):
+        """删除一个标量叶子（原地 pop）。只用于「工具写进去、原厂没有」的字段。
+
+        payload: {kind:"unset_leaf", blk:"<炮文件>", path:"155mm_M107_HE/bullet/recoilMultiplier"}
+        安全约束：路径逐段存在才删；任一段不是 dict 直接报错；只删单值标量，
+        目标若是块节点或多值列表一律拒绝，避免误删整段。
+        """
+        rel, gun = self._gun(ch["blk"])
+        twins = self._twin_weapon_rels(rel)
+        segs = [s for s in str(ch.get("path") or "").replace("\\", "/").split("/") if s]
+        if not segs:
+            raise KeyError("unset_leaf 缺 path（斜杠分隔的成员内相对路径）")
+        leaf = segs[-1]
+
+        def _parent(tree):
+            node = tree
+            for s in segs[:-1]:
+                nxt = W.first(node, s)
+                if not isinstance(nxt, dict):
+                    return None
+                node = nxt
+            return node
+
+        def _unset(tree):
+            p = _parent(tree)
+            if p is None:
+                return None
+            vals = p.get(Name.of(leaf))
+            if vals is None:
+                return None
+            if not isinstance(vals, (list, tuple)):
+                vals = [vals]
+            if len(vals) > 1:
+                raise KeyError("拒绝删除多值列表（会清空整段）：" + ch["path"])
+            if vals and isinstance(vals[0], dict):
+                raise KeyError("拒绝删除块节点（只能删标量叶子）：" + ch["path"])
+            p.pop(Name.of(leaf), None)
+            return True
+
+        removed = _unset(gun)
+        self.aces.put(rel, gun)
+        tw = self._mirror_weapon_edit(twins, _unset, None, "unset_leaf")
+        out = {"blk": rel, "unset": ch["path"]}
+        if removed is None:
+            out["nochange"] = True
+        if tw:
+            out["twins"] = tw
+        return out
+
     def _kind_bullet(self, ch):
         """改一发弹的字段（装药/初速/质量/口径/Cx/破片/hitpower/德马尔系数）。
         字节等价的孪生武器文件（同名 _default 与异名同内容）一起写，否则「改了不生效」。"""
@@ -10197,8 +10504,15 @@ class Store:
         twins = self._twin_weapon_rels(rel)
         belt = self._belt(gun, ch["belt"])
         idx = int(ch["index"])
-        if idx >= len(belt["bullets"]):
-            raise KeyError("弹序号越界")
+        n_bul = len(belt["bullets"])
+        if idx < 0 or idx >= n_bul:
+            # 负数以前会被 Python 负索引静默接受（改到最后一发）→ 必须显式拒。
+            # 报错带上「哪个炮 / 哪条弹链 / 要第几发 / 实际几发」：A-10 这类反馈里只看到
+            # 「弹序号越界」根本没法定位，八成是页面里的弹链数据过期（增删弹/装机后没刷新）。
+            raise KeyError(
+                "弹序号越界：%s 弹链「%s」请求第 %d 发，但该弹链只有 %d 发弹"
+                "（界面数据可能已过期：刷新页面后重试）"
+                % (rel.split("/")[-1], ch["belt"], idx, n_bul))
         W.set_bullet(belt["bullets"][idx], fields=ch.get("fields"),
                      shatter=ch.get("shatter"), hitpower=ch.get("hitpower"),
                      kinetic=ch.get("kinetic"))
@@ -10285,8 +10599,12 @@ class Store:
             belt_id = str(ch["belt"])
             belt = self._belt(gun, belt_id)
             idx = int(ch.get("index") or 0)
-            if idx < 0 or idx >= len(belt["bullets"]):
-                raise KeyError("弹序号越界")
+            n_bul = len(belt["bullets"])
+            if idx < 0 or idx >= n_bul:
+                raise KeyError(
+                    "弹序号越界：%s 弹链「%s」请求第 %d 发，但该弹链只有 %d 发弹"
+                    "（界面数据可能已过期：刷新页面后重试）"
+                    % (rel.split("/")[-1], belt_id, idx, n_bul))
             bn = belt["bullets"][idx]
         else:
             weight = str(ch.get("weight") or "bullet").strip()
@@ -10533,39 +10851,78 @@ class Store:
         return out
 
     def _kind_belt_mag(self, ch):
-        """弹夹长度：每发 bulletCount / section 的 bulletsCartridge / 武器 bullets。孪生一起改。"""
+        """弹夹长度（机枪/机炮都走这里，但**两类炮的容量字段不是同一个**）：
+
+        * **有 bulletCount 的弹链**（机炮/火炮，如 155mm、GAU-8）：每发 `bulletCount` = 该弹位装几发，
+          弹链容量 = 各发之和 → 写 `bulletCount`。
+        * **没有 bulletCount 的弹链**（车载/航空机枪，如 7.62mm DT：子弹节点的 bulletCount 全是
+          null）：引擎读的是 **炮/section 上的 `bulletsCartridge`**（一个弹匣/一条弹链装几发）。
+          以前这里照样去写 `bulletCount`（**新建一个引擎不读的叶子**）→ 玩家把「弹巢容量」改到 300+，
+          游戏里还是原来的 63/75 发（P1，网友反馈）。
+
+        所以：**MG 型弹链把传入的 bulletCount 自动落到 bulletsCartridge**，并在返回里说明写了哪个字段
+        （`field` / `note`），前端据此提示，避免"和改总备弹量一样白改"的错觉。
+        孪生武器文件一起改。
+        """
         rel, gun = self._gun(ch["blk"])
         twins = self._twin_weapon_rels(rel)
         belt = self._belt(gun, ch["belt"])
-        wrote = []
+        bullets = belt["bullets"] or []
+        mg_style = bool(bullets) and all(W.num_plain(W.gv(b, "bulletCount")) is None for b in bullets)
+        wrote, field_written = [], None
+
+        def _write_cartridge(node, val):
+            W.set_int(node, "bulletsCartridge", int(float(val)))
+
         if ch.get("bulletCount") not in (None, ""):
-            for bn in belt["bullets"]:
-                W.set_int(bn, "bulletCount", int(float(ch["bulletCount"])))
-            wrote.append(f"bulletCount={ch['bulletCount']}×{len(belt['bullets'])}")
-        if ch.get("bulletsCartridge") not in (None, ""):
-            if belt["kind"] == "section":
-                W.set_int(belt["node"], "bulletsCartridge", int(float(ch["bulletsCartridge"])))
+            cnt = int(float(ch["bulletCount"]))
+            if mg_style:
+                # 机枪：容量在 gun（默认弹链）或 section 节点上
+                _write_cartridge(belt["node"] if belt["kind"] == "section" else gun, cnt)
+                field_written = "bulletsCartridge"
+                wrote.append("bulletsCartridge=%d（机枪：弹匣/弹链长度）" % cnt)
             else:
-                W.set_int(gun, "bulletsCartridge", int(float(ch["bulletsCartridge"])))
+                for bn in bullets:
+                    W.set_int(bn, "bulletCount", cnt)
+                field_written = "bulletCount"
+                wrote.append(f"bulletCount={ch['bulletCount']}×{len(bullets)}")
+        if ch.get("bulletsCartridge") not in (None, ""):
+            _write_cartridge(belt["node"] if belt["kind"] == "section" else gun,
+                             ch["bulletsCartridge"])
+            field_written = field_written or "bulletsCartridge"
             wrote.append(f"bulletsCartridge={ch['bulletsCartridge']}")
+        if ch.get("bullets") not in (None, "") and ch.get("unit") is None:
+            # 炮/枪顶层总备弹（不传 unit 时只改文件，不动载具携弹量）
+            W.set_int(gun, "bullets", int(float(ch["bullets"])))
+            wrote.append(f"bullets={ch['bullets']}")
         self.aces.put(rel, gun)
 
         def _mirror(t, _p):
             tb = next((b for b in W.gun_belts(t) if b["id"] == ch["belt"]), None)
             if tb is None:
                 return None
+            tbl = tb["bullets"] or []
+            tmg = bool(tbl) and all(W.num_plain(W.gv(b, "bulletCount")) is None for b in tbl)
             if ch.get("bulletCount") not in (None, ""):
-                for bn in tb["bullets"]:
-                    W.set_int(bn, "bulletCount", int(float(ch["bulletCount"])))
-            if ch.get("bulletsCartridge") not in (None, ""):
-                if tb["kind"] == "section":
-                    W.set_int(tb["node"], "bulletsCartridge", int(float(ch["bulletsCartridge"])))
+                if tmg:
+                    W.set_int(tb["node"] if tb["kind"] == "section" else t,
+                              "bulletsCartridge", int(float(ch["bulletCount"])))
                 else:
-                    W.set_int(t, "bulletsCartridge", int(float(ch["bulletsCartridge"])))
+                    for bn in tbl:
+                        W.set_int(bn, "bulletCount", int(float(ch["bulletCount"])))
+            if ch.get("bulletsCartridge") not in (None, ""):
+                W.set_int(tb["node"] if tb["kind"] == "section" else t,
+                          "bulletsCartridge", int(float(ch["bulletsCartridge"])))
+            if ch.get("bullets") not in (None, "") and ch.get("unit") is None:
+                W.set_int(t, "bullets", int(float(ch["bullets"])))
             return True
 
         tw = self._mirror_weapon_edit(twins, _mirror, None, "belt_mag")
-        out = {"blk": rel, "belt": belt["id"], "wrote": wrote}
+        out = {"blk": rel, "belt": belt["id"], "wrote": wrote,
+               "field": field_written, "mgStyle": mg_style}
+        if mg_style and field_written == "bulletsCartridge":
+            out["note"] = ("机枪没有单发 bulletCount：弹匣长度写在 bulletsCartridge 上"
+                           "（总备弹在炮顶层 bullets / 载具 commonWeapons/Weapon/bullets）")
         if tw:
             out["twins"] = tw
         return out
@@ -10848,6 +11205,46 @@ class Store:
                 "note": ("已删除配方 + 容器文件。" if mounts <= 0 else
                          "配方 + 容器文件已删，但它还挂在 %d 个挂点上——"
                          "请到「挂载」页卸掉这些挂载后再「保存并安装」。" % mounts)}
+
+    def _kind_belt_remove(self, ch):
+        """删除一条**具名 section 弹链**（炮文件顶层 key）。v3.8.2 之前只有 new_belt、没有删。
+
+        护栏（与 bullet_remove 同一套思路）：
+          * `<default>` 是顶层 `bullet` 列表的虚拟 id，删它 = 清空主弹种 → 直接拒；
+          * 原厂弹链默认不删：炮文件多车共用，删一条所有用这门炮的车都会少一条；
+            只允许删工具造的 `*_user` 名字，或显式 `allowBuiltin=true`；
+          * wpcost 里的登记**不在这里动**（删它属于「改装表」操作，走 ammo_unlock off / 移除此炮弹），
+            返回里给一句 note 提示。
+        payload: {blk, belt, allowBuiltin?(bool)}
+        """
+        rel, gun = self._gun(ch["blk"])
+        name = str(ch.get("belt") or "").strip()
+        if not name or name == "<default>":
+            raise KeyError("不能删除 <default> 弹链（它只是炮文件顶层 bullet 列表）")
+        belt = self._belt(gun, name)
+        if belt.get("kind") != "section":
+            raise KeyError("只能删除具名 section 弹链：%s" % name)
+        low = name.lower()
+        tool_made = low.endswith("_user") or "_user_" in low
+        if not tool_made and not ch.get("allowBuiltin"):
+            raise ValueError(
+                "「%s」看起来是原厂弹链，默认不允许删除（炮文件多车共用，删了所有同炮的车都会少这条）。"
+                "只删本工具建的 *_user 弹链；确实要删原厂弹链请显式传 allowBuiltin=true。" % name)
+        gun.pop(Name.of(name), None)
+        self.aces.put(rel, gun)
+
+        def _mirror(t, _p):
+            if W.first(t, name) is None:
+                return None
+            t.pop(Name.of(name), None)
+            return True
+
+        tw = self._mirror_weapon_edit(self._twin_weapon_rels(rel), _mirror, None, "belt_remove")
+        out = {"blk": rel, "belt": name, "removed": True,
+               "note": "已从炮文件删掉这条弹链；wpcost 里的登记仍在（要清掉请到弹药页用「移除此炮弹」）"}
+        if tw:
+            out["twins"] = tw
+        return out
 
     def _kind_new_belt(self, ch):
         """新建一条弹链：复制源弹链的 section，按指定顺序重建 bullet 列表。
@@ -13607,7 +14004,34 @@ class Store:
                 return {"wpcost": wkey, "key": key, "state": "already_off"}
             del m[Name.of(key)]
         self.char.put(W.WPC, wc)
+        # 关键（用户反馈「改装件列表里有、游戏里装不上/没效果」）：
+        # wpcost 条目只负责让改装件**出现在列表**里；真正让激光测距/热成像生效的是
+        # **载具 blk** 的 `modifications/<mod>` 设备块（effects: isLaser / rangefinderMounted /
+        # rangefinderDmPart / sensors / distanceError…）。以前电子模块页只写 wpcost，
+        # 设备块只有「设备块」页（_kind_devices）才写 → 两个入口做同一件事却只做了一半。
+        # 这里把电子模块页也接到设备块注入上（幂等：_inj_* 已存在就跳过）。
+        _DEVICE_ALIAS = {
+            "modern_tank_laser_rangefinder": "laser_rangefinder",
+            "night_vision_system": "thermal",
+        }
+        _dkey = _DEVICE_ALIAS.get(key)
+        _dev_added = None
+        if _dkey and ch.get("unit"):
+            try:
+                self._ensure_dev_sources()
+                _urel, _utree = self._unit_tree(ch["unit"])
+                _dev_added = DEV.apply_one(_utree, _dkey, on, ch.get("params"),
+                                           self._dev_sources, self.aces, unit=ch["unit"])
+                self.aces.put(_urel, _utree)
+            except Exception as _de:
+                note("电子模块同步设备块失败（%s → %s）：%r" % (key, _dkey, _de))
+                _dev_added = {"error": str(_de)[:200]}
         return {"wpcost": wkey, "key": key, "state": "on" if on else "off"}
+        _out_state = "on" if on else "off"
+        _res = {"wpcost": wkey, "key": key, "state": _out_state}
+        if _dev_added is not None:
+            _res["deviceBlock"] = _dev_added
+        return _res
 
     def _kind_aps(self, ch):
         """坦克主动防御系统（APS）：
@@ -14011,6 +14435,102 @@ class Store:
                 "note": "已同步后端挂载校验数据（weapon-entitlements / respawn-support-catalog）；"
                         "后端有进程内缓存，需完全退出离线端再重开才生效"}
 
+    def _custom_weapon_keys_by_unit(self):
+        """{unit: [wpcost 里 isWeaponForCustomSlot=true 的武器键]}（自制武器/挂载改造清单）。"""
+        out = {}
+        try:
+            wc = self.char.load(W.WPC)
+        except Exception:
+            return out
+        for uk in wc.keys():
+            u = W.first(wc, uk)
+            wb = W.first(u, "weapons") if isinstance(u, dict) else None
+            if not isinstance(wb, dict):
+                continue
+            ks = []
+            for k in wb.keys():
+                e = W.first(wb, k)
+                if isinstance(e, dict) and bool(W.num_plain(W.gv(e, "isWeaponForCustomSlot"))):
+                    ks.append(str(k))
+            if ks:
+                out[str(uk)] = ks
+        return out
+
+    def _units_with_custom_weapons(self):
+        """wpcost 里带 `isWeaponForCustomSlot` 条目的单位（= 自制武器/挂载改造过的车）。
+
+        这些车的自制武器必须同时出现在后端 weapon-entitlements / respawn-support-catalog 里，
+        否则**陆战（地面战）**出生会判「无效的载具挂载预设 / Unknown spawn weapon preset」；
+        空战不看这两份清单，所以表现是"空战可用、陆历不可用"。
+        """
+        out = set()
+        try:
+            wc = self.char.load(W.WPC)
+        except Exception:
+            return out
+        for uk in wc.keys():
+            u = W.first(wc, uk)
+            wb = W.first(u, "weapons") if isinstance(u, dict) else None
+            if not isinstance(wb, dict):
+                continue
+            for k in wb.keys():
+                e = W.first(wb, k)
+                if isinstance(e, dict) and bool(W.num_plain(W.gv(e, "isWeaponForCustomSlot"))):
+                    out.add(str(uk))
+                    break
+        return out
+
+    def backend_catalogs_state(self):
+        """后端挂载校验数据诊断（只读）：找「有自制武器但清单里没有」的单位。"""
+        ent_p = W.GAME / "data/weapon-entitlements.json"
+        cat_p = W.GAME / "data/respawn-support-catalog.json"
+        out = {"ok": True, "entPath": str(ent_p), "catPath": str(cat_p),
+               "exists": bool(ent_p.is_file() and cat_p.is_file()),
+               "units": [], "missing": 0, "pendingEdits": bool(self.char.edited)}
+        if not out["exists"]:
+            out["note"] = "该离线端没有这两份后端清单，无需同步"
+            return out
+        try:
+            ent = json.loads(ent_p.read_text(encoding="utf-8"))
+            cat = json.loads(cat_p.read_text(encoding="utf-8"))
+        except Exception as e:
+            out["ok"] = False
+            out["error"] = "读取后端清单失败：%s" % e
+            return out
+        ent_u = ent.get("units") or {}
+        cat_u = cat.get("units") or {}
+        custom_units = self._units_with_custom_weapons()
+        keys_by_unit = self._custom_weapon_keys_by_unit()
+        for uid in sorted(custom_units):
+            ukey = [k for k in ent_u.keys() if k.lower() == str(uid).lower()]
+            e_presets = set((ent_u[ukey[0]].get("presets") or {}).keys()) if ukey else set()
+            ckey = [k for k in cat_u.keys() if k.lower() == str(uid).lower()]
+            c_weapons = set((cat_u[ckey[0]].get("weapons") or {}).keys()) if ckey else set()
+            want = keys_by_unit.get(uid) or []
+            miss = [k for k in want if k not in c_weapons]
+            row = {"unit": uid, "customWeapons": len(want),
+                   "inEntitlements": bool(ukey), "inCatalog": bool(ckey),
+                   "missingInCatalog": len(miss), "missingSample": miss[:5]}
+            if miss or not ckey:
+                out["missing"] += 1
+            out["units"].append(row)
+        out["note"] = ("有 %d 台车带自制武器（共 %d 件）；其中 %d 台的后端 respawn 清单缺条目 → "
+                       "陆战（地面战）可能选不到/出生被判「无效挂载预设」。"
+                       "点「修复后端挂载清单」或重新装机一次即可补上"
+                       % (len(out["units"]), sum(len(v) for v in keys_by_unit.values()), out["missing"]))
+        return out
+        return out
+
+    def backend_catalogs_repair(self):
+        """修复：把「所有带自制武器的单位」重新同步进两份后端清单（需先装机落盘）。"""
+        if self.char.edited:
+            return {"ok": False, "error": "还有未安装的改动：请先点「保存并安装到游戏」，再修复后端清单"}
+        units = self._units_with_custom_weapons()
+        if not units:
+            return {"ok": True, "entitlementUnits": 0, "catalogUnits": 0,
+                    "note": "没有找到自制武器条目（无需修复）"}
+        return self._sync_backend_catalogs(units=units)
+
     def _sync_backend_catalogs(self, wpcost_tree=None, write=True, paths=None, units=None):
         """装机后同步后端两个挂载校验 JSON。paths 仅供测试；units=本次改动的载具集合。"""
         p = self._backend_sync_payload(wpcost_tree, units=units)
@@ -14066,6 +14586,11 @@ class Store:
                             if _low.startswith(_pref) and _low.endswith(".blk") \
                                     and "weaponpresets" not in _low:
                                 dirty_units.add(_low.rsplit("/", 1)[-1][:-4])
+                # 关键（陆历「自定义武器不可用」）：很久前做的自制武器，那台车这次没被改动，
+                # 但它可能**从来没进过**后端的 weapon-entitlements / respawn-support-catalog 清单
+                # → 空战能选（走机体 weapon_presets），陆战出生时被后端判「无效挂载预设」。
+                # 这些单位一并纳入本次后端同步（数量个位数~几十台）。
+                dirty_units |= self._units_with_custom_weapons()
             except Exception:
                 pre_mounts, dirty_files = None, 0
             inst = W.Installer(self.packages, tag=tag,
@@ -15527,6 +16052,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, STORE.pending())
             if p == "/api/noloadoutbr":
                 return self._send(200, {"ok": True, **STORE.noloadoutbr_state()})
+            if p == "/api/backend-catalogs":
+                try:
+                    return self._send(200, STORE.backend_catalogs_state())
+                except Exception as e:
+                    return self._send(500, {"ok": False, "error": str(e)})
             if p == "/api/aces-fix":
                 return self._send(200, {"ok": True, **STORE.aces_fix_state()})
             if p == "/api/country-changes":
@@ -16030,6 +16560,15 @@ class Handler(BaseHTTPRequestHandler):
                         gold=payload.get("gold"))
                     return self._send(200, rep)
                 return self._send(400, {"error": "unknown action"})
+            if p == "/api/backend-catalogs/repair":
+                if not STORE.ready:
+                    return self._send(503, {"ok": False, **self._not_ready_payload()})
+                if STORE.busy:
+                    return self._send(409, {"error": "任务进行中：" + STORE.busy})
+                try:
+                    return self._send(200, STORE.backend_catalogs_repair())
+                except Exception as e:
+                    return self._send(500, {"ok": False, "error": str(e)})
             if p == "/api/noloadoutbr":
                 # 便捷开关：解除「挂载超过权重」限制（写游戏 backend 补丁 + Mod/noloadoutbr + config）
                 if STORE.busy:

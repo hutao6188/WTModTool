@@ -57,6 +57,9 @@ from blk.types import (Name, Float, Int, Str, Bool, Float2, Int2, Color,
 
 __all__ = [
     "GAME", "ACES", "CHAR", "LANG", "BASE_ACES", "MANIFEST", "VERSION",
+    "ORIGINAL_ACES", "archive_version", "restore_values_from",
+    "BASELINE_ROOT", "baseline_root", "baseline_dir", "baseline_path", "baseline_has",
+    "baseline_save", "baseline_load", "baseline_list",
     "Package", "Installer", "Session", "edits_none",
     "dec", "enc", "parse_fat_blk", "flatten_tree", "roundtrip_diffs", "txt", "first", "all_of", "gv", "gvt",
     "set_float", "set_int", "set_str", "set_bool", "set_vec2",
@@ -138,9 +141,182 @@ def _base_aces():
 
 BASE_ACES = _base_aces()
 
+
+def archive_version(path):
+    """读 vromfs 头的版本字节（raw[20:24]，小端反序）→ "2.61.0.11"；读不到返回 None。"""
+    try:
+        with open(str(path), "rb") as f:
+            head = f.read(24)
+        if len(head) < 24:
+            return None
+        v = head[20:24]
+        return "%d.%d.%d.%d" % (v[3], v[2], v[1], v[0])
+    except Exception:
+        return None
+
+
+def _original_aces():
+    """「干净原版」aces：`<GAME>/work/backups/aces-original.vromfs.bin`（游戏自己留的原始归档）。
+
+    为什么不用 BASE_ACES（client-base）：装机时工具会把改动**双写**进 client-base，
+    所以那份可能已经被写成"改过的值"（DEF-102）；只有这份 original 没被工具碰过。
+
+    ⚠️ 它通常是**较早版本**（成员数比当前 client 少），只能按字段取原值，
+    不能整包替换（会丢新版本成员）→ 用 restore_values_from()。
+    """
+    for p in (GAME / "work" / "backups" / "aces-original.vromfs.bin",):
+        try:
+            if p.is_file() and p.stat().st_size > 1024:
+                return p
+        except Exception:
+            continue
+    return None
+
+
+ORIGINAL_ACES = _original_aces()
+
+# ---------------------------------------------------------------- 每车原始基线快照（task-10）
+# 为什么需要：client-base 被**设计**成「原厂 + 工具改动」（装机时双写，游戏重建资源要用它），
+# 所以它天生不能当"原版基线"（DEF-102 的根因）；aces-original 又是旧版本（2.59，少 391 成员）。
+# 于是：在**第一次编辑某载具之前**，把它当前的原版 blk 原样存一份到
+#   <GAME>/work/original-baseline/<clientVersion>/<unit>.blk
+# 这份快照只写一次（写后设只读），永不参与装机双写 → 是真正"永久记住的原数据"。
+BASELINE_ROOT = GAME / "work" / "original-baseline"
+
+
+def baseline_root():
+    """快照根目录：默认 `<GAME>/work/original-baseline`；可用环境变量 `WT_BASELINE_ROOT` 改
+    （便携安装/只读游戏目录/自动化测试时把快照放到可写位置）。"""
+    env = os.environ.get("WT_BASELINE_ROOT")
+    return Path(env) if env else BASELINE_ROOT
+
+
+def baseline_dir():
+    """当前客户端版本对应的快照目录：<root>/<2.61.0.11>/。"""
+    return baseline_root() / ("%d.%d.%d.%d" % tuple(VERSION))
+
+
+def baseline_path(unit):
+    """某载具的快照路径（unit 只用于文件名，做安全清洗）。"""
+    safe = "".join(ch if (ch.isalnum() or ch in "._-") else "_" for ch in str(unit or "unit"))
+    return baseline_dir() / (safe + ".blk")
+
+
+def baseline_has(unit):
+    p = baseline_path(unit)
+    try:
+        return p.is_file() and p.stat().st_size > 0
+    except Exception:
+        return False
+
+
+def baseline_save(unit, raw):
+    """写快照（**只写一次**；已存在则原样返回，绝不覆盖）。
+
+    先写 .tmp 再 os.replace（原子）；写完置只读，防止后续误写。
+    返回 {"ok":True,"path","size","sha256","created":bool}。
+    """
+    p = baseline_path(unit)
+    raw = bytes(raw or b"")
+    if not raw:
+        return {"ok": False, "path": str(p), "reason": "空字节，拒绝写快照"}
+    if baseline_has(unit):
+        b = p.read_bytes()
+        return {"ok": True, "path": str(p), "size": len(b),
+                "sha256": hashlib.sha256(b).hexdigest(), "created": False}
+    d = p.parent
+    d.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_bytes(raw)
+    os.replace(tmp, p)
+    try:
+        p.chmod(0o444)          # 只读：后续任何"双写/装机"都不会动它
+    except Exception:
+        pass
+    return {"ok": True, "path": str(p), "size": len(raw),
+            "sha256": hashlib.sha256(raw).hexdigest(), "created": True}
+
+
+def baseline_load(unit):
+    """读该车的原版快照；没有返回 None。"""
+    try:
+        p = baseline_path(unit)
+        if p.is_file() and p.stat().st_size > 0:
+            return p.read_bytes()
+    except Exception:
+        pass
+    return None
+
+
+def baseline_list():
+    """快照清单：[{unit, path, size, sha256}]（给报告/诊断用）。"""
+    out = []
+    try:
+        for p in sorted(baseline_dir().glob("*.blk")):
+            try:
+                b = p.read_bytes()
+                out.append({"unit": p.stem, "path": str(p), "size": len(b),
+                            "sha256": hashlib.sha256(b).hexdigest()})
+            except Exception:
+                continue
+    except Exception:
+        pass
+    return out
+
+
+def restore_values_from(cur, base, stats=None):
+    """把 base 树的字段值**逐字段**合并进 cur 树（原地），返回 {"wrote", "added"}。
+
+    * base 里有的标量叶子 → cur 同位置写成 base 的值（不同才写）；
+    * base 里有、cur 里缺的块/叶子 → deepcopy 插入（真实节点，符合「裸 {} 会被静默丢弃」的规则）；
+    * **cur 里多出来的字段一律保留** —— 这样「用较早版本的原版还原」不会把新版本新增的
+      字段/部件抹掉（整包替换就会）。类型冲突（base 标量 vs cur 块）时保守跳过。
+
+    写入方式与 set_float/set_int 一致：只动叶子/整块，不把父节点取出再赋回（血泪规则 1）。
+    """
+    st = stats if isinstance(stats, dict) else {}
+    st.setdefault("wrote", 0)
+    st.setdefault("added", 0)
+    if not isinstance(cur, dict) or not isinstance(base, dict):
+        return st
+    for k in list(base.keys()):
+        bvals = base[k]
+        blist = list(bvals) if isinstance(bvals, list) else [bvals]
+        if not blist:
+            continue
+        cvals = cur.get(k)
+        clist = list(cvals) if isinstance(cvals, list) else ([cvals] if cvals is not None else [])
+        # 类型冲突（base 是标量、cur 是块，或反之）→ 跳过，绝不把块写成标量
+        if clist and isinstance(clist[0], dict) != isinstance(blist[0], dict):
+            continue
+        if len(blist) == 1 and not isinstance(blist[0], dict):
+            if len(clist) == 1 and not isinstance(clist[0], dict):
+                if _leaf_sig(clist[0]) != _leaf_sig(blist[0]):
+                    cur[k] = [copy.deepcopy(blist[0])]
+                    st["wrote"] += 1
+            else:
+                cur[k] = [copy.deepcopy(blist[0])]
+                st["wrote"] += 1
+            continue
+        out = []
+        for i, bv in enumerate(blist):
+            if i < len(clist) and isinstance(bv, dict) and isinstance(clist[i], dict):
+                restore_values_from(clist[i], bv, st)
+                out.append(clist[i])
+            elif i < len(clist) and not isinstance(bv, dict) and not isinstance(clist[i], dict):
+                if _leaf_sig(clist[i]) != _leaf_sig(bv):
+                    st["wrote"] += 1
+                out.append(copy.deepcopy(bv))
+            else:
+                out.append(copy.deepcopy(bv))
+                st["added"] += 1
+        out.extend(clist[len(blist):])      # cur 多出来的尾部项保留（新版本/工具新增）
+        cur[k] = out
+    return st
+
 # 工具自身版本号：**必须跟发行号一致**（/api/status 的 toolVersion 直接透出它，
 # 玩家反馈问题时靠它定位构建；历史上停在 1.1.2 导致"发行 v3.1.0、接口报 1.1.2"）
-TOOL_VERSION = "3.8.2"
+TOOL_VERSION = "3.8.3"
 
 
 def work_dir(tag="tool", keep=2):
@@ -328,22 +504,39 @@ def parse_fat_blk(raw):
     return compose_partial_fat(io.BytesIO(raw[1:]))
 
 
+def _norm_leaf_num(x):
+    """数值叶子的**规范化值**（只给往返比对用）：float 先量化 float32，再把 -0.0 归一成 0.0；
+    向量类型（Float2/Int2/Float3/Float4/Float12/Color…，其 `.value` 都是 tuple）逐分量递归。
+
+    为什么要归一 -0.0：float32 存取不保证保住零的符号位——实测 `po-2.blk` 的
+    `Float2((0, 0))` 打包再读回来是 `Float2((-0, 0))`，repr 不同 → 误报「37 处内容会丢失/改变」
+    并拒绝装机（P0，v3.8.2）。归一化只抹掉「零的正负号」这种数值上完全等价的差异，
+    真正的改值/丢节点仍然会被检出。
+    """
+    if isinstance(x, float):
+        try:
+            import struct as _struct
+            x = _struct.unpack("<f", _struct.pack("<f", x))[0]
+        except Exception:
+            pass
+        return 0.0 if x == 0.0 else x          # -0.0 == 0.0 → 统一成 0.0
+    if isinstance(x, (tuple, list)):
+        return tuple(_norm_leaf_num(e) for e in x)
+    return x
+
+
 def _leaf_sig(v):
-    """标量的稳定签名（类型 + 值），用于逐路径比对。
+    """标量/向量的稳定签名（类型 + 值），用于逐路径比对。
 
     blk 的 Float 是 32 位：内存里可能存着双精度（UI 输入 564.971751），打包后量化为
     float32（564.9717407226562）。直接 repr 比对会误报「序列化往返校验失败：内容会丢失」，
-    所以浮点先量化到 float32 再比（真正丢节点/改值的差异仍会被检出）。
+    所以数值先走 `_norm_leaf_num()`（float32 量化 + -0.0 归一 + 向量逐分量），
+    真正丢节点/改值的差异仍会被检出。
     """
     val = getattr(v, "value", v)
     if isinstance(val, (bytes, bytearray)):
         val = bytes(val)
-    if isinstance(val, float):
-        try:
-            import struct as _struct
-            val = _struct.unpack("<f", _struct.pack("<f", val))[0]
-        except Exception:
-            pass
+    val = _norm_leaf_num(val)
     try:
         tname = type(v).__name__
     except Exception:
@@ -1531,11 +1724,14 @@ class Installer:
             if not out.is_file():
                 raise RuntimeError(f"打包结果不存在：{out}")
             sha[pkg.key] = hashlib.sha256(out.read_bytes()).hexdigest()
-        # client-base 是「原厂 + 工具改动」的洁净基准包，**不能**把 client aces 里由 Mod 系统
-        # 运行时生成的覆盖成员（gamedata/.../mod_*、selftest_*）一起写进去：
-        #   * 离线端每次启动用 pinned base + Mod/ 覆盖重建 client aces，
-        #     基准包里带着副本 → 副本被当原厂内容反复带回，还能进玩家的载具/武器列表；
-        #   * 玩家的「恢复原版」也就永远回不到干净状态。
+        # client-base 的**真实语义**（task-10 查清）：它是「原厂 + 工具改动」的资源包，
+        # 装机时必须双写——游戏每次启动用 pinned base + Mod/ 覆盖重建 client aces，
+        # 基准包里**必须带着工具改动**，否则玩家的数值改动会在重建时被还原掉。
+        # ⚠️ 因此 client-base **天然不是"原版基线"**（DEF-102 根因）：任何一次装机都会把
+        #    编辑值写进去。真正的"原版"靠：① 每车快照 work/original-baseline/<ver>/<unit>.blk
+        #    ② work/backups/aces-original.vromfs.bin（旧版本，按字段合并）。
+        # 这里只剔除**Mod 运行时覆盖成员**（gamedata/.../mod_*、selftest_*）：
+        #   * 否则副本被当原厂内容反复带回，还能进玩家的载具/武器列表；
         base_out, base_sha, base_dropped = None, None, []
         if "aces" in sha:
             out = Path(built["aces"])
@@ -1545,7 +1741,9 @@ class Installer:
             except Exception as e:
                 raise RuntimeError(
                     f"生成 client-base 洁净包失败（装机已中止，客户端未改动）：{e!r}") from e
-            self.report["baseClean"] = {"dropped": len(base_dropped), "sha256": base_sha}
+            self.report["baseClean"] = {"dropped": len(base_dropped), "sha256": base_sha,
+                                        "note": "client-base = 原厂 + 工具改动（游戏重建要用），"
+                                                "不是原版基线；原版基线见 work/original-baseline"}
         m = _manifest()
         if "aces" in sha:
             # aces 双写 client/ 与 data/client-base/，两个文件内容不同，必须分别写各自的哈希：
