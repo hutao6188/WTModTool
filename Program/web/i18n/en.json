@@ -3780,5 +3780,12 @@
 "ui.text.10625": "No uninstalled changes",
 "ui.text.10626": "laser designator",
 "ui.text.10627": "radar",
-"ui.text.10628": "IR/thermal"
+"ui.text.10628": "IR/thermal",
+"ui.text.10630": "Internal components · hp / equivalent (engine / spars / control cables / oil & water / gear)",
+"ui.text.10631": "Every DamageParts component of this aircraft (engine, spars, control surfaces/cables, oil & water, gear) is listed here: hp / damage multiplier / fire-protection HP are editable (this aircraft's blk only). \"Equivalent\" lives in the shared material library (armorclasses.blk) and is per-material/global — shown read-only here; edit it in the \"Armor\" card below (affects every aircraft using that material).",
+"ui.text.10632": "Filter components: engine / spar / control / oil / gear …",
+"ui.text.10636": "thickness {t1}",
+"ui.text.10637": "equiv. protection {t1}",
+"ui.text.10638": "quality {t1}",
+"ui.text.10639": "Equivalent/protection comes from this group's material (armorclasses.blk, global) — edit it in the Armor card."
 }

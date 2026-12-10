@@ -10810,7 +10810,7 @@ function airGroupsHtml(groups){
         <td><input data-ap="${esc(g.group)}|${esc(p.name)}" data-af="fireProtectionHp" value="${num(p.fireProtectionHp)}" data-orig="${num(p.fireProtectionHp)}"></td>
       </tr>`).join('');
     return `<div class="agrp"><div class="agrp-head">${mh}<span class="sp"></span><span class="hint">${g.parts.length} 部件</span></div>
-      <table><thead><tr><th>部件</th><th>部位</th>${HAS_PART3D?`<th title="该部件在飞机上的位置（按部件名推断）">位置</th><th title="3D 里有没有这个部件的独立网格">3D</th>`:''}<th>hp</th><th>伤害倍率</th><th>防火HP</th></tr></thead>
+      <table><thead><tr><th>部件</th><th>部位</th>${HAS_PART3D?`<th title="该部件在飞机上的位置（按部件名推断）">位置</th><th title="3D 里有没有这个部件的独立网格">3D</th>`:''}<th>hp</th><th>伤害倍率</th><th>防火HP</th><th title="${esc(I18N.t('ui.text.10639'))}">等效（材质级·全局）</th></tr></thead>
       <tbody>${rows}</tbody></table></div>`;
   }).join('');
 }
@@ -10893,14 +10893,26 @@ function skinMatHtml(d){
   }).join('');
   return (bases||comps)?`${bases}${comps}`:'<div class="hint">该机无蒙皮材质</div>';
 }
+function matEqText(mat){
+  // 等效/防护只在**材质级**存在（armorclasses.blk，全局）；部件节点本身没有等效字段。
+  if(!mat) return '';
+  if(mat.kind==='composite') return Object.entries(mat.mix||{}).map(([k,v])=>k+' '+v).join(' + ');
+  const bits=[];
+  if(mat.armorThickness!=null) bits.push(I18N.t('ui.text.10636',{t1:num(mat.armorThickness)}));
+  if(mat.armorThrough!=null) bits.push(I18N.t('ui.text.10637',{t1:num(mat.armorThrough)}));
+  if(mat.armorQuality!=null) bits.push(I18N.t('ui.text.10638',{t1:num(mat.armorQuality)}));
+  return bits.join(' · ');
+}
 function airSkinPartsHtml(groups){
   return groups.map(g=>{
+    const eq=matEqText(g.material);
     const rows=g.parts.map(p=>`
       <tr><td class="pname">${esc(p.name)}</td><td>${esc(p.cn||airCn(p.name))}</td>
         ${HAS_PART3D?`<td class="hint">${esc(p.where||'—')}</td><td>${part3dTag(p)}</td>`:''}
         <td><input data-ap="${esc(g.group)}|${esc(p.name)}" data-af="hp" value="${num(p.hp)}" data-orig="${num(p.hp)}"></td>
         <td><input data-ap="${esc(g.group)}|${esc(p.name)}" data-af="genericDamageMult" value="${num(p.genericDamageMult)}" data-orig="${num(p.genericDamageMult)}"></td>
         <td><input data-ap="${esc(g.group)}|${esc(p.name)}" data-af="fireProtectionHp" value="${num(p.fireProtectionHp)}" data-orig="${num(p.fireProtectionHp)}"></td>
+        <td class="hint" title="${esc(I18N.t('ui.text.10639'))}">${esc(eq||'—')}</td>
       </tr>`).join('');
     return `<div class="agrp"><div class="agrp-head"><span class="tag">${esc(g.group)}</span><span class="sp"></span><span class="hint">${g.parts.length} 部件</span></div>
       <table><thead><tr><th>部件</th><th>部位</th>${HAS_PART3D?`<th title="该部件在飞机上的位置（按部件名推断）">位置</th><th title="3D 里有没有这个部件的独立网格">3D</th>`:''}<th>hp</th><th>伤害倍率</th><th>防火HP</th></tr></thead><tbody>${rows}</tbody></table></div>`;
@@ -10943,6 +10955,11 @@ function renderAirArmor(){
   // 问题 8：服务端给了部件的 in3d/where 才显示「位置 / 3D」两列
   HAS_PART3D=(d.armor.groups||[]).some(g=>(g.parts||[]).some(p=>p && ('in3d' in p)));
   $('#tabbox').innerHTML=airHeadHtml(d)+AIR_ARMOR_NOTE+`
+  <div class="card"><h3>${esc(I18N.t('ui.text.10630'))}</h3>
+    <div class="alert info">${esc(I18N.t('ui.text.10631'))}</div>
+    <input id="airPartQ" placeholder="${esc(I18N.t('ui.text.10632'))}" style="width:100%;margin:0 0 8px">
+    <div id="airPartAll">${airSkinPartsHtml(d.armor.groups||[])}</div>
+  </div>
   <div class="card"><h3>装甲区 · DamageParts（防护材质）</h3>
     ${armG.length?airGroupsHtml(armG):'<div class="hint">该机 DamageParts 没有 armor/steel/glass 防护材质组（纯蒙皮机）。</div>'}
   </div>
@@ -10956,6 +10973,20 @@ function renderAirArmor(){
     </details>
   </div>`;
   bindAirInputs();
+  const pq=$('#airPartQ');
+  if(pq){
+    pq.oninput=()=>{
+      const q=String(pq.value||'').trim().toLowerCase();
+      $$('#airPartAll tr').forEach(tr=>{
+        if(!q){ tr.style.display=''; return; }
+        tr.style.display = tr.textContent.toLowerCase().includes(q) ? '' : 'none';
+      });
+      $$('#airPartAll .agrp').forEach(box=>{
+        const any=[...box.querySelectorAll('tr')].some(tr=>tr.style.display!=='none');
+        box.style.display=any?'':'none';
+      });
+    };
+  }
 }
 function _hpDelBtn(it, h){
   const slot = h.kind==='slot' ? h.index : (h.name||'');
