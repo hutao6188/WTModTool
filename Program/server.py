@@ -7365,7 +7365,7 @@ class Store:
     AMMO_SUB_ICON = {
         "ap": "ap_tank", "aphe": "aphe_tank", "aphebc": "aphebc_tank",
         "apc": "apc_tank", "apcbc": "apcbc_tank", "apbc": "apbc_tank",
-        "apcr": "apcr_tank", "apds": "apds_tank", "apfsds": "apdsfs_tank",
+        "apcr": "apcr_tank", "apds": "apds_tank", "apds_fs": "apdsfs_tank", "apfsds": "apdsfs_tank",
         "he": "he_frag_tank", "heat": "heat_tank", "hesh": "hesh_tank",
         "sap": "sap_tank", "saphe": "sap_tank", "sapbc": "sapbc_tank",
         "practice": "practice_tank", "smoke": "smoke_tank", "rocket": "rocket_tank",
