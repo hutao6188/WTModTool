@@ -3747,5 +3747,11 @@
 "ui.text.10038": "This offline build has no backend loadout lists (nothing to repair)",
 "ui.text.10039": "Repairing…",
 "ui.text.10040": "Repaired: entitlements updated for {t1} vehicle(s) / respawn list for {t2}",
-"ui.text.10041": "Repair failed"
+"ui.text.10041": "Repair failed",
+"ui.text.10042": "Display name (shown in game, optional)",
+"ui.text.10043": "e.g. My nuke",
+"ui.text.10044": "Free text; empty = show the file name (internal id unchanged)",
+"ui.text.10045": "Display only — the file name / internal id above stays unchanged.",
+"ui.text.10046": "The display name is only for this tool and the in-game UI (any language, spaces allowed); it never changes the file name. Empty = show the file name. On creation it is registered in lang/units_weaponry.csv under weapons/<id>.",
+"ui.text.10047": "Display name registered: {t1} (install required for in-game effect)"
 }

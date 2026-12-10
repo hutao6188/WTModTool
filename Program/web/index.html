@@ -3132,7 +3132,8 @@ function addVariantDialog(parent){
     if(j.ok){
       const r=j.results[0];
       if(r.ok){
-        appliedChanges++; updateDirtyBadge();
+        appliedChanges++;
+    if(r.displayName) toast(I18N.t('ui.text.10047',{t1:esc(r.displayName)}),6000); updateDirtyBadge();
         closeDlg();
         toast('已创建子弹药 '+esc(r.newId||'')+'（'+esc(r.newRel||'')+'）',6000);
         AMMO_CAT=null; renderAmmoCatalog();
@@ -8080,6 +8081,9 @@ async function customWeaponDialog(){
         <input id="cw_id" placeholder="例如 de_sc250_nuke_user"
                title="会自动转小写；同目录不能重名。游戏内名字还需要 lang 键 weapons/<id>">
         <span class="hint">会成为文件名和 wpcost 键；起好名字后建议登记语言键，否则游戏里显示空名。</span></div>
+      <div><label title="显示名只用于工具与游戏内显示（可中文、可空格），不会改文件名；留空 = 显示文件名。生成时会登记进语言表 lang/units_weaponry.csv 的 weapons/&lt;id&gt;。">显示名（游戏内显示，可留空）</label>
+        <input id="cw_name" placeholder="例如 我的核弹" title="可中文；留空则显示文件名（内部 id 不变）">
+        <span class="hint">只影响显示，文件名/内部 id 仍是上面那个。</span></div>
       <div><label>模式</label><span style="display:flex;gap:12px">
         <label class="rwr-switch"><input type="radio" name="cw_mode" value="conv" checked> 常规武器</label>
         <label class="rwr-switch"><input type="radio" name="cw_mode" value="nuke"> 原子弹</label></span></div>
@@ -8166,6 +8170,13 @@ async function customWeaponDialog(){
           const mode=(document.querySelector('input[name="cw_mode"]:checked')||{}).value;
           idEl.value=stem+(mode==='nuke'?'_nuke_user':'_user');
         }
+        // 显示名：默认用母体的可读名（玩家可改/清空；清空 = 游戏里显示文件名）
+        const nameEl=$('#cw_name');
+        if(nameEl && !nameEl.value.trim()){
+          const pn=wname(selParent.blk, prettyStem(String(selParent.blk).split('/').pop().replace(/\.blk$/i,'')));
+          const md=(document.querySelector('input[name="cw_mode"]:checked')||{}).value;
+          nameEl.value=pn+(md==='nuke'?'（自制核弹）':'（自制）');
+        }
       }
       // 选好母体 → 自动折叠抽屉、窗口还原
       $('#cw_pdrawer').style.display='none';
@@ -8238,7 +8249,9 @@ async function customWeaponDialog(){
     });
     if(($('#cw_icon').value||'').trim()) fields.iconType=$('#cw_icon').value.trim();
     // 挂架母体：把「引用哪枚弹 / 一次挂几发」一起传下去（后端复制整个 container，保留 container 语义）
+    const _dispName=($('#cw_name')&&$('#cw_name').value||'').trim();
     const _payload={kind:'custom_weapon',unit:curUnit,blk:selParent.blk,newId:id,mode,fields};
+    if(_dispName) _payload.label=_dispName;      // 显示名（文件名/id 不变）
     if(isC){ _payload.refBlk=selParent.refBlk||''; _payload.bullets=selParent.bullets; }
     const j=await post('/api/save',{changes:[_payload]});
     const r=(j.results||[])[0]||{};

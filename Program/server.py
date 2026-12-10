@@ -5626,6 +5626,7 @@ class Store:
                     continue
                 self._apply_one("custom_weapon", {"blk": r.get("parent"), "newId": r.get("id"),
                                                   "mode": r.get("mode") or "conv",
+                                                  "label": r.get("label") or "",
                                                   "fields": r.get("fields") or {},
                                                   # 挂架容器配方（老配方没有这三个键 → 空值 = 沿用母体）
                                                   "isContainer": bool(r.get("isContainer")),
@@ -11100,6 +11101,7 @@ class Store:
         try:
             self._mark_custom_weapon(new_rel, {"rel": new_rel, "id": new_id,
                                                "parent": src_rel, "mode": mode,
+                                               "label": str(ch.get("label") or ch.get("displayName") or "").strip()[:60],
                                                "fields": fields,
                                                # 挂架配方：重启后要能原样重建（复制谁 + 引用哪枚弹 + 几发）
                                                "isContainer": bool(is_container),
@@ -11146,12 +11148,48 @@ class Store:
                             self.char.put(W.WPC, wc)
         except Exception as _e:
             note("自制武器登记 wpcost 失败（不影响生成）：%r" % (_e,))
+        # ---- 显示名（用户要求：文件名/内部 id 与「游戏内显示名」分离）----
+        # 以前游戏里显示的是 lang 里 `weapons/<wpcost键>` 的名字，自制武器没登记 → 只能看到
+        # 一串文件名/空名。这里把玩家填的「显示名」登记进 lang/units_weaponry.csv（复制母体同类
+        # 条目的列结构再改 ID+译文，即 W.lang_add_key 的既有做法，lang 哈希随装机一起更新）。
+        # **文件名 / id 完全不变**（挂载、配方、wpcost 引用都靠它）。
+        _disp = str(ch.get("label") or ch.get("displayName") or "").strip()[:60]
+        _lang_info = None
+        if _disp:
+            try:
+                _src_lang_id = _ammo_key_from_blk(src_rel) or ""
+                _new_lang_id = _ammo_key_from_blk(new_rel) or new_id
+                # 优先用**母体自己的 lang 行**当模板（这样「描述/短名」等列从母体继承，语义正确）；
+                # 母体键可能写成 wpcost 键（bombguns_xxx）或裸文件名（xxx）两种形态，逐个试，
+                # 命中再写（避免 lang_add_key 的 fallback 借到不相干条目、写出牛头不对马嘴的描述）。
+                _stem = src_rel.rsplit("/", 1)[-1][:-4]
+                _cand = [c for c in (_src_lang_id, _stem) if c]
+                _tpl_src = None
+                for _c in _cand:
+                    try:
+                        for _rel, _pat in W.LANG_PATTERNS:
+                            _rows, _bom = W.lang_rows(self.lang, _rel)
+                            _k = _pat.format(id=_c)
+                            if W.lang_find(_rows, _k) >= 0 or W.lang_find(_rows, _k + "/short") >= 0:
+                                _tpl_src = _c
+                                break
+                    except Exception:
+                        pass
+                    if _tpl_src:
+                        break
+                _lang_info = W.lang_add_key(
+                    self.lang, _tpl_src or _src_lang_id or _new_lang_id, _new_lang_id,
+                    label_cn=_disp, prefer="weaponry")
+            except Exception as _le:
+                note("自制武器登记显示名失败（不影响生成）：%r" % (_le,))
         _mounted = 0
         try:
             _mounted = int(self._mod_weapon_mounts().get(new_rel.lower(), 0) or 0)
         except Exception:
             _mounted = 0
         return {"newRel": new_rel, "newId": new_id, "mode": mode,
+                "displayName": _disp or None,
+                "lang": _lang_info,
                 "parent": src_rel,
                 "iconType": W.gvt(node, "iconType"),
                 "hasPressure": isinstance(W.first(node, "pressureDamage"), dict),
