@@ -10502,6 +10502,66 @@ class Store:
                             "kMass": round(k_mass, 4)}}
 
     # ---------------- 改装件 → 后端两套账本（P0）
+    def _canon_unit(self, unit):
+        """把 unit id 规范成游戏原目录里的大小写（混合大小写），避免造出重复 key。"""
+        u = str(unit or "")
+        try:
+            for it in (self.units or []):
+                try:
+                    if str(it.get("id", "")).lower() == u.lower():
+                        return str(it["id"])
+                except Exception:
+                    continue
+        except Exception:
+            pass
+        return u
+
+    @staticmethod
+    def _ci_key(d, name):
+        """在 dict 里按大小写不敏感找已有 key（返回原始大小写的 key），没有返回 None。"""
+        if not isinstance(d, dict) or not name:
+            return None
+        low = str(name).lower()
+        for k in d.keys():
+            if str(k).lower() == low:
+                return str(k)
+        return None
+
+    @staticmethod
+    def _ci_merge(d, keep):
+        """把 d 里与 keep 仅大小写不同的重复 key 合并进 keep（保留 keep 原始大小写）。
+
+        * 值都是 dict（catalog units / profile modifications）→ 浅合并子 dict；
+          modules/owned/enabled 列表做并集，research 取较大值。
+        返回被删掉的重复 key 列表。
+        """
+        if not isinstance(d, dict) or not keep:
+            return []
+        low = str(keep).lower()
+        dups = [str(k) for k in d.keys() if str(k).lower() == low and str(k) != keep]
+        if not dups:
+            return []
+        target = dict(d.get(keep) or {}) if not isinstance(d.get(keep), dict) else d[keep]
+        d[keep] = target
+        for dup in dups:
+            src = d.get(dup)
+            del d[dup]
+            if not isinstance(src, dict):
+                continue
+            for k2, v2 in src.items():
+                kk = str(k2)
+                cur = target.get(kk)
+                if cur is None:
+                    target[kk] = v2
+                elif isinstance(cur, dict) and isinstance(v2, dict):
+                    for k3, v3 in v2.items():
+                        if str(k3) not in cur:
+                            cur[k3] = v3
+                elif isinstance(cur, list) and isinstance(v2, list):
+                    for item in v2:
+                        if item not in cur:
+                            cur.append(item)
+        return dups
     def _tool_data_dir(self):
         """后端数据目录（默认 <game>/data；可用环境变量 WT_DATA_DIR 覆盖，便于测试/多客户端）。"""
         import os as _os
@@ -10580,7 +10640,7 @@ class Store:
         units = [unit] if unit else []
         if not units:
             return {"error": "需要 unit 参数"}
-        u = units[0]
+        u = self._canon_unit(units[0])
         try:
             cat = json.loads((self._tool_data_dir() / "modification-catalog.json").read_text(
                 encoding="utf-8-sig"))
@@ -10590,6 +10650,7 @@ class Store:
         mods = self._tool_mods_of_unit(u)
         missing = [m for m in mods if m not in node]
         prof = {}
+        prof_root = {}
         save_dir = self._game_save_dir()
         if save_dir is not None and (save_dir / "profile.sqlite3").is_file():
             try:
@@ -10599,12 +10660,34 @@ class Store:
                     row = conn.execute("SELECT value FROM profile WHERE id=1").fetchone()
                     if row:
                         p = json.loads(row[0])
+                        prof_root = p
                         prof = (p.get("modifications") or {}).get(u) or {}
                 finally:
                     conn.close()
             except Exception as e:
                 prof = {"error": repr(e)}
+        # 大小写重复检测（登录失败/修复无效的根源）
+        _dup_units = []
+        try:
+            _ut = cat.get("units") or {}
+            _seen = {}
+            for k in _ut.keys():
+                _seen.setdefault(str(k).lower(), []).append(str(k))
+            _dup_units = [v for v in _seen.values() if len(v) > 1]
+        except Exception:
+            _dup_units = []
+        _dup_prof_units = []
+        try:
+            _mp = (prof_root.get("modifications") or {})
+            _seen2 = {}
+            for k in _mp.keys():
+                _seen2.setdefault(str(k).lower(), []).append(str(k))
+            _dup_prof_units = [v for v in _seen2.values() if len(v) > 1]
+        except Exception:
+            _dup_prof_units = []
         return {"unit": u, "mods": mods, "catalog": sorted(node.keys()),
+                "duplicateCatalogKeys": _dup_units,
+                "duplicateProfileKeys": _dup_prof_units,
                 "missingInCatalog": missing,
                 "profile": {"owned": prof.get("owned") or [], "enabled": prof.get("enabled") or [],
                             "research": prof.get("research") or {}},
@@ -10661,8 +10744,10 @@ class Store:
 
         added, prof_added = {}, {}
         _alias_all = {}
+        _cat_changed = False
         try:
             for u in units:
+                u = self._canon_unit(u)
                 mods = self._tool_mods_of_unit(u)
                 if not mods:
                     continue
@@ -10672,13 +10757,13 @@ class Store:
                     _rel2, _t2 = self._unit_tree(u)
                     _um2 = W.first(_t2, "modifications")
                     if isinstance(_um2, dict):
-                        _unit_mods = {str(k) for k in _um2.keys()}
+                        _unit_mods = {str(k).lower() for k in _um2.keys()}
                 except Exception:
                     _unit_mods = set()
                 _migrated = []
                 for _old in list(mods):
                     _new = _LEGACY_MOD_ALIASES.get(_old)
-                    if _new and _old not in _unit_mods and _new in _unit_mods:
+                    if _new and str(_old).lower() not in _unit_mods and str(_new).lower() in _unit_mods:
                         mods = [m for m in mods if m != _old]
                         if _new not in mods:
                             mods.append(_new)
@@ -10696,7 +10781,15 @@ class Store:
                     except Exception:
                         pass
                     out_migrated = _migrated
-                node = cat.setdefault("units", {}).setdefault(u, {}).setdefault("modules", {})
+                _units_cat = cat.setdefault("units", {})
+                _ukeep = self._ci_key(_units_cat, u) or u
+                _dup_cat = self._ci_merge(_units_cat, _ukeep)
+                if _dup_cat:
+                    _cat_changed = True
+                    _alias_all.setdefault(u, [])
+                    _alias_all[u].append({"mergedCatalogKeys": _dup_cat, "kept": _ukeep})
+                node = _units_cat.setdefault(_ukeep, {}).setdefault("modules", {})
+                _node_low = {str(k).lower() for k in node.keys()}
                 wm = {}
                 try:
                     wm = W.first(W.first(wc, self.wpcost_key(u)), "modifications") or {}
@@ -10704,7 +10797,7 @@ class Store:
                     wm = {}
                 for mod in mods:
                     # ① catalog 缺就补（后端 available() 靠它判"能不能装"）
-                    if mod not in node:
+                    if str(mod).lower() not in _node_low:
                         d = W.first(mk_blk, mod) if isinstance(mk_blk, dict) else None
                         w = W.first(wm, mod) if isinstance(wm, dict) else None
                         cls = W.gvt(d, "modClass") if isinstance(d, dict) else ""
@@ -10715,12 +10808,18 @@ class Store:
                                  "repairCostCoef": float(self._mod_num(w, "repairCostCoef", 0.05) or 0.05),
                                  "reqExp": 0, "value": 0, "costGold": 0, "openCostGold": 0}
                         node[mod] = entry
+                        _node_low.add(str(mod).lower())
                         added.setdefault(u, []).append(mod)
                     # ② 存档：无论 catalog 是否已有，都确保"已研究/已拥有/已启用"
                     if prof is not None:
-                        st = (prof.setdefault("modifications", {})
-                                  .setdefault(u, {"owned": [], "enabled": [], "research": {},
-                                                  "target": "", "excess": 0}))
+                        _mods_root = prof.setdefault("modifications", {})
+                        _pkeep = self._ci_key(_mods_root, u) or u
+                        _dup_prof = self._ci_merge(_mods_root, _pkeep)
+                        if _dup_prof:
+                            _alias_all.setdefault(u, [])
+                            _alias_all[u].append({"mergedProfileKeys": _dup_prof, "kept": _pkeep})
+                        st = _mods_root.setdefault(_pkeep, {"owned": [], "enabled": [], "research": {},
+                                                            "target": "", "excess": 0})
                         for k in ("owned", "enabled"):
                             lst = st.setdefault(k, [])
                             if mod not in lst:
@@ -10736,7 +10835,7 @@ class Store:
             out["aliasesMigrated"] = _alias_all
         except Exception:
             pass
-        if any(added.values()):
+        if any(added.values()) or _cat_changed:
             try:
                 tmp = cat_path.with_suffix(".tmp")
                 tmp.write_text(json.dumps(cat, ensure_ascii=False, indent=2), encoding="utf-8")
