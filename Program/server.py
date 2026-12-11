@@ -9587,6 +9587,7 @@ class Store:
         "air_autotune": "_kind_air_autotune",
         "air_tw": "_kind_air_tw",
         "engine": "_kind_engine",
+        "bulk_power": "_kind_bulk_power",
         "turret": "_kind_turret",
         "vehicle_bullets": "_kind_vehicle_bullets",
         "optics": "_kind_optics",
@@ -10415,6 +10416,103 @@ class Store:
                             "powerAfter": round(power0 * k_thrust, 1),
                             "kThrust": round(k_thrust, 4),
                             "kMass": round(k_mass, 4)}}
+
+    def _bulk_power_targets(self, scope):
+        """批量马力目标：tank = VehiclePhys/engine/horsePowers；air = fm/Engine*/Main/Power。
+        只收本工具确认识别的位置，其它 blk 一概不碰。"""
+        out = []
+        for rel in self.aces.paths():
+            low = str(rel).lower()
+            if low.endswith(".blk") and "/weaponpresets/" not in low:
+                if (scope in ("all", "tank")) and low.startswith("gamedata/units/tankmodels/"):
+                    out.append(("tank", rel))
+                elif (scope in ("all", "air")) and low.startswith("gamedata/flightmodels/fm/"):
+                    out.append(("air", rel))
+        out.sort(key=lambda x: x[1].lower())
+        return out
+
+    def _kind_bulk_power(self, ch):
+        """一键批量改马力（分批）：mode=abs（改成 X）| mul（×N），scope=all|tank|air。
+
+        分批：offset/limit（默认每批 300 台），前端循环直到 remaining==0。
+        只写「本工具认识的字段」，读不到字段的载具计入 skipped（不会误伤）。
+        * 坦克：`VehiclePhys/engine/horsePowers`（float）
+        * 飞机：`EngineTypeN`/`EngineN` 的 `Main/Power`（螺旋桨/涡桨；喷气机的推力网格暂不支持）
+        """
+        mode = str(ch.get("mode") or "mul").lower()
+        if mode not in ("abs", "mul"):
+            raise KeyError("mode 只能是 abs 或 mul")
+        try:
+            val = float(str(ch.get("value")))
+        except Exception:
+            raise KeyError("value 不是数字")
+        if mode == "abs" and not (1 <= val <= 100000):
+            raise KeyError("绝对值需在 1~100000")
+        if mode == "mul" and not (0.05 <= val <= 100):
+            raise KeyError("倍数需在 0.05~100")
+        scope = str(ch.get("scope") or "all").lower()
+        if scope not in ("all", "tank", "air"):
+            raise KeyError("scope 只能是 all/tank/air")
+        try:
+            offset = max(0, int(ch.get("offset") or 0))
+            limit = max(1, min(1000, int(ch.get("limit") or 300)))
+        except Exception:
+            raise KeyError("offset/limit 不是整数")
+        targets = self._bulk_power_targets(scope)
+        batch = targets[offset:offset + limit]
+        changed, skipped = [], 0
+        for kind, rel in batch:
+            try:
+                t = self.aces.load(rel)
+            except Exception:
+                skipped += 1
+                continue
+            wrote = []
+            if kind == "tank":
+                eng = W.first(W.first(t, "VehiclePhys"), "engine")
+                if not isinstance(eng, dict):
+                    skipped += 1
+                    continue
+                old = W.num_plain(W.gv(eng, "horsePowers"))
+                if old is None:
+                    skipped += 1
+                    continue
+                new = val if mode == "abs" else float(old) * val
+                if not (1 <= new <= 100000):
+                    skipped += 1
+                    continue
+                W.set_float(eng, "horsePowers", round(new, 1))
+                wrote.append("horsePowers")
+            else:
+                for k in list(t.keys()):
+                    ks = str(getattr(k, "value", k))
+                    if not (ks.startswith("EngineType") or ks.startswith("Engine")):
+                        continue
+                    node = self._unwrap_blk(W.first(t, k))
+                    if not isinstance(node, dict):
+                        continue
+                    m = self._unwrap_blk(W.first(node, "Main"))
+                    if not isinstance(m, dict):
+                        continue
+                    pw = W.num_plain(W.gv(m, "Power"))
+                    if pw is None:
+                        continue
+                    new = val if mode == "abs" else float(pw) * val
+                    if not (1 <= new <= 50000):
+                        continue
+                    W.set_float(m, "Power", round(new, 1))
+                    wrote.append(ks + "/Power")
+            if wrote:
+                self.aces.put(rel, t)
+                changed.append({"blk": rel, "kind": kind, "fields": wrote})
+            else:
+                skipped += 1
+        done = offset + len(batch)
+        return {"ok": True, "mode": mode, "value": val, "scope": scope,
+                "total": len(targets), "offset": offset, "limit": limit,
+                "done": done, "remaining": max(0, len(targets) - done),
+                "changed": len(changed), "skipped": skipped,
+                "samples": [c["blk"].rsplit("/", 1)[-1] for c in changed[:6]]}
 
     def _kind_engine(self, ch):
         rel, t = self._unit_tree(ch["unit"])

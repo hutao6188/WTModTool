@@ -1516,6 +1516,7 @@ window.__WTV='v3.8.6';
             title="改了几个字段就算几项（已进内存、尚未安装的也计入；点开：预览本次所有改动 / 单条撤销）">已改 0 项</span>
     </div>
     <div class="hdr-grp">
+      <button id="btnBulk" class="ghost" title="${esc(I18N.t('ui.text.10760'))}">${esc(I18N.t('ui.text.10761'))}</button>
       <button id="btnInstall" class="primary" disabled>保存并安装到游戏</button>
       <button id="btnLaunchGame" class="ghost" title="一键启动游戏（已在运行则把窗口切到前台；aces 不可读会先尝试修权限）">启动游戏</button>
       <button id="btnFixAcl" class="ghost" title="修复 aces/char/lang 文件权限，并尝试重开归档（装机后界面一直显示旧值 / 服务未就绪时用）">修复权限</button>
@@ -13432,6 +13433,67 @@ function collectChanges(){
 }
 
 /* 一键保存：收集当前页改动 → 应用 + 安装 合一（/api/save 带 install:true） */
+/* 批量修改（全员）：目前支持「发动机马力」——坦克 VehiclePhys/engine/horsePowers、
+   飞机 EngineN/Main/Power；绝对值或倍数；分批（每批 300 台）循环直到改完。
+   改动只进内存，最后仍需点「保存并安装到游戏」落盘。 */
+async function bulkEditDialog(){
+  $('#dlg').innerHTML=`<h3>${esc(I18N.t('ui.text.10761'))}</h3>
+    <div class="alert info">${esc(I18N.t('ui.text.10762'))}</div>
+    <div class="kv">
+      <div style="grid-column:1/-1"><label>${esc(I18N.t('ui.text.10763'))}</label>
+        <select id="bk_field" style="width:100%">
+          <option value="power">${esc(I18N.t('ui.text.10764'))}</option>
+        </select></div>
+      <div style="grid-column:1/-1"><label>${esc(I18N.t('ui.text.10765'))}</label>
+        <select id="bk_mode" style="width:100%">
+          <option value="mul">${esc(I18N.t('ui.text.10766'))}</option>
+          <option value="abs">${esc(I18N.t('ui.text.10767'))}</option>
+        </select></div>
+      <div><label>${esc(I18N.t('ui.text.10768'))}</label>
+        <input id="bk_value" value="2" style="width:100%"></div>
+      <div><label>${esc(I18N.t('ui.text.10769'))}</label>
+        <select id="bk_scope" style="width:100%">
+          <option value="all">${esc(I18N.t('ui.text.10770'))}</option>
+          <option value="tank">${esc(I18N.t('ui.text.10771'))}</option>
+          <option value="air">${esc(I18N.t('ui.text.10772'))}</option>
+        </select></div>
+    </div>
+    <div class="foot"><button class="ghost" data-close>取消</button>
+      <button class="primary" id="bk_go">${esc(I18N.t('ui.text.10773'))}</button></div>`;
+  $('#dlg').classList.add('open'); $('#mask').classList.add('open');
+  $$('#dlg button[data-close]').forEach(b=>b.onclick=closeDlg);
+  $('#bk_go').onclick=async()=>{
+    const mode=$('#bk_mode').value, scope=$('#bk_scope').value;
+    const raw=($('#bk_value').value||'').trim();
+    const val=Number(raw);
+    if(!raw||isNaN(val)||val<=0){ toast(I18N.t('ui.text.10774')); return; }
+    if(mode==='mul'&&(val<0.05||val>100)){ toast(I18N.t('ui.text.10775')); return; }
+    if(mode==='abs'&&(val<1||val>100000)){ toast(I18N.t('ui.text.10776')); return; }
+    if(!confirm(I18N.t('ui.text.10777',{t1:mode==='abs'?val:String(val),t2:scope}))) return;
+    const btn=$('#bk_go'); btn.disabled=true;
+    let offset=0, changed=0, skipped=0, total=null, rounds=0;
+    try{
+      while(true){
+        const j=await post('/api/save',{changes:[{kind:'bulk_power',mode,value:val,scope,offset,limit:300}]});
+        const r=(j.results||[])[0]||{};
+        if(!j.ok||r.ok===false){ toast(I18N.t('ui.toast.10779')+esc(r.error||j.error||''),15000,true); btn.disabled=false; return; }
+        total=r.total; changed+=(r.changed||0); skipped+=(r.skipped||0);
+        rounds++; offset=r.done||0;
+        toast(I18N.t('ui.toast.10780',{t1:offset,t2:total,t3:changed}),3000);
+        if(!r.remaining||r.remaining<=0) break;
+      }
+      appliedChanges+=changed;
+      updateDirtyBadge();
+      closeDlg();
+      toast(I18N.t('ui.toast.10778',{t1:changed,t2:skipped}),16000);
+      if(curUnit) await openUnit(curUnit);
+    }catch(e){
+      toast(I18N.t('ui.toast.10779')+esc((e&&e.message)||e),15000,true); btn.disabled=false;
+    }
+  };
+}
+$('#btnBulk').onclick=()=>bulkEditDialog();
+
 $('#btnInstall').onclick=async()=>{
   const changes=collectChanges();
   // 只有 Mod/ 目录（跨国/自定义副本）的改动：这些文件写盘即生效，游戏启动时自己重建资源，
