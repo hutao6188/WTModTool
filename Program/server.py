@@ -223,6 +223,14 @@ _ELEC_KEYS = {e[1] for e in ELECTRONICS}
 # 「设备块注入」的 key → 需要同步解锁的 wpcost 改装件键。
 # 关键：坦克 blk 的 modifications 块只是「效果定义」，游戏里改装件是否可用由 wpcost 决定；
 # 只注入 blk 块而不解锁 wpcost → 游戏里根本没有这个改装件（这是之前激光测距仪「注入不生效」的根因）。
+# 旧版工具在给"别的车"加电子设备时，会把母体车的专用改装件 id 直接抄过去
+# （典型：虎王被写了 T-90A 的 laser_rangefinder_ircm_lws_t_90a）→ 游戏里能看到、
+# 点"安装"也能成功，但载具 blk 里真实块是 modern_tank_laser_rangefinder，装了不生效。
+# 同步账本时把这类"母体专用 id"迁移成真实 id。
+_LEGACY_MOD_ALIASES = {
+    "laser_rangefinder_ircm_lws_t_90a": "modern_tank_laser_rangefinder",
+}
+
 _DEVICE_WPCOST_KEY = {
     "laser_rangefinder": "modern_tank_laser_rangefinder",
     "thermal": "night_vision_system",
@@ -10652,11 +10660,42 @@ class Store:
                 prof = None
 
         added, prof_added = {}, {}
+        _alias_all = {}
         try:
             for u in units:
                 mods = self._tool_mods_of_unit(u)
                 if not mods:
                     continue
+                # 母体专用 id → 真实 id（见 _LEGACY_MOD_ALIASES）；同时把 wpcost 里的旧条目迁掉
+                _unit_mods = set()
+                try:
+                    _rel2, _t2 = self._unit_tree(u)
+                    _um2 = W.first(_t2, "modifications")
+                    if isinstance(_um2, dict):
+                        _unit_mods = {str(k) for k in _um2.keys()}
+                except Exception:
+                    _unit_mods = set()
+                _migrated = []
+                for _old in list(mods):
+                    _new = _LEGACY_MOD_ALIASES.get(_old)
+                    if _new and _old not in _unit_mods and _new in _unit_mods:
+                        mods = [m for m in mods if m != _old]
+                        if _new not in mods:
+                            mods.append(_new)
+                        _migrated.append((_old, _new))
+                if _migrated:
+                    _alias_all[u] = [{"from": a, "to": b} for a, b in _migrated]
+                    try:
+                        wc2 = self.char.load(W.WPC)
+                        wm2 = W.first(W.first(wc2, self.wpcost_key(u)), "modifications")
+                        if isinstance(wm2, dict):
+                            for _old, _new in _migrated:
+                                if W.first(wm2, _old) is not None and W.first(wm2, _new) is not None:
+                                    del wm2[Name.of(_old)]
+                            self.char.put(W.WPC, wc2)
+                    except Exception:
+                        pass
+                    out_migrated = _migrated
                 node = cat.setdefault("units", {}).setdefault(u, {}).setdefault("modules", {})
                 wm = {}
                 try:
@@ -10693,6 +10732,10 @@ class Store:
             pass
 
         out = {"catalogAdded": added, "profileAdded": prof_added, "revision": revision}
+        try:
+            out["aliasesMigrated"] = _alias_all
+        except Exception:
+            pass
         if any(added.values()):
             try:
                 tmp = cat_path.with_suffix(".tmp")
