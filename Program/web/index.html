@@ -12084,7 +12084,7 @@ async function nestRackDialog(){
         seen[o.blk]=1; ammos.push(o);
       }
     }
-    (o.countries||[]).forEach(walk); (o.subs||[]).forEach(walk);
+    (o.countries||[]).forEach(walk); (o.subs||[]).forEach(walk); (o.items||[]).forEach(walk);
   };
   walk(AMMO_CAT||{});
   if(!ammos.length){ toast(I18N.t('ui.text.10733')); return; }
