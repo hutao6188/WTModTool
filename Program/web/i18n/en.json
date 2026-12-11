@@ -3843,5 +3843,15 @@
 "ui.text.10733": "No missiles in the ammo library (wait / refresh)",
 "ui.text.10734": "Nesting layers must be 0-5",
 "ui.text.10735": "Select at least one valid pylon",
-"ui.text.10736": "Nesting failed: "
+"ui.text.10736": "Nesting failed: ",
+"ui.text.10740": "ERA armor decoration",
+"ui.text.10741": "Base decoration",
+"ui.text.10742": "Blocks per placement (multi)",
+"ui.text.10743": "Display name",
+"ui.text.10744": "Per-vehicle limit",
+"ui.text.10745": "Replaces the decoration's DamageParts with real ERA protection (armorClass=ERA_K_V + KE/CE equivalent). After building, attach it in-game under Appearance → Decorations. Note: the 8-decoration slot cap is a client-side hard limit (native get_max_num_attachables_slots) that scripts/data cannot change; \"blocks per placement\" makes one decoration carry N blocks, effectively bypassing it (8×N blocks). Requires install to take effect.",
+"ui.text.10746": "Build ERA decoration",
+"ui.text.10747": "Built {t1}: {t2} ERA block(s) per placement (bypasses the 8-slot cap, up to 8×{t2}); display name {t3}. Install, then attach under Appearance → Decorations.",
+"ui.text.10748": "Build failed: ",
+"ui.text.10749": "No usable decoration base (wait for ready / refresh)"
 }

@@ -11335,7 +11335,8 @@ function hardpointRow(h){
 function hardpointsHtml(m,d){
   const hs=m.hardpoints||[];
   const cwCard=`<div class="card"><h3>自制武器 <span class="sub">选母体 → 常规/原子弹 → 改装药与弹道参数</span>
-    <button class="sm" onclick="customWeaponDialog()" title="以现有炸弹/火箭为母体复制一件新武器：常规模式可改装药类型/质量/阻力/质量/长度；原子弹模式只改装药并整套换上核爆参数与核弹图标">新建自制武器</button></h3>
+    <button class="sm" onclick="customWeaponDialog()" title="以现有炸弹/火箭为母体复制一件新武器：常规模式可改装药类型/质量/阻力/质量/长度；原子弹模式只改装药并整套换上核爆参数与核弹图标">新建自制武器</button>
+    <button class="sm" onclick="eraArmorDecorDialog()" title="${esc(I18N.t('ui.text.10745'))}">${esc(I18N.t('ui.text.10740'))}</button></h3>
     <div class="hint">原子弹参数取自游戏内的真实核弹（B-28）：核弹图标 <code>bombs_heavy_nuke</code>、压力伤害、当量级威力。阻力系数等弹道参数两种模式共用，都可以改。</div></div>`;
   if(!hs.length) return cwCard;
   // 一排横向：按挂点 order（左翼尖 → 右翼尖）排序；order 缺失（旧格式预设）排最后。
@@ -12131,6 +12132,69 @@ async function nestRackDialog(){
       toast(I18N.t('ui.text.10722',{t1:r.group||groupName,t2:r.perSlotTotal||0,t3:picked.length,t4:r.total||0}),14000);
       await reloadAirPayload();
     }catch(e){ toast(I18N.t('ui.text.10736')+esc((e&&e.message)||e),12000,true); btn.disabled=false; }
+  };
+}
+
+/* 爆反装饰装甲：把装饰品（attachable）的 DamageParts 换成真 ERA 防护字段，
+   并注册进 attachable.blk + lang（后端 kind era_armor_decor）。
+   「一次贴 N 块」用于绕开客户端 8 槽上限（native get_max_num_attachables_slots，脚本改不动）。 */
+async function eraArmorDecorDialog(){
+  let items = [];
+  try{
+    const j = await api('/api/attachables');
+    items = (j && j.items) || [];
+  }catch(e){}
+  if(!items.length){ toast(I18N.t('ui.text.10749')); return; }
+  // 优先列「其它/装饰类」的、以及名字里带 era/armor 的
+  const pref = items.filter(x => /era|armor|reactive/i.test(x.id) || x.category === 'other');
+  const list = (pref.length ? pref : items).slice(0, 400);
+  const opts = list.map(x => `<option value="${esc(x.id)}"${x.id === 'decor_era_kontakt_1' ? ' selected' : ''}>${esc(x.id)}（limit ${x.limit ?? '—'}${x.hideUntilUnlocked ? ' · 未解锁' : ''}）</option>`).join('');
+  $('#dlg').innerHTML = `<h3>${esc(I18N.t('ui.text.10740'))}</h3>
+    <div class="alert info">${esc(I18N.t('ui.text.10745'))}</div>
+    <div class="kv">
+      <div style="grid-column:1/-1"><label>${esc(I18N.t('ui.text.10741'))}</label>
+        <select id="ed_src" style="width:100%">${opts}</select></div>
+      <div><label>${esc(I18N.t('ui.text.10742'))}</label>
+        <input id="ed_multi" type="number" min="1" max="64" step="1" value="3"></div>
+      <div><label>${esc(I18N.t('ui.text.10744'))}</label>
+        <input id="ed_limit" type="number" min="1" step="1" value="30"></div>
+      <div style="grid-column:1/-1"><label>${esc(I18N.t('ui.text.10743'))}</label>
+        <input id="ed_label" style="width:100%" value="ERA Kontakt-1 (armored)"></div>
+      <div><label>KE mm</label><input id="ed_ke" value="120"></div>
+      <div><label>CE mm</label><input id="ed_ce" value="450"></div>
+      <div><label>hp</label><input id="ed_hp" value="250"></div>
+      <div><label>mass kg</label><input id="ed_mass" value="45"></div>
+    </div>
+    <div class="foot"><button class="ghost" data-close>取消</button>
+      <button class="primary" id="ed_go">${esc(I18N.t('ui.text.10746'))}</button></div>`;
+  $('#dlg').classList.add('open'); $('#mask').classList.add('open');
+  $$('#dlg button[data-close]').forEach(b => b.onclick = closeDlg);
+  $('#ed_go').onclick = async () => {
+    const src = $('#ed_src').value;
+    const multi = parseInt($('#ed_multi').value || '1', 10) || 1;
+    const limit = parseInt($('#ed_limit').value || '30', 10) || 30;
+    const label = ($('#ed_label').value || '').trim() || 'ERA Kontakt-1 (armored)';
+    const numOr = (id, dft) => { const v = parseFloat($('#' + id).value); return isNaN(v) ? dft : v; };
+    const btn = $('#ed_go'); btn.disabled = true;
+    try{
+      const j = await post('/api/save', {changes: [{
+        kind: 'era_armor_decor', unit: curUnit, srcId: src, multi, limit, label,
+        ke: numOr('ed_ke', 120), ce: numOr('ed_ce', 450),
+        hp: numOr('ed_hp', 250), mass: numOr('ed_mass', 45)
+      }]});
+      const r = (j.results || [])[0] || {};
+      if(!j.ok || r.ok === false){
+        toast(I18N.t('ui.text.10748') + esc(r.error || j.error || ''), 12000, true);
+        btn.disabled = false; return;
+      }
+      appliedChanges++;
+      closeDlg();
+      toast(I18N.t('ui.text.10747', {t1: r.newId || src + '_armor', t2: r.multi || multi, t3: label}), 16000);
+      try{ await reloadAmmo(); }catch(e){}
+    }catch(e){
+      toast(I18N.t('ui.text.10748') + esc((e && e.message) || e), 12000, true);
+      btn.disabled = false;
+    }
   };
 }
 

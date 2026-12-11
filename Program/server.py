@@ -5114,6 +5114,35 @@ class Store:
         out.sort(key=lambda x: x["name"].lower())
         return {"items": out, "count": len(out)}
 
+    def attachables_list(self):
+        """装饰品清单（给「爆反装饰装甲」选择母体用）：char:config/attachable.blk 里、
+        且 aces 有对应 gamedata/attachables/<id>.blk 的条目。带 category/limit/costGold。"""
+        out = []
+        try:
+            ab = self.char.load("config/attachable.blk")
+        except Exception as e:
+            return {"items": [], "error": str(e)[:160]}
+        for k in ab.keys():
+            name = str(k)
+            rel = None
+            try:
+                rel = self.aces.resolve("gamedata/attachables/%s.blk" % name)
+            except Exception:
+                rel = None
+            if not rel:
+                continue
+            e = W.first(ab, name)
+            item = {"id": name, "category": "", "limit": None, "costGold": None,
+                    "hideUntilUnlocked": False}
+            if isinstance(e, dict):
+                item["category"] = str(W.gvt(e, "category") or "")
+                item["limit"] = W.num_plain(W.gv(e, "limit"))
+                item["costGold"] = W.num_plain(W.gv(e, "costGold"))
+                item["hideUntilUnlocked"] = bool(W.gv(e, "hideUntilUnlocked"))
+            out.append(item)
+        out.sort(key=lambda x: (x["category"] or "", x["id"]))
+        return {"items": out, "count": len(out)}
+
     def armor_materials(self):
         """装甲材质名列表（坦克/舰船 armor_classes.blk + 飞机 armorclasses.blk 的并集）。
 
@@ -16904,6 +16933,10 @@ class Handler(BaseHTTPRequestHandler):
                 cq = (qs.get("country") or [None])[0]
                 tq = (qs.get("type") or [None])[0]
                 return self._send(200, STORE.techtree(cq, tq))
+            if p == "/api/attachables":
+                if not STORE.ready:
+                    return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
+                return self._send(200, STORE.attachables_list(), gzip_ok=True)
             if p == "/api/materials-detail":
                 if not STORE.ready:
                     return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
