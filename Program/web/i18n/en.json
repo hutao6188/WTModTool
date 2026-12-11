@@ -3853,5 +3853,8 @@
 "ui.text.10746": "Build ERA decoration",
 "ui.text.10747": "Built {t1}: {t2} ERA block(s) per placement (bypasses the 8-slot cap, up to 8×{t2}); display name {t3}. Install, then attach under Appearance → Decorations.",
 "ui.text.10748": "Build failed: ",
-"ui.text.10749": "No usable decoration base (wait for ready / refresh)"
+"ui.text.10749": "No usable decoration base (wait for ready / refresh)",
+"ui.toast.10750": "Install failed; retrying once automatically…",
+"ui.toast.10751": "Automatic retry also failed: ",
+"ui.toast.10752": "Retried and installed successfully"
 }

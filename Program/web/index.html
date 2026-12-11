@@ -13472,7 +13472,26 @@ $('#btnInstall').onclick=async()=>{
       if(mode==='ammo'){ AMMO_CAT=null; renderAmmoCatalog(); }
       else if(curUnit) await openUnit(curUnit);
     }else{
-      toast('已写入内存，但安装失败：'+esc((rep&&rep.error)||'未知错误')+'（先看关键行确认是装机写坏，再去设置页回滚；别回滚本来正确的安装）',20000,true);
+      // 第一次安装失败（常见：游戏进程刚退出还锁着容器 / ACL 短暂占用）：
+      // 改动仍在内存里（服务端失败时不清 edited），这里**自动重试一次**，
+      // 等价于用户手动点第二次（第二次之所以"秒成功"就是走这条路）。
+      toast(I18N.t('ui.toast.10750')+'\n'+esc((rep&&rep.error)||''),12000,true);
+      const j2=await post('/api/save',{changes:[],install:true,tag:'webtool'});
+      const rep2=j2&&j2.install;
+      if(j2&&j2.ok&&rep2&&rep2.ok){
+        appliedChanges=0;
+        try{ UNIT_CACHE.clear(); }catch(e){}
+        AMMO_CAT=null; CMP_LIB=null; CMP_POOL=[]; RACK_LIB=null; V3=null; V3SHOWN=null;
+        const _ms2=rep2.mountSummary;
+        const _extra2=_ms2?('　'+_ms2.containerNote+(_ms2.mountNote?('；'+_ms2.mountNote):'')):'';
+        toast(I18N.t('ui.toast.10752')+'　sha=('+Object.entries(rep2.sha||{}).map(([k,v])=>k+':'+v.slice(0,8)).join(' ')+
+          ')　完整性 [OK] '+(rep2.integrity?.ok_lines??'?')+' 项'+_extra2,17000);
+        await loadUnits();
+        if(mode==='ammo'){ AMMO_CAT=null; renderAmmoCatalog(); }
+        else if(curUnit) await openUnit(curUnit);
+      }else{
+        toast(I18N.t('ui.toast.10751')+esc((rep2&&rep2.error)||(j2&&j2.error)||'未知错误'),24000,true);
+      }
     }
   }else{
     const bad=(j&&j.results||[]).filter(r=>!r.ok);

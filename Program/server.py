@@ -15385,10 +15385,28 @@ class Store:
                 dirty_units |= self._units_with_custom_weapons()
             except Exception:
                 pre_mounts, dirty_files = None, 0
-            inst = W.Installer(self.packages, tag=tag,
-                               progress=lambda msg, **kw: self.progress.append(msg))
-            rep = inst.run()
-            self.progress = inst.report.get("steps", [])
+            # 装机首轮失败自动重试一次：常见瞬时原因（游戏进程刚退出仍被判"在运行"、
+            # Windows 上容器/清单被短暂占用、ACL 生效延迟）。失败时 Installer 不会清
+            # edited（wtlib Installer.run 只在成功时 clear），所以重试是幂等安全的。
+            _TRANSIENT = ("还在运行", "占用", "被锁", "Permission", "WinError 5", "WinError 32",
+                          "拒绝访问", "AccessDenied", "sharing violation", "cannot access",
+                          "另一个程序正在使用")
+            rep = {}
+            for _attempt in (1, 2):
+                inst = W.Installer(self.packages, tag=tag,
+                                   progress=lambda msg, **kw: self.progress.append(msg))
+                rep = inst.run()
+                self.progress = inst.report.get("steps", [])
+                if rep.get("ok"):
+                    if _attempt == 2:
+                        rep["retried"] = True
+                        note("安装首轮失败，自动重试后成功（瞬时占用/进程未退净）")
+                    break
+                _err = str(rep.get("error") or "")
+                if _attempt == 2 or not any(t in _err for t in _TRANSIENT):
+                    break
+                note("安装失败（疑似瞬时原因），1.5 秒后自动重试一次：" + _err.splitlines()[0][:160])
+                time.sleep(1.5)
             # 安装完成提示必须区分两类结果：写进容器 ≠ 游戏里能挂
             if rep.get("ok"):
                 ms = {"containerFiles": dirty_files,
