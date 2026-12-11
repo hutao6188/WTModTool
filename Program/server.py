@@ -2735,6 +2735,15 @@ class Store:
             self._index_wpcost()
             self.ready = True
             note(f"就绪：{len(self.units)} 台载具 / {len(self.units)} 条索引，用时 {time.time()-t0:.1f}s")
+            # P0 防御：catalog 条目缺 fullModsIncluded 会让后端 sync_units() KeyError → 登录崩。
+            try:
+                _audit = self.catalog_audit()
+                if _audit.get("broken"):
+                    _rep = self.catalog_repair()
+                    note("改装目录自检：发现 %d 个载具条目缺必需字段，已自动补齐 %d 个"
+                         % (_audit.get("broken"), _rep.get("fixedUnits", 0)))
+            except Exception as _ce:
+                note("改装目录自检失败（不影响启动）：%r" % (_ce,))
             try:
                 self._restore_custom_weapons()
             except Exception:
@@ -10502,6 +10511,67 @@ class Store:
                             "kMass": round(k_mass, 4)}}
 
     # ---------------- 改装件 → 后端两套账本（P0）
+    # backend/modifications.py sync_units() L305/317 直接取 DATA[unit]['fullModsIncluded']，
+    # 缺它 → KeyError → 登录服务崩（本地登录服务响应失败）。available() 还要求
+    # tierRequiredPurchases / modules 存在。所有写 catalog 的地方都必须补齐这三样。
+    _CATALOG_UNIT_DEFAULTS = ("modules", "tierRequiredPurchases", "fullModsIncluded")
+    _CATALOG_UNIT_DEFAULT_VALUES = {"modules": {}, "tierRequiredPurchases": {},
+                                    "fullModsIncluded": False}
+
+    def _ensure_catalog_unit(self, unit_node):
+        """给 catalog 里的 unit 条目补齐后端必需字段，返回补上的字段名列表。"""
+        fixed = []
+        if not isinstance(unit_node, dict):
+            return fixed
+        for k in self._CATALOG_UNIT_DEFAULTS:
+            if k not in unit_node or unit_node[k] is None:
+                unit_node[k] = (dict(self._CATALOG_UNIT_DEFAULT_VALUES[k])
+                                if isinstance(self._CATALOG_UNIT_DEFAULT_VALUES[k], dict)
+                                else self._CATALOG_UNIT_DEFAULT_VALUES[k])
+                fixed.append(k)
+            elif k == "modules" and not isinstance(unit_node[k], dict):
+                unit_node[k] = {}
+                fixed.append(k)
+            elif k == "tierRequiredPurchases" and not isinstance(unit_node[k], dict):
+                unit_node[k] = {}
+                fixed.append(k)
+        return fixed
+
+    def catalog_audit(self):
+        """诊断：catalog 里缺 fullModsIncluded/tierRequiredPurchases/modules 的 unit。"""
+        try:
+            cat = json.loads((self._tool_data_dir() / "modification-catalog.json").read_text(
+                encoding="utf-8-sig"))
+        except Exception as e:
+            return {"error": "读 modification-catalog.json 失败：%r" % (e,)}
+        units = cat.get("units") or {}
+        bad = []
+        for u, node in units.items():
+            miss = [k for k in self._CATALOG_UNIT_DEFAULTS
+                    if not isinstance(node, dict) or k not in node or node[k] is None]
+            if miss:
+                bad.append({"unit": str(u), "missing": miss})
+        return {"units": len(units), "broken": len(bad), "items": bad[:200],
+                "note": "缺 fullModsIncluded 会让 backend/modifications.py sync_units() KeyError → 登录崩"}
+
+    def catalog_repair(self):
+        """补齐 catalog 全部 unit 的必需字段（幂等）。"""
+        path = self._tool_data_dir() / "modification-catalog.json"
+        try:
+            cat = json.loads(path.read_text(encoding="utf-8-sig"))
+        except Exception as e:
+            return {"ok": False, "error": "读 modification-catalog.json 失败：%r" % (e,)}
+        fixed = {}
+        for u, node in (cat.get("units") or {}).items():
+            f = self._ensure_catalog_unit(node)
+            if f:
+                fixed[str(u)] = f
+        if fixed:
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(cat, ensure_ascii=False, indent=2), encoding="utf-8")
+            tmp.replace(path)
+        return {"ok": True, "fixedUnits": len(fixed), "items": dict(list(fixed.items())[:100])}
+
     def _canon_unit(self, unit):
         """把 unit id 规范成游戏原目录里的大小写（混合大小写），避免造出重复 key。"""
         u = str(unit or "")
@@ -10788,7 +10858,11 @@ class Store:
                     _cat_changed = True
                     _alias_all.setdefault(u, [])
                     _alias_all[u].append({"mergedCatalogKeys": _dup_cat, "kept": _ukeep})
-                node = _units_cat.setdefault(_ukeep, {}).setdefault("modules", {})
+                _unode = _units_cat.setdefault(_ukeep, {})
+                _fixed_fields = self._ensure_catalog_unit(_unode)
+                if _fixed_fields:
+                    _cat_changed = True
+                node = _unode.setdefault("modules", {})
                 _node_low = {str(k).lower() for k in node.keys()}
                 wm = {}
                 try:
@@ -17563,6 +17637,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not STORE.ready:
                     return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
                 _qs2 = parse_qs(urlparse(self.path).query); u = (_qs2.get("unit") or [""])[0]
+                if not u:
+                    return self._send(200, STORE.catalog_audit())
                 return self._send(200, STORE.modification_sync_state(u))
             if p == "/api/materials-detail":
                 if not STORE.ready:
@@ -17996,6 +18072,10 @@ class Handler(BaseHTTPRequestHandler):
                         gold=payload.get("gold"))
                     return self._send(200, rep)
                 return self._send(400, {"error": "unknown action"})
+            if p == "/api/modification-sync/catalog-repair":
+                if not STORE.ready:
+                    return self._send(503, {"ok": False, "error": "正在打开归档，请稍候"})
+                return self._send(200, STORE.catalog_repair())
             if p == "/api/modification-sync/repair":
                 if not STORE.ready:
                     return self._send(503, {"ok": False, "error": "正在打开归档，请稍候"})
