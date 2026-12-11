@@ -3802,5 +3802,12 @@
 "ui.text.10660": "超速解体限速 Vne（km/h）",
 "ui.text.10661": "马赫解体限速 VneMach（Mach）",
 "ui.text.10662": "受控速度上限 VneControl（km/h）",
-"ui.text.10663": "留空 = 不改（不是 G 过载）"
+"ui.text.10663": "留空 = 不改（不是 G 过载）",
+"ui.text.10670": "枪炮散布（射击精度）：炮 blk 顶层 maxDeltaAngle（水平）/ maxDeltaAngleVertical（垂直），单位弧度 rad。改小 = 更准（弹着更集中），改大 = 更散。",
+"ui.text.10671": "散布 {t1} rad",
+"ui.text.10672": "水平散布 maxDeltaAngle（rad）",
+"ui.text.10673": "炮 blk 的 maxDeltaAngle，单位弧度（0.028 rad ≈ 1.6°）。改小 = 更准；改大 = 更散；留空 = 不改。注意：改的是整门炮，所有用该炮文件的载具都受影响。",
+"ui.text.10674": "垂直散布 maxDeltaAngleVertical（rad，部分炮没有该字段）",
+"ui.text.10675": "垂直散布 maxDeltaAngleVertical（rad）",
+"ui.text.10676": "单位是弧度（rad）：1 rad ≈ 57.3°。例：125mm 主炮 0.028 rad ≈ 1.6°；改小更准、改大更散。此项写的是炮文件本身，所有用这门炮的车都生效。"
 }

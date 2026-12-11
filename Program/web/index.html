@@ -8910,9 +8910,19 @@ function ammoWeaponCards(d){
       ${w.stats.bullets?`<span class="tag" title="weapon.bullets：这门炮的携弹量">携弹 ${w.stats.bullets}</span>`:''}
       ${w.stats.shotFreq?`<span class="tag" title="射速（shotFreq，发/秒）：装填间隔 = 1 / shotFreq">${shotFreqShort(w.stats.shotFreq)}</span>`:''}
       ${w.stats.isBulletBelt?'<span class="tag" title="isBulletBelt：这条弹链按弹链装填">弹链装填</span>':''}
+      ${(w.stats.maxDeltaAngle!=null||w.stats.maxDeltaAngleVertical!=null)?`<span class="tag" title="${esc(I18N.t('ui.text.10670'))}">${esc(I18N.t('ui.text.10671',{t1:w.stats.maxDeltaAngle!=null?num(w.stats.maxDeltaAngle):'—'}))}</span>`:''}
       <button class="sm" onclick="newBeltDialog('${esc(w.path||'')}','${esc(w.name||'')}')" title="按选定弹种与数量新建一条弹链（会复制源弹链结构）">新建弹链</button>
       <button class="sm ghost" data-revert-weapon="${esc(w.path||'')}" title="丢弃该武器文件（含 _default 副本）本会话的全部 in-memory 编辑，回到归档原值。注意：只还原炮文件里的 weapon.bullets / 弹参数；wpcost 的「备弹 ammoCount」改动用每条弹链旁的「还原备弹」按钮">还原此武器原值</button>
       ${w.error?`<span class="tag bad">${esc(w.error)}</span>`:''}</h3>
+      ${(w.stats.maxDeltaAngle!=null||w.stats.maxDeltaAngleVertical!=null)?`<div class="kv" style="margin:4px 0">
+        <div><label title="${esc(I18N.t('ui.text.10670'))}">${esc(I18N.t('ui.text.10672'))}</label>
+          <input data-gd="h" data-blk="${esc(w.path||w.blk||'')}" value="${num(w.stats.maxDeltaAngle)}" data-orig="${num(w.stats.maxDeltaAngle)}"
+            title="${esc(I18N.t('ui.text.10673'))}"></div>
+        ${w.stats.maxDeltaAngleVertical!=null?`<div><label title="${esc(I18N.t('ui.text.10674'))}">${esc(I18N.t('ui.text.10675'))}</label>
+          <input data-gd="v" data-blk="${esc(w.path||w.blk||'')}" value="${num(w.stats.maxDeltaAngleVertical)}" data-orig="${num(w.stats.maxDeltaAngleVertical)}"
+            title="${esc(I18N.t('ui.text.10674'))}"></div>`:''}
+        <div style="grid-column:1/-1"><span class="hint">${esc(I18N.t('ui.text.10676'))}</span></div>
+      </div>`:''}
       ${hasOwnBody?'':(ground?(w.vehicleBullets==null?'':`<div class="kv" style="margin:4px 0">
         <div><label title="总弹量 = 载具 blk 的 commonWeapons/Weapon/bullets：游戏里这门炮能带多少发（实测 cn_vt_5 主炮 = 38 发）">总弹量（本车携弹）★</label>
           <input data-vb="bullets" data-blk="${esc(w.blk||'')}" value="${num(w.vehicleBullets)}" data-orig="${num(w.vehicleBullets)}"
@@ -12792,6 +12802,19 @@ function collectChanges(){
       groups[g][f==='quality'?'quality':'thickness']=inp.value;
     });
     Object.values(groups).forEach(g=>ch.push(g));
+  }
+
+  // ---- 枪炮散布（射击精度）：炮 blk 顶层 maxDeltaAngle / maxDeltaAngleVertical（rad）
+  if((tab==='ammo'&&M)||(tab==='air_ammo'&&M)||(tab==='ship_weapon'&&A)||(tab==='air_payload'&&M)){
+    const gd={};
+    $$('#tabbox input[data-gd]').forEach(inp=>{
+      if(inp.value===inp.dataset.orig) return;
+      if(inp.value.trim()==='') return;
+      const blk=inp.dataset.blk; if(!blk) return;
+      gd[blk]=gd[blk]||{kind:'gun_dispersion',blk};
+      gd[blk][inp.dataset.gd==='v'?'vertical':'horizontal']=inp.value;
+    });
+    Object.values(gd).forEach(x=>ch.push(x));
   }
 
   // ---- 发动机（只在 3D 页的「发动机」面板上：点 X 光里的 engine 网格）

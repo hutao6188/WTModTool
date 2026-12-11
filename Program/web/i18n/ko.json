@@ -3802,5 +3802,12 @@
 "ui.text.10660": "과속 파괴 한계 Vne(km/h)",
 "ui.text.10661": "마하 파괴 한계 VneMach",
 "ui.text.10662": "제어 속도 상한 VneControl(km/h)",
-"ui.text.10663": "비우면 변경 없음(G 과부하 아님)"
+"ui.text.10663": "비우면 변경 없음(G 과부하 아님)",
+"ui.text.10670": "포 분산(정밀도): 포 blk 최상위 maxDeltaAngle(수평)/maxDeltaAngleVertical(수직), 단위 라디안. 작게=더 정확, 크게=더 퍼짐.",
+"ui.text.10671": "분산 {t1} rad",
+"ui.text.10672": "수평 분산 maxDeltaAngle(rad)",
+"ui.text.10673": "포 blk의 maxDeltaAngle(라디안, 0.028 rad ≈ 1.6°). 작게=정확, 크게=분산, 비우면 변경 없음. 포 파일 자체를 수정하므로 같은 포를 쓰는 모든 차량에 영향.",
+"ui.text.10674": "수직 분산 maxDeltaAngleVertical(rad, 일부 포는 없음)",
+"ui.text.10675": "수직 분산 maxDeltaAngleVertical(rad)",
+"ui.text.10676": "단위는 라디안(1 rad ≈ 57.3°). 예: 125mm 포 0.028 rad ≈ 1.6°. 작게=정확, 크게=분산. 포 파일 자체를 수정하므로 같은 포를 쓰는 모든 차량에 적용."
 }

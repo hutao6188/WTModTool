@@ -3802,5 +3802,12 @@
 "ui.text.10660": "速度超過破壊限界 Vne（km/h）",
 "ui.text.10661": "マッハ破壊限界 VneMach",
 "ui.text.10662": "制御速度上限 VneControl（km/h）",
-"ui.text.10663": "空欄＝変更なし（G 過負荷ではない）"
+"ui.text.10663": "空欄＝変更なし（G 過負荷ではない）",
+"ui.text.10670": "火砲の散布（精度）：砲 blk 直下の maxDeltaAngle（水平）/ maxDeltaAngleVertical（垂直）、単位ラジアン。小さく＝精度向上、大きく＝散布拡大。",
+"ui.text.10671": "散布界 {t1} rad",
+"ui.text.10672": "水平散布界 maxDeltaAngle（rad）",
+"ui.text.10673": "砲 blk の maxDeltaAngle（ラジアン、0.028 rad ≈ 1.6°）。小さく＝精度向上、大きく＝散布拡大、空欄＝変更なし。砲ファイル自体を編集するため同砲を使う全車両に影響します。",
+"ui.text.10674": "垂直散布 maxDeltaAngleVertical（rad・無い砲もある）",
+"ui.text.10675": "垂直散布界 maxDeltaAngleVertical（rad）",
+"ui.text.10676": "単位はラジアン（1 rad ≈ 57.3°）。例：125mm 砲 0.028 rad ≈ 1.6°。小さく＝精度向上、大きく＝散布拡大。砲ファイル自体を編集するため同砲の全車両に反映されます。"
 }

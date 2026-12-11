@@ -7038,7 +7038,9 @@ class Store:
             "torpedo": (self._torpedo_summary(tnode) if isinstance(tnode, dict) else None),
             "stats": {k: W.num_plain(W.gv(gun, k)) for k in
                       ("bullets", "bulletsCartridge", "shotFreq", "shotFreqRndK",
-                       "isBulletBelt", "cannon", "weaponType", "reloadTime", "traceFreq")},
+                       "isBulletBelt", "cannon", "weaponType", "reloadTime", "traceFreq",
+                       # 散布（射击精度）：炮 blk 顶层 maxDeltaAngle（水平）/ maxDeltaAngleVertical（垂直），单位 rad
+                       "maxDeltaAngle", "maxDeltaAngleVertical")},
             "belts": [], "error": None,
         }
         # 图标：真实 iconType 优先（rocket/bomb/torpedo 块或顶层），没有就按类别给通用图标
@@ -9539,6 +9541,7 @@ class Store:
         "preset_group_link": "_kind_preset_group_link",
         "custom_weapon_remove": "_kind_custom_weapon_remove",
         "new_belt": "_kind_new_belt",
+        "gun_dispersion": "_kind_gun_dispersion",
         "belt_remove": "_kind_belt_remove",
         "weapon_mag": "_kind_weapon_mag",
         "ammo_count": "_kind_ammo_count",
@@ -11484,6 +11487,34 @@ class Store:
         if tw:
             out["twins"] = tw
         return out
+
+    def _kind_gun_dispersion(self, ch):
+        """枪炮散布（射击精度）：写炮 blk 顶层 maxDeltaAngle（水平）/ maxDeltaAngleVertical（垂直）。
+
+        payload: {blk, horizontal?, vertical?} —— 单位 rad（游戏内就是弧度，0.028 ≈ 1.6°）。
+        改小 = 更准（打得更集中）；改大 = 更散。留空 = 不改；字段不存在（如部分机炮没有垂直项）→ 跳过不报错。
+        注意：这里改的是**这门炮的散布**（所有用该炮文件的载具都受影响，包含孪生副本）。
+        """
+        rel, gun = self._gun(ch["blk"])
+        wrote = []
+        for f, key in (("horizontal", "maxDeltaAngle"), ("vertical", "maxDeltaAngleVertical")):
+            if ch.get(f) in (None, ""):
+                continue
+            try:
+                v = float(ch[f])
+            except Exception:
+                raise KeyError("%s 不是有效数字：%s" % (key, ch[f]))
+            if v < 0 or v > 3.2:
+                raise KeyError("%s 超出合理范围 0~3.2 rad（≈0~183°）：%s" % (key, ch[f]))
+            if W.first(gun, key) is not None:
+                W.set_float(gun, key, v)
+                wrote.append("%s=%.4f rad（≈%.2f°）" % (key, v, v * 57.29578))
+            else:
+                wrote.append("%s(该炮无此字段，已跳过)" % key)
+        if not wrote:
+            raise KeyError("没有可写的散布字段（horizontal/vertical 都空着）")
+        self.aces.put(rel, gun)
+        return {"blk": rel, "wrote": wrote}
 
     def _kind_new_belt(self, ch):
         """新建一条弹链：复制源弹链的 section，按指定顺序重建 bullet 列表。

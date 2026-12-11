@@ -3802,5 +3802,12 @@
 "ui.text.10660": "Overspeed breakup limit Vne (km/h)",
 "ui.text.10661": "Mach breakup limit VneMach",
 "ui.text.10662": "Control speed limit VneControl (km/h)",
-"ui.text.10663": "empty = unchanged (not G overload)"
+"ui.text.10663": "empty = unchanged (not G overload)",
+"ui.text.10670": "Gun dispersion (accuracy): gun blk top-level maxDeltaAngle (horizontal) / maxDeltaAngleVertical (vertical), in radians. Smaller = more accurate, larger = more spread.",
+"ui.text.10671": "dispersion {t1} rad",
+"ui.text.10672": "Horizontal dispersion maxDeltaAngle (rad)",
+"ui.text.10673": "maxDeltaAngle in the gun blk, in radians (0.028 rad ≈ 1.6°). Smaller = more accurate; larger = more spread; empty = unchanged. Note: this edits the gun file itself — every vehicle using it is affected.",
+"ui.text.10674": "Vertical dispersion maxDeltaAngleVertical (rad; some guns lack it)",
+"ui.text.10675": "Vertical dispersion maxDeltaAngleVertical (rad)",
+"ui.text.10676": "Unit is radians (1 rad ≈ 57.3°). E.g. 125 mm gun 0.028 rad ≈ 1.6°. Smaller = accurate, larger = spread. Edits the gun file itself, affecting every vehicle that uses it."
 }
