@@ -14028,9 +14028,15 @@ class Store:
         #   ③ lang + _ammo_unlocks.json 记账（以后删弹只允许删这里记过的）
         # 失败不影响加弹本身，把错误放进返回体让前端提示。
         _wreg = None
+        # ★ src_mod 必须优先用**来源弹链 id**（如炮射导弹的 `125mm_ussr_ATGM`），而不是 bulletName：
+        #   _register_ammo 靠 _ammo_def_map 的 belt2keys 反查改装定义；bulletName（如 125mm_9m_119m1）
+        #   不在弹链表里 → 会退回「同车任意弹药条目」当模板 → 登记出来的改装件图标/名称/类别都是别
+        #   的弹种（用户看起来就像"炮射导弹坏了/图标不对/像滚木"）。用弹链 id 才能拿到 ATGM 自己的定义。
         if ch.get("unit") and ch.get("registerWpcost") is not False:
             try:
-                _src_mod = str(W.gvt(srcb, "bulletName") or "") or str(ch.get("sourceBelt") or "")
+                _src_mod = (str(ch.get("sourceBelt") or "")
+                            or str(getattr(sbelt, "get", lambda *_: "")("id") or "")
+                            or str(W.gvt(srcb, "bulletName") or ""))
                 _wreg = self._register_ammo(ch["unit"], _src_mod, new_id, labels, shorts, 0)
             except Exception as _re:
                 _wreg = {"ok": False, "error": str(_re)[:200]}
@@ -14042,6 +14048,27 @@ class Store:
             out["warning"] = _bt_warn
         if _wreg is not None:
             out["wpcostRegister"] = _wreg
+        # 诊断：guided 弹（炮射导弹/导弹）是否把制导块完整带过来了（deepcopy 正常应全 True）
+        try:
+            _rk = W.first(nb, "rocket")
+            _gd = W.first(_rk, "guidance") if isinstance(_rk, dict) else None
+            out["guidanceKept"] = {
+                "guided": bool(isinstance(_gd, dict) or W.first(nb, "seeker") is not None),
+                "guidanceType": str(W.gvt(_rk, "guidanceType") or W.gvt(nb, "guidanceType") or ""),
+                "beamRider": bool(isinstance(_gd, dict) and W.first(_gd, "beamRider") is not None),
+                "lineOfSight": bool(isinstance(_gd, dict) and W.first(_gd, "lineOfSightAutopilot") is not None),
+            }
+            # 炮射导弹/导弹登记告警：本车改装表里没有对应定义时会退回"同车任意弹药条目"当模板，
+            # 游戏里这件改装件会显示成那门弹（图标/名称不对，用户会以为"炮射导弹坏了/滚木"）。
+            _gf = out["guidanceKept"]["guided"]
+            if _gf and isinstance(_wreg, dict) and not _wreg.get("ok") is False:
+                _lf = ((_wreg.get("lang") or {}).get("fallback"))
+                if _lf:
+                    out["warning"] = ("这门炮射导弹在本车的改装表里没有现成定义，登记时借用了近似弹药条目当模板："
+                                      "游戏里图标/名称可能显示成别的弹种（功能仍以弹种类型为准）。"
+                                      "想完全对得上，请从本车已有炮射导弹的炮复制，或到游戏改装界面确认一次。")
+        except Exception:
+            pass
         return out
 
     def _kind_bullet_remove(self, ch):
