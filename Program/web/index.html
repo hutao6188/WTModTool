@@ -1516,11 +1516,11 @@ window.__WTV='v3.8.7';
             title="改了几个字段就算几项（已进内存、尚未安装的也计入；点开：预览本次所有改动 / 单条撤销）">已改 0 项</span>
     </div>
     <div class="hdr-grp">
-      <button id="btnBulk" class="ghost" title="${esc(I18N.t('ui.text.10760'))}">${esc(I18N.t('ui.text.10761'))}</button>
+      <button id="btnBulk" class="ghost" title="一键批量修改全员数据（如把所有车马力改成 X 或 ×N）">批量修改</button>
       <button id="btnInstall" class="primary" disabled>保存并安装到游戏</button>
       <button id="btnLaunchGame" class="ghost" title="一键启动游戏（已在运行则把窗口切到前台；aces 不可读会先尝试修权限）">启动游戏</button>
       <button id="btnFixAcl" class="ghost" title="修复 aces/char/lang 文件权限，并尝试重开归档（装机后界面一直显示旧值 / 服务未就绪时用）">修复权限</button>
-      <button id="btnSyncMods" class="ghost" title="${esc(I18N.t('ui.text.10782'))}">${esc(I18N.t('ui.text.10781'))}</button>
+      <button id="btnSyncMods" class="ghost" title="把工具加过的所有改装件（电子模块/设备块/自建件）一次性同步到后端：data/modification-catalog.json + Save/<账号>/profile.sqlite3（研究/拥有/启用），历史上加过但游戏里还是灰的载具会一起修好。">一键同步改装件账本</button>
       <button id="btnStop" class="ghost hdr-danger" title="结束本工具进程（server.py，8850 端口）">停止</button>
       <span id="installWhy" hidden></span>
     </div>
