@@ -7055,10 +7055,8 @@ function renderArmor(){
       内部件分组：ammo · crew · fuel_tanks · equipment_body_turret …</div>
     <div class="kindbar">${chips}<span class="hint">← 和「3D 装甲视图」的部位筛选是同一份状态</span></div>
     <div class="toolbar" style="margin-top:8px">
-      <span class="hint">批量 ERA（爆反）KE/CE：</span>
-      <label>KE 等效 mm <input id="era_ke" style="width:64px" placeholder="留空不改" title="kineticProtectionEquivalent：爆反对动能弹的等效抗穿（毫米）"></label>
-      <label>CE 等效 mm <input id="era_ce" style="width:64px" placeholder="留空不改" title="cumulativeProtectionEquivalent：爆反对破甲/化学能的等效抗穿（毫米）"></label>
-      <label title="${esc(I18N.t('ui.text.10690'))}">${esc(I18N.t('ui.text.10691'))} <input id="era_th" style="width:60px" placeholder="留空不改"></label>
+      <span class="hint">批量 ERA（爆反）厚度/显示值：</span>
+      <label title="${esc(I18N.t('ui.text.10690'))}">${esc(I18N.t('ui.text.10790'))} <input id="era_th" style="width:60px" placeholder="留空不改"></label>
       <label title="${esc(I18N.t('ui.text.10692'))}">${esc(I18N.t('ui.text.10693'))} <input id="era_hp" style="width:60px" placeholder="留空不改"></label>
       <label title="${esc(I18N.t('ui.text.10694'))}">${esc(I18N.t('ui.text.10695'))} <input id="era_sc" style="width:56px" placeholder="留空不改"></label>
       <label title="${esc(I18N.t('ui.text.10696'))}">${esc(I18N.t('ui.text.10697'))} <select id="era_sh" style="width:78px"><option value="">—</option><option value="1">${esc(I18N.t('ui.text.10698'))}</option><option value="0">${esc(I18N.t('ui.text.10699'))}</option></select></label>
@@ -7067,7 +7065,8 @@ function renderArmor(){
       <button class="ghost" id="btnEraNone">清空</button>
       <span class="sp"></span>
       <span class="hint" id="era_sel_cnt">已选 ${BATCH_ERA.size} 个 ERA 组</span>
-    </div>
+    
+        <div class="hint" style="margin-top:6px">${esc(I18N.t('ui.text.10791'))}</div></div>
   </div>
   <div class="card" id="compMatCard"><h3>${esc(I18N.t('ui.text.10702'))}</h3>
     <div class="alert info">${esc(I18N.t('ui.text.10703'))}</div>
@@ -7117,14 +7116,14 @@ function renderArmor(){
   const bn=$('#btnEraNone'); if(bn) bn.onclick=()=>{BATCH_ERA.clear();$$('#tabbox input[data-era-g]').forEach(cb=>cb.checked=false);eraSelCnt()};
   const bb=$('#btnEraBatch'); if(bb) bb.onclick=async()=>{
     if(!BATCH_ERA.size){toast('先勾选要调整的 ERA 组');return}
-    const ke=$('#era_ke').value.trim(), ce=$('#era_ce').value.trim();
+    // KE/CE（显示值）已移除：实际防护只由「厚度」决定
     const th=$('#era_th').value.trim(), hp=$('#era_hp').value.trim(), sc=$('#era_sc').value.trim();
     const shSel=$('#era_sh'); const sh=shSel?shSel.value:'';
-    if(!ke&&!ce&&!th&&!hp&&!sc&&sh===''){toast(I18N.t('ui.text.10700'));return}
+    if(!th&&!hp&&!sc&&sh===''){toast(I18N.t('ui.text.10700'));return}
     for(const [v,nm] of [[th,I18N.t('ui.text.10691')],[hp,I18N.t('ui.text.10693')],[sc,I18N.t('ui.text.10695')]]){
       if(v!=='' && (isNaN(Number(v)) || Number(v)<0)){ toast(nm+' '+I18N.t('ui.text.10701')); return; }
     }
-    const _ech={kind:'era_batch',unit:curUnit,groups:[...BATCH_ERA],ke:ke||null,ce:ce||null,
+    const _ech={kind:'era_batch',unit:curUnit,groups:[...BATCH_ERA],
                 thickness:th||null,hp:hp||null,stopChance:sc||null,
                 shatters:(sh===''?null:(sh==='1'))};
     const r=await post('/api/save',{changes:[_ech]});
@@ -7395,11 +7394,9 @@ function v3Shell(){
       <button type="button" class="sm ghost" id="v3-fit" title="把镜头缩放到当前高亮的那一块（先在 3D 或列表里点一块）">缩放到选中</button>
       <span class="hint">鼠标：左键转 · 滚轮远近 · 右键平移</span>
     </div>
-    <div class="card" style="margin-bottom:12px"><h3>批量 ERA（爆反）KE/CE <span class="sub">勾选「装甲」页签里的 ERA 组，这里一键批量写</span></h3>
+    <div class="card" style="margin-bottom:12px"><h3>批量 ERA（爆反）厚度/显示值 <span class="sub">勾选「装甲」页签里的 ERA 组，这里一键批量写</span></h3>
       <div class="toolbar">
-        <label>KE 等效 mm <input id="v3_era_ke" style="width:64px" placeholder="留空不改" title="kineticProtectionEquivalent：爆反对动能弹的等效抗穿（毫米）"></label>
-        <label>CE 等效 mm <input id="v3_era_ce" style="width:64px" placeholder="留空不改" title="cumulativeProtectionEquivalent：爆反对破甲/化学能的等效抗穿（毫米）"></label>
-        <label title="${esc(I18N.t('ui.text.10690'))}">${esc(I18N.t('ui.text.10691'))} <input id="v3_era_th" style="width:60px" placeholder="留空不改"></label>
+        <label title="${esc(I18N.t('ui.text.10690'))}">${esc(I18N.t('ui.text.10790'))} <input id="v3_era_th" style="width:60px" placeholder="留空不改"></label>
         <label title="${esc(I18N.t('ui.text.10692'))}">${esc(I18N.t('ui.text.10693'))} <input id="v3_era_hp" style="width:60px" placeholder="留空不改"></label>
         <label title="${esc(I18N.t('ui.text.10694'))}">${esc(I18N.t('ui.text.10695'))} <input id="v3_era_sc" style="width:56px" placeholder="留空不改"></label>
         <label title="${esc(I18N.t('ui.text.10696'))}">${esc(I18N.t('ui.text.10697'))} <select id="v3_era_sh" style="width:78px"><option value="">—</option><option value="1">${esc(I18N.t('ui.text.10698'))}</option><option value="0">${esc(I18N.t('ui.text.10699'))}</option></select></label>
@@ -7408,7 +7405,8 @@ function v3Shell(){
         <button class="ghost" id="btnV3EraNone">清空</button>
         <span class="sp"></span>
         <span class="hint" id="v3_era_sel_cnt">已选 ${BATCH_ERA.size} 个 ERA 组</span>
-      </div>
+      
+        <div class="hint" style="margin-top:6px">${esc(I18N.t('ui.text.10791'))}</div></div>
     </div>
     <div id="v3d-wrap">
       <div>
@@ -7774,14 +7772,14 @@ function bindV3Shell(){
   const bb=$('#btnV3EraBatch');
   if(bb) bb.onclick=async()=>{
     if(!BATCH_ERA.size){toast('先在「装甲」页签勾选 ERA 组（或点「全选 ERA 组」）');return}
-    const ke=$('#v3_era_ke').value.trim(), ce=$('#v3_era_ce').value.trim();
+    // KE/CE（显示值）已移除：实际防护只由「厚度」决定
     const th=$('#v3_era_th').value.trim(), hp=$('#v3_era_hp').value.trim(), sc=$('#v3_era_sc').value.trim();
     const shSel=$('#v3_era_sh'); const sh=shSel?shSel.value:'';
-    if(!ke&&!ce&&!th&&!hp&&!sc&&sh===''){toast(I18N.t('ui.text.10700'));return}
+    if(!th&&!hp&&!sc&&sh===''){toast(I18N.t('ui.text.10700'));return}
     for(const [v,nm] of [[th,I18N.t('ui.text.10691')],[hp,I18N.t('ui.text.10693')],[sc,I18N.t('ui.text.10695')]]){
       if(v!=='' && (isNaN(Number(v)) || Number(v)<0)){ toast(nm+' '+I18N.t('ui.text.10701')); return; }
     }
-    const r=await post('/api/save',{changes:[{kind:'era_batch',unit:curUnit,groups:[...BATCH_ERA],ke:ke||null,ce:ce||null,
+    const r=await post('/api/save',{changes:[{kind:'era_batch',unit:curUnit,groups:[...BATCH_ERA],
       thickness:th||null,hp:hp||null,stopChance:sc||null,shatters:(sh===''?null:(sh==='1'))}]});
     if(r.ok){toast('已批量写入 '+r.results[0].wrote.length+' 处（内存）');appliedChanges++}
     else toast('失败：'+esc(r.results?.[0]?.error||r.error));
