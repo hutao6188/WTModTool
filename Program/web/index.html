@@ -1433,7 +1433,7 @@ html.dark .ammo-card:hover{background:var(--color-bg-surface)}
 </head>
 <body>
 <script>
-window.__WTV='v3.8.6';
+window.__WTV='v3.8.7';
 /* 把 JS 报错直接显示在页面上（排查用，不影响正常使用） */
 (function(){
   function show(msg){
@@ -1458,7 +1458,7 @@ window.__WTV='v3.8.6';
   <!-- ===== 第一行：浏览区（品牌 | 浏览 | 工具 | 声明）===== -->
   <div class="hdr-row hdr-main" role="group" aria-label="顶栏浏览区">
     <div class="hdr-grp">
-      <h1>WT 改模工具 <span class="badge">v3.8.6</span></h1>
+      <h1>WT 改模工具 <span class="badge">v3.8.7</span></h1>
       <span id="st" class="badge warn">连接中…</span>
       <span id="cnt" class="badge"></span>
     </div>
@@ -13732,8 +13732,19 @@ $('#btnBackups').onclick=async()=>{
    「上一页 / 下一页」按版本翻页，翻页自动收起详情并回到顶部。
    数据按 新 → 旧 排；正文沿用原来的 .changelog h4 / h5 / ul 结构，详情里的表格用 .cld-body table。 */
 const CHANGELOG_PAGES=[
-  {v:'v3.8.6', body:`
-    <h4>v3.8.6 · 2026-12-11 <span class="tag ok">最新</span></h4>
+  {v:'v3.8.7', body:`
+    <h4>v3.8.7 · 2026-12-11 <span class="tag ok">最新</span></h4>
+    <p>本版为 <b>P0 稳定版</b>：重点修登录服务崩溃、改装件装不上/不生效、自制弹药误判原版等。</p>
+    <ul>
+      <li><b>登录服务崩溃修复</b>：导入新载具后 catalog 缺 <code>fullModsIncluded</code> 字段，导致后端登录时 KeyError、报「本地登录服务响应失败」。现在工具启动自检自动补齐 catalog 必需字段，并有 <code>catalog-repair</code> 一键修复接口。</li>
+      <li><b>改装件装不上/不生效修复</b>：游戏存档权威是 <code>profile.sqlite3</code>（不是 <code>profile.json</code>），工具加改装件时现在会自动同步 sqlite3 的 owned/enabled/research + catalog；并修了「旧版抄母体车专用 id（如 T-90A 的激光测距 id 抄给虎王）导致装了没效果」的问题（别名迁移到真实 id）。新增「一键同步改装件账本」（顶栏按钮，全量修复）。</li>
+      <li><b>自制弹药误判原版修复</b>：<code>_user67</code>/<code>_user2</code> 这类命名以前被错判成原版弹，现在正确识别为「自制」，且不再依赖旧工具目录的自制清单。</li>
+      <li><b>强制删除</b>：自制弹药删不掉时可加 <code>force</code> 强制删除（后端已支持）。</li>
+      <li><b>弹药链诊断</b>：新增 <code>/api/ammo-chain</code>，逐环诊断弹药为什么局内不显示。</li>
+      <li><b>炮塔俯角不生效修复</b>：部分载具主炮不在第 0 门（如 cn_hq_17 主炮在第 1 门），旧代码只改第 0 门。</li>
+      <li><b>一键套娃</b>：修复对话框「弹药库无弹药」（遍历没递归 items）。</li>
+      <li><b>启动 ACL 兜底</b>：资源包被系统权限锁住时不再抛 Python 堆栈崩溃，改为自动 UAC 提权修复 + 友好提示。</li>
+    </ul>`},
         <ul>
           <li>修复：装机误拒「序列化往返校验失败」（Float2 -0.0 数值等价误判）。</li>
           <li>载具一键还原改走干净基线（每车原始快照 + 原版备份跨版本合并），不再写回坏值。</li>
