@@ -9043,6 +9043,8 @@ function beltHtml(w,b){
       <td>${bl.bulletCount!==null?`<input data-bf="bulletCount" data-int="1" data-blk="${esc(w.path||'')}"
             data-belt="${esc(b.id)}" data-ci="${bl.i}" value="${num(bl.bulletCount)}" data-orig="${num(bl.bulletCount)}">`:'—'}</td>
       <td><button class="sm" data-exp="${esc(w.path||'')}|${esc(b.id)}|${bl.i}">展开</button>
+        <label class="mini" title="${esc(I18N.t('ui.text.10785'))}"><input type="checkbox" data-bullet-force> ${esc(I18N.t('ui.text.10785'))}</label>
+        <button class="sm" data-bullet-fix="${esc(w.path||'')}|${esc(b.id)}|${esc(bl.bulletName||'')}" title="修复这发弹在游戏里的显示（补 wpcost/catalog/lang/孪生镜像）">${esc(I18N.t('ui.text.10786'))}</button>
         <button class="sm danger" data-bullet-del="${esc(w.path||'')}|${esc(b.id)}|${esc(bl.bulletName||'')}" title="从这条弹链删除这发子弹药（bullet_remove）">删</button></td></tr>
       <tr class="hide" data-exp-row="${esc(w.path||'')}|${esc(b.id)}|${bl.i}"><td colspan="9">${
         bulletEditorHtml(w,b,bl)}</td></tr>`;
@@ -9142,7 +9144,8 @@ function bindAmmo(){
     const [blk,belt,bname]=btn.dataset.bulletDel.split('|');
     if(!blk||!bname){toast('缺 blk / bulletName');return}
     if(!confirm('从这条弹链删除这发弹药？\n'+bname)) return;
-    const j=await post('/api/save',{changes:[{kind:'bullet_remove',unit:curUnit,blk,belt,bulletName:bname}]});
+    const _row=btn.closest('tr'); const _force=!!(_row&&_row.querySelector('[data-bullet-force]')&&_row.querySelector('[data-bullet-force]').checked);
+    const j=await post('/api/save',{changes:[{kind:'bullet_remove',unit:curUnit,blk,belt,bulletName:bname,force:_force}]});
     const r=(j.results||[])[0]||{};
     if(j.ok&&r.ok!==false){
       toast('已删除 '+esc(bname),5000);
@@ -9150,6 +9153,18 @@ function bindAmmo(){
       //   下一次保存（哪怕只是改发动机）就会把越界的 index 一起提交 → 后端报「弹序号越界」。
       try{ await reloadAmmo(); }catch(e){}
     }else toast('失败：'+esc(r.error||j.error),12000,true);
+  });
+  $$('#tabbox button[data-bullet-fix]').forEach(btn=>btn.onclick=async()=>{
+    const [blk,belt,bname]=btn.dataset.bulletFix.split('|');
+    if(!blk||!bname){toast('缺 blk / bulletName');return}
+    btn.disabled=true;
+    try{
+      const j=await post('/api/ammo-chain/repair',{unit:curUnit,blk,bulletName:bname});
+      if(j&&j.ok){
+        toast(I18N.t('ui.toast.10787',{t1:esc(bname),t2:esc((j.fixed||[]).join('、')||'—')}),9000);
+        try{ await reloadAmmo(); }catch(e){}
+      } else toast(I18N.t('ui.toast.10788',{t1:esc(j&&(j.note||j.error)||'')}),12000,true);
+    } finally { btn.disabled=false; }
   });
   /* 删弹链（belt_remove）：只对本工具建的 *_user section 显示按钮；原厂弹链由后端护栏拒绝 */
   $$('#tabbox button[data-belt-del]').forEach(btn=>btn.onclick=async()=>{
@@ -9413,7 +9428,18 @@ function addAmmoDialog(){
 
   api('/api/ammo-library').then(lib=>{
     state.lib=lib;
-    if(lib.error){ setHtml('#aa_groups','<div class="alert">'+esc(lib.error)+'</div>'); return; }
+    /* 知识库结论（docs/经验/弹药系统审计.md L529「添加弹药抽屉显示弹药库为空」）：
+       降级返回是 `ok:false` + 仍带 groups（stale/内存包透传），以前只判 `lib.error` 就直接 return，
+       结果抽屉显示"弹药库为空"。现在：有 groups 就照常渲染（顶部加降级提示），
+       只有真的没有 data 时才显示错误。 */
+    const _libDegraded = (lib.ok === false) || !!lib.stale;
+    if(lib.error && !(lib.groups && lib.groups.length)){
+      setHtml('#aa_groups','<div class="alert">'+esc(lib.error)+'</div>'); return;
+    }
+    if(lib.groups && lib.groups.length && _libDegraded){
+      setHtml('#aa_groups','<div class="warnbar">全局弹药库降级读取（'+
+        esc(lib.stale || lib.note || '数据可能不是最新')+'），仍可继续选弹。</div>');
+    }
     /* 分批渲染：全局弹药库有 2700+ 发弹，一次性画全部 chip 会卡住主线程几百毫秒。
        每个子类先画前 40 个，其余点「显示更多」再按帧追加（追加的 chip 由 #aa_groups 上的
        事件委托处理，不用逐个绑 onclick）。 */
@@ -13745,6 +13771,7 @@ const CHANGELOG_PAGES=[
       <li><b>一键套娃</b>：修复对话框「弹药库无弹药」（遍历没递归 items）。</li>
       <li><b>启动 ACL 兜底</b>：资源包被系统权限锁住时不再抛 Python 堆栈崩溃，改为自动 UAC 提权修复 + 友好提示。</li>
     </ul>`},
+  {v:'v3.8.6', body:`
         <ul>
           <li>修复：装机误拒「序列化往返校验失败」（Float2 -0.0 数值等价误判）。</li>
           <li>载具一键还原改走干净基线（每车原始快照 + 原版备份跨版本合并），不再写回坏值。</li>

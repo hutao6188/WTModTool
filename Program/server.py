@@ -10890,11 +10890,35 @@ class Store:
                         w = W.first(wm, mod) if isinstance(wm, dict) else None
                         cls = W.gvt(d, "modClass") if isinstance(d, dict) else ""
                         tier = int(self._mod_num(d, "tier", 1) or 1)
+                        # 弹药（wpcost 里有 ammoCount/bulletsIconParam）在 catalog 里必须是 tier=0
+                        # 且带 value/maxCount/ammoCount —— 后端 _supply_limit 只对 tier==0 生成补给，
+                        # _supply_quote 还要求 price>0，否则游戏里就是「0 发、买不了」。
+                        _is_ammo = isinstance(w, dict) and (
+                            W.gv(w, "ammoCount") is not None
+                            or W.gv(w, "bulletsIconParam") is not None)
                         entry = {"isHidden": False,
-                                 "modClass": (cls or "protection"),
-                                 "tier": max(1, tier),
+                                 "modClass": (cls or ("ammo" if _is_ammo else "protection")),
+                                 "tier": (0 if _is_ammo else max(1, tier)),
                                  "repairCostCoef": float(self._mod_num(w, "repairCostCoef", 0.05) or 0.05),
                                  "reqExp": 0, "value": 0, "costGold": 0, "openCostGold": 0}
+                        if _is_ammo:
+                            for _f in ("ammoCount", "maxCount", "bulletsIconParam"):
+                                _v = W.gv(w, _f)
+                                if _v is not None:
+                                    try:
+                                        entry[_f] = int(W.num_plain(_v) or 0)
+                                    except Exception:
+                                        pass
+                            _val = W.gv(w, "value")
+                            try:
+                                entry["value"] = int(W.num_plain(_val) or 0) if _val is not None else 10
+                            except Exception:
+                                entry["value"] = 10
+                            if not entry["value"]:
+                                entry["value"] = 10
+                            entry.setdefault("ammoCount", 1)
+                            entry.setdefault("maxCount", 60)
+                            entry["validIfBought"] = True
                         node[mod] = entry
                         _node_low.add(str(mod).lower())
                         added.setdefault(u, []).append(mod)
@@ -15114,9 +15138,31 @@ class Store:
                     W.set_float(sh, "countPortion", float(shat["countPortion"]))
                 if shat.get("useRealShatters") is not None:
                     W.set_bool(sh, "useRealShatters", bool(shat["useRealShatters"]))
+        # ★玩家反馈 bug：目标弹链是 <default>（炮文件顶层 bullet）时，旧实现直接往顶层追加 →
+        # 炮文件是全库共享的，所有用这门炮的车/弹链都会被带上这发弹，表现就是
+        # "只给一条弹链加了 1 种，游戏里却打出好多种"。
+        # 改为：自动建一条**具名 section**（<new_id>_belt），内容 = 原默认弹链的弹 + 这发新弹，
+        # 只影响这一条新弹链，不污染共享顶层 bullet。
+        _auto_section = None
         if tbelt["kind"] == "default":
-            cur = list(tgun.get(Name.of("bullet")) or [])
-            tgun[Name.of("bullet")] = cur + [nb]
+            # 知识库结论（docs/经验/新建弹药链路.md §2 P0-2 / §8-2）：
+            # `<default>` 只是顶层 bullet 的虚拟 id，不能当 section 模板、也绝不能往顶层追加
+            # （顶层 bullet 是全库共享的"默认弹链"，追加后所有用这门炮的车都会被带上 →
+            # 玩家看到的"只加 1 种却打出好多种"）。
+            # 正确做法（同库 §275「单发 + register 自动建同名 section」）：
+            # **section 名必须等于 new_id**，因为游戏是用 modifications.blk 的
+            # effects.additiveBulletMod = new_id 去找同名 section 的；名字对不上 → not found bullets。
+            _auto_section = new_id
+            _exist_sec = W.first(tgun, _auto_section)
+            if isinstance(_exist_sec, dict) and _exist_sec.get(Name.of("bullet")) is not None:
+                cur = list(_exist_sec.get(Name.of("bullet")) or [])
+                _exist_sec[Name.of("bullet")] = cur + [nb]
+            else:
+                _sec = W.DictSection()
+                _copied = [W.copy.deepcopy(b) for b in (tbelt.get("bullets") or [])
+                           if isinstance(b, dict)]
+                _sec[Name.of("bullet")] = _copied + [nb]
+                tgun[Name.of(_auto_section)] = [_sec]
         else:
             cur = list(tbelt["node"].get(Name.of("bullet")) or [])
             tbelt["node"][Name.of("bullet")] = cur + [nb]
@@ -15124,6 +15170,21 @@ class Store:
 
         def _mirror(t, _p):
             # 孪生炮文件里同一条弹链也要有这发弹，否则游戏挑到另一份文件时看不到
+            if _auto_section:
+                # 具名 section 镜像：section 名 = new_id（与 additiveBulletMod 同名才解析得到）
+                _tnode = W.copy.deepcopy(nb)
+                _tsec0 = W.first(t, _auto_section)
+                if isinstance(_tsec0, dict) and _tsec0.get(Name.of("bullet")) is not None:
+                    _cur2 = list(_tsec0.get(Name.of("bullet")) or [])
+                    _tsec0[Name.of("bullet")] = _cur2 + [_tnode]
+                    return True
+                _tdef = next((b for b in W.gun_belts(t) if b["kind"] == "default"), None)
+                _tsec = W.DictSection()
+                _tcopied = [W.copy.deepcopy(b) for b in ((_tdef or {}).get("bullets") or [])
+                            if isinstance(b, dict)]
+                _tsec[Name.of("bullet")] = _tcopied + [_tnode]
+                t[Name.of(_auto_section)] = [_tsec]
+                return True
             tb = next((b for b in W.gun_belts(t) if b["id"] == tbelt["id"]), None)
             if tb is None:
                 return None
@@ -15161,8 +15222,14 @@ class Store:
                 _wreg = self._register_ammo(ch["unit"], _src_mod, new_id, labels, shorts, 0)
             except Exception as _re:
                 _wreg = {"ok": False, "error": str(_re)[:200]}
-        out = {"blk": target_rel, "belt": tbelt["id"], "newId": new_id,
+        out = {"blk": target_rel, "belt": (_auto_section or tbelt["id"]), "newId": new_id,
                "sourceBlk": src_rel, "lang": langr}
+        if _auto_section:
+            out["autoSection"] = True
+            out["note"] = ("目标原来是默认弹链（顶层 bullet，全库共享，见 docs/经验/新建弹药链路.md §2 P0-2）。"
+                           "为避免污染其它车，已在炮文件里新建/复用与弹药同名的 section「%s」并把新弹放进去"
+                           "（游戏靠 additiveBulletMod 同名解析）；游戏里请在该炮的弹药选择里选这条弹链。"
+                           % _auto_section)
         if tw:
             out["twins"] = tw
         if _bt_warn:
@@ -15285,6 +15352,127 @@ class Store:
                        "修：POST /api/modification-sync/repair {unit} 会补 catalog/研究-拥有，"
                        "wpcost/lang 需重新点一次加弹或在「弹药」页登记。")
         return out
+
+    def ammo_chain_repair(self, unit, blk=None, bullet_name=None):
+        """修复"局内看不到自制弹"：按 ammo_chain_diagnose 的 5 环把缺的补上。
+
+        能补：孪生炮文件镜像 / 本车 wpcost 登记 / lang 名称 / 后端 catalog（走 _sync_tool_modifications）。
+        不能补：炮文件里根本没有这发弹（aces 被覆盖/没装机）→ 返回 needReadd，让玩家重新加弹+保存并安装。
+        """
+        import re as _re
+        bullet_name = str(bullet_name or "").strip()
+        if not bullet_name:
+            return {"ok": False, "error": "缺 bulletName"}
+        rel, t = self._unit_tree(unit)
+        # 找目标炮文件：优先传入 blk，否则从载具武器里找含这发弹（或同名 section）的炮
+        target_rel = self.aces.resolve(blk) if blk else None
+        gun_rels = []
+        try:
+            cw = W.first(t, "commonWeapons")
+            for w in (W.all_of(cw, "Weapon") if isinstance(cw, dict) else []):
+                b = W.gvt(w, "blk")
+                r = self.aces.resolve(str(b)) if b else None
+                if r:
+                    gun_rels.append(r)
+        except Exception:
+            pass
+        if target_rel is None:
+            for gr in gun_rels:
+                try:
+                    gt = self.aces.load(gr)
+                except Exception:
+                    continue
+                if any(str(W.gvt(b, "bulletName") or "") == bullet_name
+                       for belt in W.gun_belts(gt) for b in belt["bullets"]
+                       if isinstance(b, dict)):
+                    target_rel = gr
+                    break
+        if target_rel is None:
+            return {"ok": False, "needReadd": True,
+                    "note": "载具的炮文件里找不到这发弹（多半是 aces 被覆盖/没装机）→ 请重新加弹并「保存并安装」"}
+        gun = self.aces.load(target_rel)
+        found = None
+        for belt in W.gun_belts(gun):
+            for b in belt["bullets"]:
+                if isinstance(b, dict) and str(W.gvt(b, "bulletName") or "") == bullet_name:
+                    found = (belt, b)
+                    break
+            if found:
+                break
+        if found is None:
+            return {"ok": False, "needReadd": True, "blk": target_rel,
+                    "note": "炮文件里没有这发弹（aces 被覆盖/没装机）→ 请重新加弹并「保存并安装」"}
+        belt, bn = found
+        rep = {"ok": True, "blk": target_rel, "belt": belt["id"], "bulletName": bullet_name,
+               "fixed": []}
+        node = W.copy.deepcopy(bn)
+
+        # ① 孪生炮文件镜像（缺则补到同 id 弹链；没有同名 section 就补一个只含这发弹的 section）
+        try:
+            twins = self._twin_weapon_rels(target_rel) or []
+
+            def _mirror(tt, _p):
+                tb = next((x for x in W.gun_belts(tt) if x["id"] == belt["id"]), None)
+                if tb is not None:
+                    if any(isinstance(b, dict) and str(W.gvt(b, "bulletName") or "") == bullet_name
+                           for b in tb["bullets"]):
+                        return None
+                    if tb["kind"] == "default":
+                        return None        # 不往共享顶层 bullet 追加（同上）
+                    cur = list(tb["node"].get(Name.of("bullet")) or [])
+                    tb["node"][Name.of("bullet")] = cur + [W.copy.deepcopy(node)]
+                    return True
+                if belt["kind"] == "section":
+                    sec = W.DictSection()
+                    sec[Name.of("bullet")] = [W.copy.deepcopy(node)]
+                    tt[Name.of(belt["id"])] = [sec]
+                    return True
+                return None
+
+            twr = self._mirror_weapon_edit(twins, _mirror, None, "ammo_chain_repair")
+            if twr:
+                rep["fixed"].append("twins")
+                rep["twins"] = twr
+        except Exception as e:
+            rep.setdefault("errors", []).append("twins: %r" % (e,))
+
+        # ② 本车 wpcost 登记
+        try:
+            wc = self.char.load(W.WPC)
+            wm = W.first(W.first(wc, self.wpcost_key(unit)), "modifications")
+            if isinstance(wm, dict) and W.first(wm, bullet_name) is None:
+                _base = _re.sub(r"_user\d*$", "", bullet_name)
+                _src_mod = belt["id"] if belt["kind"] == "section" else _base
+                _r = self._register_ammo(unit, _src_mod, bullet_name,
+                                         bullet_name, None, 0)
+                rep["fixed"].append("wpcost")
+                rep["wpcost"] = _r
+        except Exception as e:
+            rep.setdefault("errors", []).append("wpcost: %r" % (e,))
+
+        # ③ lang 名称
+        try:
+            _base = _re.sub(r"_user\d*$", "", bullet_name)
+            rows, _bom = W.lang_rows(self.lang, "lang/units_weaponry.csv")
+            if not any(bullet_name in ln for ln in rows):
+                lr = W.lang_add_key(self.lang, _base, bullet_name, label_cn=bullet_name,
+                                    short_cn=bullet_name, prefer="weaponry")
+                rep["fixed"].append("lang")
+                rep["lang"] = lr
+        except Exception as e:
+            rep.setdefault("errors", []).append("lang: %r" % (e,))
+
+        # ④ 后端 catalog + profile（写 wpcost 后同步）
+        try:
+            rep["modSync"] = self._sync_tool_modifications([unit])
+            rep["fixed"].append("catalog/profile")
+        except Exception as e:
+            rep.setdefault("errors", []).append("catalog: %r" % (e,))
+
+        rep["note"] = ("已补：" + "、".join(rep["fixed"]) +
+                       "。请「保存并安装到游戏」后进游戏看弹药列表；若仍看不到，用 "
+                       "GET /api/ammo-chain?unit= 再查一次 missing。")
+        return rep
 
     def _kind_bullet_remove(self, ch):
         """从某门炮某条弹链删除子弹药（bulletName 匹配，通常删的是 bullet_add 加的 _user 弹）。"""
@@ -15784,11 +15972,45 @@ class Store:
             W.set_int(entry, "tier", int(tier))
         except Exception:
             pass
-        for f in ("value", "reqExp", "trainCost", "train2Cost", "train3Cost_exp", "costGold"):
+        for f in ("reqExp", "trainCost", "train2Cost", "train3Cost_exp", "costGold"):
             try:
                 W.set_int(entry, f, 0)
             except Exception:
                 pass
+        # ★玩家反馈「新建弹药数量 0、游戏里无法购买」的根因（知识库 docs/经验/新建弹药链路.md §11）：
+        # 后端补弹/购买报价在 backend/modifications.py::_supply_quote 里 `if price<=0: continue`
+        # → 把 value 清零 = 这发弹永远不进补给清单（0 发、点不了购买）。
+        # 所以 value 保留源条目的真实单价（源是 0 时给个 10 SL 的象征价），并补齐购买所需的
+        # ammoCount / maxCount / bulletsIconParam / validIfBought（缺了游戏侧也是 0 发）。
+        try:
+            _src_value = int(W.num_plain(W.gv(src, "value")) or 0)
+            W.set_int(entry, "value", _src_value if _src_value > 0 else 10)
+        except Exception:
+            try:
+                W.set_int(entry, "value", 10)
+            except Exception:
+                pass
+        try:
+            if W.gv(entry, "ammoCount") is None:
+                W.set_int(entry, "ammoCount", int(W.num_plain(W.gv(src, "ammoCount")) or 1) or 1)
+        except Exception:
+            pass
+        try:
+            if W.gv(entry, "maxCount") is None:
+                _m = int(W.num_plain(W.gv(src, "maxCount")) or 0)
+                W.set_int(entry, "maxCount", _m if _m > 0 else 60)
+        except Exception:
+            pass
+        try:
+            if W.gv(entry, "bulletsIconParam") is None and W.gv(src, "bulletsIconParam") is not None:
+                W.set_int(entry, "bulletsIconParam", int(W.num_plain(W.gv(src, "bulletsIconParam")) or 0))
+        except Exception:
+            pass
+        try:
+            if W.gv(entry, "validIfBought") is None:
+                W.set_bool(entry, "validIfBought", True)
+        except Exception:
+            pass
         m[Name.of(new_mod)] = [entry]
         self.char.put(W.WPC, wc)
 
@@ -17802,6 +18024,12 @@ class Handler(BaseHTTPRequestHandler):
                 if not STORE.ready:
                     return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
                 return self._send(200, STORE.attachables_list(), gzip_ok=True)
+            if p == "/api/ammo-chain/repair":
+                if not STORE.ready:
+                    return self._send(503, {"ok": False, "error": "正在打开归档，请稍候"})
+                return self._send(200, STORE.ammo_chain_repair(
+                    str(payload.get("unit") or ""), payload.get("blk"),
+                    payload.get("bulletName")))
             if p == "/api/ammo-chain":
                 if not STORE.ready:
                     return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
