@@ -6010,8 +6010,12 @@ class Store:
         elif cat in ("missile_agm", "rocket", "other") and any(
                 k in _stem_l for k in ("agm_62", "walleye", "agm_154", "jsow", "agm_130")):
             cat = "guided_bomb" if W.guidance_kinds(gun, rel) else "bomb"
-        if rel.lower() in self._mod_weapon_set() \
-                or _stem_l.endswith("_user") or "_user_" in _stem_l:
+        # 工具新建/复制的弹药 id 风格：<name>_user、<name>_user2、<name>_user67、
+        # <name>_user_1 …（_kind_ammo_variant_add 会自动加数字后缀，_kind_bullet_add 默认 _user）。
+        # 旧判断只认 endswith("_user")/"_user_" → `120mm_DM53_user67` 被当成原版弹药（用户报的 bug）。
+        _tool_made = (re.search(r"_user\d*$", _stem_l) is not None
+                      or re.search(r"_user\d*_", _stem_l) is not None)
+        if rel.lower() in self._mod_weapon_set() or _tool_made:
             cat = "mod"            # 玩家自制武器（工具侧清单登记 + _user 副本）
         stem = rel.rsplit("/", 1)[-1][:-4]
         # 瞄准吊舱 _fov 视场变体：显示名/国别按基底名（xxx_targeting_pod），blk 仍指向真实 _fov 文件
@@ -15188,6 +15192,100 @@ class Store:
             pass
         return out
 
+    def ammo_chain_diagnose(self, unit):
+        """诊断：本车自制弹药在「炮文件 → 孪生 → 本车 wpcost → 后端 catalog → lang」这条链上缺哪一环。
+
+        用户报「局内不显示自制弹药/弹链」时用它定位（返回每发自制弹的逐环状态）。
+        """
+        import re as _re
+        out = {"unit": unit, "items": [], "notes": []}
+        try:
+            rel, t = self._unit_tree(unit)
+        except Exception as e:
+            return {"error": "找不到载具：%r" % (e,)}
+        # 1) 收集本车武器文件里所有 *_user\d* 弹（含弹链 section / 顶层 bullet）
+        gun_rels = []
+        try:
+            cw = W.first(t, "commonWeapons")
+            for w in (W.all_of(cw, "Weapon") if isinstance(cw, dict) else []):
+                b = W.gvt(w, "blk")
+                if b:
+                    r = self.aces.resolve(str(b))
+                    if r:
+                        gun_rels.append(r)
+        except Exception:
+            pass
+        if not gun_rels:
+            out["notes"].append("该车遍历不到 commonWeapons/Weapon/blk（飞机/挂载请用挂载页诊断）")
+        # 2) wpcost 已登记条目
+        wm = {}
+        try:
+            wc = self.char.load(W.WPC)
+            wm = W.first(W.first(wc, self.wpcost_key(unit)), "modifications") or {}
+        except Exception:
+            pass
+        # 3) 后端 catalog modules
+        cat_mods = {}
+        try:
+            cat = json.loads((self._tool_data_dir() / "modification-catalog.json").read_text(
+                encoding="utf-8-sig"))
+            cat_mods = (((cat.get("units") or {}).get(self._canon_unit(unit)) or {}).get("modules") or {})
+        except Exception:
+            pass
+        # 4) lang 行（粗略包含匹配）
+        lang_txt = ""
+        try:
+            rows, _bom = W.lang_rows(self.lang, "lang/units_weaponry.csv")
+            lang_txt = "\n".join(rows)
+        except Exception:
+            pass
+        seen = set()
+        for gr in gun_rels:
+            try:
+                gt = self.aces.load(gr)
+            except Exception:
+                continue
+            for belt in W.gun_belts(gt):
+                for bn in belt["bullets"]:
+                    if not isinstance(bn, dict):
+                        continue
+                    name = str(W.gvt(bn, "bulletName") or "")
+                    if not name or not _re.search(r"_user\d*$", name.lower()):
+                        continue
+                    if name in seen:
+                        continue
+                    seen.add(name)
+                    tw = self._twin_weapon_rels(gr) or []
+                    tw_ok = []
+                    for tr in tw:
+                        try:
+                            tt = self.aces.load(tr)
+                            ok = any(str(W.gvt(x, "bulletName") or "") == name
+                                     for bb in W.gun_belts(tt) for x in bb["bullets"]
+                                     if isinstance(x, dict))
+                            tw_ok.append({"blk": tr, "has": bool(ok)})
+                        except Exception:
+                            tw_ok.append({"blk": tr, "has": None})
+                    out["items"].append({
+                        "bulletName": name, "gun": gr, "belt": belt["id"],
+                        "inWpcost": bool(W.first(wm, name) is not None),
+                        "inCatalog": bool(str(name).lower() in {str(k).lower() for k in cat_mods}),
+                        "inLang": name in lang_txt or name.rsplit("_user", 1)[0] in lang_txt,
+                        "twins": tw_ok,
+                        "missing": [k for k, v in (
+                            ("wpcost", bool(W.first(wm, name) is not None)),
+                            ("catalog", bool(str(name).lower() in {str(k).lower() for k in cat_mods})),
+                            ("lang", name in lang_txt or name.rsplit("_user", 1)[0] in lang_txt),
+                        ) if not v],
+                    })
+        if not out["items"]:
+            out["notes"].append("本车炮文件里没有 *_user 自制弹（可能还没加，或加在别的车共用的炮文件里）")
+        out["note"] = ("missing 里列的任何一环都会让游戏里不显示/选不到这发弹："
+                       "wpcost=游戏改装/弹药页看不到；catalog=离线后端不认；lang=名字/图标缺失。"
+                       "修：POST /api/modification-sync/repair {unit} 会补 catalog/研究-拥有，"
+                       "wpcost/lang 需重新点一次加弹或在「弹药」页登记。")
+        return out
+
     def _kind_bullet_remove(self, ch):
         """从某门炮某条弹链删除子弹药（bulletName 匹配，通常删的是 bullet_add 加的 _user 弹）。"""
         target_rel, tgun = self._gun(ch["blk"])
@@ -15198,8 +15296,10 @@ class Store:
         # 删弹保护（P1-8）：默认只允许删工具自己加过的弹（*_user 命名 / 显式 allowBuiltin），
         # 原厂弹被误删会直接改变整门炮的弹药列表，属于不可逆破坏。
         bl = str(bullet_name).lower()
-        tool_made = (bl.endswith("_user") or "_user_" in bl)
-        if not tool_made and not ch.get("allowBuiltin"):
+        tool_made = (re.search(r"_user\d*$", bl) is not None
+                     or re.search(r"_user\d*_", bl) is not None)
+        # force=true：玩家点"强制删除"时不再拦（连带清理 wpcost/catalog/lang）
+        if not tool_made and not ch.get("allowBuiltin") and not ch.get("force"):
             raise ValueError(
                 f"「{bullet_name}」看起来是原厂弹，默认不允许删除（避免误删共享炮文件的弹药）。"
                 f"只删本工具加的 *_user 弹；确实要删原厂弹请确认风险后再操作。")
@@ -17702,6 +17802,11 @@ class Handler(BaseHTTPRequestHandler):
                 if not STORE.ready:
                     return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
                 return self._send(200, STORE.attachables_list(), gzip_ok=True)
+            if p == "/api/ammo-chain":
+                if not STORE.ready:
+                    return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
+                _qq = parse_qs(urlparse(self.path).query)
+                return self._send(200, STORE.ammo_chain_diagnose((_qq.get("unit") or [""])[0]))
             if p == "/api/modification-sync":
                 if not STORE.ready:
                     return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
