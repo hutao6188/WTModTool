@@ -11101,7 +11101,8 @@ class Store:
                 if isinstance(w, dict):
                     tmpl = w
                     break
-        node = W.copy.deepcopy(tmpl) if tmpl is not None else {}
+        # 铁律：新块必须用 DictSection，不能用裸 {}（裸 dict 序列化时整块被静默丢弃 → roundtrip 拒装机）
+        node = W.copy.deepcopy(tmpl) if tmpl is not None else W.DictSection()
         for _bad in ("blk", "emitter", "trigger", "bullets"):
             try:
                 node.pop(Name.of(_bad), None)
