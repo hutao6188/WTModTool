@@ -12181,7 +12181,7 @@ async function nestRackDialog(){
   };
   walk(AMMO_CAT||{});
   if(!ammos.length){ toast(I18N.t('ui.text.10733')); return; }
-  const rackOpts=racks.slice(0,600).map(r=>`<option value="${esc(r.blk)}">${esc(r.name||r.blk.split('/').pop())}（×${num(r.bullets||1)}）</option>`).join('');
+  const rackOpts=racks.slice(0,600).map(r=>{const rn=wname(r.blk, r.categoryCn||r.name||r.blk.split('/').pop()); const mn=r.ref&&r.ref.blk?wname(r.ref.blk, r.ref.name||''):''; return `<option value="${esc(r.blk)}">${esc(rn)}${mn?' · '+esc(mn):''}（×${num(r.bullets||1)}）</option>`}).join('');
   const ammoOpts=ammos.slice(0,600).map(a=>`<option value="${esc(a.blk)}">${esc(wname(a.blk,a.name||a.stem||''))}</option>`).join('');
   $('#dlg').innerHTML=`<h3>${esc(I18N.t('ui.text.10723'))}</h3>
     <div class="alert info">${esc(I18N.t('ui.text.10730'))}</div>
