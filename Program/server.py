@@ -2660,6 +2660,7 @@ class Store:
         # 自检链起点：先清掉上一轮的失败态，否则一次失败后 err 会残留，
         # 下一次成功 ready=True 但仍带着旧 err → 前端「就绪/失败」反复横跳。
         self.err = None
+        self.errTrace = None
         self.ready = False
         self._step_error = None
         self._ammo_lib = None     # 重开归档后弹药库缓存作废
@@ -2752,9 +2753,31 @@ class Store:
             # 重活（弹药库 195s / 挂架库 / 弹种选项 / 航电目录 …）不再开机预跑：
             # 六个线程同时啃 aces 会把 CPU 打满、锁争用导致整个界面「卡住」。
             # 改成首次真正用到时按需构建（有磁盘缓存，第二次秒开）。
-        except Exception:
-            self.err = traceback.format_exc()
-            note("启动失败：" + self.err.splitlines()[-1])
+        except Exception as _boot_exc:
+            _tb = traceback.format_exc()
+            self.errTrace = _tb
+            _name = type(_boot_exc).__name__
+            _msg = str(_boot_exc)
+            _acl = (isinstance(_boot_exc, PermissionError)
+                    or "Permission" in _name or "Permission denied" in _msg
+                    or "Errno 13" in _tb or "拒绝访问" in _msg
+                    or "资源包被系统权限锁住" in _msg)
+            if _acl:
+                # 人话错误：/api/status 的 _not_ready_payload 会据此判 acl_denied 并给按钮
+                _cpath = ""
+                try:
+                    _cpath = str(W.ACES)
+                except Exception:
+                    _cpath = ""
+                self.err = ("资源包权限不足（Permission denied%s）：当前用户读不了游戏容器。"
+                            "请完全退出游戏后点页面上的「修复权限」，或右键工具目录的"
+                            "「修复aces权限.cmd」→ 以管理员身份运行，再重启本工具。"
+                            "\n原始错误：%s" % (("：" + _cpath) if _cpath else "",
+                                                 _msg.splitlines()[0][:300] if _msg else ""))
+                note("启动失败（权限）：" + (_msg.splitlines()[0][:200] if _msg else _name))
+            else:
+                self.err = _tb
+                note("启动失败：" + _tb.splitlines()[-1])
 
     def _unittags(self):
         """char/config/unittags.blk → {unit_lower: {type,hangar,operator,releaseDate,tags}}。
@@ -15975,22 +15998,63 @@ print("WTVERIFY:" + json.dumps(out, ensure_ascii=False))
         return res
 
     def _open_packages_with_acl_fix(self):
-        """打开归档；遇到 aces 权限被管理员重建锁死 → 现场修一次再重试。"""
-        try:
+        """打开归档；权限被锁死时逐级自救（普通权限也能起来）：
+
+        ① Python 侧 icacls/takeown（`_repair_aces_acl_now`，**需要管理员权限**）；
+        ② 修不动 → 回退 **UAC 提权脚本** `fix_aces_acl.ps1`（`_try_fix_acl`，会自己弹 UAC）；
+        ③ 仍失败 → 抛**人话**错误（不再把原始 PermissionError 堆栈丢给启动流程）。
+
+        背景：管理员启动过游戏/被管理员重建过的 aces.vromfs.bin，普通用户会读不了；
+        旧实现只做 ①，普通权限下 takeown/icacls 本身就会失败 → 再 open 仍报错 → 整个工具崩。
+        """
+
+        def _attempt():
             for p in self.packages:
                 p.open()
+
+        try:
+            _attempt()
             return
         except Exception as exc:
-            if "Permission" not in (type(exc).__name__ + str(exc)):
+            if "Permission" not in (type(exc).__name__ + str(exc))                     and "拒绝访问" not in str(exc):
                 raise
+            note("检测到资源包权限问题（%s），先尝试 Python 侧修复…" % type(exc).__name__)
+            # ① Python 侧（需管理员）
             try:
                 res = self._repair_aces_acl_now()
-                note("检测到资源包权限问题，已尝试自动修复：%s"
+                note("aces 权限自动修复（Python）：%s"
                      % json.dumps(res, ensure_ascii=False)[:300])
             except Exception as exc2:
-                note("aces 权限自动修复失败：%r" % (exc2,))
-            for p in self.packages:
-                p.open()
+                note("aces 权限自动修复（Python）失败：%r" % (exc2,))
+            try:
+                _attempt()
+                return
+            except Exception:
+                pass
+            # ② 回退 UAC 提权脚本（会请求管理员）
+            try:
+                uac = _try_fix_acl()
+                note("aces 权限回退 UAC 提权修复：%s"
+                     % json.dumps(uac, ensure_ascii=False)[:300])
+            except Exception as exc3:
+                note("aces 权限回退 UAC 修复失败：%r" % (exc3,))
+            try:
+                _attempt()
+                return
+            except Exception:
+                pass
+            # ③ 仍失败：人话错误（不带原始堆栈），交给 boot 的 acl_denied 分支展示
+            _c = ""
+            try:
+                _c = str(self.packages[0].container) if self.packages else ""
+            except Exception:
+                _c = ""
+            raise RuntimeError(
+                "资源包被系统权限锁住，当前用户读不了（Permission denied%s）。\n"
+                "处理办法：完全退出游戏后 ① 点页面上的「修复权限」重试；"
+                "② 或右键工具目录的「修复aces权限.cmd」→ 以管理员身份运行；"
+                "③ 若刚才用管理员启动过游戏，用普通权限重开一次游戏即可。"
+                % (("：" + _c) if _c else ""))
 
     def aces_fix_action(self, action):
         action = str(action or "repair")
