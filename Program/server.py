@@ -9606,6 +9606,7 @@ class Store:
         "hardpoint_replace": "_kind_hardpoint_replace",
         "rack_set_ammo": "_kind_rack_set_ammo",
         "nest_rack": "_kind_nest_rack",
+        "era_armor_decor": "_kind_era_armor_decor",
         "preset_group_new": "_kind_preset_group_new",
         "preset_group_remove": "_kind_preset_group_remove",
         "preset_group_set_ammo": "_kind_preset_group_set_ammo",
@@ -13989,6 +13990,160 @@ class Store:
             self.char.put(W.WPC, wc)
         return {"blk": urel, "old": old_blk, "new": new_blk, "replaced": replaced,
                 "oldKey": old_key, "newKey": new_key}
+
+    def _kind_era_armor_decor(self, ch):
+        """装饰品爆反装甲化（路 A）：复制一个装饰品 blk，把它的 DamageParts 换成**真 ERA 字段**
+        （armorClass=ERA_K_V + KE/CE + 等效厚度上限 + genericDamageMult + hp + stopChance），
+        再登记进 char:config/attachable.blk（可贴/可买）与 lang:unlocks_attachables.csv（显示名）。
+
+        为什么路 A 可行：装饰品的 DamageParts 本来就是**真伤害部件**（官方 489/489 个 attachable
+        都带 armorClass+armorThickness），只是没带 ERA 专属字段；ERA 的防护就是同一层节点上的
+        kineticProtectionEquivalent / cumulativeProtectionEquivalent / *EffectiveThicknessMax。
+
+        8 槽上限说明（不在本 kind 里改）：客户端 `decoratorbasetype.nut` 的
+        ATTACHABLES.getMaxSlots() = native get_max_num_attachables_slots()，引擎里**没有**
+        set_allowed_attachables_count（只有 decals 有），所以脚本/数据层改不动 8。
+        本 kind 用 `multi` 提供替代：**一次贴 = N 块爆反**（同一 attachable 里复制 N 份
+        DamageParts 部件），8 槽 × N 即可等效突破。
+        """
+        unit = str(ch.get("unit") or "")  # 仅用于日志，attachable 是全局的
+        src_id = str(ch.get("srcId") or "decor_era_kontakt_1").strip()
+        new_id = str(ch.get("newId") or "decor_era_kontakt_1_armor").strip().lower()
+        if not new_id or "/" in new_id:
+            raise KeyError("newId 非法")
+        try:
+            ke = float(ch.get("ke") if ch.get("ke") not in (None, "") else 120)
+            ce = float(ch.get("ce") if ch.get("ce") not in (None, "") else 450)
+            hp = float(ch.get("hp") if ch.get("hp") not in (None, "") else 250)
+            mass = float(ch.get("mass") if ch.get("mass") not in (None, "") else 45)
+            limit = int(float(ch.get("limit") if ch.get("limit") not in (None, "") else 30))
+            multi = int(float(ch.get("multi") if ch.get("multi") not in (None, "") else 1))
+        except Exception as e:
+            raise KeyError("数值字段非法：%s" % e)
+        if multi < 1 or multi > 64:
+            raise KeyError("multi 需在 1~64")
+        label = str(ch.get("label") or "ERA Kontakt-1 (armored)")
+
+        # ---- ① aces：复制装饰品 blk，换 DamageParts 为 ERA 规格 ----
+        src_rel = self.aces.resolve("gamedata/attachables/%s.blk" % src_id)
+        if not src_rel:
+            raise KeyError("母体装饰品不存在：%s" % src_id)
+        tree = W.copy.deepcopy(self.aces.load(src_rel))
+        dp = W.first(tree, "DamageParts")
+        if not isinstance(dp, dict):
+            raise KeyError("母体没有 DamageParts：%s" % src_id)
+        body = W.first(dp, "body")
+        if not isinstance(body, dict):
+            # 没有 body 就借一个（deepcopy 真实节点，绝不能裸 {}）
+            raise KeyError("母体 DamageParts 没有 body 节点")
+        # ERA 规格（数值与真爆反 T-90A era_hull_front 对齐：armorClass/KE/CE/厚度/hp/倍率/停止概率）
+        W.set_str(body, "armorClass", "ERA_K_V")
+        W.set_float(body, "kineticProtectionEquivalent", ke)
+        W.set_float(body, "cumulativeProtectionEquivalent", ce)
+        W.set_float(body, "genericEffectiveThicknessMax", max(ke * 1.08, 130.0))
+        W.set_float(body, "cumulativeEffectiveThicknessMax", max(ce, 450.0))
+        W.set_float(body, "armorThickness", 20.0)
+        W.set_float(body, "genericDamageMult", 3.0)
+        W.set_float(body, "hp", hp)
+        W.set_float(body, "stopChanceOnDeadPart", 0.0)
+        W.set_bool(body, "createSecondaryShatters", False)
+        W.set_float(tree, "mass", mass)
+        # multi：一次贴 = N 块（复制 body 部件，绕开 8 槽上限）
+        if multi > 1:
+            base_parts = [str(k) for k in dp.keys()]
+            for n in range(2, multi + 1):
+                try:
+                    dp[Name.of("body_%d" % n)] = [W.copy.deepcopy(body)]
+                except Exception:
+                    pass
+            # DamageEffects 也要覆盖新增部件（onKill cut=1 → 打掉消失）
+            de = W.first(tree, "DamageEffects")
+            if isinstance(de, dict):
+                tmpl = W.first(de, "part")
+                if isinstance(tmpl, dict):
+                    for n in range(2, multi + 1):
+                        try:
+                            de[Name.of("part_%d" % n)] = [W.copy.deepcopy(tmpl)]
+                            nd = W.first(de, "part_%d" % n)
+                            W.set_str(nd, "name", "body_%d" % n)
+                        except Exception:
+                            pass
+        new_rel = "gamedata/attachables/%s.blk" % new_id
+        self.aces.put_new(new_rel, tree)
+
+        # ---- ② char：登记进 attachable.blk（可买可贴：costGold=0、去掉 hideUntilUnlocked） ----
+        ab = self.char.load("config/attachable.blk")
+        entry = W.first(ab, src_id)
+        node = W.copy.deepcopy(entry) if isinstance(entry, dict) else W.DictSection()
+        W.set_str(node, "category", "other")
+        W.set_int(node, "costGold", 0)
+        W.set_int(node, "limit", max(1, limit))
+        W.set_str(node, "unitType", "tank")
+        try:
+            node.pop(Name.of("hideUntilUnlocked"), None)
+        except Exception:
+            pass
+        try:
+            node.pop(Name.of("unlock"), None)
+        except Exception:
+            pass
+        ab[Name.of(new_id)] = [node]
+        self.char.put("config/attachable.blk", ab)
+
+        # ---- ③ lang：显示名（否则界面显示 key） ----
+        # 装饰品名字在 lang/unlocks_attachables.csv，键是 `attachables/<id>`（**裸键，不带
+        # modification/ 前缀**）。lang_add_key 走的是 modification/weaponry 模式，套不上这里，
+        # 所以直接克隆母体那行、换键名和中文列。
+        langr = None
+        try:
+            rows, bom = W.lang_rows(self.lang, "lang/unlocks_attachables.csv")
+            src_key = "attachables/" + src_id
+            new_key = "attachables/" + new_id
+            import csv as _csv
+            idx = None
+            for i, ln in enumerate(rows):
+                k = ln.split(";")[0].strip().strip('"')
+                if k == src_key:
+                    idx = i
+                    break
+            if idx is None:
+                langr = {"error": "母体 %s 在 unlocks_attachables.csv 里没有名字行" % src_key}
+            else:
+                cells = next(_csv.reader([rows[idx]], delimiter=";", quotechar='"'))
+                # 列顺序（实测表头）：ID,English,French,Italian,German,Spanish,Russian,Polish,Czech,
+                # Turkish,Chinese,Japanese,Portuguese,Ukrainian,Serbian,Hungarian,Korean,Belarusian,Croatian…
+                if len(cells) > 2:
+                    cells = list(cells)
+                    cells[0] = new_key
+                    cells[1] = label              # English
+                    if len(cells) > 10:
+                        cells[10] = label         # Chinese
+                    if len(cells) > 11:
+                        cells[11] = label         # Japanese
+                    import io as _io
+                    buf = _io.StringIO()
+                    _csv.writer(buf, delimiter=";", quotechar='"', lineterminator="").writerow(cells)
+                    rows.append(buf.getvalue())
+                    data = ("\r\n".join(rows) + "\r\n").encode("utf-8")
+                    if bom:
+                        data = b"\xef\xbb\xbf" + data
+                    self.lang.put("lang/unlocks_attachables.csv", data)
+                    langr = {"file": "lang/unlocks_attachables.csv", "keys": [new_key]}
+                else:
+                    langr = {"error": "母体名字行格式异常（列太少）"}
+        except Exception as e:
+            langr = {"error": str(e)[:160]}
+
+        return {"ok": True, "unit": unit, "srcId": src_id, "newId": new_id,
+                "acesRel": new_rel, "multi": multi,
+                "fields": {"armorClass": "ERA_K_V", "ke": ke, "ce": ce, "hp": hp,
+                           "mass": mass, "limit": limit, "label": label},
+                "lang": langr,
+                "slotLimitNote": ("装饰品槽位上限 8 在客户端 native "
+                                  "get_max_num_attachables_slots() 里，脚本/数据层改不动；"
+                                  "本工具用 multi=%d 让「一次贴=%d 块爆反」绕开它。" % (multi, multi)),
+                "install": {"aces": new_rel, "char": "config/attachable.blk",
+                            "lang": (langr or {}).get("file") if isinstance(langr, dict) else "lang/unlocks_attachables.csv"}}
 
     def _kind_nest_rack(self, ch):
         """一键套娃：把一个复合挂架（container）按层数套起来，最内层换成目标导弹，
