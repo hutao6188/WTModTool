@@ -10820,6 +10820,16 @@ class Store:
                 u = self._canon_unit(u)
                 mods = self._tool_mods_of_unit(u)
                 if not mods:
+                    # 没有改装件的车（含跨过/新导入、工具读不到 unit blk 的载具）也保证
+                    # catalog 有条目 + 必需字段，否则后端 DATA[unit] 缺失/字段不全。
+                    _units_cat0 = cat.setdefault("units", {})
+                    _k0 = self._ci_key(_units_cat0, u) or u
+                    if self._ci_merge(_units_cat0, _k0):
+                        _cat_changed = True
+                    _n0 = _units_cat0.setdefault(_k0, {})
+                    if self._ensure_catalog_unit(_n0):
+                        _cat_changed = True
+                        added.setdefault(u, [])  # 记为"已处理"，便于统计
                     continue
                 # 母体专用 id → 真实 id（见 _LEGACY_MOD_ALIASES）；同时把 wpcost 里的旧条目迁掉
                 _unit_mods = set()
@@ -10944,6 +10954,65 @@ class Store:
             except Exception:
                 pass
         return out
+
+    def modification_repair_all(self, offset=0, limit=0):
+        """一键全量修复：把 profile 里所有载具的"工具改装件账本"批量同步一次。
+
+        覆盖历史遗留（fix63 之前加过改装件、但没同步过后端账本的车）。
+        候选 = profile.sqlite3 的 ownedUnits ∪ modifications 的 key（含大小写变体，去重后
+        交给 _sync_tool_modifications 统一做：别名迁移 + 大小写合并 + catalog 补字段 +
+        owned/enabled/research 写入，**单个 sqlite 事务**）。
+        支持 offset/limit 分批（几千台一次也行，但给了分批能力）。
+        """
+        save_dir = self._game_save_dir()
+        db_path = (save_dir / "profile.sqlite3") if save_dir else None
+        if db_path is None or not db_path.is_file():
+            return {"ok": False, "error": "找不到 profile.sqlite3", "saveDir": str(save_dir)}
+        units = set()
+        try:
+            import sqlite3
+            conn = sqlite3.connect(str(db_path))
+            try:
+                row = conn.execute("SELECT value FROM profile WHERE id=1").fetchone()
+            finally:
+                conn.close()
+            prof = json.loads(row[0]) if row else {}
+            for u in (prof.get("ownedUnits") or []):
+                units.add(str(u))
+            for u in ((prof.get("modifications") or {}).keys()):
+                units.add(str(u))
+        except Exception as e:
+            return {"ok": False, "error": "读存档失败：%r" % (e,)}
+        ordered = sorted(units, key=lambda x: x.lower())
+        total = len(ordered)
+        off = max(0, int(offset or 0))
+        lim = max(0, int(limit or 0))
+        batch = ordered[off:] if not lim else ordered[off:off + lim]
+        if not batch:
+            return {"ok": True, "unitsScanned": 0, "unitsTotal": total, "unitsChanged": 0,
+                    "offset": off, "nextOffset": None, "errors": []}
+        try:
+            res = self._sync_tool_modifications(batch)
+        except Exception as e:
+            return {"ok": False, "error": repr(e), "unitsScanned": 0, "unitsTotal": total}
+        changed = set((res.get("catalogAdded") or {}).keys()) | set((res.get("profileAdded") or {}).keys())
+        errors = []
+        for k in ("catalogError", "profileError", "snapshotError", "error"):
+            if res.get(k):
+                errors.append("%s: %s" % (k, res[k]))
+        next_off = None
+        if lim and off + len(batch) < total:
+            next_off = off + len(batch)
+        return {"ok": True,
+                "unitsScanned": len(batch), "unitsTotal": total,
+                "unitsChanged": len(changed),
+                "changedUnits": sorted(changed)[:200],
+                "catalogAdded": sum(len(v) for v in (res.get("catalogAdded") or {}).values()),
+                "profileAdded": sum(len(v) for v in (res.get("profileAdded") or {}).values()),
+                "aliasesMigrated": res.get("aliasesMigrated") or {},
+                "revision": res.get("revision"),
+                "offset": off, "nextOffset": next_off,
+                "errors": errors}
 
     def _bulk_power_targets(self, scope):
         """批量马力目标：tank = VehiclePhys/engine/horsePowers；air = fm/Engine*/Main/Power。
@@ -18072,6 +18141,15 @@ class Handler(BaseHTTPRequestHandler):
                         gold=payload.get("gold"))
                     return self._send(200, rep)
                 return self._send(400, {"error": "unknown action"})
+            if p == "/api/modification-sync/repair-all":
+                if not STORE.ready:
+                    return self._send(503, {"ok": False, "error": "正在打开归档，请稍候"})
+                try:
+                    _off = int(payload.get("offset") or 0)
+                    _lim = int(payload.get("limit") or 0)
+                except Exception:
+                    _off, _lim = 0, 0
+                return self._send(200, STORE.modification_repair_all(_off, _lim))
             if p == "/api/modification-sync/catalog-repair":
                 if not STORE.ready:
                     return self._send(503, {"ok": False, "error": "正在打开归档，请稍候"})

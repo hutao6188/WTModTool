@@ -1520,6 +1520,7 @@ window.__WTV='v3.8.6';
       <button id="btnInstall" class="primary" disabled>保存并安装到游戏</button>
       <button id="btnLaunchGame" class="ghost" title="一键启动游戏（已在运行则把窗口切到前台；aces 不可读会先尝试修权限）">启动游戏</button>
       <button id="btnFixAcl" class="ghost" title="修复 aces/char/lang 文件权限，并尝试重开归档（装机后界面一直显示旧值 / 服务未就绪时用）">修复权限</button>
+      <button id="btnSyncMods" class="ghost" title="${esc(I18N.t('ui.text.10782'))}">${esc(I18N.t('ui.text.10781'))}</button>
       <button id="btnStop" class="ghost hdr-danger" title="结束本工具进程（server.py，8850 端口）">停止</button>
       <span id="installWhy" hidden></span>
     </div>
@@ -14816,6 +14817,19 @@ const GLOSSARY_TIPS = {
   "回滚": "把游戏文件恢复到某次备份的状态",
   "部件": "车上的单个零件，例如 superstructure_front_dm（首上装甲板）",
   "部位": "部件所属的组：车体 / 炮塔 / 炮盾",
+};
+$('#btnSyncMods').onclick = async () => {
+  const btn = $('#btnSyncMods'); if (btn) { btn.disabled = true; btn.textContent = '同步中…'; }
+  try {
+    const r = await fetch('/api/modification-sync/repair-all', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'});
+    const j = await r.json();
+    if (!j || !j.ok) { toast(I18N.t('ui.toast.10784', {t1: (j && (j.error || (j.errors||[]).join('; '))) || ('HTTP ' + r.status)}), 'red'); return; }
+    toast(I18N.t('ui.toast.10783', {t1: j.unitsScanned || 0, t2: j.unitsChanged || 0, t3: j.revision || 0}), 'ok');
+  } catch (e) {
+    toast(I18N.t('ui.toast.10784', {t1: String(e && e.message || e)}), 'red');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = I18N.t('ui.text.10781'); }
+  }
 };
 function applyGlossaryTips(root){
   const nodes = (root||document).querySelectorAll('label,th,td,button,span,b,strong,dt,summary,input');

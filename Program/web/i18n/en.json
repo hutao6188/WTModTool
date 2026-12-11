@@ -3877,5 +3877,9 @@
 "ui.toast.10752": "Retried and installed successfully",
 "ui.toast.10778": "Bulk-edited {t1} vehicles ({t2} skipped without the field); click \"Save and install\" to apply",
 "ui.toast.10779": "Bulk edit failed: ",
-"ui.toast.10780": "Bulk editing: {t1}/{t2} ({t3} changed)"
+"ui.toast.10780": "Bulk editing: {t1}/{t2} ({t3} changed)",
+  "ui.text.10781": "Sync all modification ledgers",
+  "ui.text.10782": "Once, sync every modification the tool has added (electronics / device blocks / custom mods) to the backend ledgers: data/modification-catalog.json and Save/<account>/profile.sqlite3 (research / owned / enabled). Fixes vehicles added earlier that still show grey in game.",
+  "ui.toast.10783": "Modification ledgers synced: scanned {t1}, changed {t2}, revision {t3}",
+  "ui.toast.10784": "Failed to sync modification ledgers: {t1}"
 }
