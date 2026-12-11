@@ -9585,8 +9585,20 @@ class Store:
             # 磁盘缓存也要删：归档指纹没变（改动还在内存），不删就会读回旧结果
             _cache_drop("ammo_library", "ammo_catalog")
             MESH.clear()            # 3D 网格几何缓存 + 响应字节缓存作废（装甲/模型已变）
+        # P0：工具注入的改装件（电子模块/设备块/新建件）必须同步到后端两套账本，
+        # 否则游戏里"能看到但灰的装不上"（激光测距/夜视仪/测试装甲都中过这个坑）。
+        _mod_units = sorted({str(ch.get("unit") or "") for ch in (payload.get("changes") or [])
+                             if str(ch.get("unit") or "")})
+        if _mod_units:
+            try:
+                _ms = self._sync_tool_modifications(_mod_units)
+                self._last_mod_sync = _ms
+            except Exception as _e:
+                self._last_mod_sync = {"error": repr(_e)}
         out = {"ok": all(r["ok"] for r in results), "results": results,
                "dirty": {p.key: p.dirty() for p in self.packages if p.edited}}
+        if getattr(self, "_last_mod_sync", None):
+            out["modSync"] = self._last_mod_sync
         if snap:
             out["baselineSnapshots"] = snap   # task-10：本次编辑前新存的原版快照（供前端/日志留痕）
         if warns_all:
@@ -10480,6 +10492,242 @@ class Store:
                             "powerAfter": round(power0 * k_thrust, 1),
                             "kThrust": round(k_thrust, 4),
                             "kMass": round(k_mass, 4)}}
+
+    # ---------------- 改装件 → 后端两套账本（P0）
+    def _tool_data_dir(self):
+        """后端数据目录（默认 <game>/data；可用环境变量 WT_DATA_DIR 覆盖，便于测试/多客户端）。"""
+        import os as _os
+        d = _os.environ.get("WT_DATA_DIR")
+        return Path(d) if d else (W.GAME / "data")
+
+    def _game_save_dir(self):
+        """当前活动账号的存档目录（data/active-save.txt 指向 Save/<账号>）。
+
+        注意：这个文件是**启动器**写的，编码可能是 UTF-8 也可能是 GBK（本机实测有 GBK），
+        直接按 UTF-8 读会变成乱码 → 找不到 Save/<账号> → 误判"没有 profile.sqlite3"。
+        依次尝试 utf-8-sig / gbk / utf-16，最后兜底选 Save 下最近修改的 profile.sqlite3 目录。
+        """
+        import os as _os
+        _ov = _os.environ.get("WT_SAVE_DIR")
+        if _ov:
+            _d = Path(_ov)
+            if _d.is_dir():
+                return _d
+        raw = b""
+        try:
+            raw = (self._tool_data_dir() / "active-save.txt").read_bytes()
+        except Exception:
+            raw = b""
+        names = []
+        for enc in ("utf-8-sig", "gbk", "utf-16"):
+            try:
+                t = raw.decode(enc).strip().strip("\x00")
+            except Exception:
+                continue
+            if t and t not in names:
+                names.append(t)
+        for name in names:
+            d = W.GAME / "Save" / name
+            if d.is_dir():
+                return d
+        # 兜底：Save 下最近修改的 profile.sqlite3（多账号时仍能工作）
+        best = None
+        try:
+            for d in (W.GAME / "Save").iterdir():
+                db = d / "profile.sqlite3"
+                if db.is_file():
+                    mt = db.stat().st_mtime
+                    if best is None or mt > best[1]:
+                        best = (d, mt)
+        except Exception:
+            best = None
+        return best[0] if best else None
+
+    def _tool_mods_of_unit(self, unit):
+        """该车所有"改装件 id"：unit blk 的 modifications 键 ∪ char wpcost 的 modifications 键。"""
+        out = set()
+        try:
+            rel, t = self._unit_tree(unit)
+            m = W.first(t, "modifications")
+            if isinstance(m, dict):
+                out.update(str(k) for k in m.keys())
+        except Exception:
+            pass
+        try:
+            wc = self.char.load(W.WPC)
+            wm = W.first(W.first(wc, self.wpcost_key(unit)), "modifications")
+            if isinstance(wm, dict):
+                out.update(str(k) for k in wm.keys())
+        except Exception:
+            pass
+        return sorted(out)
+
+    @staticmethod
+    def _mod_num(node, key, dft=0):
+        v = W.num_plain(W.gv(node, key)) if isinstance(node, dict) else None
+        return v if isinstance(v, (int, float)) else dft
+
+    def modification_sync_state(self, unit=None):
+        """诊断：这台车的改装件在"后端 catalog / 存档研究-拥有"里缺哪些（只读）。"""
+        units = [unit] if unit else []
+        if not units:
+            return {"error": "需要 unit 参数"}
+        u = units[0]
+        try:
+            cat = json.loads((self._tool_data_dir() / "modification-catalog.json").read_text(
+                encoding="utf-8-sig"))
+        except Exception as e:
+            return {"error": "读 modification-catalog.json 失败：%r" % (e,)}
+        node = (((cat.get("units") or {}).get(u) or {}).get("modules") or {})
+        mods = self._tool_mods_of_unit(u)
+        missing = [m for m in mods if m not in node]
+        prof = {}
+        save_dir = self._game_save_dir()
+        if save_dir is not None and (save_dir / "profile.sqlite3").is_file():
+            try:
+                import sqlite3
+                conn = sqlite3.connect(str(save_dir / "profile.sqlite3"))
+                try:
+                    row = conn.execute("SELECT value FROM profile WHERE id=1").fetchone()
+                    if row:
+                        p = json.loads(row[0])
+                        prof = (p.get("modifications") or {}).get(u) or {}
+                finally:
+                    conn.close()
+            except Exception as e:
+                prof = {"error": repr(e)}
+        return {"unit": u, "mods": mods, "catalog": sorted(node.keys()),
+                "missingInCatalog": missing,
+                "profile": {"owned": prof.get("owned") or [], "enabled": prof.get("enabled") or [],
+                            "research": prof.get("research") or {}},
+                "saveDir": str(save_dir) if save_dir else None}
+
+    def _sync_tool_modifications(self, units):
+        """把工具加过的改装件同步进：① data/modification-catalog.json
+        ② Save/<账号>/profile.sqlite3（owned/enabled/research，revision+1）③ profile.json 快照。
+        返回 {unit: {"catalogAdded": [...], "profileAdded": [...]}, "revision": N}
+        """
+        g = W.GAME
+        cat_path = self._tool_data_dir() / "modification-catalog.json"
+        if not cat_path.is_file():
+            return {"note": "没有 data/modification-catalog.json（非离线版？）"}
+        try:
+            cat = json.loads(cat_path.read_text(encoding="utf-8-sig"))
+        except Exception as e:
+            return {"error": "读 modification-catalog.json 失败：%r" % (e,)}
+        # 全局定义（modClass/tier）与 wpcost 经济字段：用于生成 catalog 条目
+        mk_blk = None
+        try:
+            mb = self.char.load("config/modifications.blk")
+            mk_blk = W.first(mb, "modifications") or mb
+        except Exception:
+            mk_blk = {}
+        wc = None
+        try:
+            wc = self.char.load(W.WPC)
+        except Exception:
+            wc = None
+
+        save_dir = self._game_save_dir()
+        db_path = (save_dir / "profile.sqlite3") if save_dir else None
+        json_path = (save_dir / "profile.json") if save_dir else None
+        conn = None
+        prof = None
+        revision = None
+        if db_path is not None and db_path.is_file():
+            try:
+                import sqlite3
+                conn = sqlite3.connect(str(db_path))
+                row = conn.execute("SELECT revision,value FROM profile WHERE id=1").fetchone()
+                if row:
+                    revision, value = row
+                    prof = json.loads(value)
+            except Exception:
+                if conn:
+                    try:
+                        conn.close()
+                    except Exception:
+                        pass
+                conn = None
+                prof = None
+
+        added, prof_added = {}, {}
+        try:
+            for u in units:
+                mods = self._tool_mods_of_unit(u)
+                if not mods:
+                    continue
+                node = cat.setdefault("units", {}).setdefault(u, {}).setdefault("modules", {})
+                wm = {}
+                try:
+                    wm = W.first(W.first(wc, self.wpcost_key(u)), "modifications") or {}
+                except Exception:
+                    wm = {}
+                for mod in mods:
+                    # ① catalog 缺就补（后端 available() 靠它判"能不能装"）
+                    if mod not in node:
+                        d = W.first(mk_blk, mod) if isinstance(mk_blk, dict) else None
+                        w = W.first(wm, mod) if isinstance(wm, dict) else None
+                        cls = W.gvt(d, "modClass") if isinstance(d, dict) else ""
+                        tier = int(self._mod_num(d, "tier", 1) or 1)
+                        entry = {"isHidden": False,
+                                 "modClass": (cls or "protection"),
+                                 "tier": max(1, tier),
+                                 "repairCostCoef": float(self._mod_num(w, "repairCostCoef", 0.05) or 0.05),
+                                 "reqExp": 0, "value": 0, "costGold": 0, "openCostGold": 0}
+                        node[mod] = entry
+                        added.setdefault(u, []).append(mod)
+                    # ② 存档：无论 catalog 是否已有，都确保"已研究/已拥有/已启用"
+                    if prof is not None:
+                        st = (prof.setdefault("modifications", {})
+                                  .setdefault(u, {"owned": [], "enabled": [], "research": {},
+                                                  "target": "", "excess": 0}))
+                        for k in ("owned", "enabled"):
+                            lst = st.setdefault(k, [])
+                            if mod not in lst:
+                                lst.append(mod)
+                        rs = st.setdefault("research", {})
+                        rs[mod] = max(int(rs.get(mod, 0) or 0), 1)
+                        prof_added.setdefault(u, []).append(mod)
+        finally:
+            pass
+
+        out = {"catalogAdded": added, "profileAdded": prof_added, "revision": revision}
+        if any(added.values()):
+            try:
+                tmp = cat_path.with_suffix(".tmp")
+                tmp.write_text(json.dumps(cat, ensure_ascii=False, indent=2), encoding="utf-8")
+                tmp.replace(cat_path)
+                out["catalogWritten"] = True
+            except Exception as e:
+                out["catalogError"] = repr(e)
+        if conn is not None and prof is not None and any(prof_added.values()):
+            try:
+                new_rev = int(revision or 0) + 1
+                conn.execute("UPDATE profile SET revision=?,value=? WHERE id=1",
+                             (new_rev, json.dumps(prof, ensure_ascii=False, separators=(",", ":"))))
+                conn.commit()
+                out["revision"] = new_rev
+                out["profileWritten"] = True
+                if json_path is not None:
+                    try:
+                        snap = {"schemaVersion": prof.get("schemaVersion", 2),
+                                "revision": new_rev, "profile": prof}
+                        json_path.write_text(json.dumps(snap, ensure_ascii=False),
+                                             encoding="utf-8")
+                        out["snapshotWritten"] = True
+                    except Exception as e:
+                        out["snapshotError"] = repr(e)
+            except Exception as e:
+                out["profileError"] = repr(e)
+        elif conn is None and save_dir is not None:
+            out["note"] = "存档目录里没有可读的 profile.sqlite3（只同步了 catalog）"
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
+        return out
 
     def _bulk_power_targets(self, scope):
         """批量马力目标：tank = VehiclePhys/engine/horsePowers；air = fm/Engine*/Main/Power。
@@ -15607,6 +15855,17 @@ class Store:
                 rep["dataSync"] = ds
                 if ds.get("note"):
                     note(ds["note"])
+                # P0：把本次改动载具身上的"工具注入改装件"同步到后端两套账本
+                # （catalog + profile.sqlite3），否则游戏里改装件灰着装不上。
+                try:
+                    _ms2 = self._sync_tool_modifications(sorted(dirty_units))
+                    rep["modSync"] = _ms2
+                    _added = sum(len(v) for v in (_ms2.get("profileAdded") or {}).values())
+                    if _added:
+                        note("后端改装账本已同步：%d 个改装件（catalog/存档研究·拥有）" % _added)
+                except Exception as _e:
+                    rep["modSync"] = {"error": repr(_e)}
+                    note("后端改装账本同步失败（不影响装机）：%r" % (_e,))
                 if ds.get("ok") and (ds.get("entitlementUnits") or ds.get("catalogUnits")):
                     note("  后端数据：weapon-entitlements 更新 %s 个单位 / respawn-support-catalog 更新 %s 个单位"
                          % (ds.get("entitlementUnits"), ds.get("catalogUnits")))
@@ -17158,6 +17417,11 @@ class Handler(BaseHTTPRequestHandler):
                 if not STORE.ready:
                     return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
                 return self._send(200, STORE.attachables_list(), gzip_ok=True)
+            if p == "/api/modification-sync":
+                if not STORE.ready:
+                    return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
+                _qs2 = parse_qs(urlparse(self.path).query); u = (_qs2.get("unit") or [""])[0]
+                return self._send(200, STORE.modification_sync_state(u))
             if p == "/api/materials-detail":
                 if not STORE.ready:
                     return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
@@ -17590,6 +17854,13 @@ class Handler(BaseHTTPRequestHandler):
                         gold=payload.get("gold"))
                     return self._send(200, rep)
                 return self._send(400, {"error": "unknown action"})
+            if p == "/api/modification-sync/repair":
+                if not STORE.ready:
+                    return self._send(503, {"ok": False, "error": "正在打开归档，请稍候"})
+                u = str(payload.get("unit") or "")
+                if not u:
+                    return self._send(400, {"ok": False, "error": "缺 unit"})
+                return self._send(200, {"ok": True, **STORE._sync_tool_modifications([u])})
             if p == "/api/backend-catalogs/repair":
                 if not STORE.ready:
                     return self._send(503, {"ok": False, **self._not_ready_payload()})
