@@ -7056,12 +7056,20 @@ function renderArmor(){
       <span class="hint">批量 ERA（爆反）KE/CE：</span>
       <label>KE 等效 mm <input id="era_ke" style="width:64px" placeholder="留空不改" title="kineticProtectionEquivalent：爆反对动能弹的等效抗穿（毫米）"></label>
       <label>CE 等效 mm <input id="era_ce" style="width:64px" placeholder="留空不改" title="cumulativeProtectionEquivalent：爆反对破甲/化学能的等效抗穿（毫米）"></label>
+      <label title="${esc(I18N.t('ui.text.10690'))}">${esc(I18N.t('ui.text.10691'))} <input id="era_th" style="width:60px" placeholder="留空不改"></label>
+      <label title="${esc(I18N.t('ui.text.10692'))}">${esc(I18N.t('ui.text.10693'))} <input id="era_hp" style="width:60px" placeholder="留空不改"></label>
+      <label title="${esc(I18N.t('ui.text.10694'))}">${esc(I18N.t('ui.text.10695'))} <input id="era_sc" style="width:56px" placeholder="留空不改"></label>
+      <label title="${esc(I18N.t('ui.text.10696'))}">${esc(I18N.t('ui.text.10697'))} <select id="era_sh" style="width:78px"><option value="">—</option><option value="1">${esc(I18N.t('ui.text.10698'))}</option><option value="0">${esc(I18N.t('ui.text.10699'))}</option></select></label>
       <button class="primary" id="btnEraBatch">应用到勾选的 ERA 组</button>
       <button class="ghost" id="btnEraAll">全选 ERA 组</button>
       <button class="ghost" id="btnEraNone">清空</button>
       <span class="sp"></span>
       <span class="hint" id="era_sel_cnt">已选 ${BATCH_ERA.size} 个 ERA 组</span>
     </div>
+  </div>
+  <div class="card" id="compMatCard"><h3>${esc(I18N.t('ui.text.10702'))}</h3>
+    <div class="alert info">${esc(I18N.t('ui.text.10703'))}</div>
+    <div id="compMatList"><div class="hint">${esc(I18N.t('ui.text.10704'))}</div></div>
   </div>
   <div class="card"><h3>按部位分组 <span class="sub">每个组一个可折叠小节；组标题行就是该组默认值，可直接改</span>
       <span class="tag">${shownKinds.length} 个部位</span>
@@ -7073,6 +7081,21 @@ function renderArmor(){
       <div id="tree">${treeHtml(sec,gorder,kindCount)}</div></details>
   </div>`;
 
+  // 复合材质成分比例（坦克/舰船 armor_classes.blk + 飞机 armorclasses.blk 的复合类）
+  (async()=>{
+    const box=$('#compMatList'); if(!box) return;
+    try{
+      const j=await api('/api/materials-detail');
+      const items=(j&&j.items)||[];
+      if(!items.length){ box.innerHTML='<div class="hint">'+esc(I18N.t('ui.text.10705'))+'</div>'; return; }
+      box.innerHTML=items.map(c=>{
+        const cells=Object.entries(c.mix||{}).map(([k,v])=>
+          `<span class="matf"><label>${esc(k)}</label><input data-mix="${esc(c.name)}|${esc(k)}" value="${num(v)}" data-orig="${num(v)}" title="${esc(I18N.t('ui.text.10680',{t1:k}))}"></span>`).join('');
+        return `<div class="agrp"><div class="agrp-head"><span class="tag bad">全局生效</span><span class="tag">${esc(c.name)}</span>${cells}</div></div>`;
+      }).join('');
+      bindAirInputs();
+    }catch(e){ box.innerHTML='<div class="alert">'+esc(I18N.t('ui.text.10704'))+'</div>'; }
+  })();
   $('#selField').onchange=async e=>{OPT.field=e.target.value;if((await flushPendingEdits())===false) return;renderArmor()};
   $('#cbSkip').onchange=async e=>{OPT.skipNonArmor=e.target.checked;if((await flushPendingEdits())===false) return;renderArmor()};
   $('#cbInt').onchange=async e=>{OPT.hideInternal=e.target.checked;if((await flushPendingEdits())===false) return;renderArmor()};
@@ -7093,8 +7116,16 @@ function renderArmor(){
   const bb=$('#btnEraBatch'); if(bb) bb.onclick=async()=>{
     if(!BATCH_ERA.size){toast('先勾选要调整的 ERA 组');return}
     const ke=$('#era_ke').value.trim(), ce=$('#era_ce').value.trim();
-    if(!ke&&!ce){toast('KE / CE 至少填一个');return}
-    const r=await post('/api/save',{changes:[{kind:'era_batch',unit:curUnit,groups:[...BATCH_ERA],ke:ke||null,ce:ce||null}]});
+    const th=$('#era_th').value.trim(), hp=$('#era_hp').value.trim(), sc=$('#era_sc').value.trim();
+    const shSel=$('#era_sh'); const sh=shSel?shSel.value:'';
+    if(!ke&&!ce&&!th&&!hp&&!sc&&sh===''){toast(I18N.t('ui.text.10700'));return}
+    for(const [v,nm] of [[th,I18N.t('ui.text.10691')],[hp,I18N.t('ui.text.10693')],[sc,I18N.t('ui.text.10695')]]){
+      if(v!=='' && (isNaN(Number(v)) || Number(v)<0)){ toast(nm+' '+I18N.t('ui.text.10701')); return; }
+    }
+    const _ech={kind:'era_batch',unit:curUnit,groups:[...BATCH_ERA],ke:ke||null,ce:ce||null,
+                thickness:th||null,hp:hp||null,stopChance:sc||null,
+                shatters:(sh===''?null:(sh==='1'))};
+    const r=await post('/api/save',{changes:[_ech]});
     if(r.ok){toast('已批量写入 '+r.results[0].wrote.length+' 处（内存）');appliedChanges++;await flushPendingEdits();await refetchData();renderArmor()}
     else toast('失败：'+esc(r.results?.[0]?.error||r.error));
   };
@@ -7366,6 +7397,10 @@ function v3Shell(){
       <div class="toolbar">
         <label>KE 等效 mm <input id="v3_era_ke" style="width:64px" placeholder="留空不改" title="kineticProtectionEquivalent：爆反对动能弹的等效抗穿（毫米）"></label>
         <label>CE 等效 mm <input id="v3_era_ce" style="width:64px" placeholder="留空不改" title="cumulativeProtectionEquivalent：爆反对破甲/化学能的等效抗穿（毫米）"></label>
+        <label title="${esc(I18N.t('ui.text.10690'))}">${esc(I18N.t('ui.text.10691'))} <input id="v3_era_th" style="width:60px" placeholder="留空不改"></label>
+        <label title="${esc(I18N.t('ui.text.10692'))}">${esc(I18N.t('ui.text.10693'))} <input id="v3_era_hp" style="width:60px" placeholder="留空不改"></label>
+        <label title="${esc(I18N.t('ui.text.10694'))}">${esc(I18N.t('ui.text.10695'))} <input id="v3_era_sc" style="width:56px" placeholder="留空不改"></label>
+        <label title="${esc(I18N.t('ui.text.10696'))}">${esc(I18N.t('ui.text.10697'))} <select id="v3_era_sh" style="width:78px"><option value="">—</option><option value="1">${esc(I18N.t('ui.text.10698'))}</option><option value="0">${esc(I18N.t('ui.text.10699'))}</option></select></label>
         <button class="primary" id="btnV3EraBatch">应用到勾选的 ERA 组</button>
         <button class="ghost" id="btnV3EraAll">全选 ERA 组</button>
         <button class="ghost" id="btnV3EraNone">清空</button>
@@ -7738,8 +7773,14 @@ function bindV3Shell(){
   if(bb) bb.onclick=async()=>{
     if(!BATCH_ERA.size){toast('先在「装甲」页签勾选 ERA 组（或点「全选 ERA 组」）');return}
     const ke=$('#v3_era_ke').value.trim(), ce=$('#v3_era_ce').value.trim();
-    if(!ke&&!ce){toast('KE / CE 至少填一个');return}
-    const r=await post('/api/save',{changes:[{kind:'era_batch',unit:curUnit,groups:[...BATCH_ERA],ke:ke||null,ce:ce||null}]});
+    const th=$('#v3_era_th').value.trim(), hp=$('#v3_era_hp').value.trim(), sc=$('#v3_era_sc').value.trim();
+    const shSel=$('#v3_era_sh'); const sh=shSel?shSel.value:'';
+    if(!ke&&!ce&&!th&&!hp&&!sc&&sh===''){toast(I18N.t('ui.text.10700'));return}
+    for(const [v,nm] of [[th,I18N.t('ui.text.10691')],[hp,I18N.t('ui.text.10693')],[sc,I18N.t('ui.text.10695')]]){
+      if(v!=='' && (isNaN(Number(v)) || Number(v)<0)){ toast(nm+' '+I18N.t('ui.text.10701')); return; }
+    }
+    const r=await post('/api/save',{changes:[{kind:'era_batch',unit:curUnit,groups:[...BATCH_ERA],ke:ke||null,ce:ce||null,
+      thickness:th||null,hp:hp||null,stopChance:sc||null,shatters:(sh===''?null:(sh==='1'))}]});
     if(r.ok){toast('已批量写入 '+r.results[0].wrote.length+' 处（内存）');appliedChanges++}
     else toast('失败：'+esc(r.results?.[0]?.error||r.error));
   };
@@ -8966,7 +9007,7 @@ function beltHtml(w,b){
   const mod=b.mod?`<span class="tag">ammoCount ${num(b.mod.ammoCount)} · maxCount ${num(b.mod.maxCount)}</span>`:'';
   const mag=`
     <div class="mag"><span title="单发装填数（bulletCount）：这条弹链里每一发位置装几发弹。改大 = 弹夹更长、带弹更多；改小 = 更少">弹巢容量</span>
-      <input data-bm="bulletCount" data-blk="${esc(w.path||'')}" data-belt="${esc(b.id)}"
+      <input data-bm="bulletCount" data-unit="${esc(curUnit||'')}" data-blk="${esc(w.path||'')}" data-belt="${esc(b.id)}"
         value="${b.bullets.every(x=>x.bulletCount!==null)?num(b.bullets[0].bulletCount):''}"
         data-orig="${b.bullets.every(x=>x.bulletCount!==null)?num(b.bullets[0].bulletCount):''}"
         placeholder="单发数" title="单发装填数（bulletCount）：每个弹位装几发。改大 = 每发位置装更多弹药"> ×${b.bullets.length} 种 = <b>${b.bulletCountSum||'—'}</b> 发
@@ -10907,8 +10948,11 @@ function skinMatHtml(d){
     return `<div class="agrp"><div class="agrp-head"><span class="tag bad">全局生效</span><span class="tag">${esc(mat.name)}</span>${mi('armorThickness','物理厚度')}${mi('armorThrough','等效抗穿')}</div></div>`;
   }).join('');
   const comps=sm.composites.map(c=>{
-    const mix=Object.entries((c.material&&c.material.mix)||{}).map(([k,v])=>k+' '+v).join(' + ');
-    return `<div class="agrp"><div class="agrp-head"><span class="tag">${esc(c.name)}</span><span class="hint">复合：${esc(mix)}（等效厚度由基础材质决定，改上面的基础材质即生效）</span></div></div>`;
+    const mi=(c.material&&c.material.mix)||{};
+    const cells=Object.entries(mi).map(([k,v])=>
+      `<span class="matf"><label>${esc(k)}</label><input data-mix="${esc(c.name)}|${esc(k)}" value="${num(v)}" data-orig="${num(v)}" title="${esc(I18N.t('ui.text.10680',{t1:k}))}"></span>`).join('');
+    return `<div class="agrp"><div class="agrp-head"><span class="tag bad">全局生效</span><span class="tag">${esc(c.name)}</span>${cells}
+      <span class="sp"></span><span class="hint">${esc(I18N.t('ui.text.10681'))}</span></div></div>`;
   }).join('');
   return (bases||comps)?`${bases}${comps}`:'<div class="hint">该机无蒙皮材质</div>';
 }
@@ -12804,6 +12848,20 @@ function collectChanges(){
     Object.values(groups).forEach(g=>ch.push(g));
   }
 
+  // ---- 复合材质成分比例（armorclasses.blk，全局）
+  {
+    const mix={};
+    $$('#tabbox input[data-mix]').forEach(inp=>{
+      if(inp.value===inp.dataset.orig) return;
+      if(inp.value.trim()==='') return;
+      const [name,comp]=String(inp.dataset.mix||'').split('|');
+      if(!name||!comp) return;
+      mix[name]=mix[name]||{kind:'armorclass_mix',name,mix:{}};
+      mix[name].mix[comp]=inp.value;
+    });
+    Object.values(mix).forEach(x=>ch.push(x));
+  }
+
   // ---- 枪炮散布（射击精度）：炮 blk 顶层 maxDeltaAngle / maxDeltaAngleVertical（rad）
   if((tab==='ammo'&&M)||(tab==='air_ammo'&&M)||(tab==='ship_weapon'&&A)||(tab==='air_payload'&&M)){
     const gd={};
@@ -12902,7 +12960,7 @@ function collectChanges(){
       bm[k]=bm[k]||{kind:'belt_mag',blk:inp.dataset.blk,belt:inp.dataset.belt};
       bm[k][inp.dataset.bm]=inp.value;
     });
-    Object.values(bm).forEach(x=>ch.push(x));
+    Object.values(bm).forEach(x=>{ if(x.blk){ x.unit=curUnit; x.syncWpcost=true; } ch.push(x); });
     // wpcost 备弹
     const am={};
     $$('#tabbox input[data-am]').forEach(inp=>{

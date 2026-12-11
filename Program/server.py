@@ -5080,6 +5080,40 @@ class Store:
                 out[ck] = sub
         return out
 
+    def armor_materials_detail(self):
+        """材质明细（给「复合材质成分比例」编辑用）：只返回**复合类**（没有 armorThickness/Through、
+        只有成分比例的类，如 c_dural3 = {dural:0.9, dural3:0.1}）。
+
+        来源：gamedata/damage_model/armor_classes.blk（坦克/舰船） ∪ 飞机 armorclasses.blk。
+        返回 [{name, mix:{成分:比例}, source}]，按名字排序。
+        """
+        out = []
+        seen = set()
+        for rel in ("gamedata/damage_model/armor_classes.blk", W.AIR_ARMORCLASS):
+            r = self.aces.resolve(rel)
+            if not r:
+                continue
+            try:
+                ac = self.aces.load(r)
+            except Exception:
+                continue
+            cache = {}
+            for k in ac.keys():
+                name = str(k)
+                if name in seen:
+                    continue
+                info = W.armorclass_info(ac, name)
+                if not isinstance(info, dict) or info.get("kind") != "composite":
+                    continue
+                mix = {c: v for c, v in (info.get("mix") or {}).items() if isinstance(v, (int, float))}
+                if not mix:
+                    continue
+                seen.add(name)
+                out.append({"name": name, "mix": mix,
+                            "source": "tank" if "damage_model" in rel else "air"})
+        out.sort(key=lambda x: x["name"].lower())
+        return {"items": out, "count": len(out)}
+
     def armor_materials(self):
         """装甲材质名列表（坦克/舰船 armor_classes.blk + 飞机 armorclasses.blk 的并集）。
 
@@ -9530,6 +9564,7 @@ class Store:
         "transmission": "_kind_transmission",
         "air_part": "_kind_air_part",
         "air_material": "_kind_air_material",
+        "armorclass_mix": "_kind_armorclass_mix",
         "air_aero": "_kind_air_aero",
         "air_fuel": "_kind_air_fuel",
         "bullet": "_kind_bullet",
@@ -9844,6 +9879,24 @@ class Store:
             if ch.get("ce") not in (None, ""):
                 W.set_float(g, "cumulativeProtectionEquivalent", float(ch["ce"]))
                 wrote.append(f"{gname}/CE")
+            # ERA 组上实测存在的其余可写参数（T-90A ex_armor_era_* 组实测）：
+            #   armorThickness（ERA 自身等效厚度）、hp（被打掉所需的伤害）、
+            #   stopChanceOnDeadPart（失效后继续拦住概率）、createSecondaryShatters（是否产生二次破片）
+            for f, key in (("thickness", "armorThickness"), ("hp", "hp"),
+                           ("stopChance", "stopChanceOnDeadPart")):
+                if ch.get(f) not in (None, ""):
+                    try:
+                        v = float(ch[f])
+                    except Exception:
+                        raise KeyError("%s 不是有效数字：%s" % (key, ch[f]))
+                    if v < 0:
+                        raise KeyError("%s 不能为负" % key)
+                    if W.first(g, key) is not None:
+                        W.set_float(g, key, v)
+                        wrote.append(f"{gname}/{key}")
+            if ch.get("shatters") is not None and W.first(g, "createSecondaryShatters") is not None:
+                W.set_bool(g, "createSecondaryShatters", bool(ch["shatters"]))
+                wrote.append(f"{gname}/createSecondaryShatters")
         if not wrote:
             raise KeyError("没有可写的 ERA 组（或 KE/CE 都空着）")
         self.aces.put(rel, t)
@@ -10557,6 +10610,44 @@ class Store:
         self.aces.put(rel, t)
         return {"blk": rel, "wrote": wrote}
 
+    def _kind_armorclass_mix(self, ch):
+        """复合材质（armorclasses.blk 里没有 armorThickness/armorThrough、只有成分比例的类，
+        如 `c_dural3 = {dural:0.9, dural3:0.1}`）的成分比例可调。
+
+        payload: {name:"c_dural3", mix:{"dural":"0.9","dural3":"0.1"}}
+        ⚠ 等效厚度是**按这些比例合成的**：改比例会直接改变抗穿/等效换算（不是改显示值）。
+        **全局生效**：所有用该复合材质的飞机/载具一起变。只写真实存在的成分键（不新建）。
+        """
+        name = str(ch.get("name") or "").strip()
+        if not name:
+            raise KeyError("缺复合材质名")
+        rel = self.aces.resolve(W.AIR_ARMORCLASS)
+        if not rel:
+            raise KeyError(f"找不到 {W.AIR_ARMORCLASS}")
+        ac = self.aces.load(rel)
+        node = W.first(ac, name)
+        if not isinstance(node, dict):
+            raise KeyError(f"材质库没有 {name}")
+        wrote, skipped = [], []
+        for comp, raw in (ch.get("mix") or {}).items():
+            if raw in (None, ""):
+                continue
+            try:
+                v = float(raw)
+            except Exception:
+                raise KeyError("%s.%s 不是有效数字：%s" % (name, comp, raw))
+            if v <= 0 or v > 100:
+                raise KeyError("%s.%s 超出合理范围 0~100：%s" % (name, comp, raw))
+            if W.first(node, comp) is None:
+                skipped.append(str(comp))      # 不新建成分键（会破坏等效合成）
+                continue
+            W.set_float(node, comp, v)
+            wrote.append("%s=%s" % (comp, v))
+        if not wrote:
+            raise KeyError("没有可写的成分（成分键必须已存在：%s）" % ("、".join(skipped) or "mix 为空"))
+        self.aces.put(rel, ac)
+        return {"blk": rel, "name": name, "wrote": wrote, "skipped": skipped, "global": True}
+
     def _kind_air_material(self, ch):
         """改 armorclasses.blk 里某个材质类（全局库！改一处影响所有用该材质的飞机）。"""
         ac_rel = self.aces.resolve(W.AIR_ARMORCLASS)
@@ -10996,6 +11087,42 @@ class Store:
             out["twins"] = tw
         return out
 
+    def _sync_belt_ammo_count(self, unit, belt_id, count):
+        """把「这条弹链每种弹能带几发」同步到本车 wpcost（游戏内弹药列表/携弹数读的是这里）。
+
+        游戏里弹药行 = char:wpcost/<本车>/modifications/<弹种改装键>，显示/可用数量用
+        `ammoCount`（每次购买/装填发数）与 `maxCount`（补给上限）。只改炮文件的弹链弹数
+        **不会**改这里 → 用户会看到「改完弹链游戏里没变化」。
+        """
+        try:
+            wkey = self.wpcost_key(unit)
+            if not wkey:
+                return {"ok": False, "error": "本车不在 wpcost"}
+            dmap = self._ammo_def_map()
+            keys = [str(x) for x in (dmap["belt2keys"].get(str(belt_id)) or [])]
+            if not keys:
+                keys = [str(belt_id)]
+            wc = self.char.load(W.WPC)
+            u = W.first(wc, wkey)
+            mods = W.first(u, "modifications")
+            if not isinstance(mods, dict):
+                return {"ok": False, "error": "本车 wpcost 没有 modifications"}
+            n = 0
+            for k in keys:
+                e = W.first(mods, k)
+                if not isinstance(e, dict):
+                    continue
+                W.set_int(e, "ammoCount", int(count))
+                mc = W.num_plain(W.gv(e, "maxCount"))
+                if mc is not None and int(count) > mc:
+                    W.set_int(e, "maxCount", int(count))
+                n += 1
+            if n:
+                self.char.put(W.WPC, wc)
+            return {"ok": bool(n), "wpcostKey": wkey, "keys": keys[:8], "updated": n}
+        except Exception as e:
+            return {"ok": False, "error": str(e)[:200]}
+
     def _kind_belt_mag(self, ch):
         """弹夹长度（机枪/机炮都走这里，但**两类炮的容量字段不是同一个**）：
 
@@ -11042,6 +11169,18 @@ class Store:
             W.set_int(gun, "bullets", int(float(ch["bullets"])))
             wrote.append(f"bullets={ch['bullets']}")
         self.aces.put(rel, gun)
+        # ② 游戏内「这条弹链每种弹几发」读的是 wpcost 的 ammoCount/maxCount：
+        #   只改炮文件的弹链弹数 → 进游戏看不到变化（用户报的"改完弹链不显示"）。
+        #   前端带 unit + syncWpcost 时，把新数量同步进本车 wpcost 对应弹种条目。
+        _wsync = None
+        if ch.get("unit") and ch.get("syncWpcost") is not False:
+            _cnt = ch.get("bulletCount")
+            if _cnt in (None, ""):
+                _cnt = ch.get("bulletsCartridge")
+            if _cnt not in (None, ""):
+                _wsync = self._sync_belt_ammo_count(ch["unit"], belt["id"], int(float(_cnt)))
+                if isinstance(_wsync, dict) and _wsync.get("ok"):
+                    wrote.append("wpcost ammoCount 已同步（%d 项）" % _wsync.get("updated", 0))
 
         def _mirror(t, _p):
             tb = next((b for b in W.gun_belts(t) if b["id"] == ch["belt"]), None)
@@ -16511,6 +16650,10 @@ class Handler(BaseHTTPRequestHandler):
                 cq = (qs.get("country") or [None])[0]
                 tq = (qs.get("type") or [None])[0]
                 return self._send(200, STORE.techtree(cq, tq))
+            if p == "/api/materials-detail":
+                if not STORE.ready:
+                    return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
+                return self._send(200, STORE.armor_materials_detail(), gzip_ok=True)
             if p == "/api/materials":
                 if not STORE.ready:
                     return self._send(503, {"error": "正在打开归档，请稍候", "detail": STORE.err})
