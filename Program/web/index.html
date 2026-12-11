@@ -11346,7 +11346,7 @@ function hardpointsHtml(m,d){
     return ia-ib;
   }).map(hardpointRow).join('');
   return cwCard+`<div class="card"><h3>挂载 · 预设编组 <span class="sub">来源 gamedata/flightmodels/${esc(d.unit)}.blk</span>
-      <span class="sp"></span><button class="sm ghost" onclick="rackEditDialog()" title="选一个复合挂架，换它引用的弹药（不校验兼容性）">改挂架</button><button class="sm" data-hp-newgroup title="新增一个预设编组（空挂点）">+ 预设编组</button></h3>
+      <span class="sp"></span><button class="sm ghost" onclick="rackEditDialog()" title="选一个复合挂架，换它引用的弹药（不校验兼容性）">改挂架</button><button class="sm" data-nest-rack title="${esc(I18N.t('ui.text.10723'))}">${esc(I18N.t('ui.text.10731'))}</button><button class="sm" data-hp-newgroup title="新增一个预设编组（空挂点）">+ 预设编组</button></h3>
     <div class="alert info"><b>综合图</b>：列 = 挂点位置（按 tier 偏移 +7~−7，左翼尖→中线→右翼尖，固定 15 列），行 = 预设编组。
       灰格 = 该机型没有这个位置；绿格 = 空挂点（点它添加）；亮格 = 已挂载（点图标替换，悬停看详情，行首展开看明细）。
       「+ 预设编组」= 新建一整行空编组。</div>
@@ -11825,6 +11825,7 @@ function bindHardpoints(){
       }catch(e){ toast('操作失败：'+esc((e&&e.message)||e),9000,true); }
     });
   }
+  $$('#tabbox button[data-nest-rack]').forEach(btn=>btn.onclick=()=>nestRackDialog());
   $$('#tabbox button[data-hp-newgroup]').forEach(btn=>btn.onclick=async()=>{
     const n=((M.hardpoints||[]).filter(h=>h.kind==='preset').length)+1;
     const name=prompt('新预设编组名称：', 'preset_'+n);
@@ -12058,6 +12059,81 @@ function rackSetAmmoDialog(rackBlk){
 }
 /* 单独入口「改挂架」：先选一个复合挂架，下一步换它引用的弹药。
    后端 rack_set_ammo 不做兼容性校验；改的是挂架文件本身，同型号挂架全局生效。 */
+/* 一键套娃：①选挂架 ②选套娃次数 ③选目标导弹 → 后端 nest_rack 一次做完
+   （逐层套容器 + 每挂点独立副本 + 新建编组 + wpcost 登记；不动原厂 default 编组）。 */
+async function nestRackDialog(){
+  const d=M||{};
+  const slots=((d.hardpoints||[]).filter(h=>h.kind==='slot')||[]).map(h=>h.index).filter(x=>x!=null);
+  if(!slots.length){ toast(I18N.t('ui.text.10720')); return; }
+  let racks=[];
+  try{
+    const lib=await api('/api/rack-library');
+    (lib.groups||[]).forEach(g=>(g.subs||[]).forEach(su=>(su.racks||[]).forEach(r=>racks.push(r))));
+  }catch(e){}
+  if(!racks.length){ toast(I18N.t('ui.text.10721')); return; }
+  if(!AMMO_CAT){ try{ AMMO_CAT=await api('/api/ammo-catalog'); }catch(e){ AMMO_CAT=null; } }
+  const ammos=[], seen={};
+  const walk=o=>{
+    if(!o||typeof o!=='object') return;
+    if(Array.isArray(o)){ o.forEach(walk); return; }
+    if(o.blk){
+      const c=String(o.category||'');
+      if((c==='rocket'||c.startsWith('missile')||c==='guided_bomb') && !seen[o.blk]){
+        seen[o.blk]=1; ammos.push(o);
+      }
+    }
+    (o.countries||[]).forEach(walk); (o.subs||[]).forEach(walk);
+  };
+  walk(AMMO_CAT||{});
+  if(!ammos.length){ toast(I18N.t('ui.text.10733')); return; }
+  const rackOpts=racks.slice(0,600).map(r=>`<option value="${esc(r.blk)}">${esc(r.name||r.blk.split('/').pop())}（×${num(r.bullets||1)}）</option>`).join('');
+  const ammoOpts=ammos.slice(0,600).map(a=>`<option value="${esc(a.blk)}">${esc(wname(a.blk,a.name||a.stem||''))}</option>`).join('');
+  $('#dlg').innerHTML=`<h3>${esc(I18N.t('ui.text.10723'))}</h3>
+    <div class="alert info">${esc(I18N.t('ui.text.10730'))}</div>
+    <div class="kv">
+      <div style="grid-column:1/-1"><label>${esc(I18N.t('ui.text.10724'))}</label>
+        <select id="nr_rack" style="width:100%">${rackOpts}</select></div>
+      <div><label>${esc(I18N.t('ui.text.10725'))}</label>
+        <input id="nr_layers" type="number" min="0" max="5" step="1" value="1"></div>
+      <div style="grid-column:1/-1"><label>${esc(I18N.t('ui.text.10726'))}</label>
+        <select id="nr_ammo" style="width:100%">${ammoOpts}</select></div>
+      <div style="grid-column:1/-1"><label>${esc(I18N.t('ui.text.10727'))}</label>
+        <input id="nr_group" style="width:100%" placeholder="zz_taowa_1"></div>
+      <div style="grid-column:1/-1"><label class="rwr-switch"><input type="checkbox" id="nr_all" checked> ${esc(I18N.t('ui.text.10729'))}</label>
+        <label style="margin-top:6px;display:block">${esc(I18N.t('ui.text.10728'))}</label>
+        <input id="nr_slots" style="width:100%;margin-top:4px" placeholder="${esc(slots.join(','))}"></div>
+    </div>
+    <div class="foot"><button class="ghost" data-close>取消</button>
+      <button class="primary" id="nr_go">${esc(I18N.t('ui.text.10731'))}</button></div>`;
+  $('#dlg').classList.add('open'); $('#mask').classList.add('open');
+  $$('#dlg button[data-close]').forEach(b=>b.onclick=closeDlg);
+  const all=$('#nr_all'), slotInp=$('#nr_slots');
+  const syncAll=()=>{ slotInp.disabled=!!all.checked; if(all.checked) slotInp.value=slots.join(','); };
+  all.onchange=syncAll; syncAll();
+  $('#nr_layers').oninput=()=>{ const g=$('#nr_group'); if(g && !g.value.trim()) g.placeholder='zz_taowa_'+($('#nr_layers').value||0); };
+  $('#nr_go').onclick=async()=>{
+    const rackBlk=$('#nr_rack').value, ammoBlk=$('#nr_ammo').value;
+    const layers=parseInt($('#nr_layers').value||'0',10)||0;
+    if(layers<0||layers>5){ toast(I18N.t('ui.text.10734')); return; }
+    let picked=slots;
+    if(!all.checked){
+      picked=String(slotInp.value||'').split(/[,\s]+/).map(x=>parseInt(x,10)).filter(x=>!isNaN(x)&&slots.includes(x));
+      if(!picked.length){ toast(I18N.t('ui.text.10735')); return; }
+    }
+    const groupName=($('#nr_group').value||'').trim()||('zz_taowa_'+layers);
+    const btn=$('#nr_go'); btn.disabled=true;
+    try{
+      const j=await post('/api/save',{changes:[{kind:'nest_rack',unit:curUnit,rackBlk,ammoBlk,layers,slots:picked,groupName}]});
+      const r=(j.results||[])[0]||{};
+      if(!j.ok||r.ok===false){ toast(I18N.t('ui.text.10736')+esc(r.error||j.error||''),12000,true); btn.disabled=false; return; }
+      appliedChanges++;
+      closeDlg();
+      toast(I18N.t('ui.text.10722',{t1:r.group||groupName,t2:r.perSlotTotal||0,t3:picked.length,t4:r.total||0}),14000);
+      await reloadAirPayload();
+    }catch(e){ toast(I18N.t('ui.text.10736')+esc((e&&e.message)||e),12000,true); btn.disabled=false; }
+  };
+}
+
 async function rackEditDialog(){
   $('#dlg').innerHTML=`<h3>改挂架 · 换挂架上的弹药</h3>
     <div class="alert info">选一个复合挂架（<code>gamedata/weapons/containers/*.blk</code>）→ 下一步选它要挂的弹药。

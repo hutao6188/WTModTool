@@ -3827,5 +3827,21 @@
 "ui.text.10702": "Composite materials · component ratios (global)",
 "ui.text.10703": "A composite material's equivalent thickness is derived from these ratios: changing them alters penetration conversion globally (all vehicles using the material change too). Only composites actually present in the material library are listed.",
 "ui.text.10704": "Loading material details…",
-"ui.text.10705": "This build's material library has no composite materials (or all are plain armor)"
+"ui.text.10705": "This build's material library has no composite materials (or all are plain armor)",
+"ui.text.10720": "This vehicle has no hardpoints",
+"ui.text.10721": "No composite racks in the rack library (wait until ready / refresh)",
+"ui.text.10722": "Group {t1} created: {t2} rounds/pylon × {t3} pylons = {t4} rounds (stock default untouched)",
+"ui.text.10723": "One-click nesting (rack → extra layers → target missile)",
+"ui.text.10724": "① Rack (composite container)",
+"ui.text.10725": "② Nesting layers (0-5)",
+"ui.text.10726": "③ Target missile",
+"ui.text.10727": "Group name (default zz_taowa_<layers>)",
+"ui.text.10728": "Pylons to mount",
+"ui.text.10729": "All pylons",
+"ui.text.10730": "Layers 0 = rack directly holds the target (×N per pylon); 1 = one more layer (×N²); 2 = ×N³; 3 = ×N⁴. Rounds grow exponentially and weight far exceeds the airframe limit (structure test only). A new group is created; stock default is untouched.",
+"ui.text.10731": "One-click nest",
+"ui.text.10733": "No missiles in the ammo library (wait / refresh)",
+"ui.text.10734": "Nesting layers must be 0-5",
+"ui.text.10735": "Select at least one valid pylon",
+"ui.text.10736": "Nesting failed: "
 }

@@ -9605,6 +9605,7 @@ class Store:
         "hardpoint_remove_ammo": "_kind_hardpoint_remove_ammo",
         "hardpoint_replace": "_kind_hardpoint_replace",
         "rack_set_ammo": "_kind_rack_set_ammo",
+        "nest_rack": "_kind_nest_rack",
         "preset_group_new": "_kind_preset_group_new",
         "preset_group_remove": "_kind_preset_group_remove",
         "preset_group_set_ammo": "_kind_preset_group_set_ammo",
@@ -13988,6 +13989,104 @@ class Store:
             self.char.put(W.WPC, wc)
         return {"blk": urel, "old": old_blk, "new": new_blk, "replaced": replaced,
                 "oldKey": old_key, "newKey": new_key}
+
+    def _kind_nest_rack(self, ch):
+        """一键套娃：把一个复合挂架（container）按层数套起来，最内层换成目标导弹，
+        再把成品逐挂点复制、写进**新建**的预设编组（不动原厂 default）。
+
+        payload:
+          unit      载具 id
+          rackBlk   母体复合挂架（container，如 9m120_x8_ataka_user.blk）
+          ammoBlk   目标导弹/火箭武器 blk（如 us_aim_120d.blk）
+          layers    套娃次数 0~5：
+                    0 = 挂架 → 导弹（每挂点 per 发）
+                    1 = 挂架 → 挂架 → 导弹（per²）
+                    2 = per³ … 依此类推
+          slots     要挂的挂点 index 列表（前端传；不传则报错，避免误挂全部）
+          groupName 新编组名（默认 <rack>_<layers>）
+          baseId    中间容器 id 前缀（默认 zz_taowa）
+
+        复用现有链路：custom_weapon(容器) → rack_set_ammo(规范化 trigger/iconType+wpcost)
+        → preset_group_new(建空组) → 逐挂点 hardpoint_add_ammo + preset_group_set_ammo。
+        """
+        unit = str(ch.get("unit") or "").strip()
+        if not unit:
+            raise KeyError("缺 unit")
+        rack = str(ch.get("rackBlk") or "").strip()
+        ammo = str(ch.get("ammoBlk") or "").strip()
+        if not rack or not ammo:
+            raise KeyError("缺 rackBlk / ammoBlk")
+        try:
+            layers = int(ch.get("layers") or 0)
+        except Exception:
+            raise KeyError("layers 不是有效数字：%s" % (ch.get("layers"),))
+        if layers < 0 or layers > 5:
+            raise KeyError("套娃次数需在 0~5（>3 发数会爆炸到几万发，注意重量）")
+        rrel = self.aces.resolve(rack)
+        if not rrel:
+            raise KeyError("挂架不存在：%s" % rack)
+        arel = self.aces.resolve(ammo)
+        if not arel:
+            raise KeyError("目标弹药不存在：%s" % ammo)
+        rtree = self.aces.load(rrel)
+        if not bool(W.gv(rtree, "container")):
+            raise KeyError("%s 不是复合挂架（container）" % rack)
+        per = W.num_plain(W.gv(rtree, "bullets"))
+        try:
+            per = max(1, int(per or 1))
+        except Exception:
+            per = 1
+        slots_raw = ch.get("slots")
+        if not isinstance(slots_raw, (list, tuple)) or not slots_raw:
+            raise KeyError("缺 slots（要挂哪些挂点）")
+        slots = []
+        for x in slots_raw:
+            try:
+                slots.append(int(x))
+            except Exception:
+                continue
+        if not slots:
+            raise KeyError("slots 里没有有效挂点号")
+        base = "".join(c for c in str(ch.get("baseId") or "zz_taowa") if c.isalnum() or c in "_-")
+        group = str(ch.get("groupName") or "").strip() or ("%s_taowa_%d" % (unit, layers))
+
+        # ---- ① 逐层套容器：chain[0]=最内层(引用目标弹)，最后一个=外层
+        chain = []
+        prev = arel
+        for n in range(layers + 1):
+            nid = "%s_%d_%d" % (base, layers, n + 1)
+            r = self._kind_custom_weapon({"unit": unit, "blk": rrel, "newId": nid, "mode": "conv",
+                                          "isContainer": True, "refBlk": prev, "bullets": per})
+            new_rel = r.get("newRel")
+            if not new_rel:
+                raise KeyError("内层容器 %s 创建失败" % nid)
+            self._kind_rack_set_ammo({"unit": unit, "rackBlk": new_rel,
+                                      "ammoBlk": prev, "bullets": per})
+            prev = new_rel
+            chain.append(new_rel)
+        outer = prev
+
+        # ---- ② 新建空编组（不碰 default）
+        self._kind_preset_group_new({"unit": unit, "name": group, "ammos": {}})
+
+        # ---- ③ 逐挂点：复制成品容器 → 挂上 → 写进新编组
+        mounted = []
+        for si in slots:
+            nid = "%s_s%d" % (base, si)
+            ad = self._kind_hardpoint_add_ammo({"unit": unit, "blk": outer,
+                                                "newId": nid, "slotIndex": si})
+            am = ad.get("newBlk") or outer
+            self._kind_preset_group_set_ammo({"unit": unit, "name": group, "ammo": am,
+                                              "slot": si, "preset": ad.get("presetName") or "",
+                                              "delta": 1})
+            mounted.append({"slot": si, "blk": am, "preset": ad.get("presetName") or ""})
+        per_slot = per ** (layers + 1)
+        return {"group": group, "layers": layers, "rack": rrel, "ammo": arel,
+                "chain": chain, "perSlot": per, "perSlotTotal": per_slot,
+                "slots": slots, "mounted": mounted,
+                "total": per_slot * len(slots),
+                "note": "已套 %d 层：每挂点 %d×%d^%d = %d 发；编组 %s 已建好（原厂 default 未动）"
+                        % (layers + 1, per, per, layers, per_slot, group)}
 
     def _kind_rack_set_ammo(self, ch):
         """改复合挂架（container）引用的弹药 = 改 container blk 的 blk 字段。
