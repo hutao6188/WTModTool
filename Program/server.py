@@ -9861,12 +9861,47 @@ class Store:
         self.aces.put(rel, t)
         return {"wrote": wrote, "blk": rel, "cannonBlk": new_rel}
 
+    _AUX_WEAPON_RE = r"(machinegun|dummy|smoke|_mg\b|mg_)"
+
     def _kind_weapon_pitch(self, ch):
-        """火炮射界：commonWeapons/Weapon 的 limits.pitch / limits.yaw / limitsTable（随炮塔 yaw 分段）。"""
+        """火炮射界：commonWeapons/Weapon 的 limits.pitch / limits.yaw / limitsTable（随炮塔 yaw 分段）。
+
+        主炮选择（旧实现只取 `W.first(Weapon)` —— 有些车第 0 个是 dummy/机枪，改了没效果）：
+          * 传 `index` → 只改该序号；
+          * 传 `blk`   → 只改 blk 相同的（可能多门同型炮）；
+          * 传 `all:true` → 改所有 Weapon；
+          * 默认 → 改**所有非机枪/非占位炮**（dummy/machinegun/smoke），没有则退回第 0 个。
+        """
         rel, t = self._unit_tree(ch["unit"])
-        wpn = W.first(W.first(t, "commonWeapons"), "Weapon")
-        if not isinstance(wpn, dict):
+        cw = W.first(t, "commonWeapons")
+        if not isinstance(cw, dict):
+            raise KeyError("没有 commonWeapons（不是坦克/舰船？）")
+        wpns = [x for x in W.all_of(cw, "Weapon") if isinstance(x, dict)]
+        if not wpns:
             raise KeyError("没有主炮")
+        want_idx = ch.get("index")
+        want_blk = str(ch.get("blk") or "").replace("\\", "/").lower()
+        if want_idx not in (None, ""):
+            try:
+                _i = int(want_idx)
+            except Exception:
+                raise KeyError("index 不是整数")
+            if _i < 0 or _i >= len(wpns):
+                raise KeyError("index 越界（共 %d 门）" % len(wpns))
+            targets = [_i]
+        elif want_blk:
+            targets = [i for i, x in enumerate(wpns)
+                       if str(W.gvt(x, "blk") or "").replace("\\", "/").lower() == want_blk]
+            if not targets:
+                raise KeyError("该载具没有 blk = %s 的炮" % ch.get("blk"))
+        elif ch.get("all") is True:
+            targets = list(range(len(wpns)))
+        else:
+            targets = [i for i, x in enumerate(wpns)
+                       if not __import__("re").search(self._AUX_WEAPON_RE,
+                                                      str(W.gvt(x, "blk") or "").lower())]
+            if not targets:
+                targets = [0]
         pitch = ch.get("pitch")
         pmin = pmax = None
         if isinstance(pitch, (list, tuple)) and len(pitch) >= 2:
@@ -9881,11 +9916,17 @@ class Store:
             ymin, ymax = yaw[0], yaw[1]
         elif isinstance(yaw, dict):
             ymin, ymax = yaw.get("min"), yaw.get("max")
-        W.set_weapon_pitch(wpn, float(pmin), float(pmax), ch.get("table"),
-                           None if ymin in (None, "") else float(ymin),
-                           None if ymax in (None, "") else float(ymax))
+        written = []
+        for _i in targets:
+            wpn = wpns[_i]
+            W.set_weapon_pitch(wpn, float(pmin), float(pmax), ch.get("table"),
+                               None if ymin in (None, "") else float(ymin),
+                               None if ymax in (None, "") else float(ymax))
+            written.append({"index": _i, "blk": str(W.gvt(wpn, "blk") or ""),
+                            "trigger": str(W.gvt(wpn, "trigger") or "")})
         self.aces.put(rel, t)
-        return {"blk": rel, "pitch": [float(pmin), float(pmax)],
+        return {"blk": rel, "pitch": [float(pmin), float(pmax)], "count": len(written),
+                "written": written,
                 "yaw": None if ymin is None else [float(ymin), float(ymax)]}
 
     def _kind_smoke_engine(self, ch):

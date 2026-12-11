@@ -2923,6 +2923,10 @@ def set_weapon_pitch(wnode, pmin, pmax, table=None, ymin=None, ymax=None):
                                    (Name.of("verOriginLimits"), [Float2.of((float(pmin), float(pmax)))])])
             if isinstance(laps, list):
                 laps.append(new_lap)
+            elif isinstance(laps, dict):
+                # 原来只有单个 DictSection（通常是 horNode 水平件）：转成列表并**保留**，
+                # 不能整段覆盖 —— 覆盖会让水平联动/其他件丢失。
+                tur[Name.of("linkedAnimPart")] = [laps, new_lap]
             else:
                 tur[Name.of("linkedAnimPart")] = [new_lap]
     return True
