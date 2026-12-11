@@ -8425,7 +8425,9 @@ class Store:
                 n_skin += 1
             gsum.append({
                 "group": g["group"], "section": sec, "material": mat,
-                "parts": [{k: p[k] for k in ("name", "hp", "genericDamageMult", "fireProtectionHp")}
+                "parts": [{k: p.get(k) for k in ("name", "hp", "genericDamageMult",
+                                                  "fireProtectionHp", "armorThickness",
+                                                  "armorClass")}
                           for p in g["parts"]],
             })
         aero = W.air_aero_info(fm)
@@ -11496,6 +11498,10 @@ class Store:
             if ch.get(f) not in (None, ""):
                 W.set_float(p, f, float(ch[f]))
                 wrote.append(f)
+        # 装甲类（字符串）：翼梁/钢索等结构件在某些机型上带 armorClass 覆盖
+        if ch.get("armorClass") not in (None, ""):
+            W.set_str(p, "armorClass", str(ch["armorClass"]))
+            wrote.append("armorClass")
         self.aces.put(rel, t)
         return {"blk": rel, "wrote": wrote}
 

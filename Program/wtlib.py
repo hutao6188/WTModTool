@@ -4244,7 +4244,7 @@ def armorclass_info(ac, name):
     return info
 
 
-AIR_PART_FIELDS = ("hp", "genericDamageMult", "fireProtectionHp")
+AIR_PART_FIELDS = ("hp", "genericDamageMult", "fireProtectionHp", "armorThickness")
 
 
 def air_damage_groups(tree):
@@ -4266,7 +4266,10 @@ def air_damage_groups(tree):
             parts.append({"name": str(pk), "node": pnode,
                           "hp": gplain(pnode, "hp"),
                           "genericDamageMult": gplain(pnode, "genericDamageMult"),
-                          "fireProtectionHp": gplain(pnode, "fireProtectionHp")})
+                          "fireProtectionHp": gplain(pnode, "fireProtectionHp"),
+                          "armorThickness": gplain(pnode, "armorThickness"),
+                          "armorClass": (gvt(pnode, "armorClass")
+                                         if isinstance(pnode, dict) else None)})
         out.append({"group": str(gk), "node": gnode, "parts": parts})
     return out
 

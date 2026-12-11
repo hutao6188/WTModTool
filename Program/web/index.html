@@ -10894,9 +10894,11 @@ function airGroupsHtml(groups){
         <td><input data-ap="${esc(g.group)}|${esc(p.name)}" data-af="hp" value="${num(p.hp)}" data-orig="${num(p.hp)}"></td>
         <td><input data-ap="${esc(g.group)}|${esc(p.name)}" data-af="genericDamageMult" value="${num(p.genericDamageMult)}" data-orig="${num(p.genericDamageMult)}"></td>
         <td><input data-ap="${esc(g.group)}|${esc(p.name)}" data-af="fireProtectionHp" value="${num(p.fireProtectionHp)}" data-orig="${num(p.fireProtectionHp)}"></td>
+        <td><input data-ap="${esc(g.group)}|${esc(p.name)}" data-af="armorThickness" value="${num(p.armorThickness)}" data-orig="${num(p.armorThickness)}" title="该部件自身的物理厚度（强度）；空=不改"></td>
+        <td><input data-ap="${esc(g.group)}|${esc(p.name)}" data-af="armorClass" value="${esc(p.armorClass||'')}" data-orig="${esc(p.armorClass||'')}" title="该部件覆盖的装甲类（材质类名）；空=不改"></td>
       </tr>`).join('');
     return `<div class="agrp"><div class="agrp-head">${mh}<span class="sp"></span><span class="hint">${g.parts.length} 部件</span></div>
-      <table><thead><tr><th>部件</th><th>部位</th>${HAS_PART3D?`<th title="该部件在飞机上的位置（按部件名推断）">位置</th><th title="3D 里有没有这个部件的独立网格">3D</th>`:''}<th>hp</th><th>伤害倍率</th><th>防火HP</th><th title="${esc(I18N.t('ui.text.10639'))}">等效（材质级·全局）</th></tr></thead>
+      <table><thead><tr><th>部件</th><th>部位</th>${HAS_PART3D?`<th title="该部件在飞机上的位置（按部件名推断）">位置</th><th title="3D 里有没有这个部件的独立网格">3D</th>`:''}<th>hp</th><th>伤害倍率</th><th>防火HP</th><th>强度</th><th>材质类</th><th title="${esc(I18N.t('ui.text.10639'))}">等效（材质级·全局）</th></tr></thead>
       <tbody>${rows}</tbody></table></div>`;
   }).join('');
 }
@@ -11001,10 +11003,12 @@ function airSkinPartsHtml(groups){
         <td><input data-ap="${esc(g.group)}|${esc(p.name)}" data-af="hp" value="${num(p.hp)}" data-orig="${num(p.hp)}"></td>
         <td><input data-ap="${esc(g.group)}|${esc(p.name)}" data-af="genericDamageMult" value="${num(p.genericDamageMult)}" data-orig="${num(p.genericDamageMult)}"></td>
         <td><input data-ap="${esc(g.group)}|${esc(p.name)}" data-af="fireProtectionHp" value="${num(p.fireProtectionHp)}" data-orig="${num(p.fireProtectionHp)}"></td>
+        <td><input data-ap="${esc(g.group)}|${esc(p.name)}" data-af="armorThickness" value="${num(p.armorThickness)}" data-orig="${num(p.armorThickness)}" title="该部件自身的物理厚度（强度）；空=不改"></td>
+        <td><input data-ap="${esc(g.group)}|${esc(p.name)}" data-af="armorClass" value="${esc(p.armorClass||'')}" data-orig="${esc(p.armorClass||'')}" title="该部件覆盖的装甲类（材质类名）；空=不改"></td>
         <td class="hint" title="${esc(I18N.t('ui.text.10639'))}">${esc(eq||'—')}</td>
       </tr>`).join('');
     return `<div class="agrp"><div class="agrp-head"><span class="tag">${esc(g.group)}</span><span class="sp"></span><span class="hint">${g.parts.length} 部件</span></div>
-      <table><thead><tr><th>部件</th><th>部位</th>${HAS_PART3D?`<th title="该部件在飞机上的位置（按部件名推断）">位置</th><th title="3D 里有没有这个部件的独立网格">3D</th>`:''}<th>hp</th><th>伤害倍率</th><th>防火HP</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+      <table><thead><tr><th>部件</th><th>部位</th>${HAS_PART3D?`<th title="该部件在飞机上的位置（按部件名推断）">位置</th><th title="3D 里有没有这个部件的独立网格">3D</th>`:''}<th>hp</th><th>伤害倍率</th><th>防火HP</th><th>强度</th><th>材质类</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   }).join('');
 }
 function airHeadHtml(d){
@@ -11047,6 +11051,10 @@ function renderAirArmor(){
   <div class="card"><h3>${esc(I18N.t('ui.text.10630'))}</h3>
     <div class="alert info">${esc(I18N.t('ui.text.10631'))}</div>
     <input id="airPartQ" placeholder="${esc(I18N.t('ui.text.10632'))}" style="width:100%;margin:0 0 8px">
+    <label style="display:flex;gap:6px;align-items:center;margin:0 0 8px">
+      <input type="checkbox" id="airStructOnly"> <span>${esc(I18N.t('ui.text.10810'))}</span>
+      <span class="hint">${esc(I18N.t('ui.text.10811'))}</span>
+    </label>
     <div id="airPartAll">${airSkinPartsHtml(d.armor.groups||[])}</div>
   </div>
   <div class="card"><h3>装甲区 · DamageParts（防护材质）</h3>
@@ -11062,6 +11070,17 @@ function renderAirArmor(){
     </details>
   </div>`;
   bindAirInputs();
+  const so=$('#airStructOnly');
+  const _structRe=/(spar|cable|control|longeron|stringer|wire|rod)/i;
+  const applyStruct=()=>{
+    const on=!!(so&&so.checked);
+    $$('#tabbox tr').forEach(tr=>{
+      const ap=tr.querySelector('input[data-ap]');
+      if(!ap) return;
+      tr.style.display = (!on || _structRe.test(tr.textContent||'')) ? '' : 'none';
+    });
+  };
+  if(so) so.onchange=applyStruct;
   const pq=$('#airPartQ');
   if(pq){
     pq.oninput=()=>{
@@ -13012,6 +13031,21 @@ function collectChanges(){
       groups[g][f==='quality'?'quality':'thickness']=inp.value;
     });
     Object.values(groups).forEach(g=>ch.push(g));
+  }
+
+  // ---- 飞机部件级（结构件：翼梁 spar / 钢索 control 等；airGroupsHtml/airSkinPartsHtml 的 data-ap 输入）
+  {
+    const per={};
+    $$('#tabbox input[data-ap]').forEach(inp=>{
+      if(inp.value===inp.dataset.orig) return;
+      if(inp.value.trim()==='') return;              // 留空 = 不改
+      const gk=String(inp.dataset.ap||''); if(!gk) return;
+      const p=gk.split('|'); if(p.length<2) return;
+      const f=String(inp.dataset.af||''); if(!f) return;
+      const it=per[gk]||(per[gk]={kind:'air_part',unit:curUnit,group:p[0],name:p[1]});
+      it[f]=inp.value;
+    });
+    Object.values(per).forEach(x=>ch.push(x));
   }
 
   // ---- 复合材质成分比例（armorclasses.blk，全局）
