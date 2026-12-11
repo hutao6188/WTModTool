@@ -35,3 +35,5 @@ logs/
 
 # 新载具安装包（约 6.8 GB 的发行产物，不入库）
 新载具安装包/
+# 每车原版基线快照（wtlib.BASELINE_ROOT，工具根下的运行期数据，不入库）
+original-baseline/

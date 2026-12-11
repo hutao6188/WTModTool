@@ -179,16 +179,83 @@ ORIGINAL_ACES = _original_aces()
 # 为什么需要：client-base 被**设计**成「原厂 + 工具改动」（装机时双写，游戏重建资源要用它），
 # 所以它天生不能当"原版基线"（DEF-102 的根因）；aces-original 又是旧版本（2.59，少 391 成员）。
 # 于是：在**第一次编辑某载具之前**，把它当前的原版 blk 原样存一份到
-#   <GAME>/work/original-baseline/<clientVersion>/<unit>.blk
+#   <工具根>/original-baseline/<clientVersion>/<unit>.blk
 # 这份快照只写一次（写后设只读），永不参与装机双写 → 是真正"永久记住的原数据"。
-BASELINE_ROOT = GAME / "work" / "original-baseline"
+#
+# 【为什么放在**工具根**（Program 的上一级）而不是游戏 work/ 或 Program/ 里】
+#   ① 换新版本工具时通常只替换 Program/（或整包重装）→ 快照在 Program **外**，更新后还在、还能还原；
+#      放 Program/ 里会被覆盖/删掉；
+#   ② 放游戏目录（旧方案 <GAME>/work/original-baseline）会被游戏自身的清理/回滚/重装冲掉，
+#      而且游戏装在只读盘/共享盘时根本写不进去。
+# 目录形态：<工具根>/original-baseline/<2.61.0.11>/<unit>.blk（按客户端版本分目录，跨版本不混）。
+TOOL_HOME = Path(__file__).resolve().parent.parent
+BASELINE_ROOT = TOOL_HOME / "original-baseline"
+# 旧位置（历史版本工具把快照写在这里）：仅在**首次访问**时自动迁移，见 baseline_migrate_legacy()
+LEGACY_BASELINE_ROOT = GAME / "work" / "original-baseline"
+_BASELINE_MIGRATED = False
+
+
+def _baseline_dst_root():
+    env = os.environ.get("WT_BASELINE_ROOT")
+    return Path(env) if env else BASELINE_ROOT
+
+
+def baseline_migrate_legacy():
+    """把旧位置 `<GAME>/work/original-baseline/<ver>/*.blk` 迁移到新根（同版本目录逐个搬）。
+
+    规则：
+      * **新根已有同名文件 → 不动**（绝不覆盖新快照；旧的多半是被污染的副本）；
+      * 只复制不删除旧文件（保守：万一是只读盘/用户想留底，旧目录保持原样）；
+      * 设了 `WT_BASELINE_ROOT`（测试/便携）时**不迁移**，避免把真实快照灌进测试目录。
+    返回 {"moved","kept","from","to"[,"error"]}。
+    """
+    out = {"moved": 0, "kept": 0, "from": str(LEGACY_BASELINE_ROOT), "to": str(_baseline_dst_root())}
+    if os.environ.get("WT_BASELINE_ROOT"):
+        return out
+    try:
+        import shutil as _shutil
+        src_root, dst_root = LEGACY_BASELINE_ROOT, BASELINE_ROOT
+        try:
+            if os.path.abspath(str(src_root)) == os.path.abspath(str(dst_root)):
+                return out
+        except Exception:
+            pass
+        if not Path(src_root).is_dir():
+            return out
+        for ver_dir in sorted(Path(src_root).iterdir()):
+            if not ver_dir.is_dir():
+                continue
+            for src in sorted(ver_dir.glob("*.blk")):
+                dst = Path(dst_root) / ver_dir.name / src.name
+                if dst.exists():
+                    out["kept"] += 1
+                    continue
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                _shutil.copy2(str(src), str(dst))     # 旧文件可能只读 → 用 copy2 再设只读
+                try:
+                    dst.chmod(0o444)
+                except Exception:
+                    pass
+                out["moved"] += 1
+    except Exception as e:
+        out["error"] = "%s: %s" % (type(e).__name__, e)
+    return out
 
 
 def baseline_root():
-    """快照根目录：默认 `<GAME>/work/original-baseline`；可用环境变量 `WT_BASELINE_ROOT` 改
-    （便携安装/只读游戏目录/自动化测试时把快照放到可写位置）。"""
-    env = os.environ.get("WT_BASELINE_ROOT")
-    return Path(env) if env else BASELINE_ROOT
+    """快照根目录：默认 `<工具根>/original-baseline`；可用环境变量 `WT_BASELINE_ROOT` 改
+    （便携安装/自动化测试时把快照放到可写位置）。**首次调用**会自动把游戏目录里的旧快照迁过来。"""
+    global _BASELINE_MIGRATED
+    if not _BASELINE_MIGRATED:
+        _BASELINE_MIGRATED = True
+        try:
+            r = baseline_migrate_legacy()
+            if r.get("moved"):
+                print("[baseline] 已从旧位置迁移 %d 个原版快照到 %s（旧目录保留）"
+                      % (r["moved"], r["to"]))
+        except Exception:
+            pass
+    return _baseline_dst_root()
 
 
 def baseline_dir():
