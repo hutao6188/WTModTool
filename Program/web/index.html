@@ -11048,13 +11048,18 @@ function renderAirArmor(){
   // 问题 8：服务端给了部件的 in3d/where 才显示「位置 / 3D」两列
   HAS_PART3D=(d.armor.groups||[]).some(g=>(g.parts||[]).some(p=>p && ('in3d' in p)));
   $('#tabbox').innerHTML=airHeadHtml(d)+AIR_ARMOR_NOTE+`
+  <div class="card" id="airInnerCard"><h3>${esc(I18N.t('ui.text.10878'))}</h3>
+    <div class="alert info">${esc(I18N.t('ui.text.10879'))}</div>
+    <div id="airEnginesBrief"></div>
+    <label style="display:flex;gap:6px;align-items:center;margin:8px 0">
+      <input type="checkbox" id="airStructOnly"> <span>${esc(I18N.t('ui.text.10876'))}</span>
+      <span class="hint">${esc(I18N.t('ui.text.10877'))}</span>
+    </label>
+    <div id="airInnerParts">${airSkinPartsHtml(d.armor.groups||[])}</div>
+  </div>
   <div class="card"><h3>${esc(I18N.t('ui.text.10630'))}</h3>
     <div class="alert info">${esc(I18N.t('ui.text.10631'))}</div>
     <input id="airPartQ" placeholder="${esc(I18N.t('ui.text.10632'))}" style="width:100%;margin:0 0 8px">
-    <label style="display:flex;gap:6px;align-items:center;margin:0 0 8px">
-      <input type="checkbox" id="airStructOnly"> <span>${esc(I18N.t('ui.text.10810'))}</span>
-      <span class="hint">${esc(I18N.t('ui.text.10811'))}</span>
-    </label>
     <div id="airPartAll">${airSkinPartsHtml(d.armor.groups||[])}</div>
   </div>
   <div class="card"><h3>装甲区 · DamageParts（防护材质）</h3>
@@ -11070,17 +11075,34 @@ function renderAirArmor(){
     </details>
   </div>`;
   bindAirInputs();
+  // 发动机简报（fm 数据；改数值去「动力」页）
+  (function(){
+    const box=$('#airEnginesBrief'); if(!box) return;
+    const e=d.engines||{};
+    const arr=Array.isArray(e)?e:(Array.isArray(e.list)?e.list:(Array.isArray(e.engines)?e.engines:null));
+    let html='';
+    if(arr&&arr.length){
+      html=arr.map(it=>{
+        const nm=it.name||it.key||it.engine||'';
+        const pw=(it.power!=null?it.power:(it.Power!=null?it.Power:null));
+        return `<div class="hint">发动机 ${esc(nm)}${pw!=null?` · ${esc(String(pw))} hp`:''}</div>`;
+      }).join('');
+    }else{
+      const keys=Object.keys(e||{}).slice(0,6);
+      html=keys.length?`<div class="hint">发动机参数：${keys.map(k=>esc(k)).join(' / ')}（详见「动力」页）</div>`:'<div class="hint">未读到发动机数据</div>';
+    }
+    box.innerHTML=html;
+  })();
   const so=$('#airStructOnly');
   const _structRe=/(spar|cable|control|longeron|stringer|wire|rod)/i;
   const applyStruct=()=>{
     const on=!!(so&&so.checked);
-    $$('#tabbox tr').forEach(tr=>{
-      const ap=tr.querySelector('input[data-ap]');
-      if(!ap) return;
+    $$('#airInnerParts tr').forEach(tr=>{
       tr.style.display = (!on || _structRe.test(tr.textContent||'')) ? '' : 'none';
     });
   };
   if(so) so.onchange=applyStruct;
+  applyStruct();
   const pq=$('#airPartQ');
   if(pq){
     pq.oninput=()=>{
