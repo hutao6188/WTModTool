@@ -10008,6 +10008,21 @@ class Store:
             if ch.get("ce") not in (None, ""):
                 W.set_float(g, "cumulativeProtectionEquivalent", float(ch["ce"]))
                 wrote.append(f"{gname}/CE")
+            # 关键：KE/CE 只是 X-ray 显示标注值；实际结算 = armorClass 质量系数 × 厚度，
+            # 再被 EffectiveThicknessMax 封顶。要改「实际防护」必须写这些 Max 字段。
+            for mxf in ("genericEffectiveThicknessMax", "cumulativeEffectiveThicknessMax",
+                        "armorEffectiveThicknessMax"):
+                if ch.get("max") not in (None, "") and W.first(g, mxf) is not None:
+                    W.set_float(g, mxf, float(ch["max"]))
+                    wrote.append(f"{gname}/{mxf}")
+                if ch.get("maxKe") not in (None, "") and mxf == "genericEffectiveThicknessMax" \
+                        and W.first(g, mxf) is not None:
+                    W.set_float(g, mxf, float(ch["maxKe"]))
+                    wrote.append(f"{gname}/{mxf}(KE)")
+                if ch.get("maxCe") not in (None, "") and mxf == "cumulativeEffectiveThicknessMax" \
+                        and W.first(g, mxf) is not None:
+                    W.set_float(g, mxf, float(ch["maxCe"]))
+                    wrote.append(f"{gname}/{mxf}(CE)")
             # ERA 组上实测存在的其余可写参数（T-90A ex_armor_era_* 组实测）：
             #   armorThickness（ERA 自身等效厚度）、hp（被打掉所需的伤害）、
             #   stopChanceOnDeadPart（失效后继续拦住概率）、createSecondaryShatters（是否产生二次破片）
@@ -10884,6 +10899,14 @@ class Store:
                 except Exception:
                     wm = {}
                 for mod in mods:
+                    import re as _re2
+                    _tool_made = _re2.search(r"_user\d*$", str(mod).lower()) is not None \
+                        or _re2.search(r"_user\d*_", str(mod).lower()) is not None
+                    # ★自带件（catalog 已有、且不是工具加的 *_user）完全跳过：
+                    #   fix63/67 曾对每个 mod 都写 profile owned/enabled/research=1 →
+                    #   自带研发弹被标成"已拥有"，游戏里不显示购买（且库存 0）→ 玩家报"全是 0、买不了"。
+                    if str(mod).lower() in _node_low and not _tool_made:
+                        continue
                     # ① catalog 缺就补（后端 available() 靠它判"能不能装"）
                     if str(mod).lower() not in _node_low:
                         d = W.first(mk_blk, mod) if isinstance(mk_blk, dict) else None
@@ -10982,6 +11005,133 @@ class Store:
             except Exception:
                 pass
         return out
+
+    _unpollute_lock = None
+
+    def _unpollute_guard(self):
+        """进程内互斥：同一时刻只允许一个 unpollute（避免全量/单台互相覆盖）。"""
+        import threading
+        if Store._unpollute_lock is None:
+            Store._unpollute_lock = threading.Lock()
+        return Store._unpollute_lock
+
+    def modification_unpollute(self, units=None, offset=0, limit=0):
+        """清理历史误标：把"自带件"从 profile 的 owned/enabled/research 移除（恢复可研发/购买）。
+
+        - `units` 为 None → 遍历 profile.modifications 的所有车；给列表则只处理这些（会规范大小写）；
+        - **单事务批量写**：只 connect/读/写各一次，revision 只 +1（不再每台 bump）；
+        - 并发保护：同一时刻只允许一个 unpollute 在跑，否则返回 busy；
+        - 支持 offset/limit 分批（大存档），返回 nextOffset。
+        """
+        import re as _re, sqlite3
+        lock = self._unpollute_guard()
+        if not lock.acquire(blocking=False):
+            return {"ok": False, "busy": True, "error": "另一个 unpollute 正在执行，请稍后再试"}
+        try:
+            save_dir = self._game_save_dir()
+            if save_dir is None or not (save_dir / "profile.sqlite3").is_file():
+                return {"ok": False, "error": "找不到 profile.sqlite3"}
+            try:
+                cat = json.loads((self._tool_data_dir() / "modification-catalog.json").read_text(
+                    encoding="utf-8-sig"))
+            except Exception as e:
+                return {"ok": False, "error": "读 catalog 失败：%r" % (e,)}
+            units_cat = cat.get("units") or {}
+            tool_made = lambda m: (_re.search(r"_user\d*$", str(m).lower()) is not None
+                                   or _re.search(r"_user\d*_", str(m).lower()) is not None)
+            try:
+                conn = sqlite3.connect(str(save_dir / "profile.sqlite3"))
+                row = conn.execute("SELECT revision,value FROM profile WHERE id=1").fetchone()
+                if not row:
+                    conn.close()
+                    return {"ok": False, "error": "profile 表为空"}
+                rev, val = row
+                prof = json.loads(val)
+            except Exception as e:
+                return {"ok": False, "error": "读存档失败：%r" % (e,)}
+            mroot = prof.setdefault("modifications", {})
+            if units is None:
+                targets = sorted([str(k) for k in mroot.keys()], key=lambda x: x.lower())
+            else:
+                targets = [self._canon_unit(u) for u in units]
+            total = len(targets)
+            off = max(0, int(offset or 0))
+            lim = max(0, int(limit or 0))
+            batch = targets[off:] if not lim else targets[off:off + lim]
+            errors = []
+            removed_total = 0
+            changed_units = []
+            removed_detail = {}
+            for u in batch:
+                try:
+                    key = self._ci_key(units_cat, u) or u
+                    mods_def = ((units_cat.get(key) or {}).get("modules") or {})
+                    stock = {str(m) for m in mods_def.keys() if not tool_made(m)}
+                    pkey = self._ci_key(mroot, key) or key
+                    st = mroot.get(pkey)
+                    if not isinstance(st, dict):
+                        continue
+                    removed = {"owned": [], "enabled": [], "research": []}
+                    for m in list(st.get("owned") or []):
+                        if str(m) in stock and not tool_made(m):
+                            removed["owned"].append(str(m))
+                    for m in list(st.get("enabled") or []):
+                        if str(m) in stock and not tool_made(m):
+                            removed["enabled"].append(str(m))
+                    for m in list((st.get("research") or {}).keys()):
+                        if str(m) in stock and not tool_made(m):
+                            removed["research"].append(str(m))
+                    if not any(removed.values()):
+                        continue
+                    for m in removed["owned"]:
+                        try: st["owned"].remove(m)
+                        except ValueError: pass
+                    for m in removed["enabled"]:
+                        try: st["enabled"].remove(m)
+                        except ValueError: pass
+                    for m in removed["research"]:
+                        (st.get("research") or {}).pop(m, None)
+                    if not isinstance(st.get("owned"), list):
+                        st["owned"] = []
+                    n = sum(len(v) for v in removed.values())
+                    removed_total += n
+                    changed_units.append(pkey)
+                    removed_detail[pkey] = {k: len(v) for k, v in removed.items() if v}
+                except Exception as e:
+                    errors.append("%s: %r" % (u, e))
+            new_rev = int(rev or 0) + (1 if removed_total else 0)
+            if removed_total:
+                try:
+                    conn.execute("UPDATE profile SET revision=?,value=? WHERE id=1",
+                                 (new_rev, json.dumps(prof, ensure_ascii=False,
+                                                      separators=(",", ":"))))
+                    conn.commit()
+                except Exception as e:
+                    conn.close()
+                    return {"ok": False, "error": "写存档失败（已回滚，未提交）：%r" % (e,),
+                            "removedWouldBe": removed_total}
+            conn.close()
+            if removed_total:
+                jp = save_dir / "profile.json"
+                try:
+                    jp.write_text(json.dumps({"schemaVersion": prof.get("schemaVersion", 2),
+                                              "revision": new_rev, "profile": prof},
+                                             ensure_ascii=False), encoding="utf-8")
+                except Exception:
+                    pass
+            next_off = (off + len(batch)) if (lim and off + len(batch) < total) else None
+            return {"ok": True, "unitsScanned": len(batch), "unitsTotal": total,
+                    "unitsChanged": len(changed_units), "removedTotal": removed_total,
+                    "revision": new_rev, "offset": off, "nextOffset": next_off,
+                    "changedUnits": changed_units[:200],
+                    "removed": dict(list(removed_detail.items())[:100]),
+                    "errors": errors}
+        finally:
+            lock.release()
+
+    def modification_unpollute_all(self):
+        """全量 unpollute（单事务、秒级）：等价于 modification_unpollute(None)。"""
+        return self.modification_unpollute(None, 0, 0)
 
     def modification_repair_all(self, offset=0, limit=0):
         """一键全量修复：把 profile 里所有载具的"工具改装件账本"批量同步一次。
@@ -18474,6 +18624,18 @@ class Handler(BaseHTTPRequestHandler):
                         gold=payload.get("gold"))
                     return self._send(200, rep)
                 return self._send(400, {"error": "unknown action"})
+            if p == "/api/modification-sync/unpollute":
+                if not STORE.ready:
+                    return self._send(503, {"ok": False, "error": "正在打开归档，请稍候"})
+                _u = str(payload.get("unit") or "")
+                try:
+                    _off = int(payload.get("offset") or 0)
+                    _lim = int(payload.get("limit") or 0)
+                except Exception:
+                    _off, _lim = 0, 0
+                if _u:
+                    return self._send(200, STORE.modification_unpollute([_u]))
+                return self._send(200, STORE.modification_unpollute(None, _off, _lim))
             if p == "/api/modification-sync/repair-all":
                 if not STORE.ready:
                     return self._send(503, {"ok": False, "error": "正在打开归档，请稍候"})
