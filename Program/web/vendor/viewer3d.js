@@ -298,6 +298,9 @@ function styleOf(s) {
     color = COL_ENGINE; emissive = COL_ENGINE_EM; emissiveIntensity = 0.45;
   } else if (isGhost(s)) {
     color = COL_BODY; opacity = 0.26;
+  } else if (s.hex !== undefined && s.hex !== null) {
+    // 骨架结构件示意盒：按类别上色（内构视图）
+    color = s.hex; opacity = 0.92;
   } else if (s.era) {
     // 爆反/附加装甲块：默认实体渲染（多层爆反要一眼分得清层），半透明改由面板滑杆控制
     opacity = 1;
@@ -345,9 +348,10 @@ export function show(data) {
   geo.computeBoundingSphere();
 
   state.submeshes = data.submeshes || [];
+  state.structureOn = (window.__WT3D_STRUCT_ON !== false);
   state.baseColors = [];
   state.baseOpacity = [];
-  state.vis = new Array(state.submeshes.length).fill(true);
+  state.vis = state.submeshes.map(s => !(s && s.structure) || state.structureOn);
   const mats = [];
   state.submeshes.forEach((s, i) => {
     const m = makeMaterial(s);
@@ -416,6 +420,14 @@ export function setView(name) {
   const d = D[name];
   if (!d) return;
   focusView(new THREE.Vector3(d[0], d[1], d[2]));
+}
+
+export function setStructureVisible(on) {
+  state.structureOn = !!on;
+  state.submeshes.forEach((s, i) => {
+    if (s && s.structure) state.vis[i] = !!on;
+  });
+  applyVisibility();
 }
 
 export function clear() {

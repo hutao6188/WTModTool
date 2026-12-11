@@ -34,6 +34,8 @@ import collections
 import grp
 import dynmodel
 import wtlib as W
+import grp as GRP
+import skeleton as SKEL
 
 # collision_decode.py（解码 `<model>_collision` 逐板几何）：优先工具同目录，其次上一级
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -972,6 +974,135 @@ def _decorate(geom, stats, tank_page, warnings):
             "origin": ([round(c, 4) for c in geom["origin"]] if geom.get("origin")
                        else [round((geom["bbox"][0][i] + geom["bbox"][1][i]) / 2, 4) for i in range(3)]),
             "stats": stats, "warnings": warnings}
+
+
+_STRUCT_RE = re.compile(r"(spar|control|cable|longeron|stringer)", re.I)
+
+
+def air_structure(unit, tank_page):
+    """飞机骨架（<model>_skeleton）里的结构件节点 → 3D 示意盒用的位置列表。
+
+    飞机 X 光里"翼梁/操纵钢索"不是 dynmodel 网格，而是 GeomNodeTree 的节点
+    （名字 + 4x4 变换）；引擎按节点位置程序化绘制。这里把与 unit blk
+    DamageParts 部件同名的节点挑出来，带模型空间位置。
+    """
+    out = []
+    try:
+        model = str((tank_page or {}).get("model") or "")
+        if not model:
+            return out
+        g = GRP.open_unit(model)
+        rel = None
+        for nm in g.names:
+            if nm == model + "_skeleton":
+                rel = nm
+                break
+        if not rel:
+            return out
+        tree = SKEL.parse(bytes(g.resource(rel)))
+    except Exception:
+        return out
+    parts = {}
+    t = None
+    for cand in ("gamedata/flightmodels/%s.blk" % unit,
+                 "gamedata/flightmodels/fm/%s.blk" % unit):
+        try:
+            ac = W.Package("aces", W.ACES)
+            ac.open()
+            try:
+                if ac.resolve(cand):
+                    t = ac.load(cand)
+            finally:
+                ac.close()
+        except Exception:
+            t = None
+        if t is not None:
+            break
+    # 部件名 → (group, material)：直接从骨架名反推；分组用 DamageParts（若可读）
+    if t is not None and isinstance(W.first(t, "DamageParts"), dict):
+        dmg = W.first(t, "DamageParts")
+        for gk in dmg.keys():
+            gn = W.first(dmg, gk)
+            if not isinstance(gn, dict):
+                continue
+            for pk in gn.keys():
+                if isinstance(W.first(gn, pk), dict):
+                    parts[str(pk)] = str(gk)
+    # 类别规则（按顺序匹配；决定 3D 分色与图例）
+    _CAT = (
+        (r"armor|shield", "armor"),
+        (r"spar", "spar"),
+        (r"control|cable|wire|longeron|stringer", "control"),
+        (r"engine|motor|compressor|propeller|prop", "engine"),
+        (r"fuel|tank|oil|water|coolant|radiator", "fuel"),
+        (r"cockpit|pilot|crew|seat|instrument", "cockpit"),
+        (r"gear|wheel|suspension", "gear"),
+        (r"cannon|mgun|gun|bomb|rocket|missile|ammo|rack|pylon", "weapon"),
+        (r"fin|stab|rudder|elevator|aileron|flap|aileron|wing|tail", "surface"),
+        (r"fuse|frame|beam|body|hull|bulkhead", "fuselage"),
+    )
+    _SKIP = re.compile(r"^(emtr_|flare|prop_side|fire|fx_|smoke|tracer|blister|antenna)", re.I)
+    for n in tree["nodes"]:
+        nm = n.get("name") or ""
+        if not nm or _SKIP.search(nm):
+            continue
+        cat = ""
+        for rx, c in _CAT:
+            if re.search(rx, nm, re.I):
+                cat = c
+                break
+        if not cat:
+            cat = "other"
+        p = n.get("pos") or (0.0, 0.0, 0.0)
+        cn = ""
+        try:
+            cn = W.part_cn(nm) or ""
+        except Exception:
+            cn = ""
+        out.append({"name": nm, "cn": cn, "group": parts.get(nm, ""), "category": cat,
+                    "inParts": nm in parts,
+                    "pos": [round(float(p[0]), 4), round(float(p[1]), 4), round(float(p[2]), 4)]})
+    return out
+
+
+_CAT_HEX = {"engine": 0x3FB950, "fuel": 0xD29922, "cockpit": 0x39C5CF, "spar": 0xC9D1D9,
+            "control": 0x58A6FF, "armor": 0xF85149, "gear": 0xFF9F43, "weapon": 0xBC8CFF,
+            "surface": 0xD0E04A, "fuselage": 0x8B949E, "other": 0x6E7681}
+_CAT_HALF = {"spar": 0.10, "control": 0.05, "engine": 0.35, "fuel": 0.30, "cockpit": 0.35,
+             "gear": 0.15, "weapon": 0.12, "armor": 0.30, "surface": 0.20, "fuselage": 0.40}
+_BOX_FACES = ((0, 1, 2), (1, 3, 2), (4, 6, 5), (5, 6, 7),
+              (0, 4, 1), (1, 4, 5), (2, 3, 6), (3, 7, 6),
+              (0, 2, 4), (2, 6, 4), (1, 5, 3), (3, 5, 7))
+
+
+def append_structure(out, structs):
+    """把骨架结构件作为示意盒并入 3D 网格（submeshes 里带 structure=true / hex / cn）。"""
+    if not structs:
+        return 0
+    verts = out.setdefault("vertices", [])
+    idx = out.setdefault("indices", [])
+    subs = out.setdefault("submeshes", [])
+    added = 0
+    for st in structs:
+        p = st.get("pos") or (0.0, 0.0, 0.0)
+        cat = st.get("category") or "other"
+        h = _CAT_HALF.get(cat, 0.15)
+        base = len(verts) // 3
+        for dx in (-h, h):
+            for dy in (-h, h):
+                for dz in (-h, h):
+                    verts.extend((float(p[0]) + dx, float(p[1]) + dy, float(p[2]) + dz))
+        start = len(idx)
+        for f in _BOX_FACES:
+            for v in f:
+                idx.append(base + v)
+        subs.append({"start": start, "count": len(idx) - start, "role": "part", "layer": "inner",
+                     "name": st.get("name") or "", "part": st.get("group") or "",
+                     "cn": st.get("cn") or "", "hex": _CAT_HEX.get(cat, _CAT_HEX["other"]),
+                     "structure": True, "partName": st.get("name") or "",
+                     "inParts": bool(st.get("inParts")), "category": cat})
+        added += 1
+    return added
 
 
 def mesh_for(unit, tank_page, use_body=True, use_xray=False, origin=None):

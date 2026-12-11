@@ -7624,6 +7624,22 @@ async function v3Select(idx){
   await flushPendingEdits();          // 先落盘 3D 面板里未写入的马力/装甲改动，避免 v3Panel 重渲染冲掉
   const T=window.WT3D, list=$('#v3d-list');
   V3SEL=(idx===null||idx===undefined||idx<0)?null:V3.submeshes[idx];
+  // 骨架结构件（翼梁/钢索/发动机/油箱…）：点选后联动「内部件」列表
+  if(V3SEL && V3SEL.structure){
+    const g=V3SEL.part||'', nm=V3SEL.partName||V3SEL.name||'';
+    const row=$$('#airInnerParts input[data-ap]').find(inp=>String(inp.dataset.ap||'')===g+'|'+nm);
+    if(row){
+      const tr=row.closest('tr');
+      if(tr&&tr.scrollIntoView) tr.scrollIntoView({block:'center'});
+      row.focus(); row.select&&row.select();
+      toast((V3SEL.cn||nm)+'：已在「内部件」列表定位，可改 hp/强度/材质类');
+    }else{
+      toast((V3SEL.cn||nm||'该节点')+(V3SEL.inParts?'：请在「装甲」页的「内部件」卡片里改':'：这是视觉/挂点节点，不能改强度'));
+    }
+    if(list) $$('#v3d-list .it').forEach(el=>el.classList.remove('on'));
+    v3Panel();
+    return;
+  }
   if(V3SEL&&V3SEL.part) WANTPART=V3SEL.part;
   if(list) $$('#v3d-list .it').forEach(el=>el.classList.toggle('on',+el.dataset.i===idx));
   v3Panel();
@@ -7849,6 +7865,17 @@ async function renderMesh(){
     }
     if(V3SHOWN!==key){
       T.show(V3);
+    try{
+      const bar=document.querySelector('#v3 .v3d-viewbar')||document.querySelector('.v3d-viewbar');
+      if(bar && !document.getElementById('v3StructChk')){
+        const lab=document.createElement('label');
+        lab.style.cssText='display:flex;gap:4px;align-items:center;font-size:12px;color:var(--color-text-secondary)';
+        lab.innerHTML='<input type="checkbox" id="v3StructChk" checked> <span>'+esc(I18N.t('ui.text.10880'))+'</span>';
+        bar.appendChild(lab);
+        const chk=lab.querySelector('input');
+        chk.onchange=()=>{ window.__WT3D_STRUCT_ON=chk.checked; try{ T.setStructureVisible&&T.setStructureVisible(chk.checked); }catch(e){} };
+      }
+    }catch(e){}
       V3SHOWN=key;
       v3PushFilters(T);
       if(WANTPART){

@@ -18328,6 +18328,12 @@ class Handler(BaseHTTPRequestHandler):
                                                 "unit": unit,
                                                 "model": page.get("model"),
                                                 "trace": traceback.format_exc()[-1200:]})
+                    try:
+                        if str((page or {}).get("kind") or "") in ("air", "helicopter"):
+                            out["structure"] = MESH.air_structure(unit, page)
+                            MESH.append_structure(out, out["structure"])
+                    except Exception as e:
+                        note(f"飞机骨架结构件失败 {unit}: {e!r}")
                     st = out["stats"]
                     lay = st.get("layers") or {}
                     note("3D 网格 %s%s：%d 顶点 / %d 三角形 / %d 子块 / 命中 %d / 层 %s / 残骸 %d(藏 %d)（%s）"
