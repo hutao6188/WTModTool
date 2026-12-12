@@ -976,6 +976,85 @@ def _decorate(geom, stats, tank_page, warnings):
             "stats": stats, "warnings": warnings}
 
 
+_LOGIC_CACHE = {}
+_LOGIC_RE = re.compile(r"(armor|spar|control|cable|wire|longeron|stringer|engine|motor|prop|fuel|tank|oil|radiator|cockpit|pilot|crew|gear|wheel|cannon|mgun|gun|bomb|rocket|missile|ammo|rack|pylon|fin|stab|rudder|elevator|aileron|flap|wing|tail|fuse|frame|body|hull|bulkhead)", re.I)
+
+
+def _cat_of(name):
+    low = str(name or "").lower()
+    for rx, cat in (("armor|shield", "armor"), ("spar", "spar"),
+                    ("control|cable|wire|longeron|stringer", "control"),
+                    ("engine|motor|compressor|propeller|prop", "engine"),
+                    ("fuel|tank|oil|water|coolant|radiator", "fuel"),
+                    ("cockpit|pilot|crew|seat|instrument", "cockpit"),
+                    ("gear|wheel|suspension", "gear"),
+                    ("cannon|mgun|gun|bomb|rocket|missile|ammo|rack|pylon", "weapon"),
+                    ("fin|stab|rudder|elevator|aileron|flap|wing|tail", "surface"),
+                    ("fuse|frame|beam|body|hull|bulkhead", "fuselage")):
+        if re.search(rx, low):
+            return cat
+    return "other"
+
+
+def _find_collision(model):
+    """在 content/base/res/aircrafts/*_aircraft_logic.grp 里找 <model>_collision。"""
+    key = str(model or "").lower()
+    if not key:
+        return None
+    if key in _LOGIC_CACHE:
+        return _LOGIC_CACHE[key]
+    hit = None
+    try:
+        root = W.GAME / "client/content/base/res/aircrafts"
+        want = key + "_collision"
+        for p in sorted(root.glob("*aircraft_logic.grp")):
+            try:
+                g = GRP.TankGrp(p)
+            except Exception:
+                continue
+            if want in g.names:
+                hit = (p, want)
+                break
+    except Exception:
+        hit = None
+    _LOGIC_CACHE[key] = hit
+    return hit
+
+
+def collision_geometry(model):
+    """真实碰撞几何（游戏 X 光里那些实体形状）：返回 [ {name, category, verts(世界), indices} ]。"""
+    found = _find_collision(model)
+    if not found:
+        return []
+    p, res = found
+    try:
+        g = GRP.TankGrp(p)
+        raw, nodes, _flags, _cnt = collision_decode.parse_data(bytes(g.resource(res)))
+    except Exception:
+        return []
+    out = []
+    for n in nodes:
+        if getattr(n, "index_bytes", 0) <= 0 or not getattr(n, "vertices", None):
+            continue
+        try:
+            wv = collision_decode.world_vertices(n)
+            idx = list(n.indices or [])
+        except Exception:
+            continue
+        if not wv or not idx:
+            continue
+        flat = []
+        for v in wv:
+            flat.extend((round(float(v[0]), 4), round(float(v[1]), 4), round(float(v[2]), 4)))
+        mx = max(idx) if idx else 0
+        if mx >= len(wv):
+            continue
+        out.append({"name": n.name, "category": _cat_of(n.name),
+                    "verts": flat, "indices": [int(i) for i in idx],
+                    "tris": len(idx) // 3})
+    return out
+
+
 _STRUCT_RE = re.compile(r"(spar|control|cable|longeron|stringer)", re.I)
 
 
@@ -987,6 +1066,7 @@ def air_structure(unit, tank_page):
     DamageParts 部件同名的节点挑出来，带模型空间位置。
     """
     out = []
+    model = ""
     try:
         model = str((tank_page or {}).get("model") or "")
         if not model:
@@ -1042,6 +1122,23 @@ def air_structure(unit, tank_page):
         (r"fuse|frame|beam|body|hull|bulkhead", "fuselage"),
     )
     _SKIP = re.compile(r"^(emtr_|flare|prop_side|fire|fx_|smoke|tracer|blister|antenna)", re.I)
+    # 优先用真实碰撞几何（游戏 X 光同款实体）；失败/没有则回退到骨架近似
+    geo = collision_geometry(model) if model else []
+    if geo:
+        part_group = parts
+        for it in geo:
+            nm = it["name"]
+            try:
+                cn = W.part_cn(nm) or ""
+            except Exception:
+                cn = ""
+            out.append({"name": nm, "cn": cn, "group": part_group.get(nm, ""),
+                        "category": it["category"], "kind": "mesh",
+                        "inParts": nm in part_group,
+                        "verts": it["verts"], "indices": it["indices"], "tris": it["tris"]})
+        if out:
+            return out
+
     for n in tree["nodes"]:
         nm = n.get("name") or ""
         if not nm or _SKIP.search(nm):
@@ -1113,6 +1210,23 @@ def append_structure(out, structs):
         cat = st.get("category") or "other"
         h = _CAT_HALF.get(cat, 0.15)
         kind = st.get("kind") or "box"
+        if kind == "mesh":
+            # 真实碰撞几何（游戏 X 光同款实体网格）
+            src_v = st.get("verts") or []
+            src_i = st.get("indices") or []
+            if not src_v or not src_i:
+                continue
+            base = len(verts) // 3
+            verts.extend(src_v)
+            start = len(idx)
+            idx.extend(base + int(i) for i in src_i)
+            subs.append({"start": start, "count": len(idx) - start, "role": "part", "layer": "inner",
+                         "name": st.get("name") or "", "part": st.get("group") or "",
+                         "cn": st.get("cn") or "", "hex": _CAT_HEX.get(cat, _CAT_HEX["other"]),
+                         "structure": True, "partName": st.get("name") or "",
+                         "inParts": bool(st.get("inParts")), "category": cat})
+            added += 1
+            continue
         pp = st.get("to")
         if kind == "line" and pp:
             # 骨骼链 → 画从父节点到自己的一段"梁"（轴对齐包围盒），结构件才能连成机体形状

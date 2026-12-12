@@ -185,11 +185,14 @@ def parse_data(d):
         if _u32(d, off) == MAGIC:
             tabs.append(off)
 
-    assert len(tabs) == num_nodes, f"magic count {len(tabs)} != {num_nodes}"
+    # 飞机的 collision 里大量节点没有几何（indicesCount=0，如纯逻辑部件/装饰节点），
+    # 只有带三角形的节点才有 MAGIC 顶点表 → 按"有几何的节点"顺序配对，而不是 node 总数。
+    geo_nodes = [n for n in nodes if n.index_bytes > 0]
+    assert len(tabs) == len(geo_nodes), (
+        f"magic count {len(tabs)} != 有几何的节点数 {len(geo_nodes)}（总数 {num_nodes}）")
 
     # ---- per-node geometry ----
-    for i, t in enumerate(tabs):
-        n = nodes[i]
+    for n, t in zip(geo_nodes, tabs):
         hdr = t - 36
         n.scale = (_f32(d, hdr), _f32(d, hdr+4), _f32(d, hdr+8))
         n.step = (_f32(d, hdr+12), _f32(d, hdr+16), _f32(d, hdr+20))
