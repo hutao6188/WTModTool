@@ -160,6 +160,35 @@ def _ensure_stabilizer_deps(tree, src, added):
 
 
 # ------------------------------------------------------------------ 注入 / 删除
+def _ensure_turret_drives(tree, w, added):
+    """稳定器需要"瞄准驱动"：有驱动部件的车（drive_turret_v_dm/h_dm）在 turret 里显式引用，
+    engine 才能驱动炮管稳定。缺引用时按 DamageParts 里已有的 drive 部件补上（不新建部件）。"""
+    tur = W.first(w, "turret")
+    if not isinstance(tur, dict):
+        return
+    dps = W.first(tree, "DamageParts")
+    names = set()
+    if isinstance(dps, dict):
+        for gk in dps.keys():
+            gn = W.first(dps, gk)
+            if isinstance(gn, dict):
+                for pk in gn.keys():
+                    names.add(str(pk))
+    pairs = (("verDriveDm", ("drive_turret_v_dm", "drive_turret_v_01_dm")),
+             ("horDriveDm", ("drive_turret_h_dm", "drive_turret_h_01_dm")))
+    for field, cands in pairs:
+        if W.first(tur, field) is not None:
+            continue
+        for cn in cands:
+            if cn in names:
+                tur[Name.of(field)] = [W.Str(cn)]
+                added.append("turret/" + field)
+                break
+    if W.first(tur, "shootingDmPart") is None and "fire_control_system_dm" in names:
+        tur[Name.of("shootingDmPart")] = [W.Str("fire_control_system_dm")]
+        added.append("turret/shootingDmPart")
+
+
 def _inj_stabilizer(tree, src, params):
     w = main_weapon(tree)
     if w is None:
@@ -172,6 +201,7 @@ def _inj_stabilizer(tree, src, params):
         w[Name.of("stabilizerDmPart")] = copy.deepcopy(src["stabilizerDmPart"])
         added.append("stabilizerDmPart")
     _ensure_stabilizer_deps(tree, src, added)
+    _ensure_turret_drives(tree, w, added)
     return {"added": added}
 
 
