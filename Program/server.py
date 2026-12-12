@@ -8303,8 +8303,37 @@ class Store:
         q, r = divmod(total, n)
         for i, pk in enumerate(slots):
             W.set_int(W.first(g, pk), "count", q + (1 if i < r else 0))
+        # P2-2 互校：待发/弹匣总数不能超过「总携弹量」（战局按 bullets 封顶）
+        warnings = []
+        trig = W.gvt(s, "weaponTrigger")
+        cw = W.first(t, "commonWeapons")
+        gunblk = ""
+        for w in (W.all_of(cw, "Weapon") if isinstance(cw, dict) else []):
+            if isinstance(w, dict) and (not trig or W.gvt(w, "trigger") == trig):
+                gunblk = str(W.gvt(w, "blk") or "")
+                break
+        bullets_eff = None
+        if gunblk:
+            try:
+                bullets_eff = self.effective(t, unit, "commonWeapons/Weapon{blk=%s}/bullets" % gunblk)
+            except Exception:
+                bullets_eff = None
+        clamped = False
+        if isinstance(bullets_eff, (int, float)) and total > bullets_eff:
+            if ch.get("clampBullets"):
+                self.write_with_effects(t, "commonWeapons/Weapon{blk=%s}/bullets" % gunblk,
+                                        int(total))
+                clamped = True
+            else:
+                warnings.append("待发/弹匣总数 %d > 总携弹量 %d：战局仍按 bullets 封顶，"
+                                "建议同时把「总弹量」改到 ≥ %d（或传 clampBullets=true 自动同步）"
+                                % (total, int(bullets_eff), total))
         self.aces.put(rel, t)
-        return {"blk": rel, "stow": stow, "group": grp, "slots": n, "total": total}
+        out = {"blk": rel, "stow": stow, "group": grp, "slots": n, "total": total,
+               "bulletsEffective": bullets_eff, "clampedBullets": clamped}
+        if warnings:
+            out["warnings"] = warnings
+        return out
 
     def ammo_page(self, unit):
         kind, rel = self.unit_rel(unit)
@@ -12144,10 +12173,33 @@ class Store:
             wrote += self.write_with_effects(t, path, n, drop=drop)
             triggers.append(trig or wb)
         self.aces.put(rel, t)
-        return {"blk": rel, "bullets": n, "mounts": len(targets),
-                "triggers": triggers, "wrote": wrote,
-                "overridesSynced": [x for x in wrote if x.startswith("effects/")],
-                "dropOverrides": drop}
+        # P2-2 反向互校：总携弹 < 首发弹架总数 → 战局会按 bullets 截断
+        warnings = []
+        st = W.first(t, "ammoStowages")
+        if isinstance(st, dict):
+            for sk in st.keys():
+                sv = W.first(st, str(sk))
+                trig = W.gvt(sv, "weaponTrigger")
+                if trig and want_trig and trig != want_trig:
+                    continue
+                grp = W.first(sv, "shells")
+                if isinstance(grp, dict) and W.gv(grp, "firstStage"):
+                    ready = sum(int(W.gv(W.first(grp, str(pk)), "count") or 0)
+                                for pk in grp.keys()
+                                if str(pk) not in ("firstStage", "index", "autoLoad",
+                                                   "autoloader", "fireEvent",
+                                                   "explosionEvent", "wreckedPartId")
+                                and isinstance(W.first(grp, str(pk)), dict))
+                    if ready > n:
+                        warnings.append("首发弹架 %d 发 > 新总弹量 %d：战局按总弹量封顶，"
+                                        "可同时把「待发弹药数」降到 ≤ %d" % (ready, n, n))
+        out = {"blk": rel, "bullets": n, "mounts": len(targets),
+               "triggers": triggers, "wrote": wrote,
+               "overridesSynced": [x for x in wrote if x.startswith("effects/")],
+               "dropOverrides": drop}
+        if warnings:
+            out["warnings"] = warnings
+        return out
 
     def _kind_optics(self, ch):
         """炮镜/望远镜放大倍率（FOV 越小倍率越高）。cockpit=炮手镜，commanderView=车长镜。"""
@@ -12376,6 +12428,8 @@ class Store:
         fm = self.aces.load(rel)
         buckets = {k: ch.get(k) for k in W.air_aero_bucket_names()}
         n = W.set_air_aero(fm, buckets)
+        if not n:
+            raise KeyError("气动字段没有可写项（data-aa 字段名不匹配或未传）")
         self.aces.put(rel, fm)
         return {"blk": rel, "wrote": n, "dialect": ch.get("dialect")}
 
@@ -13570,11 +13624,15 @@ class Store:
                     wb = str(W.gvt(w, "blk") or "").lower()
                     if wb and wb in want:
                         # 同一门炮可能挂了多份（bf-109z 有 4 个 Weapon 条目），全部同步
-                        W.set_int(w, "bullets", int(float(ch["bullets"])))
                         n_hit += 1
                 if n_hit:
+                    _n = int(float(ch["bullets"]))
+                    _wrote = []
+                    for _wb in want:
+                        _wrote += self.write_with_effects(
+                            vt, "commonWeapons/Weapon{blk=%s}/bullets" % _wb, _n, must=False)
                     self.aces.put(vrel, vt)
-                    vin = {"blk": vrel, "bullets": int(float(ch["bullets"])), "mounts": n_hit}
+                    vin = {"blk": vrel, "bullets": _n, "mounts": n_hit, "wrote": _wrote}
             except Exception:
                 vin = None
         out = {"blk": rel, "vehicle": vin}

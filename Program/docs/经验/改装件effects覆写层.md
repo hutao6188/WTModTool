@@ -1,0 +1,56 @@
+# 改装件 effects 覆写层（"只改表层"的真相）— 2026-12-12
+
+> **核心发现**：游戏在"载具 blk 顶层字段"之上，还有一层 **改装件 `modifications/<mod>/effects/` 快照**。改装件**启用**时，effects 里的字段会**覆盖**顶层同路径字段。工具以前只改顶层 → 用户看到"改了没生效/只改表层"。
+
+## 一、层级模型（从下到上）
+
+```
+游戏最终值 = 载具 blk 顶层字段
+             ↑ 被 已启用改装件 effects 覆盖（modifications/<mod>/effects/<同路径>）
+             ↑ 被 炮文件/武器 blk 覆盖（某些字段，如装填时间）
+             ↑ 被 fm blk（气动）/ wpcost（补给口径）/ sensor blk（雷达参数）影响
+```
+
+**实测（虎王 II H）**：
+- `commonWeapons/Weapon[0].shotFreq` = 0.1334（载具 blk，**游戏真读**）；炮文件 `88mm_Kwk43_user_cannon.shotFreq` = 500（**量纲完全不同，只写这里必无效**）；
+- `modifications/tank_smoke_screen_system_mod/effects/commonWeapons/Weapon[0]` 有 **35 个叶子**：`bullets=70 / shotFreq=0.1334 / speedYaw / speedPitch / fireConeAngle / limits / limitsTable / recoil* / accuracy* / err* / turret bones / ammoStowages` 等；
+- **66 / 129 台坦克**的 smoke effects 覆写了这些字段 → 改顶层后立刻被盖回。
+
+## 二、装填时间为什么失效（典型坑）
+
+- 工具 `_kind_weapon_reload` 原来只写**炮文件** `shotFreq`；
+- 但游戏读**载具 blk** `commonWeapons/Weapon[trigger].shotFreq`（虎王原厂就有）；
+- 还有 smoke effects 里一份 `shotFreq=0.1334`；
+- ⇒ 修法：**三写**（载具 blk 顶层 + 炮文件 + effects）并走 `write_with_effects`。
+- 对照：虎 E / T-34-85 / IS-2 载具 blk **没有** `Weapon.shotFreq`（只读炮文件），所以它们改装填一直生效——只有"载具自带 shotFreq"的车失效。
+
+## 三、雷达"被覆盖"的真相
+
+- 不是烟雾弹（smoke effects 没有 sensor 字段）；
+- 是 **`modifications/modern_tank_laser_rangefinder/effects`**（启用时）：`sensors/sensor/blk=LaserBeamRidingSensor.blk` + rangefinder 参数 → 顶层 sensors 被换成激光传感器，SR/FR 雷达"消失"；
+- 且虎王顶层 `sensors` 还残留 **猎豹雷达**（`de_gepard_sr/fr.blk`）——以前 `devices._inj_radar` 整段 deepcopy 母体 sensors 的锅；
+- 热成像同理：`night_vision_system/effects/nightVision/*` 覆盖 resolution/noiseFactor。
+
+## 四、通用解决方案（已实现 `write_with_effects`）
+
+```
+effective(path)            → 套用已启用 effects 后的生效值
+overrides_of(path)         → 该路径被哪些改装件覆写（mod/value/enabled）
+write_with_effects(path, value, drop=False, must=True)
+                           → 写顶层 + 同步 effects（drop=True 删覆写）
+                           → 顶层命中 0 目标时 must=True 报错（拒绝静默只写炮文件）
+```
+
+- 路径带选择器：`commonWeapons/Weapon{trigger}/field`、`sensors/sensor{blk}`、`nightVision/...`、标量全路径；
+- 已接：`vehicle_bullets`、`weapon_reload`、`turret`（speedYaw/speedPitch/bullets）、`weapon_pitch`（limits/limitsTable）；
+- UI：显示「界面值 vs **生效值**」+ 红色「被 <改装件> 覆盖」+ 「删除改装件覆写」复选框 + 顶部"本车有 N 个改装件会覆盖此页字段"横幅；
+- 同理：`sensors_restore`（恢复原车 sensors，清掉注入的残留雷达）。
+
+## 五、踩坑清单
+
+1. **改 unit 字段前先想 effects**：66/129 台坦克的 smoke effects 有完整 Weapon 快照，改 speedYaw/limits/shotFreq/bullets 必须同步 effects。
+2. **装填时间读载具 blk 的 shotFreq**（不是炮文件）；量纲：载具 blk 是"发/秒"（0.1334 ≈ 7.5 秒/发），炮文件是另一套。
+3. **雷达不要整段替换 sensors**：按 sensor 条目合并（双雷达车换型会吞另一部）；`_remove_sensors_of_type` 只删本机该类型那一个。
+4. **顶层与 effects 恰好相等时是"定时炸弹"**：看着没事，一改就事故——审计时要主动检查 effects 是否存在。
+5. **"空写成功"要报错**：字段名不匹配时 `if not wrote: raise`，别 ok:true 还让容器进 dirty。
+6. 双存储语义：`Weapon.bullets`（总携弹上限）vs `ammoStowages`（首发弹架）vs `wpcost maxCount`（补给口径）——三者不同，别混。
