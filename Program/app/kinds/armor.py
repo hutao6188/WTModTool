@@ -1,0 +1,364 @@
+# -*- coding: utf-8 -*-
+"""kind 域：armor（7 个）—— 从 server.py 的 Store._kind_* 机械搬出。
+
+由 tools/split_backend.py 生成（阶段 B），勿手改。重新生成：
+    python tools/split_backend.py --phase B --domain armor
+"""
+from ..registry import register_kind
+from ..core import (
+    Name, W,
+)
+
+
+@register_kind('armor', groups=('armor',))
+def armor(store, ch):
+    rel, t = store._unit_tree(ch["unit"])
+    dmg = W.first(t, "DamageParts")
+    n = 0
+    for it in ch.get("items") or []:
+        # P1-3：容器里的部件名带前缀（submodule/ex_armor_01_dm），按 "/" 逐级定位
+        p = W.damage_part_node(dmg, it["group"], it["name"])
+        for f, key in (("thickness", "armorThickness"), ("quality", "armorQuality"),
+                       ("max", "armorEffectiveThicknessMax"), ("hp", "hp"),
+                       ("ke", "genericArmorQuality"), ("ce", "cumulativeArmorQuality"),
+                       ("keEra", "kineticProtectionEquivalent"), ("ceEra", "cumulativeProtectionEquivalent")):
+            if it.get(f) not in (None, ""):
+                W.set_float(p, key, float(it[f]))
+        if it.get("class"):
+            W.set_str(p, "armorClass", it["class"])
+        n += 1
+    store.aces.put(rel, t)
+    return {"wrote": n, "blk": rel}
+
+
+@register_kind('armor_group', groups=('armor',))
+def armor_group(store, ch):
+    rel, t = store._unit_tree(ch["unit"])
+    dmg = W.first(t, "DamageParts")
+    g = W.first(dmg, ch["group"])
+    if not isinstance(g, dict):
+        raise KeyError(f"分组不存在 {ch['group']}")
+    for f, key in (("thickness", "armorThickness"), ("quality", "armorQuality"),
+                   ("max", "armorEffectiveThicknessMax"), ("hp", "hp"),
+                   ("ke", "genericArmorQuality"), ("ce", "cumulativeArmorQuality"),
+                   ("keEra", "kineticProtectionEquivalent"), ("ceEra", "cumulativeProtectionEquivalent")):
+        if ch.get(f) not in (None, ""):
+            W.set_float(g, key, float(ch[f]))
+    if ch.get("class"):
+        W.set_str(g, "armorClass", ch["class"])
+    store.aces.put(rel, t)
+    return {"blk": rel}
+
+
+@register_kind('armorclass_mix', groups=('armor',))
+def armorclass_mix(store, ch):
+    """复合材质（armorclasses.blk 里没有 armorThickness/armorThrough、只有成分比例的类，
+        如 `c_dural3 = {dural:0.9, dural3:0.1}`）的成分比例可调。
+
+        payload: {name:"c_dural3", mix:{"dural":"0.9","dural3":"0.1"}}
+        ⚠ 等效厚度是**按这些比例合成的**：改比例会直接改变抗穿/等效换算（不是改显示值）。
+        **全局生效**：所有用该复合材质的飞机/载具一起变。只写真实存在的成分键（不新建）。
+        """
+    name = str(ch.get("name") or "").strip()
+    if not name:
+        raise KeyError("缺复合材质名")
+    rel = store.aces.resolve(W.AIR_ARMORCLASS)
+    if not rel:
+        raise KeyError(f"找不到 {W.AIR_ARMORCLASS}")
+    ac = store.aces.load(rel)
+    node = W.first(ac, name)
+    if not isinstance(node, dict):
+        raise KeyError(f"材质库没有 {name}")
+    wrote, skipped = [], []
+    for comp, raw in (ch.get("mix") or {}).items():
+        if raw in (None, ""):
+            continue
+        try:
+            v = float(raw)
+        except Exception:
+            raise KeyError("%s.%s 不是有效数字：%s" % (name, comp, raw))
+        if v <= 0 or v > 100:
+            raise KeyError("%s.%s 超出合理范围 0~100：%s" % (name, comp, raw))
+        if W.first(node, comp) is None:
+            skipped.append(str(comp))      # 不新建成分键（会破坏等效合成）
+            continue
+        W.set_float(node, comp, v)
+        wrote.append("%s=%s" % (comp, v))
+    if not wrote:
+        raise KeyError("没有可写的成分（成分键必须已存在：%s）" % ("、".join(skipped) or "mix 为空"))
+    store.aces.put(rel, ac)
+    return {"blk": rel, "name": name, "wrote": wrote, "skipped": skipped, "global": True}
+
+
+@register_kind('era_batch', groups=('armor',))
+def era_batch(store, ch):
+    """批量调整 ERA 爆反：**只写 `armorThickness`（实际防护来源）**。
+
+        实测（exp7_t）：T-90A 首上 thickness 20→200 ⇒ 抗破 400→~2000、抗穿 300→650；
+        而 `kineticProtectionEquivalent`/`cumulativeProtectionEquivalent` 只影响 X-ray 显示，
+        用户明确不要显示值 ⇒ **不再写、也不换算 KE/CE**（旧 ke/ce 参数忽略并在返回里标注废弃）。
+        参数：{unit, groups[], thickness}（hp/stopChance/shatters 仍保留为可选的高级字段）。
+        """
+    rel, t = store._unit_tree(ch["unit"])
+    dmg = W.first(t, "DamageParts")
+    wrote = []
+    thickness = {}
+    for gname in (ch.get("groups") or []):
+        g = W.first(dmg, gname)
+        if not isinstance(g, dict):
+            continue
+        if ch.get("thickness") not in (None, ""):
+            try:
+                v = float(ch["thickness"])
+            except Exception:
+                raise KeyError("thickness 不是有效数字：%s" % ch.get("thickness"))
+            if v < 0:
+                raise KeyError("thickness 不能为负")
+            W.set_float(g, "armorThickness", v)
+            wrote.append(f"{gname}/armorThickness")
+            thickness[gname] = v
+        for f, key in (("hp", "hp"), ("stopChance", "stopChanceOnDeadPart")):
+            if ch.get(f) not in (None, ""):
+                try:
+                    hv = float(ch[f])
+                except Exception:
+                    raise KeyError("%s 不是有效数字：%s" % (key, ch[f]))
+                if hv < 0:
+                    raise KeyError("%s 不能为负" % key)
+                if W.first(g, key) is not None:
+                    W.set_float(g, key, hv)
+                    wrote.append(f"{gname}/{key}")
+        if ch.get("shatters") is not None and W.first(g, "createSecondaryShatters") is not None:
+            W.set_bool(g, "createSecondaryShatters", bool(ch["shatters"]))
+            wrote.append(f"{gname}/createSecondaryShatters")
+    if not wrote:
+        raise KeyError("没有可写的 ERA 组（厚度/hp/停止概率/二次破片 至少填一项）")
+    store.aces.put(rel, t)
+    out = {"blk": rel, "wrote": wrote, "thickness": thickness,
+           "note": "实际防护由 armorThickness（厚度）决定；KE/CE 显示值已废弃，不再写入。"}
+    if ch.get("ke") not in (None, "") or ch.get("ce") not in (None, ""):
+        out["deprecated"] = ["ke", "ce"]
+        out["deprecatedNote"] = ("KE/CE（kineticProtectionEquivalent/cumulativeProtectionEquivalent）"
+                                     "只影响 X-ray 显示、不影响实际防护，已忽略。")
+    return out
+
+
+@register_kind('era_armor_decor', groups=('armor',))
+def era_armor_decor(store, ch):
+    """装饰品爆反装甲化（路 A）：复制一个装饰品 blk，把它的 DamageParts 换成**真 ERA 字段**
+        （armorClass=ERA_K_V + KE/CE + 等效厚度上限 + genericDamageMult + hp + stopChance），
+        再登记进 char:config/attachable.blk（可贴/可买）与 lang:unlocks_attachables.csv（显示名）。
+
+        为什么路 A 可行：装饰品的 DamageParts 本来就是**真伤害部件**（官方 489/489 个 attachable
+        都带 armorClass+armorThickness），只是没带 ERA 专属字段；ERA 的防护就是同一层节点上的
+        kineticProtectionEquivalent / cumulativeProtectionEquivalent / *EffectiveThicknessMax。
+
+        8 槽上限说明（不在本 kind 里改）：客户端 `decoratorbasetype.nut` 的
+        ATTACHABLES.getMaxSlots() = native get_max_num_attachables_slots()，引擎里**没有**
+        set_allowed_attachables_count（只有 decals 有），所以脚本/数据层改不动 8。
+        本 kind 用 `multi` 提供替代：**一次贴 = N 块爆反**（同一 attachable 里复制 N 份
+        DamageParts 部件），8 槽 × N 即可等效突破。
+        """
+    unit = str(ch.get("unit") or "")  # 仅用于日志，attachable 是全局的
+    src_id = str(ch.get("srcId") or "decor_era_kontakt_1").strip()
+    new_id = str(ch.get("newId") or "decor_era_kontakt_1_armor").strip().lower()
+    if not new_id or "/" in new_id:
+        raise KeyError("newId 非法")
+    try:
+        ke = float(ch.get("ke") if ch.get("ke") not in (None, "") else 120)
+        ce = float(ch.get("ce") if ch.get("ce") not in (None, "") else 450)
+        hp = float(ch.get("hp") if ch.get("hp") not in (None, "") else 250)
+        mass = float(ch.get("mass") if ch.get("mass") not in (None, "") else 45)
+        limit = int(float(ch.get("limit") if ch.get("limit") not in (None, "") else 30))
+        multi = int(float(ch.get("multi") if ch.get("multi") not in (None, "") else 1))
+    except Exception as e:
+        raise KeyError("数值字段非法：%s" % e)
+    if multi < 1 or multi > 64:
+        raise KeyError("multi 需在 1~64")
+    label = str(ch.get("label") or "ERA Kontakt-1 (armored)")
+
+    # ---- ① aces：复制装饰品 blk，换 DamageParts 为 ERA 规格 ----
+    src_rel = store.aces.resolve("gamedata/attachables/%s.blk" % src_id)
+    if not src_rel:
+        raise KeyError("母体装饰品不存在：%s" % src_id)
+    tree = W.copy.deepcopy(store.aces.load(src_rel))
+    dp = W.first(tree, "DamageParts")
+    if not isinstance(dp, dict):
+        raise KeyError("母体没有 DamageParts：%s" % src_id)
+    body = W.first(dp, "body")
+    if not isinstance(body, dict):
+        # 没有 body 就借一个（deepcopy 真实节点，绝不能裸 {}）
+        raise KeyError("母体 DamageParts 没有 body 节点")
+    # ERA 规格（数值与真爆反 T-90A era_hull_front 对齐：armorClass/KE/CE/厚度/hp/倍率/停止概率）
+    W.set_str(body, "armorClass", "ERA_K_V")
+    W.set_float(body, "kineticProtectionEquivalent", ke)
+    W.set_float(body, "cumulativeProtectionEquivalent", ce)
+    W.set_float(body, "genericEffectiveThicknessMax", max(ke * 1.08, 130.0))
+    W.set_float(body, "cumulativeEffectiveThicknessMax", max(ce, 450.0))
+    W.set_float(body, "armorThickness", 20.0)
+    W.set_float(body, "genericDamageMult", 3.0)
+    W.set_float(body, "hp", hp)
+    W.set_float(body, "stopChanceOnDeadPart", 0.0)
+    W.set_bool(body, "createSecondaryShatters", False)
+    W.set_float(tree, "mass", mass)
+    # multi：一次贴 = N 块（复制 body 部件，绕开 8 槽上限）
+    if multi > 1:
+        base_parts = [str(k) for k in dp.keys()]
+        for n in range(2, multi + 1):
+            try:
+                dp[Name.of("body_%d" % n)] = [W.copy.deepcopy(body)]
+            except Exception:
+                pass
+        # DamageEffects 也要覆盖新增部件（onKill cut=1 → 打掉消失）
+        de = W.first(tree, "DamageEffects")
+        if isinstance(de, dict):
+            tmpl = W.first(de, "part")
+            if isinstance(tmpl, dict):
+                for n in range(2, multi + 1):
+                    try:
+                        de[Name.of("part_%d" % n)] = [W.copy.deepcopy(tmpl)]
+                        nd = W.first(de, "part_%d" % n)
+                        W.set_str(nd, "name", "body_%d" % n)
+                    except Exception:
+                        pass
+    new_rel = "gamedata/attachables/%s.blk" % new_id
+    store.aces.put_new(new_rel, tree)
+
+    # ---- ② char：登记进 attachable.blk（可买可贴：costGold=0、去掉 hideUntilUnlocked） ----
+    ab = store.char.load("config/attachable.blk")
+    entry = W.first(ab, src_id)
+    node = W.copy.deepcopy(entry) if isinstance(entry, dict) else W.DictSection()
+    W.set_str(node, "category", "other")
+    W.set_int(node, "costGold", 0)
+    W.set_int(node, "limit", max(1, limit))
+    W.set_str(node, "unitType", "tank")
+    try:
+        node.pop(Name.of("hideUntilUnlocked"), None)
+    except Exception:
+        pass
+    try:
+        node.pop(Name.of("unlock"), None)
+    except Exception:
+        pass
+    ab[Name.of(new_id)] = [node]
+    store.char.put("config/attachable.blk", ab)
+
+    # ---- ③ lang：显示名（否则界面显示 key） ----
+    # 装饰品名字在 lang/unlocks_attachables.csv，键是 `attachables/<id>`（**裸键，不带
+    # modification/ 前缀**）。lang_add_key 走的是 modification/weaponry 模式，套不上这里，
+    # 所以直接克隆母体那行、换键名和中文列。
+    langr = None
+    try:
+        rows, bom = W.lang_rows(store.lang, "lang/unlocks_attachables.csv")
+        src_key = "attachables/" + src_id
+        new_key = "attachables/" + new_id
+        import csv as _csv
+        idx = None
+        for i, ln in enumerate(rows):
+            k = ln.split(";")[0].strip().strip('"')
+            if k == src_key:
+                idx = i
+                break
+        if idx is None:
+            langr = {"error": "母体 %s 在 unlocks_attachables.csv 里没有名字行" % src_key}
+        else:
+            cells = next(_csv.reader([rows[idx]], delimiter=";", quotechar='"'))
+            # 列顺序（实测表头）：ID,English,French,Italian,German,Spanish,Russian,Polish,Czech,
+            # Turkish,Chinese,Japanese,Portuguese,Ukrainian,Serbian,Hungarian,Korean,Belarusian,Croatian…
+            if len(cells) > 2:
+                cells = list(cells)
+                cells[0] = new_key
+                cells[1] = label              # English
+                if len(cells) > 10:
+                    cells[10] = label         # Chinese
+                if len(cells) > 11:
+                    cells[11] = label         # Japanese
+                import io as _io
+                buf = _io.StringIO()
+                _csv.writer(buf, delimiter=";", quotechar='"', lineterminator="").writerow(cells)
+                rows.append(buf.getvalue())
+                data = ("\r\n".join(rows) + "\r\n").encode("utf-8")
+                if bom:
+                    data = b"\xef\xbb\xbf" + data
+                store.lang.put("lang/unlocks_attachables.csv", data)
+                langr = {"file": "lang/unlocks_attachables.csv", "keys": [new_key]}
+            else:
+                langr = {"error": "母体名字行格式异常（列太少）"}
+    except Exception as e:
+        langr = {"error": str(e)[:160]}
+
+    return {"ok": True, "unit": unit, "srcId": src_id, "newId": new_id,
+            "acesRel": new_rel, "multi": multi,
+            "fields": {"armorClass": "ERA_K_V", "ke": ke, "ce": ce, "hp": hp,
+                       "mass": mass, "limit": limit, "label": label},
+            "lang": langr,
+            "slotLimitNote": ("装饰品槽位上限 8 在客户端 native "
+                                  "get_max_num_attachables_slots() 里，脚本/数据层改不动；"
+                                  "本工具用 multi=%d 让「一次贴=%d 块爆反」绕开它。" % (multi, multi)),
+            "install": {"aces": new_rel, "char": "config/attachable.blk",
+                        "lang": (langr or {}).get("file") if isinstance(langr, dict) else "lang/unlocks_attachables.csv"}}
+
+
+@register_kind('air_part', groups=('armor',))
+def air_part(store, ch):
+    """飞机 DamageParts 部件级：hp / genericDamageMult / fireProtectionHp。
+        只改该机自己的 blk（gamedata/flightmodels/<unit>.blk）。"""
+    rel, t = store._unit_tree(ch["unit"])
+    dmg = W.first(t, "DamageParts")
+    g = W.first(dmg, ch["group"])
+    if not isinstance(g, dict):
+        raise KeyError(f"分组不存在 {ch['group']}")
+    p = W.first(g, ch["name"])
+    if not isinstance(p, dict):
+        raise KeyError(f"部件不存在 {ch['group']}/{ch['name']}")
+    wrote = []
+    for f in W.AIR_PART_FIELDS:
+        if ch.get(f) not in (None, ""):
+            W.set_float(p, f, float(ch[f]))
+            wrote.append(f)
+    # 装甲类（字符串）：翼梁/钢索等结构件在某些机型上带 armorClass 覆盖
+    if ch.get("armorClass") not in (None, ""):
+        W.set_str(p, "armorClass", str(ch["armorClass"]))
+        wrote.append("armorClass")
+    store.aces.put(rel, t)
+    return {"blk": rel, "wrote": wrote}
+
+
+@register_kind('aps', groups=('armor',))
+def aps(store, ch):
+    """坦克主动防御系统（APS）：
+        on=true 且目标车无 ActiveProtectionSystem 块 → 从母体（arena/trophy）深拷贝整套
+        ActiveProtectionSystem + DamageParts 的 aps_shields/sensors/launchers；
+        已有则只改 fields（顶层标量 + 各 module 标量）；on=false 删除整个块。
+        边界：dmPart/launcherDmPart/mountNode/emitter 指向目标车 .grp 骨架骨骼，
+        本工具只改 blk，不动 3D 模型，所以给没骨骼的车加 APS 视觉/命中未必完整。"""
+    rel, t = store._unit_tree(ch["unit"])
+    on = bool(ch.get("on"))
+    donor = str(ch.get("donor") or "arena")
+    if on:
+        if not isinstance(W.first(t, "ActiveProtectionSystem"), dict):
+            if donor not in ("arena", "trophy"):
+                raise KeyError("需要指定 donor=arena 或 trophy（从哪个母体复制）")
+            wrote = store._aps_copy(t, donor)
+        else:
+            wrote = []
+        fields = ch.get("fields") or {}
+        if fields:
+            wrote += W.set_aps(t, fields)
+        if not wrote and W.first(t, "ActiveProtectionSystem") is None:
+            raise KeyError("没有可写的 APS 字段")
+        store.aces.put(rel, t)
+        return {"blk": rel, "wrote": wrote}
+    removed = False
+    if Name.of("ActiveProtectionSystem") in t:
+        del t[Name.of("ActiveProtectionSystem")]
+        removed = True
+    dmg = W.first(t, "DamageParts")
+    if isinstance(dmg, dict):
+        for k in ("aps_shields", "aps_sensors", "aps_launchers"):
+            if Name.of(k) in dmg:
+                del dmg[Name.of(k)]
+                removed = True
+    if removed:
+        store.aces.put(rel, t)
+    return {"blk": rel, "state": "off"}

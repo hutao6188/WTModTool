@@ -1,0 +1,170 @@
+# -*- coding: utf-8 -*-
+"""kind 域：aero（5 个）—— 从 server.py 的 Store._kind_* 机械搬出。
+
+由 tools/split_backend.py 生成（阶段 B），勿手改。重新生成：
+    python tools/split_backend.py --phase B --domain aero
+"""
+from ..registry import register_kind
+from ..core import (
+    DEV, W,
+)
+
+
+@register_kind('air_simple', groups=('aero', 'power'))
+def air_simple(store, ch):
+    """气动简易模式：4 个滑块（机动性/稳定性/极速/机体强度）→ 多字段联动写入。
+
+        payload: {kind:"air_simple", unit, dryRun?:bool,
+                  params:{maneuver,stability,speed,strength}}
+        dryRun=true 时只返回预览（不写内存）。
+        """
+    unit = str(ch.get("unit") or "")
+    fm_rel, tried = store.air_fm_rel(unit)
+    if not fm_rel:
+        raise KeyError("找不到该机的气动模型（%s）：试过 %s" % (unit, "、".join(tried or [])))
+    fm = store.aces.load(fm_rel)
+    urel, ut = store._unit_tree(unit)
+    dry = bool(ch.get("dryRun"))
+    r = DEV.apply_air_simple(fm, ut, ch.get("params") or {}, dry_run=dry)
+    if not dry:
+        store.aces.put(fm_rel, fm)
+        store.aces.put(urel, ut)
+    return {"blk": urel, "fmBlk": fm_rel, "dryRun": dry, **r}
+
+
+@register_kind('air_aero', groups=('aero',))
+def air_aero(store, ch):
+    """改 fm blk 的气动字段。两套方言共用这一个变更类型（沿用前端 data-aa 通道）：
+        旧格式 top/areas/focus/aerodynamics/stab/fin/fuselage；
+        新格式 wing/wingAreas/wingArm/fusplane*/horstab*/verstab*/ailerons/elevator/rudder。"""
+    rel, fm_tried = store.air_fm_rel(ch["unit"])
+    if not rel:
+        raise KeyError(f"找不到气动模型（{ch['unit']}）：试过 "
+                       + "、".join(fm_tried))
+    fm = store.aces.load(rel)
+    buckets = {k: ch.get(k) for k in W.air_aero_bucket_names()}
+    n = W.set_air_aero(fm, buckets)
+    if not n:
+        raise KeyError("气动字段没有可写项（data-aa 字段名不匹配或未传）")
+    store.aces.put(rel, fm)
+    return {"blk": rel, "wrote": n, "dialect": ch.get("dialect")}
+
+
+@register_kind('air_autotune', groups=('aero', 'power'))
+def air_autotune(store, ch):
+    """按目标功率/推力自动联动调整整条动力链，并把「保护类上限」拉满。
+
+        自变量：power（目标最大功率）、thrust（可选，目标静态推力）。
+        联动：Compressor 功率-高度曲线、Main/Power、ThrustMax0 按比例缩放；
+        上限类（转限、过热时间、水温/油温、结构过载、起落架/襟翼限速）推到允许上限。
+        返回逐字段 {field, before, after, note}，供界面标注。
+        """
+    fm_rel, fm_tried = store.air_fm_rel(ch["unit"])
+    if not fm_rel:
+        raise KeyError(f"找不到该机的气动模型（{ch['unit']}）：试过 "
+                       + "、".join(fm_tried))
+    fm = store.aces.load(fm_rel)
+    target = float(ch.get("power") or 0)
+    t_thrust = ch.get("thrust")
+    rows = []
+
+    def _set(node, field, val, note):
+        old = W.num_plain(W.gv(node, field))
+        W.set_float(node, field, float(val))
+        rows.append({"field": field, "before": old, "after": float(val), "note": note})
+
+    # —— 每台发动机：功率曲线 + 推力 + 转限
+    # P1-2：类型式（EngineTypeN/Main）时顶层 EngineN 只是空实例（只有 FuelSystemNum），
+    # 以前这里遍历 EngineN → 除直连式以外什么都没改。改为复用 _air_engines 给出的真实 FM 键，
+    # 并按 srcName 去重（同一个 EngineType0 只缩放一次）。
+    _eng_box = store._air_engines(fm, store._unit_is_heli(ch["unit"]))
+    _seen = set()
+    for _e in _eng_box.get("engines") or []:
+        ks = str(_e.get("srcName") or _e.get("name") or "")
+        if not ks or ks in _seen:
+            continue
+        _seen.add(ks)
+        eng = W.first(fm, ks)
+        m = W.first(eng, "Main") if isinstance(eng, dict) else None
+        c = W.first(eng, "Compressor") if isinstance(eng, dict) else None
+        if not isinstance(m, dict):
+            continue
+        cur = W.num_plain(W.gv(m, "Power")) or 0
+        base = (W.num_plain(W.gv(c, "PowerConstRPM0")) if isinstance(c, dict) else None) or cur
+        if target > 0 and base > 0:
+            kk = target / float(base)
+            if isinstance(c, dict):
+                for f in ("Power0", "PowerConstRPM0", "PowerAtCeiling0"):
+                    old = W.num_plain(W.gv(c, f))
+                    if old:
+                        _set(c, f, old * kk, f"功率曲线 ×{kk:.3f}")
+            if cur:
+                _set(m, "Power", cur * kk, f"功率 ×{kk:.3f}")
+        if t_thrust not in (None, "", 0):
+            thr = W.first(m, "ThrustMax")
+            old_t = W.num_plain(W.gv(thr, "ThrustMax0")) if isinstance(thr, dict) else None
+            if old_t and isinstance(thr, dict):
+                kt = float(t_thrust) / old_t
+                _set(thr, "ThrustMax0", t_thrust, f"推力 ×{kt:.3f}")
+        # 转限：拉到上限（RPMMax 的 1.2 倍，最多 4500）
+        rpm_max = W.num_plain(W.gv(m, "RPMMax")) or 0
+        if rpm_max:
+            cap = min(round(rpm_max * 1.2), 4500)
+            old_a = W.num_plain(W.gv(m, "RPMMaxAllowed")) or 0
+            if old_a < cap:
+                _set(m, "RPMMaxAllowed", cap, "转限拉到上限")
+        # 过热时间：拉到 600 s 上限
+        t_node = W.first(eng, "Temperature")
+        if isinstance(t_node, dict):
+            old_oh = W.num_plain(W.gv(t_node, "OverheatTime")) or 0
+            if old_oh and old_oh < 600:
+                _set(t_node, "OverheatTime", 600, "过热时间拉到上限")
+            for tf in ("WaterMaxTemp", "OilMaxTemp", "WaterMaxRPMTemp", "OilOutMaxRPMTemp"):
+                old_tv = W.num_plain(W.gv(t_node, tf))
+                if old_tv:
+                    _set(t_node, tf, old_tv * 1.3, "散热上限 +30%")
+
+    # —— 机体保护：起落架限速拉到上限（结构过载是 Float2，暂不动）
+    ms = W.first(fm, "Mass")
+    if isinstance(ms, dict):
+        for f in ("GearDestructionIndSpeed",):
+            old = W.num_plain(W.gv(ms, f))
+            if old:
+                _set(ms, f, old * 1.3, "起落架限速 +30%")
+    if not rows:
+        raise KeyError("没有可调整的字段")
+    store.aces.put(fm_rel, fm)
+    return {"blk": fm_rel, "rows": rows}
+
+
+@register_kind('air_material', groups=('aero', 'armor'))
+def air_material(store, ch):
+    """改 armorclasses.blk 里某个材质类（全局库！改一处影响所有用该材质的飞机）。"""
+    ac_rel = store.aces.resolve(W.AIR_ARMORCLASS)
+    if not ac_rel:
+        raise KeyError(f"找不到 {W.AIR_ARMORCLASS}")
+    ac = store.aces.load(ac_rel)
+    fields = {f: ch.get(f) for f in W.ARMORCLASS_FIELDS if ch.get(f) not in (None, "")}
+    n = W.air_material_apply(ac, ch["material"], fields)
+    store.aces.put(ac_rel, ac)
+    return {"blk": ac_rel, "material": ch["material"], "wrote": n, "global": True}
+
+
+@register_kind('container_dragcx', groups=())
+def container_dragcx(store, ch):
+    """挂架自己的阻力系数：containers/*.blk 顶层 dragCx（没有就新建标量叶子，安全）。
+        注意：挂架阻力 = container 顶层 dragCx（若有）+ 引用武器 dragCx，两者是独立字段。"""
+    rel, gun = store._gun(ch["blk"])
+    if not rel.lower().startswith("gamedata/weapons/containers/"):
+        raise KeyError(f"{ch['blk']} 不是 containers 挂架（顶层 dragCx 只对挂架有效）")
+    twins = store._twin_weapon_rels(rel)
+    before = W.num_plain(W.gv(gun, "dragCx"))
+    W.set_float(gun, "dragCx", float(ch["value"]))
+    store.aces.put(rel, gun)
+    tw = store._mirror_weapon_edit(
+        twins, lambda t, v: (W.set_float(t, "dragCx", float(v)), True)[1],
+        ch["value"], "container_dragcx")
+    out = {"blk": rel, "before": before, "after": float(ch["value"])}
+    if tw:
+        out["twins"] = tw
+    return out

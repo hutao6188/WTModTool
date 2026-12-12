@@ -1,0 +1,422 @@
+# -*- coding: utf-8 -*-
+"""kind 域：custom（3 个）—— 从 server.py 的 Store._kind_* 机械搬出。
+
+由 tools/split_backend.py 生成（阶段 B），勿手改。重新生成：
+    python tools/split_backend.py --phase B --domain custom
+"""
+from ..registry import register_kind
+from ..core import (
+    Name, PROGRAM_DIR, Path, W, _ammo_key_from_blk, _cache_drop, json, note,
+)
+
+
+@register_kind('custom_weapon', groups=('ammo',))
+def custom_weapon(store, ch):
+    """自制武器：以现有武器为母体，复制出一件新武器并可改装药 / 核弹参数。
+
+        payload: {blk: 母体武器, newId, mode: "conv"|"nuke",
+                  fields: {explosiveType, explosiveMass, dragCx, mass, length, shatter???}}
+        常规模式：只改本体的参数；核弹模式：把 bomb 块换成真实核弹模板
+        （gamedata/weapons/bombguns/us_b28_ang45.blk 的 bomb 块：iconType=bombs_heavy_nuke、
+        pressureDamage、巨大的 nearHitPower/armorPower…），再按母体外形参数覆盖。
+        阻力系数 dragCx 两种模式共用，都能改。
+        """
+    src_rel = store.aces.resolve(ch["blk"])
+    if not src_rel:
+        raise KeyError(f"母体武器不存在：{ch.get('blk')}")
+    # 热焰弹/干扰弹/烟幕不能当母体（做成核弹不合理）
+    _bad = ("flare", "chaff", "counter", "cm_", "ir_flare", "smoke", "grenade", "dispenser")
+    if any(b in src_rel.lower() for b in _bad):
+        raise KeyError("热焰弹/干扰弹/烟幕类不能作为自制武器母体")
+    # 必须整棵树深拷贝：aces.load 返回的是缓存对象，直接改会把母体武器也改掉
+    tree = W.copy.deepcopy(store.aces.load(src_rel))
+    new_id = str(ch.get("newId") or "").strip()
+    if not new_id:
+        raise KeyError("缺 newId")
+    chain_warn = None
+    if "_user_user" in new_id.lower():
+        chain_warn = ("这个 id 是在一件自制武器上又自制出来的链式名（%s）。能生成，"
+                          "但建议起个短一点的独立 id，否则列表里会堆出 xxx_user_user2_user 这种难分辨的名字。"
+                      % new_id)
+    mode = str(ch.get("mode") or "conv")
+    fields = ch.get("fields") or {}
+    # ---- 母体是复合挂架（container）→ 复制整个容器，做成「自制挂架」 ----
+    # 容器自己没有 bomb/rocket 块（装药在它引用的那枚弹上），所以这里只改三样：
+    #   引用哪枚弹（refBlk → tree.blk） / 一次挂几发（bullets） / 挂架自身阻力（dragCx）。
+    # 以前母体选挂架时会被换成「里面那枚弹」，结果拿到的是单发弹而不是挂架。
+    is_container = bool(W.gv(tree, "container")) or bool(ch.get("isContainer"))
+    # 配方要记住「这个容器引用哪枚弹 / 一次挂几发」，重启时 _restore_custom_weapons
+    # 才能原样重建；以前不存这两项 → 重启后容器还在，但引用弹和发数被打回母体的值。
+    _ref_used = ""
+    _bullets_used = None
+    if is_container:
+        if mode == "nuke":
+            raise KeyError("复合挂架母体不能做成原子弹：挂架本身没有装药，核爆参数要套在弹上")
+        _ref = str(ch.get("refBlk") or "").strip()
+        if _ref:
+            _rrel = store.aces.resolve(_ref)
+            if not _rrel:
+                raise KeyError("要引用的弹药不存在：%s" % _ref)
+            W.set_str(tree, "blk", _rrel)
+        _b = ch.get("bullets")
+        if _b not in (None, ""):
+            try:
+                W.set_int(tree, "bullets", int(float(_b)))
+            except Exception:
+                pass
+        if fields.get("dragCx") not in (None, ""):
+            try:
+                W.set_float(tree, "dragCx", float(fields["dragCx"]))
+            except Exception:
+                pass
+        # 记下「实际生效」的引用弹 / 发数（含没传、沿用母体的情形），供配方持久化重建用
+        _ref_used = str(W.gvt(tree, "blk") or "")
+        _bullets_used = W.num_plain(W.gv(tree, "bullets"))
+        # 下面那些「改装药参数」的写法对容器无效 —— 给个一次性 dict 兜住，
+        # 免得每处都要判空（写进这个 dict 不会影响 tree）。
+        node = {}
+    else:
+        node = W.first(tree, "bomb")
+        if not isinstance(node, dict):
+            r = W.rocket_of(tree)
+            node = r if isinstance(r, dict) else None
+        if not isinstance(node, dict):
+            raise KeyError("母体武器没有 bomb/rocket 块，不能改装药参数")
+
+    if mode == "nuke":
+        nrel = store.aces.resolve("gamedata/weapons/bombguns/us_b28_ang45.blk")
+        if not nrel:
+            raise KeyError("找不到核弹模板 us_b28_ang45.blk")
+        nnode = W.first(store.aces.load(nrel), "bomb")
+        if not isinstance(nnode, dict):
+            raise KeyError("核弹模板缺少 bomb 块")
+        nnode = W.copy.deepcopy(nnode)
+        # 保留母体的外形/弹道参数（质量、口径、长度、阻力）
+        for k_src, k_dst in (("mass", "mass"), ("caliber", "caliber"),
+                             ("length", "length"), ("dragCx", "dragCx")):
+            v = W.gv(node, k_src)
+            if W.num_plain(v) is not None:
+                W.set_float(nnode, k_dst, float(W.num_plain(v)))
+        # 实测结论：火箭弹**无法**承载核弹代码——核爆强度用的是炸弹专属字段
+        # （nearHitPower/midHitPower/farHitPower/nearArmorPower），火箭块根本没有这些键，
+        # 火箭走的是 hitPower + explosiveMass + explosionPatchRadius 另一套爆炸路径。
+        # 所以原子弹模式只对「炸弹」开放。
+        is_rocket = isinstance(W.rocket_of(tree), dict) and W.first(tree, "bomb") is None
+        if is_rocket:
+            raise KeyError("火箭弹不能核弹化：核爆字段 nearHitPower/nearArmorPower 等是炸弹专属，"
+                               "火箭块没有这些键。请改用「常规武器」，把装药质量/爆炸半径拉高。")
+        tree[Name.of("bomb")] = [nnode]
+        node = nnode
+        if W.gv(tree, "tags") is None:
+            pass
+
+    # 通用字段
+    if fields.get("explosiveType"):
+        W.set_str(node, "explosiveType", str(fields["explosiveType"]))
+    if fields.get("iconType"):
+        W.set_str(node, "iconType", str(fields["iconType"]))
+    for f_key in ("explosiveMass", "dragCx", "mass", "length", "caliber"):
+        if fields.get(f_key) not in (None, ""):
+            W.set_float(node, f_key, float(fields[f_key]))
+    # 破片/杀伤参数（常规弹常用）
+    for f_key in ("hitPowerMult", "explodeTreshold"):
+        if fields.get(f_key) not in (None, ""):
+            W.set_float(node, f_key, float(fields[f_key]))
+    if mode == "nuke":
+        W.set_str(node, "iconType", "bombs_heavy_nuke")
+
+    if is_container:
+        # 容器放在和母体同一个目录（weapons/containers/），别硬塞进 bombguns
+        new_rel = src_rel.rsplit("/", 1)[0] + "/" + new_id + ".blk"
+    else:
+        sub = "bombguns" if "bombguns" in src_rel else ("rocketguns" if "rocketguns" in src_rel else "bombguns")
+        new_rel = "gamedata/weapons/%s/%s.blk" % (sub, new_id)
+    # 写前校验武器链：弹体节点 / mesh / bulletName 必须能对上（核弹也要过这一关）
+    # 容器母体只改了 blk / bullets / dragCx，武器链还是母体原样 → 不再跑弹体校验器。
+    if not is_container:
+        store._validate_weapon_chain(str(ch.get("unit") or ""), tree, new_rel, [], None)
+    store.aces.put_new(new_rel, tree)
+    # 归类标记只存在工具侧清单里，绝不写进武器文件（避免影响游戏导入）
+    try:
+        store._mark_custom_weapon(new_rel, {"rel": new_rel, "id": new_id,
+                                           "parent": src_rel, "mode": mode,
+                                           "label": str(ch.get("label") or ch.get("displayName") or "").strip()[:60],
+                                           "fields": fields,
+                                           # 挂架配方：重启后要能原样重建（复制谁 + 引用哪枚弹 + 几发）
+                                           "isContainer": bool(is_container),
+                                           "refBlk": _ref_used,
+                                           "bullets": _bullets_used})
+    except Exception:
+        pass
+    # ---- P2：把新武器登记进 wpcost（否则「＋」/预设编组找不到它，游戏里也挂不上）。
+    # 只在给了 unit 时登记（前端会传当前载具）；失败不影响生成。
+    try:
+        wkey = store.wpcost_key(str(ch.get("unit") or ""))
+        if wkey:
+            wc = store.char.load(W.WPC)
+            u = W.first(wc, wkey)
+            ws2 = W.first(u, "weapons") if isinstance(u, dict) else None
+            if isinstance(ws2, dict):
+                new_key = _ammo_key_from_blk(new_rel) or str(new_id)
+                if W.first(ws2, new_key) is None:
+                    src_entry = None
+                    src_key = _ammo_key_from_blk(src_rel)
+                    if src_key:
+                        e = W.first(ws2, src_key)
+                        if isinstance(e, dict):
+                            src_entry = e
+                    if not isinstance(src_entry, dict):
+                        for k in ws2.keys():
+                            e = W.first(ws2, k)
+                            if isinstance(e, dict) and bool(W.gv(e, "isWeaponForCustomSlot")):
+                                src_entry = e
+                                break
+                    if isinstance(src_entry, dict):
+                        ent = W.copy.deepcopy(src_entry)
+                        W.set_bool(ent, "isWeaponForCustomSlot", True)
+                        try:
+                            node2, _ = store._mount_ammo_node(new_rel)
+                            mask, bt = store._weapon_kind_of(node2)
+                            if mask:
+                                W.set_int(ent, "weaponmask", int(mask))
+                            if "aam" in bt and W.gvt(ent, "aamGuidanceType") is None:
+                                W.set_str(ent, "aamGuidanceType", "default")
+                        except Exception:
+                            pass
+                        ws2[Name.of(new_key)] = [ent]
+                        store.char.put(W.WPC, wc)
+    except Exception as _e:
+        note("自制武器登记 wpcost 失败（不影响生成）：%r" % (_e,))
+    # ---- 显示名（用户要求：文件名/内部 id 与「游戏内显示名」分离）----
+    # 以前游戏里显示的是 lang 里 `weapons/<wpcost键>` 的名字，自制武器没登记 → 只能看到
+    # 一串文件名/空名。这里把玩家填的「显示名」登记进 lang/units_weaponry.csv（复制母体同类
+    # 条目的列结构再改 ID+译文，即 W.lang_add_key 的既有做法，lang 哈希随装机一起更新）。
+    # **文件名 / id 完全不变**（挂载、配方、wpcost 引用都靠它）。
+    _disp = str(ch.get("label") or ch.get("displayName") or "").strip()[:60]
+    _lang_info = None
+    if _disp:
+        try:
+            _src_lang_id = _ammo_key_from_blk(src_rel) or ""
+            _new_lang_id = _ammo_key_from_blk(new_rel) or new_id
+            # 优先用**母体自己的 lang 行**当模板（这样「描述/短名」等列从母体继承，语义正确）；
+            # 母体键可能写成 wpcost 键（bombguns_xxx）或裸文件名（xxx）两种形态，逐个试，
+            # 命中再写（避免 lang_add_key 的 fallback 借到不相干条目、写出牛头不对马嘴的描述）。
+            _stem = src_rel.rsplit("/", 1)[-1][:-4]
+            _cand = [c for c in (_src_lang_id, _stem) if c]
+            _tpl_src = None
+            for _c in _cand:
+                try:
+                    for _rel, _pat in W.LANG_PATTERNS:
+                        _rows, _bom = W.lang_rows(store.lang, _rel)
+                        _k = _pat.format(id=_c)
+                        if W.lang_find(_rows, _k) >= 0 or W.lang_find(_rows, _k + "/short") >= 0:
+                            _tpl_src = _c
+                            break
+                except Exception:
+                    pass
+                if _tpl_src:
+                    break
+            _lang_info = W.lang_add_key(
+                store.lang, _tpl_src or _src_lang_id or _new_lang_id, _new_lang_id,
+                label_cn=_disp, prefer="weaponry")
+        except Exception as _le:
+            note("自制武器登记显示名失败（不影响生成）：%r" % (_le,))
+    try:
+        _cache_drop("ammo_library", "ammo_catalog")   # 新建后列表要能立刻出现
+    except Exception:
+        pass
+    store._ammo_cat = None      # 内存目录视图也必须重算（否则仍返回旧列表，看不到新武器）
+    store._ammo_lib = None
+    _mounted = 0
+    try:
+        _mounted = int(store._mod_weapon_mounts().get(new_rel.lower(), 0) or 0)
+    except Exception:
+        _mounted = 0
+    _out = {"newRel": new_rel, "newId": new_id, "mode": mode,
+            "displayName": _disp or None,
+            "lang": _lang_info,
+            "parent": src_rel,
+            "iconType": W.gvt(node, "iconType"),
+            "hasPressure": isinstance(W.first(node, "pressureDamage"), dict),
+            # 只写进 aces 容器 ≠ 游戏里能挂：没挂载时给明确引导
+            "mounted": _mounted,
+            "mountState": (f"已挂载 {_mounted} 个挂点" if _mounted > 0
+                           else "未挂载（游戏内不可见）"),
+            "note": ("已写入容器（aces），但还没挂到任何挂点 → 游戏内看不到。"
+                         "请到「挂载」页用「＋ 弹药」把它加到某个挂点，再点「保存并安装」。"
+                     if _mounted <= 0 else
+                     "已写入容器，并且已经挂到 %d 个挂点（游戏内可见）。" % _mounted)}
+    if chain_warn:
+        _out["warning"] = chain_warn
+    return _out
+
+
+@register_kind('custom_weapon_remove', groups=('ammo',))
+def custom_weapon_remove(store, ch):
+    """删除一件自制武器：清配方 + aces 文件 + 挂载账本（已挂载的挂点会一并卸掉）。
+
+        与 `_kind_custom_weapon` 反向：生成写了 aces 文件 + `_custom_weapons.json` 配方，
+        删除就把这两处清掉；若它还挂在挂点上，再走一次卸挂载（wpcost + 机体预设）。
+        """
+    raw = str(ch.get("rel") or ch.get("blk") or "").strip()
+    if not raw:
+        raise KeyError("缺 rel（自制武器的 blk 路径）")
+    recipes = store._mod_weapon_recipes()
+    # rel 归一：前端可能传 ① 归档成员路径 ② wpcost 键（bombguns_xxx）③ 裸文件名。
+    # 以前只按「小写成员路径」精确匹配配方 → 传键/文件名时**配方删不掉**，
+    # 重启后 _restore_custom_weapons 又照着配方把武器建回来 = 「删了还在 / 多冒一个」。
+    rel = raw.replace("\\", "/").lstrip("/").lower()
+    matched_by = "rel"
+    if rel not in recipes:
+        cands = []
+        try:
+            r2 = store.aces.resolve(raw)
+            if r2:
+                cands.append(str(r2).replace("\\", "/").lstrip("/").lower())
+        except Exception:
+            pass
+        cands += [rel, rel + ".blk"]
+        stem = rel.rsplit("/", 1)[-1]
+        if stem.endswith(".blk"):
+            stem = stem[:-4]
+        for k in list(recipes.keys()):
+            rid = str((recipes[k] or {}).get("id") or "").lower()
+            if not rid:
+                continue
+            _base = k.rsplit("/", 1)[-1][:-4]
+            # 传进来的可能是 wpcost 键（bombguns_xxx）/目录前缀形式，用「后缀匹配」兜底
+            if (rid == stem or _base == stem
+                    or stem.endswith("_" + rid) or stem.endswith("_" + _base)
+                    or _base.endswith("_" + stem)):
+                cands.append(k)
+        for c in cands:
+            if c in recipes:
+                rel = c
+                matched_by = "id/alias"
+                break
+    had_recipe = rel in recipes
+    if had_recipe:
+        recipes.pop(rel, None)
+    try:
+        p = PROGRAM_DIR / "_custom_weapons.json"
+        p.write_text(json.dumps(list(recipes.values()), ensure_ascii=False, indent=1),
+                     encoding="utf-8")
+    except Exception:
+        pass
+    try:
+        store._mod_weapon_set().discard(rel)
+    except Exception:
+        pass
+    store._mod_mounts = None
+    removed_blk = False
+    try:
+        if store.aces.find(rel):
+            store.aces.remove_new(rel)      # put_new 登记的新成员才能 remove_new
+            removed_blk = True
+    except Exception:
+        pass
+    mounts = 0
+    try:
+        mounts = int(store._mod_weapon_mounts().get(rel, 0) or 0)
+    except Exception:
+        mounts = 0
+    # 删除后必须让弹药库/弹药目录的磁盘缓存失效：改动只在内存（归档指纹没变），
+    # 不清就会读回「删除前」的列表 → 界面上删了还在。
+    try:
+        _cache_drop("ammo_library", "ammo_catalog")
+    except Exception:
+        pass
+    # 内存缓存也要显式作废：删除后 aces.edited 可能已经空了，
+    # apply() 末尾的 `if self.aces.edited:` 不再成立 → _ammo_cat 不清就会继续返回旧目录
+    # （用户看到的「删了还在显示」）。
+    store._ammo_cat = None
+    store._ammo_lib = None
+    return {"rel": rel, "matchedBy": matched_by,
+            "hadRecipe": had_recipe, "blkRemoved": removed_blk,
+            "mounts": mounts,
+            "note": ("已删除配方 + 容器文件。" if mounts <= 0 else
+                     "配方 + 容器文件已删，但它还挂在 %d 个挂点上——"
+                         "请到「挂载」页卸掉这些挂载后再「保存并安装」。" % mounts)}
+
+
+@register_kind('restore_vehicle', groups=())
+def restore_vehicle(store, ch):
+    """一键还原：把该载具「本体数据」（单位 blk）还原成**原版**初始值。
+
+        数据源（task-10 定稿，逐级兜底、每级都有明确说明）：
+          ① **每车原版快照** `work/original-baseline/<clientVersion>/<unit>.blk`
+             —— 首次编辑该车前自动存的原版字节，同版本、逐字节原样，**只读、不参与装机双写**；
+          ② `work/backups/aces-original.vromfs.bin`（通常旧版本 → 逐字段合并，保留新版本字段）；
+          ③ `data/client-base/<ver>/aces.vromfs.bin`（同版本，但**含工具改动**，只能兜底并给警告）。
+        三个源都没有 → 明确报「该载具无原版可还原」（mod 新增载具属于这种）。
+
+        两种还原方式（按数据源与当前客户端的版本是否一致决定）：
+          * **同版本**（client-base，或原版备份恰好同版本）→ 整棵 blk 替换，最彻底；
+          * **跨版本**（原版备份通常是较早版本）→ 用 `W.restore_values_from()` **逐字段**把
+            原值合并进来，**保留**当前版本新增的字段/部件（整包替换会把 2.61 新增的
+            stopSignalLights/油箱部件等抹掉 → 载具结构损坏）。
+
+        只动 aces.vromfs.bin 里的单位 blk（gamedata/units/*/*.blk、gamedata/flightmodels/*.blk），
+        不含经济（char/wpcost.blk）、语言（lang）、目录（unit-catalog.json）。
+        实现 = 直接写回 self.aces.edited[rel]；逐字段 diff 由 /api/pending 自动生成，落地仍走 /api/install。
+        mod 新增载具（两个源里都没有对应 blk）→ 报「无原版可还原」，前端据此把按钮置灰。
+        """
+    unit = str(ch.get("unit") or "").strip()
+    if not unit:
+        raise KeyError("缺少 unit")
+    _kind, rel = store.unit_rel(unit)
+    if not rel:
+        raise KeyError(f"找不到载具 {unit}（tankmodels / ships / flightmodels / humans 都没有）")
+    # 与「当前 client 归档」比，而不是与内存里的 edited 比：还原要覆盖掉所有未安装改动。
+    with store.aces.lock:
+        cur = W.dec(store.aces.raw(rel), store.aces.arch)
+    target, source, cross, added = None, None, False, 0
+    # ① 每车原版快照（同版本、逐字节原样）——最可靠，优先
+    snap_raw = W.baseline_load(unit)
+    if snap_raw:
+        try:
+            target = W.dec(snap_raw, store.aces.arch)
+            source = "每车原版快照"
+        except Exception as e:
+            note("原版快照解不开（%s）：%r —— 改用下一级数据源" % (W.baseline_path(unit), e))
+            target = None
+    if target is None:
+        # ② 原版备份（aces-original，通常旧版本 → 逐字段合并）/ ③ client-base（同版本但含工具改动）
+        src = store._unit_original_src(unit, rel)
+        if src is None:
+            raise KeyError(
+                "该载具无原版可还原：①每车快照 %s 不存在；②原版备份 %s 里没有 %s；"
+                    "③client-base %s 里也没有。mod 新增载具属于这种（原版本就没有它），无需还原。"
+                % (W.baseline_path(unit), getattr(W, "ORIGINAL_ACES", "—"), rel, W.BASE_ACES))
+        label, src_path, base, orig_rel = src
+        orig = base.load(orig_rel)
+        source = label
+        same_ver = (W.archive_version(src_path) == "%d.%d.%d.%d" % tuple(W.VERSION))
+        if same_ver:
+            target = orig                      # 同版本：整棵替换
+        else:
+            target = W.copy.deepcopy(cur)      # 跨版本：复制当前树后按字段覆盖原值
+            st = W.restore_values_from(target, orig)
+            added = int(st.get("added") or 0)
+            cross = True
+    note_txt = None
+    if source == "client-base":
+        note_txt = ("注意：这份 client-base 是「原厂 + 工具改动」的资源包，可能不含真正的原版值"
+                        "（DEF-102）——建议先给该车补一份原版快照（编辑任意字段即可自动生成）")
+    n = store._tree_diff_count(cur, target)
+    if n == 0:
+        # 游戏归档里的本体已是原版：没有「待改动」可生成，但仍要清掉内存里可能残留的
+        # 未安装本体改动（用户点还原 = 丢弃该车本体的全部改动，含尚未安装的）。
+        store.aces.edited.pop(rel, None)
+        store.aces._trees.pop(rel, None)
+        out = {"restored": False, "count": 0, "blk": rel, "source": source,
+               "crossVersion": cross, "note": "该载具已是原版，无需还原"}
+        if note_txt:
+            out["warnings"] = [note_txt]
+        return out
+    store.aces.put(rel, target)
+    out = {"restored": True, "count": n, "blk": rel, "source": source,
+           "crossVersion": cross, "added": added}
+    if note_txt:
+        out["warnings"] = [note_txt]
+    return out
