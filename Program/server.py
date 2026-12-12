@@ -18361,6 +18361,7 @@ class Handler(BaseHTTPRequestHandler):
                         if str((page or {}).get("kind") or "") in ("air", "helicopter"):
                             out["structure"] = MESH.air_structure(unit, page)
                             MESH.append_structure(out, out["structure"])
+                            MESH.air_visual_categories(out)
                     except Exception as e:
                         note(f"飞机骨架结构件失败 {unit}: {e!r}")
                     st = out["stats"]

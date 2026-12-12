@@ -981,7 +981,11 @@ _LOGIC_RE = re.compile(r"(armor|spar|control|cable|wire|longeron|stringer|engine
 
 
 def _cat_of(name):
+    """节点名 → 类别。注意：`wingcontrol_*` 实际是翼面控制板（3m×0.77×0.28 的大板），
+    不是"钢索"；只有细长比 ≥11 的控制件才算 control（见 collision_geometry 里的尺寸二次判定）。"""
     low = str(name or "").lower()
+    if "wingcontrol" in low:
+        return "surface"
     for rx, cat in (("armor|shield", "armor"), ("spar", "spar"),
                     ("control|cable|wire|longeron|stringer", "control"),
                     ("engine|motor|compressor|propeller|prop", "engine"),
@@ -994,6 +998,21 @@ def _cat_of(name):
         if re.search(rx, low):
             return cat
     return "other"
+
+
+def air_visual_categories(out):
+    """给视觉模型子块标 category/hex（平滑翼面/机身），用于内构模式下按类别上色。"""
+    subs = (out or {}).get("submeshes") or []
+    for s in subs:
+        if s.get("structure"):
+            continue
+        nm = str(s.get("name") or s.get("part") or "")
+        cat = _cat_of(nm)
+        if cat in ("surface", "fuselage", "armor"):
+            s["category"] = cat
+            s["smooth"] = True
+            s["hex"] = _CAT_HEX.get(cat, _CAT_HEX["other"])
+    return out
 
 
 def _find_collision(model):
@@ -1049,7 +1068,19 @@ def collision_geometry(model):
         mx = max(idx) if idx else 0
         if mx >= len(wv):
             continue
-        out.append({"name": n.name, "category": _cat_of(n.name),
+        cat = _cat_of(n.name)
+        # 尺寸二次判定：控制件必须细长（最长/最薄 ≥11），否则其实是翼面板/蒙皮
+        try:
+            xs = wv and [v[0] for v in wv]; ys = [v[1] for v in wv]; zs = [v[2] for v in wv]
+            sp = sorted([max(xs) - min(xs), max(ys) - min(ys), max(zs) - min(zs)], reverse=True)
+            ratio = sp[0] / max(sp[2], 1e-6)
+            if cat == "control" and ratio < 11:
+                cat = "surface"
+            if cat == "spar" and ratio < 3:
+                cat = "surface"
+        except Exception:
+            pass
+        out.append({"name": n.name, "category": cat,
                     "verts": flat, "indices": [int(i) for i in idx],
                     "tris": len(idx) // 3})
     return out

@@ -435,8 +435,10 @@ export function setAirStructureMode(on) {
       // 外壳：3D 背景是浅色（0xeef2f7），浅灰模型在 0.30 透明度下几乎与背景同色 → 用户"看不到外壳"。
       // 内构模式下改成偏深的蓝灰 + 0.62 半透明：轮廓清楚，又能透出内部结构；关闭时恢复原色/不透明。
       if (state.airStructOn) {
-        m.color.setHex(0x7f93ad);
-        m.opacity = 0.62; m.transparent = true; m.depthWrite = false;
+        // 有类别（平滑翼面/机身/装甲）→ 用它自己的类别色；其余外壳用偏深蓝灰保证在浅背景上可见
+        m.color.setHex(sub.hex !== undefined && sub.hex !== null ? sub.hex : 0x7f93ad);
+        m.opacity = sub.hex !== undefined && sub.hex !== null ? 0.78 : 0.62;
+        m.transparent = true; m.depthWrite = false;
       } else {
         const base = state.baseColors[i];
         if (base !== undefined) m.color.setHex(base);
