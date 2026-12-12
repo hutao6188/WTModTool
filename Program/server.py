@@ -9651,6 +9651,7 @@ class Store:
         "optics": "_kind_optics",
         "transmission": "_kind_transmission",
         "air_part": "_kind_air_part",
+        "air_simple": "_kind_air_simple",
         "air_material": "_kind_air_material",
         "armorclass_mix": "_kind_armorclass_mix",
         "air_aero": "_kind_air_aero",
@@ -11490,6 +11491,26 @@ class Store:
         except Exception:
             pass
         return out
+
+    def _kind_air_simple(self, ch):
+        """气动简易模式：4 个滑块（机动性/稳定性/极速/机体强度）→ 多字段联动写入。
+
+        payload: {kind:"air_simple", unit, dryRun?:bool,
+                  params:{maneuver,stability,speed,strength}}
+        dryRun=true 时只返回预览（不写内存）。
+        """
+        unit = str(ch.get("unit") or "")
+        fm_rel, tried = self.air_fm_rel(unit)
+        if not fm_rel:
+            raise KeyError("找不到该机的气动模型（%s）：试过 %s" % (unit, "、".join(tried or [])))
+        fm = self.aces.load(fm_rel)
+        urel, ut = self._unit_tree(unit)
+        dry = bool(ch.get("dryRun"))
+        r = DEV.apply_air_simple(fm, ut, ch.get("params") or {}, dry_run=dry)
+        if not dry:
+            self.aces.put(fm_rel, fm)
+            self.aces.put(urel, ut)
+        return {"blk": urel, "fmBlk": fm_rel, "dryRun": dry, **r}
 
     def _kind_air_part(self, ch):
         """飞机 DamageParts 部件级：hp / genericDamageMult / fireProtectionHp。
@@ -18312,6 +18333,20 @@ class Handler(BaseHTTPRequestHandler):
                 if STORE.busy:
                     return self._send(503, {"error": "正在安装，稍等"})
                 return self._send(200, STORE.ammo_page(p[len("/api/ammo/"):]))
+            if p.startswith("/api/air-simple/"):
+                if STORE.busy:
+                    return self._send(503, {"error": "正在安装，稍等"})
+                unit = p[len("/api/air-simple/"):]
+                q = parse_qs(urlparse(self.path).query)
+                params = {}
+                for k in ("maneuver", "stability", "speed", "strength"):
+                    if q.get(k):
+                        params[k] = q[k][0]
+                try:
+                    return self._send(200, STORE._kind_air_simple(
+                        {"unit": unit, "params": params, "dryRun": True}))
+                except Exception as e:
+                    return self._send(422, {"error": str(e)})
             if p.startswith("/api/air/"):
                 if STORE.busy:
                     return self._send(503, {"error": "正在安装，稍等"})

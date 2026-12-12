@@ -606,6 +606,230 @@ def _rm_ballistic(tree):
     return {"removed": removed}
 
 
+
+# ===================== 气动「简易模式」：4 个滑块 → 多字段联动 =====================
+_AIR_SIMPLE_DEFAULTS = {"maneuver": 100.0, "stability": 100.0, "speed": 1.0, "strength": 1.0}
+
+
+def _walk_leaves(node, path="", depth=0, out=None):
+    """遍历 blk 树的所有标量叶子：[(path, node, key)]。"""
+    out = [] if out is None else out
+    if not isinstance(node, dict) or depth > 8:
+        return out
+    for k in node.keys():
+        key = str(k)
+        sub = W.first(node, key)
+        p = path + key
+        if isinstance(sub, dict):
+            # 只下钻"结构块"（Aerodynamics/Focus/Areas/EngineType*/Polar 等），不解字典值
+            _walk_leaves(sub, p + "/", depth + 1, out)
+        else:
+            out.append((p, node, key))
+    return out
+
+
+def _leaf_get(node, key):
+    v = W.first(node, key)
+    if isinstance(v, bool) or v is None:
+        return None
+    if isinstance(v, (int, float)):
+        return float(v)
+    if isinstance(v, tuple):
+        return tuple(float(x) for x in v)
+    return None
+
+
+def _clamp(x, lo, hi):
+    return max(lo, min(hi, x))
+
+
+
+def _scale_signed(wrote, tree, pred, factor, limit, dry_run, scope="fm"):
+    """保留符号的乘性缩放：|v| 不超过 limit；不把 0/负值强行改成正值。"""
+    for path, node, key in _walk_leaves(tree):
+        if not pred(path, key):
+            continue
+        cur = _leaf_get(node, key)
+        if cur is None or isinstance(cur, tuple):
+            continue
+        if cur == 0:
+            continue
+        new = cur * factor
+        if abs(new) > limit:
+            new = limit * (1 if new > 0 else -1)
+        wrote.append({"field": scope + ":" + path, "scope": scope, "old": round(cur, 6),
+                      "new": round(new, 6), "clamped": abs(new) >= limit - 1e-9})
+        if not dry_run:
+            W.set_float(node, key, new)
+
+
+def apply_air_simple(fm, unit_tree, params, dry_run=False):
+    """气动简易模式：机动性/稳定性/极速/机体强度 → 多字段联动（存在才写，逐字段 clamp）。
+
+    返回 {"wrote": [{field, scope, old, new, clamped}], "skipped": [...], "counts": {...}}
+    """
+    p = dict(_AIR_SIMPLE_DEFAULTS)
+    p.update({k: float(v) for k, v in (params or {}).items() if v not in (None, "")})
+    p["maneuver"] = _clamp(p["maneuver"], 0.0, 200.0)
+    p["stability"] = _clamp(p["stability"], 0.0, 200.0)
+    p["speed"] = _clamp(p["speed"], 0.3, 3.0)
+    p["strength"] = _clamp(p["strength"], 0.1, 10.0)
+
+    t_man = (p["maneuver"] - 100.0) / 100.0      # -1..1
+    t_stab = (p["stability"] - 100.0) / 100.0
+    f_speed = p["speed"]
+    g_str = p["strength"]
+    wrote, skipped = [], []
+
+    def emit(path, node, key, new, old):
+        clamped = (old is not None and abs(new - old) < 1e-9)
+        entry = {"field": path, "scope": "fm", "old": old, "new": new, "clamped": clamped}
+        if not dry_run:
+            W.set_float(node, key, new)
+        wrote.append(entry)
+
+    def scale_paths(pred, factor, lo=None, hi=None, add=None, scope="fm", tree=None):
+        tree = fm if tree is None else tree
+        for path, node, key in _walk_leaves(tree):
+            if not pred(path, key):
+                continue
+            cur = _leaf_get(node, key)
+            if cur is None or isinstance(cur, tuple):
+                if isinstance(cur, tuple) and add is not None:
+                    new = tuple(_clamp(v + add, lo if lo is not None else -1e9,
+                                       hi if hi is not None else 1e9) for v in cur)
+                    if not dry_run:
+                        W.set_vec2(node, key, new[0], new[1])
+                    wrote.append({"field": scope + ":" + path, "scope": scope,
+                                  "old": list(cur), "new": list(new), "clamped": False})
+                    continue
+                skipped.append({"field": path, "reason": "非标量/无值"})
+                continue
+            new = cur * factor if add is None else cur + add
+            if lo is not None or hi is not None:
+                new = _clamp(new, lo if lo is not None else -1e12, hi if hi is not None else 1e12)
+            entry = {"field": scope + ":" + path, "scope": scope, "old": round(cur, 6),
+                     "new": round(new, 6), "clamped": (lo is not None and new <= lo + 1e-9) or
+                                                    (hi is not None and new >= hi - 1e-9)}
+            if not dry_run:
+                W.set_float(node, key, new)
+            wrote.append(entry)
+
+    # ---- 机动性 ----
+    # 极速的阻力影响先算进来，与机动性的减阻合并成一次写（避免同一字段预览两行）
+    drag_speed_mul = max(0.5, 1.0 / (f_speed ** 1.2))
+    man_mul = 1.0 + 0.45 * t_man
+    drag_mul = (1.0 - 0.22 * t_man) * drag_speed_mul
+    # Cl0：只放大已有的正值（蒙皮/尾翼的 0 不去抬它）
+    _scale_signed(wrote, fm, lambda p_, k: k == "Cl0", man_mul, 2.0, dry_run)
+    # ClCritHigh/Low：保留符号（ClCritLow 允许负值），幅值上限 2.8
+    _scale_signed(wrote, fm, lambda p_, k: k in ("ClCritHigh", "ClCritLow"),
+                  1.0 + 0.35 * t_man, 2.8, dry_run)
+    if t_man:
+        scale_paths(lambda p_, k: k in ("alphaCritHigh", "alphaCritLow"), 1.0,
+                    lo=8.0, hi=28.0, add=5.0 * t_man)
+    scale_paths(lambda p_, k: k == "CdMin", drag_mul, lo=0.006, hi=1.0)
+    scale_paths(lambda p_, k: k == "AfterCritParabAngle", 1.0 - 0.10 * t_man, lo=0.5, hi=2.0)
+    scale_paths(lambda p_, k: k == "OswaldsEfficiencyNumber", 1.0 + 0.25 * t_man, lo=0.4, hi=1.2)
+    # 操纵面面积 / 舵效 / 灵敏度 / 最大偏角（存在才写）
+    scale_paths(lambda p_, k: p_.endswith("/Areas/Aileron") or p_.endswith("/Areas/Elevator")
+                or p_.endswith("/Areas/Rudder"), 1.0 + 0.30 * t_man, lo=0.5, hi=2.0)
+    scale_paths(lambda p_, k: k in ("AileronEffectiveSpeed", "RudderEffectiveSpeed",
+                                    "ElevatorsEffectiveSpeed"), 1.0 + 0.25 * t_man, lo=0.3, hi=2.5)
+    scale_paths(lambda p_, k: k in ("AileronSens", "RudderSens", "ElevatorSens"),
+                1.0 + 0.25 * t_man, lo=0.3, hi=2.5)
+    scale_paths(lambda p_, k: k in ("AileronPowerLoss", "RudderPowerLoss", "ElevatorPowerLoss"),
+                1.0 - 0.20 * t_man, lo=0.3, hi=2.5)
+    if t_man:
+        scale_paths(lambda p_, k: k in ("AileronAngles", "ElevatorAngles", "RudderAngles"),
+                    1.0, lo=0.0, hi=60.0, add=2.0 * t_man)
+
+    # ---- 稳定性 ----
+    stab_mul = 1.0 + 0.12 * t_stab
+    area_stab = 1.0 + 0.15 * t_stab
+    scale_paths(lambda p_, k: p_.startswith("Focus/") or "/Focus/" in p_, stab_mul, lo=0.05, hi=100.0)
+    scale_paths(lambda p_, k: p_.endswith("/Areas/Stabilizer") or p_.endswith("/Areas/Keel"),
+                area_stab, lo=0.2, hi=5.0)
+
+    # ---- 极速 ----
+    thrust_mul = min(3.0, f_speed ** 1.6)
+    power_mul = min(2.5, f_speed ** 1.3)
+    if f_speed != 1.0:
+        _scale_signed(wrote, fm, lambda p_, k: k in ("Thrust", "ThrustMax0"), thrust_mul, 1e9, dry_run)
+        _scale_signed(wrote, fm, lambda p_, k: k == "Power", power_mul, 1e9, dry_run)
+        scale_paths(lambda p_, k: k in ("MaxSpeedNearGround", "MaxSpeedAtAltitude", "VneControl"),
+                    f_speed, lo=50.0, hi=2000.0)
+        # VNE（结构限制）：最多放 1.5×
+        for path, node, key in _walk_leaves(fm):
+            if key == "VNE":
+                cur = _leaf_get(node, key)
+                if cur is None:
+                    continue
+                new = _clamp(cur * min(1.5, f_speed), cur, cur * 1.5)
+                wrote.append({"field": "fm:" + path, "scope": "fm", "old": round(cur, 4),
+                              "new": round(new, 4), "clamped": new >= cur * 1.5 - 1e-9})
+                if not dry_run:
+                    W.set_float(node, key, new)
+
+    # ---- 机体强度（部件 hp + 结构过载 + 起落架限速）----
+    if g_str != 1.0:
+        dps = W.first(unit_tree, "DamageParts")
+        n_hp = 0
+        if isinstance(dps, dict):
+            for gk in dps.keys():
+                gn = W.first(dps, gk)
+                if not isinstance(gn, dict):
+                    continue
+                for pk in gn.keys():
+                    pn = W.first(gn, pk)
+                    if not isinstance(pn, dict):
+                        continue
+                    cur = _leaf_get(pn, "hp")
+                    if cur is None:
+                        continue
+                    new = max(1.0, round(cur * g_str, 4))
+                    wrote.append({"field": "unit:DamageParts/%s/%s/hp" % (str(gk), str(pk)),
+                                  "scope": "unit", "old": cur, "new": new, "clamped": new <= 1.0})
+                    if not dry_run:
+                        W.set_float(pn, "hp", new)
+                    n_hp += 1
+        # 结构过载（Float2）
+        for path, node, key in _walk_leaves(fm):
+            if key == "CritOverload":
+                cur = _leaf_get(node, key)
+                if isinstance(cur, tuple):
+                    new = tuple(_clamp(v * g_str, -1e9, 1e9) for v in cur)
+                    wrote.append({"field": "fm:" + path, "scope": "fm", "old": list(cur),
+                                  "new": [round(v, 2) for v in new], "clamped": False})
+                    if not dry_run:
+                        W.set_vec2(node, key, new[0], new[1])
+        # 起落架/襟翼限速：最多 2×
+        for path, node, key in _walk_leaves(fm):
+            if key in ("GearDestructionIndSpeed", "AirbrakeDestructionIndSpeed"):
+                cur = _leaf_get(node, key)
+                if cur is None or cur < 0:
+                    continue
+                new = _clamp(cur * min(2.0, g_str), cur, cur * 2.0)
+                wrote.append({"field": "fm:" + path, "scope": "fm", "old": round(cur, 3),
+                              "new": round(new, 3), "clamped": new >= cur * 2 - 1e-9})
+                if not dry_run:
+                    W.set_float(node, key, new)
+        # 柔性翼（新方言）
+        for path, node, key in _walk_leaves(fm):
+            if key in ("wingOverloadCoeff", "wingStrainLimitDown"):
+                cur = _leaf_get(node, key)
+                if cur is None:
+                    continue
+                new = _clamp(cur * min(2.0, g_str), 0.05, 10.0)
+                wrote.append({"field": "fm:" + path, "scope": "fm", "old": round(cur, 4),
+                              "new": round(new, 4), "clamped": False})
+                if not dry_run:
+                    W.set_float(node, key, new)
+
+    return {"ok": True, "params": p, "wrote": wrote, "skipped": skipped[:40],
+            "counts": {"wrote": len(wrote), "skipped": len(skipped)}}
+
+
 # ------------------------------------------------------------------ 目录 / 报告
 _INJECT = {
     "stabilizer": _inj_stabilizer, "laser_rangefinder": _inj_laser, "thermal": _inj_thermal,

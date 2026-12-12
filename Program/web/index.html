@@ -12973,13 +12973,89 @@ function airAutoTune(){
   };
 }
 
+let AIR_AERO_MODE = localStorage.getItem('wt_air_aero_mode') || 'detail';
+const AIR_SIMPLE_PRESETS = {
+  safe:   {maneuver:85,  stability:110, speed:0.95, strength:1.2},
+  normal: {maneuver:100, stability:100, speed:1.0,  strength:1.0},
+ 激进:   {maneuver:160, stability:130, speed:1.2,  strength:3.0}
+};
+function airSimpleHtml(){
+  const s=AIR_SIMPLE_PRESETS.normal;
+  return `<div class="card" id="airSimpleCard"><h3>${esc(I18N.t('ui.text.10888'))}</h3>
+    <div class="alert info">${esc(I18N.t('ui.text.10889'))}</div>
+    <div id="as_preview" class="hint">${esc(I18N.t('ui.text.10896'))}</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:8px 0">
+      <div><label>${esc(I18N.t('ui.text.10890'))} <b id="as_v_m">100</b>%</label>
+        <input type="range" id="as_maneuver" min="0" max="200" step="5" value="100" style="width:100%"></div>
+      <div><label>${esc(I18N.t('ui.text.10891'))} <b id="as_v_s">100</b>%</label>
+        <input type="range" id="as_stability" min="0" max="200" step="5" value="100" style="width:100%"></div>
+      <div><label>${esc(I18N.t('ui.text.10892'))} <b id="as_v_sp">1.00</b>×</label>
+        <input type="range" id="as_speed" min="0.3" max="3" step="0.05" value="1" style="width:100%"></div>
+      <div><label>${esc(I18N.t('ui.text.10893'))} <b id="as_v_st">1.00</b>×</label>
+        <input type="range" id="as_strength" min="0.1" max="10" step="0.1" value="1" style="width:100%"></div>
+    </div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">
+      <button class="sm" data-as-preset="safe">${esc(I18N.t('ui.text.10897'))}</button>
+      <button class="sm" data-as-preset="normal">${esc(I18N.t('ui.text.10898'))}</button>
+      <button class="sm" data-as-preset="激进">${esc(I18N.t('ui.text.10899'))}</button>
+      <button class="sm primary" id="as_apply">${esc(I18N.t('ui.text.10894'))}</button>
+    </div>
+    <table><thead><tr><th>${esc(I18N.t('ui.text.10895'))}</th><th>old</th><th>new</th><th>clamp</th></tr></thead>
+      <tbody id="as_rows"></tbody></table>
+  </div>`;
+}
+function bindAirSimple(){
+  const g=id=>document.getElementById(id);
+  if(!g('as_maneuver')) return;
+  const read=()=>({maneuver:+g('as_maneuver').value, stability:+g('as_stability').value,
+                   speed:+g('as_speed').value, strength:+g('as_strength').value});
+  let t=null;
+  const render=async()=>{
+    const p=read();
+    g('as_v_m').textContent=p.maneuver; g('as_v_s').textContent=p.stability;
+    g('as_v_sp').textContent=p.speed.toFixed(2); g('as_v_st').textContent=p.strength.toFixed(2);
+    try{
+      const q=new URLSearchParams({maneuver:p.maneuver,stability:p.stability,speed:p.speed,strength:p.strength});
+      const j=await api('/api/air-simple/'+encodeURIComponent(curUnit)+'?'+q.toString());
+      const rows=(j.wrote||[]).slice(0,80).map(x=>
+        `<tr><td class="mono">${esc(x.field)}</td><td>${esc(String(x.old))}</td><td>${esc(String(x.new))}</td><td>${x.clamped?'✔':''}</td></tr>`).join('');
+      g('as_rows').innerHTML=rows;
+      g('as_preview').textContent=I18N.t('ui.text.10896')+' · '+(j.counts?j.counts.wrote:0);
+    }catch(e){ g('as_preview').textContent=String(e.message||e); }
+  };
+  ['as_maneuver','as_stability','as_speed','as_strength'].forEach(id=>{
+    const el=g(id); if(el) el.oninput=()=>{ clearTimeout(t); t=setTimeout(render,220); };
+  });
+  $$('#airSimpleCard [data-as-preset]').forEach(b=>{
+    b.onclick=()=>{ const p=AIR_SIMPLE_PRESETS[b.dataset.asPreset]; if(!p) return;
+      g('as_maneuver').value=p.maneuver; g('as_stability').value=p.stability;
+      g('as_speed').value=p.speed; g('as_strength').value=p.strength; render(); };
+  });
+  const ap=g('as_apply');
+  if(ap) ap.onclick=async()=>{
+    ap.disabled=true;
+    try{
+      const p=read();
+      const r=await api('/api/save',{method:'POST',body:{changes:[{kind:'air_simple',unit:curUnit,params:p}]}});
+      if(r&&r.ok){ toast((I18N.t('ui.text.10894'))+' ✓ '+((r.results&&r.results[0]&&r.results[0].counts&&r.results[0].counts.wrote)||0)); appliedChanges++; await flushPendingEdits(); await refetchData(); }
+      else toast((r&&r.error)||'失败');
+    }catch(e){ toast(String(e.message||e)); }
+    ap.disabled=false;
+  };
+  render();
+}
 function renderAirAero(){
   if(!loadAirThen(renderAirAero)) return;
   const d=AIR;
   const aero=d.aero||{};
   const body=airAeroHtml();
-  $('#tabbox').innerHTML=airHeadHtml(d)+`
-  <div class="card"><h3>气动区 · 安定面/舵面系数 ${airAeroDialectHtml(aero)}</h3>
+  const _simple=(AIR_AERO_MODE==='simple');
+  const modeBar=`<div class="card"><h3>${esc(I18N.t('ui.text.10886'))}</h3>
+    <div style="display:flex;gap:8px;margin:6px 0">
+      <button class="sm ${_simple?'primary':''}" id="aeroModeSimple">${esc(I18N.t('ui.text.10887'))}</button>
+      <button class="sm ${_simple?'':'primary'}" id="aeroModeDetail">${esc(I18N.t('ui.text.10888'))}</button>
+    </div></div>`;
+  $('#tabbox').innerHTML=airHeadHtml(d)+modeBar+(_simple?airSimpleHtml():`<div class="card"><h3>气动区 · 安定面/舵面系数 ${airAeroDialectHtml(aero)}</h3>
     <div class="alert info">本页<b>只放气动数据</b>。发动机（功率/推力/转速/油耗）与质量（空重/满油/起飞重量）
       已统一归到 <b>「动力」页签</b>（问题 9：以前直升机在「气动」里调引擎，归组不合理）。</div>
     <div class="hint">来源 <code>${esc(d.fmBlk)}</code>；每项带原值，改了会标黄。气动面坐标（Arm）是三个数的向量，按
@@ -12992,8 +13068,12 @@ function renderAirAero(){
     :`<div class="alert">该机的气动文件里没有可识别的气动字段（既没有顶层 Areas/Focus，也没有
         Aerodynamics/WingPlane）。<br>气动文件：<code>${esc(d.fmBlk||'—')}</code>
         ${aero.dialect?` · 识别结果：<code>${esc(String(aero.dialect))}</code>`:''}</div>`}
-  </div>`;
+  </div>`);
   bindAirInputs();
+  const ms=document.getElementById('aeroModeSimple'), md=document.getElementById('aeroModeDetail');
+  if(ms) ms.onclick=()=>{ AIR_AERO_MODE='simple'; localStorage.setItem('wt_air_aero_mode','simple'); renderAirAero(); };
+  if(md) md.onclick=()=>{ AIR_AERO_MODE='detail'; localStorage.setItem('wt_air_aero_mode','detail'); renderAirAero(); };
+  bindAirSimple();
 }
 
 /* ===== 动力页（问题 9 + 建议 1）：发动机 / 质量 / 推重比联动 =====
