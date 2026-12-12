@@ -9036,7 +9036,12 @@ function ammoWeaponCards(d){
       <span class="sub" title="${esc(w.path||w.blk||'（空 blk）')}">（悬停看文件路径）</span>
       ${catTag}${torpTag}${presetTag}
       <span class="tag">挂点×${w.mounts.length}</span>
-      ${w.stats.bullets?`<span class="tag" title="weapon.bullets：这门炮的携弹量">携弹 ${w.stats.bullets}</span>`:''}
+      ${(()=>{ const b=w.stats.bullets;
+        if(b==null||b==='') return '';
+        const neg = Number(b) < 0;   // 地面炮 -1 = 占位符，炮文件不计数
+        return neg
+          ? `<span class="tag warn" title="${esc(I18N.t('ui.text.10941'))}">携弹 ${num(b)} · ${esc(I18N.t('ui.text.10942'))}</span>`
+          : `<span class="tag" title="weapon.bullets：这门炮的携弹量">携弹 ${num(b)}</span>`; })()}
       ${w.stats.shotFreq?`<span class="tag" title="射速（shotFreq，发/秒）：装填间隔 = 1 / shotFreq">${shotFreqShort(w.stats.shotFreq)}</span>`:''}
       ${w.stats.isBulletBelt?'<span class="tag" title="isBulletBelt：这条弹链按弹链装填">弹链装填</span>':''}
       ${(w.stats.maxDeltaAngle!=null||w.stats.maxDeltaAngleVertical!=null)?`<span class="tag" title="${esc(I18N.t('ui.text.10670'))}">${esc(I18N.t('ui.text.10671',{t1:w.stats.maxDeltaAngle!=null?num(w.stats.maxDeltaAngle):'—'}))}</span>`:''}

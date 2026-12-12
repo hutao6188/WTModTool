@@ -4028,5 +4028,7 @@
  "ui.text.10936": "Supply (pool only, not carried)",
  "ui.text.10937": "Reserve (pool only, not carried)",
  "ui.text.10938": "Note: you changed the supply/reserve ammoCount — it only affects the supply pool, not how many rounds the vehicle carries in battle. To change carried rounds, edit \"Total rounds (vehicle carries) ★\".",
- "ui.text.10940": "⚠ To change how many rounds you carry in battle, edit \"Total rounds (vehicle carries) ★\" on the weapon card. \"Supply/Reserve ammoCount\" is only the supply economy value; changing it does not change carried rounds."
+ "ui.text.10940": "⚠ To change how many rounds you carry in battle, edit \"Total rounds (vehicle carries) ★\" on the weapon card. \"Supply/Reserve ammoCount\" is only the supply economy value; changing it does not change carried rounds.",
+ "ui.text.10941": "-1 is a placeholder: for ground guns the weapon file does not count rounds; the actual carried amount is 'Total rounds (vehicle carries) ★' on the weapon card (vehicle blk commonWeapons/Weapon/bullets).",
+ "ui.text.10942": "placeholder, not counted"
 }
