@@ -8502,6 +8502,13 @@ class Store:
             except Exception as e:
                 note(f"读飞机挂载失败 {unit}: {e!r}")
         fuel["maxFlightTimeMinutes"] = max_flight
+        # 最大挂载重量：机体 blk 顶层 WeaponSlots 的 maxloadMass（左/右控制台另有 Left/RightConsoles）
+        # 实测：f_15e=11793 / f_16c_block_50=5420 / su_25=4400（kg）
+        loadout_limits = {}
+        _ws = W.first(t, "WeaponSlots")
+        if isinstance(_ws, dict):
+            for _f in ("maxloadMass", "maxloadMassLeftConsoles", "maxloadMassRightConsoles"):
+                loadout_limits[_f] = W.num_plain(W.gv(_ws, _f))
         _eng_box = self._air_engines(fm, self._unit_is_heli(unit))
         return {
             "unit": unit, "name": self.unit_name(unit), "kind": kind, "blk": rel,
@@ -8515,6 +8522,7 @@ class Store:
             "perf": self._air_perf(_eng_box),    # 建议 1：功重比 / 推重比（界面显示+联动用）
             "fuel": fuel,
             "payload": payload,
+            "loadoutLimits": loadout_limits,
             "wpcostKey": wkey,
             "br": _catalog_br(unit),
             "stats": {"groups": len(gsum), "parts": n_parts,
@@ -9762,6 +9770,7 @@ class Store:
         "radar_simple": "_kind_radar_simple",
         "restore_vehicle": "_kind_restore_vehicle",
         "crew_repair": "_kind_crew_repair",
+        "loadout_limit": "_kind_loadout_limit",
     }
     # ---------------------------------------------------------------- 字段联动组（第二批）
     # 用途：/api/save 成功后把「本次动到哪些联动组」返回给前端（touched），
@@ -11737,6 +11746,37 @@ class Store:
         n = W.set_air_aero(fm, buckets)
         self.aces.put(rel, fm)
         return {"blk": rel, "wrote": n, "dialect": ch.get("dialect")}
+
+    def _kind_loadout_limit(self, ch):
+        """飞机「最大挂载重量」：机体 blk 顶层 WeaponSlots/maxloadMass（及左/右控制台上限）。
+
+        实测字段（f_15e / f_16c_block_50 / su_25）：
+          WeaponSlots/maxloadMass                = 总挂载重量上限（kg）
+          WeaponSlots/maxloadMassLeftConsoles    = 左侧控制台挂载上限
+          WeaponSlots/maxloadMassRightConsoles   = 右侧控制台挂载上限
+        游戏内自定义挂载的「超重」校验（lang/menu.csv weapons/pylonsWeightSummaryOverload）用的就是这些值。
+        """
+        rel, t = self._unit_tree(ch["unit"])
+        ws = W.first(t, "WeaponSlots")
+        if not isinstance(ws, dict):
+            raise KeyError("该机没有 WeaponSlots（不是可挂载飞机？）")
+        wrote = []
+        for f in ("maxloadMass", "maxloadMassLeftConsoles", "maxloadMassRightConsoles"):
+            v = ch.get(f)
+            if v in (None, ""):
+                continue
+            try:
+                n = int(float(v))
+            except (TypeError, ValueError):
+                raise KeyError("%s 不是数字：%s" % (f, v))
+            if n < 0 or n > 1_000_000:
+                raise KeyError("%s 超出合理范围（0~1000000 kg）：%s" % (f, v))
+            W.set_float(ws, f, float(n))
+            wrote.append("%s=%d" % (f, n))
+        if not wrote:
+            raise KeyError("没有要写的挂载重量上限")
+        self.aces.put(rel, t)
+        return {"blk": rel, "wrote": wrote}
 
     def _kind_air_fuel(self, ch):
         """出击油量（起飞油量）：fm blk Mass 块 MaxFuelMass0 + Parts/tankN_capacity。

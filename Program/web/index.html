@@ -10366,6 +10366,52 @@ function avionicsHtml(d){
     </div>
   </div>`;
 }
+/* ---- 最大挂载重量（机体 blk WeaponSlots/maxloadMass；游戏内「超重」校验用的就是它） ---- */
+function loadoutLimitHtml(d){
+  const L=(d&&d.loadoutLimits)||{};
+  if(!L || !Object.keys(L).length) return '';
+  const fld=(k,label)=> L[k]!=null
+    ? `<div><label title="${esc(I18N.t('ui.text.10927'))}">${esc(label)} <span class="hint">(kg)</span></label>
+        <input data-ll="${k}" value="${num(L[k])}" data-orig="${num(L[k])}"></div>` : '';
+  return `<div class="card"><h3>${esc(I18N.t('ui.text.10926'))} <span class="sub">${esc('WeaponSlots/maxloadMass（机体 blk）')}</span>
+    <span class="sp"></span><button class="sm primary" data-ll-apply>${esc(I18N.t('ui.text.10933'))}</button></h3>
+    <div class="alert info">${esc(I18N.t('ui.text.10927'))}</div>
+    <div class="kv">
+      ${fld('maxloadMass', I18N.t('ui.text.10930'))}
+      ${fld('maxloadMassLeftConsoles', I18N.t('ui.text.10931'))}
+      ${fld('maxloadMassRightConsoles', I18N.t('ui.text.10932'))}
+    </div>
+    <div class="hint">当前上限：总 ${L.maxloadMass!=null?num(L.maxloadMass):'—'} kg
+      ${L.maxloadMassLeftConsoles!=null?' · 左侧 '+num(L.maxloadMassLeftConsoles)+' kg':''}
+      ${L.maxloadMassRightConsoles!=null?' · 右侧 '+num(L.maxloadMassRightConsoles)+' kg':''}</div></div>`;
+}
+function bindLoadoutLimit(){
+  const btn=document.querySelector('#tabbox [data-ll-apply]');
+  if(!btn) return;
+  btn.onclick=async()=>{
+    const ch={kind:'loadout_limit', unit:curUnit};
+    let any=false;
+    document.querySelectorAll('#tabbox input[data-ll]').forEach(inp=>{
+      if(inp.value.trim()==='' || inp.value===inp.dataset.orig) return;
+      ch[inp.dataset.ll]=inp.value; any=true;
+    });
+    if(!any){ toast(I18N.t('ui.text.10935')); return; }
+    btn.disabled=true;
+    try{
+      const j=await post('/api/save',{changes:[ch]});
+      if(j && j.ok){
+        bumpDirtyNow();
+        toast(I18N.t('ui.text.10934',{t1:(j.results&&j.results[0]&&j.results[0].wrote||[]).join(' · ')}));
+        document.querySelectorAll('#tabbox input[data-ll]').forEach(inp=>{
+          if(inp.value.trim()!=='') inp.dataset.orig=inp.value;
+        });
+      }else{
+        const bad=((j&&j.results)||[]).filter(r=>!r.ok).map(r=>r.error).join('；');
+        toast('写入失败：'+esc((j&&j.error)||bad||'未知错误'),8000);
+      }
+    }finally{ btn.disabled=false; }
+  };
+}
 /* ==================================================================== APS 主动防御系统（坦克） */
 function apsHtml(d){
   if(!d || d.error) return '';
@@ -11882,7 +11928,9 @@ function newHardpointAmmoDialog(slotIndex, groupName){
     <div class="kv" style="margin-top:8px">
       <div><label>新 id（留空=源名_user）</label><input id="ha_id" style="width:100%"></div>
     </div>
-    <div class="foot"><button class="ghost" data-close>取消</button><button class="primary" id="ha_go" disabled>复制并挂载</button></div>`;
+    <div class="foot"><label class="hint" style="margin-right:auto;display:flex;gap:4px;align-items:center"
+        title="${esc(I18N.t('ui.text.10929'))}"><input type="checkbox" id="ha_force"> ${esc(I18N.t('ui.text.10928'))}</label>
+      <button class="ghost" data-close>取消</button><button class="primary" id="ha_go" disabled>复制并挂载</button></div>`;
   $('#dlg').classList.add('open');$('#dlg').classList.add('wide');$('#mask').classList.add('open');
   let sel=null, allItems=[];
   const CATS=AMMO_PICK_CATS;          // 吊舱/鱼雷/干扰弹各有自己的抽屉，不再全塞进「炸弹」
@@ -11891,7 +11939,8 @@ function newHardpointAmmoDialog(slotIndex, groupName){
      （2026-12-10 用户要求：允许选超限挂载 + 提示，穿模自负）。 */
   const _mhSlot=(slotIndex!=null)?((M.hardpoints||[]).find(h=>h.kind==='slot'&&h.index===slotIndex)||null):null;
   const slotMaxLen=_mhSlot?_mhSlot.maxLen:null;
-  const overLen=it=>slotMaxLen!=null && it && it.length!=null && it.length > slotMaxLen*1.02;
+  const forceOn=()=>{ const c=document.getElementById('ha_force'); return !!(c&&c.checked); };
+  const overLen=it=>!forceOn() && slotMaxLen!=null && it && it.length!=null && it.length > slotMaxLen*1.02;
   const renderList=()=>{
     const q=($('#ha_q').value||'').trim().toLowerCase();
     const shown=allItems.filter(it=>!q || (it.name||'').toLowerCase().includes(q) || (it.stem||'').toLowerCase().includes(q));
@@ -11922,8 +11971,9 @@ function newHardpointAmmoDialog(slotIndex, groupName){
     setText('#ha_cnt', `共 ${shown.length} 条`);
     $$('#ha_list button[data-pick]').forEach(b=>b.onclick=()=>{
       const it=allItems.find(x=>x.blk===b.dataset.pick);
-      if(overLen(it)){
-        /* 允许但提示：超限挂载可能穿模，确认后才选中（原生 confirm 不是 DOM → 必须走 I18N.t） */
+      if(overLen(it) && !forceOn()){
+        /* 允许但提示：超限挂载可能穿模，确认后才选中（原生 confirm 不是 DOM → 必须走 I18N.t）；
+           勾选「强制挂载」时跳过该提示，直接放行。 */
         if(!confirm(I18N.t('ui.text.10028',{t1:num(slotMaxLen),t2:num(it.length)}))) return;
       }
       sel=it;
@@ -11964,7 +12014,7 @@ function newHardpointAmmoDialog(slotIndex, groupName){
     if(!sel){toast('先选一个弹药');return}
     const base=(sel.stem||'').replace(/\.blk$/i,'');
     const newId=$('#ha_id').value.trim()||(base+'_user');
-    const j=await post('/api/save',{changes:[{kind:'hardpoint_add_ammo',unit:curUnit,blk:sel.blk,newId,slotIndex}]});
+    const j=await post('/api/save',{changes:[{kind:'hardpoint_add_ammo',unit:curUnit,blk:sel.blk,newId,slotIndex,force:forceOn()}]});
     const r0=(j.results||[])[0]||{};
     if(!j.ok||!r0.ok){ closeDlg(); toast('失败：'+esc(r0.error||j.error)); return; }
     // 从「预设编组」展开明细的「添加 → 自由挂载」进来时会带编组名：挂完必须把它写进该编组，
@@ -12755,6 +12805,7 @@ function renderAirPayload(){
   const renderBody=()=>{
     $('#tabbox').innerHTML=airHeadHtml(d)+
       hardpointsHtml(M,d)+
+      loadoutLimitHtml(d)+
       `<div class="card"><h3>干扰物发射器 · 热焰弹/箔条 <span class="sub">countermeasure_*.blk（发射器文件，同型号共享）</span></h3>
       <div class="alert info"><b class="tag bad">改发射器文件 = 全局生效</b>（同型号共享）。
         各字段含义<b>悬停在输入框上</b>看 tooltip；<b>普通</b> ↔ <b>大口径</b>（发射器名含 <code>large</code>）已自动标注排序。</div>
@@ -12766,6 +12817,7 @@ function renderAirPayload(){
       ${payloadHtml(d.payload)}</div>`;
     bindAmmo();
     bindHardpoints();
+    bindLoadoutLimit();
     renderHardpointMap(curUnit,M.hardpoints||[]);
   };
   if(!M){
@@ -13836,6 +13888,16 @@ function collectChanges(){
     }
     if(Object.keys(f).length||Object.keys(mods).length)
       ch.push({kind:'aps',unit:curUnit,on:true,fields:Object.assign({},f,{modules:mods})});
+  }
+
+  // ---- 最大挂载重量（WeaponSlots/maxloadMass，飞机） ----
+  {
+    const ll={kind:'loadout_limit',unit:curUnit}; let any=false;
+    $$('#tabbox input[data-ll]').forEach(inp=>{
+      if(inp.value.trim()===''||inp.value===inp.dataset.orig) return;
+      ll[inp.dataset.ll]=inp.value; any=true;
+    });
+    if(any) ch.push(ll);
   }
 
   return ch;

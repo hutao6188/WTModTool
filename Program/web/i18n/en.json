@@ -4014,5 +4014,15 @@
  "ui.text.10922": "Fix crew XP overflow",
  "ui.text.10923": "Repairs out-of-range crew research experience and skill points: the game backend requires earned crew research experience to be an integer in 0..10,000,000. If your save accumulated the cap or has floats/negatives, battle settlement fails with 'Earned crew research experience ...'. Click to round and clamp the values and write them back (updates profile.sqlite3, revision+1).",
  "ui.text.10924": "Fixed {t1} crew value(s) (revision {t2}); restart the game to apply",
- "ui.text.10925": "Crew values are already within the valid range; nothing to fix"
+ "ui.text.10925": "Crew values are already within the valid range; nothing to fix",
+ "ui.text.10926": "Max payload weight",
+ "ui.text.10927": "WeaponSlots/maxloadMass in the vehicle blk is the total payload weight limit used by the game's overweight check (kg); left/right consoles have separate limits. Larger = heavier loadouts allowed.",
+ "ui.text.10928": "Force mount",
+ "ui.text.10929": "Skip the pylon-length warning and mount anyway; over-long weapons may clip visually (it does not change whether they can be equipped).",
+ "ui.text.10930": "Total limit",
+ "ui.text.10931": "Left console limit",
+ "ui.text.10932": "Right console limit",
+ "ui.text.10933": "Write payload limits",
+ "ui.text.10934": "Payload limits written: {t1} (takes effect after game restart)",
+ "ui.text.10935": "Nothing changed"
 }
