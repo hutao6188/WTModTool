@@ -3989,7 +3989,9 @@ class Store:
     def _cross_mod_render(self, ent, info=None):
         """任意一版条目（或内部 spec）→ 目标版 mod_loader 认的字段集合（0.9.5 / 0.9.5+ 双向可转）。
 
-        0.9.5+ 按游戏自带范例（m1agds / zbd100）的写法：
+        0.9.5+ 优先「母体当 base + country 覆盖」（本构建 mod_loader 两者都允许）：
+          弹药/发动机传动改装、图标全部来自母体，避免换成"目标国宿主"后改装错配；
+          若 mod_loader 不允许 country 才退回旧写法（宿主车 + nativeFile + 锚点）：
           * `rank` + `battleRating` 显式写（母体是别人的车，不能指望继承）；
           * 经济走 `economySource`（同国/同页/同等级的研发载具），拿不到才硬写 silver/research；
           * 树位走 `techTreeFolderWith`（同折叠组，M1 AGDS 挂 ADATS 那种），
@@ -4005,6 +4007,48 @@ class Store:
             cat = _load_catalog()
             base = spec["base"]
             base_entry = cat.get(str(base).lower()) or {}
+            # ★ 直接模式（本构建的 mod_loader 同时允许 base 与 country）：
+            #   用「母体本人当 base + country 覆盖目标国」，
+            #   这样 modregistry 的 wpcost/unittags 克隆都来自母体 →
+            #   弹药（弹种/弹药改装）和发动机/传动改装与母体一致，
+            #   不会再出现"移植后无炮弹 / 动力系统装不上"。
+            if "country" in allowed and spec.get("country") in REAL_COUNTRIES and base:
+                out["base"] = orig.get(str(base).lower(), str(base))
+                out["country"] = spec["country"]
+                page = str(base_entry.get("shopGroup") or spec["page"] or "")
+                rank = spec.get("rank")
+                if not (type(rank) is int and 1 <= rank <= 9):
+                    rank = base_entry.get("rank")
+                if type(rank) is int and 1 <= rank <= 9:
+                    out["rank"] = rank
+                br = spec.get("br")
+                if type(br) in (int, float) and 1 <= br <= 15:
+                    out["battleRating"] = float(br)
+                gold = spec.get("gold")
+                if type(gold) is int and 0 <= gold <= 1000000:
+                    out["gold"] = gold
+                for key in ("silver", "research"):
+                    value = spec.get(key)
+                    if type(value) is int and value >= 0:
+                        out[key] = value
+                src = str(spec["src"] or "")
+                if src:
+                    native = str(spec["native"] or "")
+                    want = self._cross_mod_native_rel(src) if src else ""
+                    if native and want:
+                        native = self._cross_mod_relocate_native(native, want)
+                    if not native:
+                        native = self._cross_mod_materialize(src, page)
+                    if not native:
+                        raise ValueError("从归档复制母体 %s 的单位 blk 失败" % src)
+                    out["nativeFile"] = native
+                label = str(spec.get("exclusive_text") or "")
+                if label:
+                    out["exclusiveText"] = label
+                if spec.get("new_release_badge") is True:
+                    out["newReleaseBadge"] = True
+                return {k: v for k, v in out.items() if k in allowed}
+
             if (not base or str(base_entry.get("country") or "") != spec["country"]
                     or str(base_entry.get("shopGroup") or "") != spec["page"]):
                 base = self._cross_mod_shell_host(spec["page"], spec["country"],
