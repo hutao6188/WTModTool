@@ -4060,5 +4060,8 @@
  "ui.text.10969": "wpcost ammoCount/maxCount is supply/economy only; it does not change carried rounds",
  "ui.text.10970": "maxCount: supply stock cap (economy only)",
  "ui.text.10971": "Ready/magazine = ammoStowages (first stage/autoloader), not total carried",
- "ui.text.10972": "Rounds per supply"
+ "ui.text.10972": "Rounds per supply",
+ "ui.text.10973": "Force jettisonable",
+ "ui.text.10974": "Writes external+separate=true for new ordnance/pylons so 'Jettison secondary weapons' can drop them",
+ "ui.text.10975": "Fix jettison flags"
 }

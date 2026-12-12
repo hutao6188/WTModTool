@@ -5,7 +5,7 @@ export /* ======================================================================
  *
  * 形态：**经典脚本**（非 ES module）—— 见 ARCH-CONTRACT §8.1 / F1 接口合理化。
  * 加载位置：index.html 里 legacy/03 之后、已有 pages/* 之后
- *   <script src="/js/pages/air-dialogs.js?v=3.9.2"></script>
+ *   <script src="/js/pages/air-dialogs.js?v=3.9.3"></script>
  * 归属：本文件里的符号都是显式登记在 web/js/global-api.json 的「全局 API 面」；
  *       新增/删除符号必须同步改清单，否则 tools/check_web_surface.py 会 FAIL。
  * 维护：只做逐字符搬运，**不要在这里顺手重构**；回滚 python B4-migrate.py restore air-dialogs。
@@ -27,6 +27,8 @@ function newHardpointAmmoDialog(slotIndex, groupName){
     </div>
     <div class="foot"><label class="hint" style="margin-right:auto;display:flex;gap:4px;align-items:center"
         title="${esc(I18N.t('ui.text.10929'))}"><input type="checkbox" id="ha_force"> ${esc(I18N.t('ui.text.10928'))}</label>
+      <label class="hint" style="display:flex;gap:4px;align-items:center" title="${esc(I18N.t('ui.text.10974'))}"><input type="checkbox" id="ha_jettison" checked> ${esc(I18N.t('ui.text.10973'))}</label>
+      <button type="button" class="sm ghost" id="ha_fixj" title="${esc(I18N.t('ui.text.10974'))}">${esc(I18N.t('ui.text.10975'))}</button>
       <button class="ghost" data-close>取消</button><button class="primary" id="ha_go" disabled>复制并挂载</button></div>`;
   $('#dlg').classList.add('open');$('#dlg').classList.add('wide');$('#mask').classList.add('open');
   let sel=null, allItems=[];
@@ -37,6 +39,9 @@ function newHardpointAmmoDialog(slotIndex, groupName){
   const _mhSlot=(slotIndex!=null)?((M.hardpoints||[]).find(h=>h.kind==='slot'&&h.index===slotIndex)||null):null;
   const slotMaxLen=_mhSlot?_mhSlot.maxLen:null;
   const forceOn=()=>{ const c=document.getElementById('ha_force'); return !!(c&&c.checked); };
+  const jettisonOn=()=>{ const c=document.getElementById('ha_jettison'); return !(c&&!c.checked); };
+  const _fixj=document.getElementById('ha_fixj');
+  if(_fixj) _fixj.onclick=async()=>{ const j=await post('/api/save',{changes:[{kind:'hardpoint_fix_jettison',unit:curUnit}]}); const r=(j.results||[])[0]||{}; toast(r.ok?((r.count||0)+' 处已补可抛标记'):('失败：'+esc(r.error||j.error))); };
   const overLen=it=>!forceOn() && slotMaxLen!=null && it && it.length!=null && it.length > slotMaxLen*1.02;
   const renderList=()=>{
     const q=($('#ha_q').value||'').trim().toLowerCase();
@@ -111,7 +116,7 @@ function newHardpointAmmoDialog(slotIndex, groupName){
     if(!sel){toast('先选一个弹药');return}
     const base=(sel.stem||'').replace(/\.blk$/i,'');
     const newId=$('#ha_id').value.trim()||(base+'_user');
-    const j=await post('/api/save',{changes:[{kind:'hardpoint_add_ammo',unit:curUnit,blk:sel.blk,newId,slotIndex,force:forceOn()}]});
+    const j=await post('/api/save',{changes:[{kind:'hardpoint_add_ammo',unit:curUnit,blk:sel.blk,newId,slotIndex,force:forceOn(),forceJettison:jettisonOn()}]});
     const r0=(j.results||[])[0]||{};
     if(!j.ok||!r0.ok){ closeDlg(); toast('失败：'+esc(r0.error||j.error)); return; }
     // 从「预设编组」展开明细的「添加 → 自由挂载」进来时会带编组名：挂完必须把它写进该编组，
@@ -662,7 +667,7 @@ export function newRackDialog(slotIndex, groupName){
   $('#rk_go').onclick=async()=>{
     const r=state.sel; if(!r){toast('先选一个挂架');return}
     const newId=r.name+'_user';
-    const j=await post('/api/save',{changes:[{kind:'hardpoint_add_ammo',unit:curUnit,blk:r.blk,newId,slotIndex}]});
+    const j=await post('/api/save',{changes:[{kind:'hardpoint_add_ammo',unit:curUnit,blk:r.blk,newId,slotIndex,forceJettison:jettisonOn()}]});
     const res=(j.results||[])[0]||{};
     if(!j.ok||!res.ok){ closeDlg(); toast('失败：'+esc(res.error||j.error)); return; }
     // 关键：hardpoint_add_ammo 只往挂点塞 slot 级 WeaponPreset，不写进任何「预设编组」——

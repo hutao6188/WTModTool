@@ -1,9 +1,9 @@
-export /* ============================================================================
+﻿export /* ============================================================================
  * WT 改模工具 · 更新通知 / 关于（从 legacy/03-app-main.js 逐字符迁出）
  *
  * 形态：**经典脚本**（非 ES module）—— 见 ARCH-CONTRACT §8.1 / F1 接口合理化。
  * 加载位置：index.html 里 legacy/03 之后、已有 pages/* 之后
- *   <script src="/js/pages/changelog.js?v=3.9.2"></script>
+ *   <script src="/js/pages/changelog.js?v=3.9.3"></script>
  * 归属：本文件里的符号都是显式登记在 web/js/global-api.json 的「全局 API 面」；
  *       新增/删除符号必须同步改清单，否则 tools/check_web_surface.py 会 FAIL。
  * 维护：只做逐字符搬运，**不要在这里顺手重构**；回滚 python B4-migrate.py restore changelog。
@@ -118,8 +118,14 @@ $('#clDlgClose').onclick=clDetailClose;     // 右上 ✕ 关
    「上一页 / 下一页」按版本翻页，翻页自动收起详情并回到顶部。
    数据按 新 → 旧 排；正文沿用原来的 .changelog h4 / h5 / ul 结构，详情里的表格用 .cld-body table。 */
 const CHANGELOG_PAGES=[
+  {v:'v3.9.3', body:`
+    <h4>v3.9.3 · 2026-12-13 <span class="tag ok">最新</span></h4>
+    <p>本版重点：<b>挂载可抛修复</b>。</p>
+    <ul>
+      <li><b>挂载抛不掉修复</b>：工具生成的挂载（复合挂架/容器分支）之前漏了 <code>separate/external</code> 标记，导致「抛弃副武器」抛不掉机腹武器。现在生成时统一强制可抛，并新增「修复本机可抛标记」一键补齐存量 + 「强制可抛」勾选。</li>
+    </ul>`},
   {v:'v3.9.2', body:`
-    <h4>v3.9.2 · 2026-12-13 <span class="tag ok">最新</span></h4>
+    <h4>v3.9.2 · 2026-12-13</h4>
     <p>本版重点：<b>弹药术语统一</b>、<b>安装进度弹窗</b>、跨国复制事务化、自制武器去重。</p>
     <ul>
       <li><b>弹药术语统一</b>：弹巢容量→弹链装填数、备弹夹数→弹匣容量、补给→补给配置（明确标注不影响携弹）、补给旁数字→补给库存上限，全部加 tooltip，六语。</li>

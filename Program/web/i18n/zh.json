@@ -4060,5 +4060,8 @@
  "ui.text.10969": "wpcost ammoCount/maxCount 只是补给/改装经济口径，改它不会改变游戏内携弹量",
  "ui.text.10970": "补给库存上限（maxCount）：补给池最多囤多少发，仅经济口径",
  "ui.text.10971": "待发/弹匣 = 载具 blk 的 ammoStowages（首发弹架/自动装弹机），不是总携弹量",
- "ui.text.10972": "每次补给发数"
+ "ui.text.10972": "每次补给发数",
+ "ui.text.10973": "强制可抛（jettisonable）",
+ "ui.text.10974": "勾选后新挂的弹药/挂架写入 external+separate=true，按「抛弃副武器」能抛掉；取消则保留模板原标记",
+ "ui.text.10975": "修复本机可抛标记"
 }

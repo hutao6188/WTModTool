@@ -4060,5 +4060,8 @@
  "ui.text.10969": "wpcost ammoCount/maxCount は補給・経済値のみで、搭載数は変わりません",
  "ui.text.10970": "maxCount：補給在庫上限（経済値のみ）",
  "ui.text.10971": "即発/弾倉 = ammoStowages（初段/自動装填）、総搭載数ではありません",
- "ui.text.10972": "1回の補給弾数"
+ "ui.text.10972": "1回の補給弾数",
+ "ui.text.10973": "強制投棄可能",
+ "ui.text.10974": "新しい兵装/パイロンに external+separate=true を書き込み、「副兵装を投棄」で投棄可能にします",
+ "ui.text.10975": "投棄フラグを修復"
 }

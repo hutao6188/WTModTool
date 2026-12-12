@@ -3,6 +3,22 @@
 
 from ...registry import register_kind
 from ...services import for_kind
+_JETTISON_TRIGGERS = ("bombs", "rockets", "aam", "atgm", "torpedoes")
+
+
+def _force_jettison(node, trig, is_container=False, force=None):
+    """外挂弹药/容器统一标可抛：external=true + separate=true。
+
+    实测：游戏「抛弃副武器」只分离 Weapon.separate=true 的外挂（bombguns 95% 有、
+    containers 仅 69% 有）→ 工具生成的机腹 3 连挂架常缺 separate，抛不掉。
+    """
+    if force is False:
+        return False
+    if not (is_container or str(trig or "").lower() in _JETTISON_TRIGGERS):
+        return False
+    _set_bool_checked(node, "external", True)
+    _set_bool_checked(node, "separate", True)
+    return True
 from ...core import (_set_float_checked, _set_int_checked, _set_str_checked, _set_bool_checked)  # task-16：字段写入过 schema 校验
 from ...core import (
     Int, Name, PRESET_IMAGE, W, _PRESET_STRIP, _ammo_key_from_blk, _preset_ammo_masks,
@@ -195,6 +211,7 @@ def hardpoint_add_ammo(store, ch):
                     pass
             _set_str_checked(one, "blk", new_rel)
             _set_str_checked(one, "trigger", trig)
+            _force_jettison(one, trig, is_container, ch.get("forceJettison"))
             new_preset[Name.of("Weapon")] = [one]
             weapon_holders.append(new_preset)
             mount_count = 1
@@ -248,10 +265,8 @@ def hardpoint_add_ammo(store, ch):
             # 改 Weapon：blk = 新武器文件、trigger = 源武器类别对应值；容器则 emitter = 容器第一个 emitter
             _set_str_checked(tmpl_weapon, "blk", new_rel)
             _set_str_checked(tmpl_weapon, "trigger", trig)
-            # 旧格式 AAM/ATGM 预设的标准形态（external + separate）；缺了列表能显示但很难挂上
-            if trig in ("aam", "atgm"):
-                _set_bool_checked(tmpl_weapon, "external", True)
-                _set_bool_checked(tmpl_weapon, "separate", True)
+            # 旧格式同样统一标外挂+可抛（AAM/ATGM/炸弹/火箭/容器）
+            _force_jettison(tmpl_weapon, trig, is_container, ch.get("forceJettison"))
             try:
                 nems = [W.gvt(e) for e in W.all_of(nt, "emitter")]
                 if nems:

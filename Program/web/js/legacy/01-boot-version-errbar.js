@@ -1,5 +1,5 @@
 ﻿
-window.__WTV='v3.9.2';
+window.__WTV='v3.9.3';
 /* 把 JS 报错直接显示在页面上（排查用，不影响正常使用） */
 (function(){
   function show(msg){

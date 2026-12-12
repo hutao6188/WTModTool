@@ -4060,5 +4060,8 @@
  "ui.text.10969": "wpcost ammoCount/maxCount는 보급/경제 수치일 뿐, 탑재량은 변하지 않음",
  "ui.text.10970": "maxCount: 보급 재고 한도(경제 전용)",
  "ui.text.10971": "대기/탄창 = ammoStowages(1차 랙/자동장전), 총 탑재량 아님",
- "ui.text.10972": "보급 1회당 탄수"
+ "ui.text.10972": "보급 1회당 탄수",
+ "ui.text.10973": "강제 투하 가능",
+ "ui.text.10974": "새 무장/파일런에 external+separate=true를 기록해 '보조 무장 투하'로 떨어지게 합니다",
+ "ui.text.10975": "투하 플래그 수정"
 }
