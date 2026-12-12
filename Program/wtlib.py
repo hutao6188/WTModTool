@@ -4665,8 +4665,12 @@ CREW_FIELD_LIMITS = {
     "earnedExperience": (0, CREW_XP_MAX),
     "skillPoints": (0, CREW_POINTS_MAX),
     "earnedSkillPoints": (0, CREW_POINTS_MAX),
+    "purchasedSkillPoints": (0, CREW_POINTS_MAX),
+    "spentGold": (0, CREW_POINTS_MAX),
     "xpRemainder": (0, 999_999),
 }
+# 乘员资质：code 0~2（未训练/专家/王牌）；aceExperience 上限与后端 crew_qualifications._int 一致（1e12）
+CREW_QUAL_LIMITS = {"aceExperience": (0, CREW_POINTS_MAX), "code": (0, 2)}
 
 
 def _clamp_num(v, lo, hi):
@@ -4707,12 +4711,16 @@ def clamp_crew(profile):
             if not isinstance(units, dict):
                 continue
             for u, st in units.items():
-                if isinstance(st, dict) and "aceExperience" in st:
-                    old = st.get("aceExperience")
-                    new = _clamp_num(old, 0, CREW_POINTS_MAX)
+                if not isinstance(st, dict):
+                    continue
+                for field, (lo, hi) in CREW_QUAL_LIMITS.items():
+                    if field not in st:
+                        continue
+                    old = st.get(field)
+                    new = _clamp_num(old, lo, hi)
                     if new != old:
-                        st["aceExperience"] = new
-                        changed.append({"key": "%s/%s" % (ckey, u), "field": "aceExperience",
+                        st[field] = new
+                        changed.append({"key": "%s/%s" % (ckey, u), "field": field,
                                         "before": old, "after": new})
     return changed
 
