@@ -8207,6 +8207,66 @@ class Store:
                 })
         return rows
 
+    def _kind_sensors_restore(self, ch):
+        """恢复原车 sensors：清掉工具注入的雷达传感器（如虎王上残留的 Gepard SR/FR）。
+
+        干净来源优先级：
+          1) `work/patches/aces.vromfs.bin/gamedata/units/tankmodels/<unit>.blk`（工具留的原版块，实测干净）；
+          2) `data/client-base/<版本>/aces.vromfs.bin` 里的同一台车（可能被安装器写脏）；
+          3) 都没有 → 仅当 ch["drop"] 为真时，直接删掉顶层 sensors（无雷达车适用）。
+        """
+        unit = ch["unit"]
+        rel, t = self._unit_tree(unit)
+        clean = None
+        src = None
+        try:
+            loose = W.GAME / "work/patches/aces.vromfs.bin" / (rel or "")
+            if rel and loose.is_file():
+                clean = W.dec(loose.read_bytes(), self.aces.arch)
+                src = "work/patches/" + rel
+        except Exception:
+            clean = None
+        if not isinstance(clean, dict):
+            try:
+                base = W.GAME / "data/client-base" / "2.61.0.11" / "aces.vromfs.bin"
+                if base.is_file():
+                    PK = W.Package("aces", base); PK.open()
+                    try:
+                        b = PK.load(PK.resolve(rel))
+                        if isinstance(b, dict):
+                            clean, src = b, "base-aces/" + rel
+                    finally:
+                        PK.close()
+            except Exception:
+                clean = None
+        changed = []
+        if isinstance(clean, dict):
+            cs = W.first(clean, "sensors")
+            if cs is None:
+                if W.first(t, "sensors") is not None:
+                    t.pop(Name.of("sensors"), None)
+                    changed.append("sensors=删除")
+            else:
+                t[Name.of("sensors")] = [W.copy.deepcopy(cs)]
+                changed.append("sensors=恢复快照")
+            for f in ("radarAnimVar", "radarDeployTime", "radarAntenaSpeed", "onRadarAs"):
+                cv = W.first(clean, f)
+                if cv is None:
+                    if W.first(t, f) is not None:
+                        t.pop(Name.of(f), None)
+                        changed.append(f + "=删除")
+                else:
+                    t[Name.of(f)] = [W.copy.deepcopy(cv)]
+                    changed.append(f + "=恢复")
+        elif ch.get("drop"):
+            if W.first(t, "sensors") is not None:
+                t.pop(Name.of("sensors"), None)
+                changed.append("sensors=删除（无干净快照，按 drop 处理）")
+        else:
+            raise KeyError("没有该车的干净 sensors 快照（work/patches/base-aces 都没有）；可传 drop=true 直接删除顶层 sensors")
+        self.aces.put(rel, t)
+        return {"blk": rel, "source": src, "changed": changed}
+
     def _kind_stowage_ammo(self, ch):
         """待发弹药（首发弹架）/ 弹匣容量（自动装弹机）：按新总数重分配各格 count。
 
@@ -8304,6 +8364,14 @@ class Store:
             else:
                 g["effectiveBullets"] = _eff
                 g["effectiveOverriddenBy"] = _by
+            # 射速/装填同样会被 effects 覆写（smoke 快照 shotFreq=0.1334）
+            _sf_path = "commonWeapons/Weapon{blk=%s}/shotFreq" % (g.get("blk") or "")
+            try:
+                g["effectiveShotFreq"] = self.effective(t, unit, _sf_path)
+                g["shotFreqOverrides"] = self.overrides_of(t, unit, _sf_path)
+            except Exception:
+                g["effectiveShotFreq"] = None
+                g["shotFreqOverrides"] = []
         wkey = self.wpcost_key(unit)
         mods, wpreset = {}, {}
         custom = {}
@@ -8391,6 +8459,7 @@ class Store:
                 "dartLimits": LO_LIMITS,
                 "wpcostKey": wkey, "mods": mods, "weaponPresets": wpreset,
                 "enabledModsKnown": _enabled_mods is not None,
+                "effectMods": sorted({o["mod"] for o in _ov_info}),
                 "lang": {"file": W.LANG_WEAPONRY}}
 
     # ---------------- 飞机（装甲 / 安定面舵面系数 / 蒙皮等效厚度）
@@ -9883,6 +9952,7 @@ class Store:
         "crew_repair": "_kind_crew_repair",
         "loadout_limit": "_kind_loadout_limit",
         "stowage_ammo": "_kind_stowage_ammo",
+        "sensors_restore": "_kind_sensors_restore",
     }
     # ---------------------------------------------------------------- 字段联动组（第二批）
     # 用途：/api/save 成功后把「本次动到哪些联动组」返回给前端（touched），
@@ -11633,6 +11703,212 @@ class Store:
                          "bullets": W.gv(w, "bullets")})
         return rows
 
+    # ---------------- effects 覆写通用引擎（fix150/fix151）----------------
+    # 载具 blk 的 modifications/<mod>/effects 里常有整段 commonWeapons/sensors/
+    # nightVision 拷贝；游戏在改装件启用后会用它们覆盖顶层值（虎王 bullets/shotFreq
+    # 被 smoke 快照覆盖、雷达被 laser effects 的 sensors 覆盖都是这一类）。
+    # 这里统一：建索引 → 读生效值 → 写顶层时同步/删除 effects 覆写。
+
+    # 这些 section 是「多条同名条目」，索引时用选择器区分（blk / trigger / index）
+    _EFFECT_SECTION_SEL = {"Weapon": ("blk", "trigger"), "sensor": ("blk",)}
+
+    @staticmethod
+    def _split_path(path):
+        """按 / 分段，但保留 {...} 内的 /（blk 路径里带斜杠）。"""
+        parts, buf, depth = [], [], 0
+        for ch in str(path or ""):
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth = max(0, depth - 1)
+            if ch == "/" and depth == 0:
+                parts.append("".join(buf)); buf = []
+            else:
+                buf.append(ch)
+        if buf:
+            parts.append("".join(buf))
+        return [p.strip() for p in parts if p.strip()]
+
+    @classmethod
+    def _path_segments(cls, path):
+        segs = []
+        for part in cls._split_path(path):
+            if not part:
+                continue
+            if "{" in part and part.endswith("}"):
+                name, inner = part.split("{", 1)
+                inner = inner[:-1]
+                sel = {}
+                for kv in inner.split(","):
+                    if "=" in kv:
+                        k, v = kv.split("=", 1)
+                        sel[k.strip()] = v.strip()
+                segs.append((name.strip(), sel))
+            else:
+                segs.append((part, {}))
+        return segs
+
+    @staticmethod
+    def _same_blk(a, b):
+        return str(a or "").replace("\\", "/").rstrip("/").lower() == \
+               str(b or "").replace("\\", "/").rstrip("/").lower()
+
+    def _selector_match(self, cand, sel):
+        for k, v in (sel or {}).items():
+            got = W.gvt(cand, k)
+            if k == "blk" or k.endswith("blk"):
+                if not self._same_blk(got, v):
+                    return False
+            elif str(got or "") != str(v):
+                return False
+        return True
+
+    def _effects_entries(self, tree):
+        """把 modifications/*/effects 展平成覆写条目：[{mod, path, node, field, kind}]。
+
+        路径例：commonWeapons/Weapon{blk=...}/shotFreq、sensors/sensor{blk=...}/blk、
+                nightVision/gunnerThermal/resolution、rangefinderMounted。
+        """
+        out = []
+        mods = W.first(tree, "modifications")
+        if not isinstance(mods, dict):
+            return out
+
+        def walk(mod, node, prefix):
+            if not isinstance(node, dict):
+                return
+            for k in node.keys():
+                name = str(k)
+                path = prefix + "/" + name if prefix else name
+                cands = W.all_of(node, name)
+                dicts = [c for c in cands if isinstance(c, dict)]
+                if dicts:
+                    # 一条或多条同名 section（Weapon×N / sensor×N / 普通子块）
+                    sels = self._EFFECT_SECTION_SEL.get(name, ())
+                    multi = len(dicts) > 1 or bool(sels)
+                    for i, item in enumerate(dicts):
+                        if not multi:
+                            walk(mod, item, path)
+                            continue
+                        sel = []
+                        for sk in sels:
+                            sv = W.gvt(item, sk)
+                            if sv:
+                                sel.append("%s=%s" % (sk, sv))
+                        sub = path + ("{%s}" % ",".join(sel) if sel else "[%d]" % i)
+                        walk(mod, item, sub)
+                else:
+                    out.append({"mod": mod, "path": path, "node": node,
+                                "field": name, "value": W.gv(node, name)})
+
+        for mk in mods.keys():
+            m = W.first(mods, str(mk))
+            eff = W.first(m, "effects") if isinstance(m, dict) else None
+            if isinstance(eff, dict):
+                walk(str(mk), eff, "")
+        return out
+
+    def _walk_targets(self, tree, segs):
+        """按路径找顶层目标：返回 [(parent_node, field_name)]。"""
+        results = []
+
+        def step(node, i):
+            if not isinstance(node, dict) or i >= len(segs):
+                return
+            name, sel = segs[i]
+            if i == len(segs) - 1:
+                if W.first(node, name) is not None:
+                    results.append((node, name))
+                return
+            for cand in W.all_of(node, name):
+                if isinstance(cand, dict) and self._selector_match(cand, sel):
+                    step(cand, i + 1)
+
+        step(tree, 0)
+        return results
+
+    def _set_field(self, parent, field, value):
+        if isinstance(value, bool):
+            W.set_bool(parent, field, value)
+        elif isinstance(value, int):
+            W.set_int(parent, field, value)
+        elif isinstance(value, float):
+            W.set_float(parent, field, value)
+        else:
+            W.set_str(parent, field, str(value))
+
+    def _entry_matches(self, entry_path, target_segs):
+        """entry 路径是否命中目标路径（目标的选择器必须是 entry 的子集）。"""
+        esegs = self._path_segments(entry_path)
+        if len(esegs) != len(target_segs):
+            return False
+        for (en, esel), (tn, tsel) in zip(esegs, target_segs):
+            if en != tn:
+                return False
+            for k, v in (tsel or {}).items():
+                ev = esel.get(k)
+                if ev is None:
+                    return False
+                if k == "blk" or k.endswith("blk"):
+                    if not self._same_blk(ev, v):
+                        return False
+                elif str(ev) != str(v):
+                    return False
+        return True
+
+    def write_with_effects(self, tree, path, value, drop=False, only_mods=None):
+        """写载具 blk 顶层字段，并同步/删除 effects 里同路径的覆写。
+
+        path 支持选择器：commonWeapons/Weapon{blk=...}/shotFreq、sensors/sensor{blk=...}/blk。
+        返回写入明细列表。
+        """
+        segs = self._path_segments(path)
+        out = []
+        for parent, field in self._walk_targets(tree, segs):
+            if drop:
+                parent.pop(Name.of(field), None)
+                out.append("top/%s=删除" % path)
+            else:
+                self._set_field(parent, field, value)
+                out.append("top/%s=%r" % (path, value))
+        for e in self._effects_entries(tree):
+            if only_mods is not None and e["mod"] not in only_mods:
+                continue
+            if not self._entry_matches(e["path"], segs):
+                continue
+            if drop:
+                if e["field"] in [str(k) for k in e["node"].keys()]:
+                    e["node"].pop(Name.of(e["field"]), None)
+                    out.append("effects/%s/%s=删除" % (e["mod"], e["path"]))
+            else:
+                self._set_field(e["node"], e["field"], value)
+                out.append("effects/%s/%s=%r" % (e["mod"], e["path"], value))
+        return out
+
+    def effective(self, tree, unit, path):
+        """生效值：顶层值 → 依次套用已启用改装件 effects 覆写后的结果。"""
+        segs = self._path_segments(path)
+        val = None
+        for parent, field in self._walk_targets(tree, segs):
+            val = W.gv(parent, field)
+            break
+        for o in self.overrides_of(tree, unit, path):
+            if o["enabled"]:
+                val = o["value"]
+        return val
+
+    def overrides_of(self, tree, unit, path):
+        """该路径上的 effects 覆写清单：[{mod, value, enabled}]。"""
+        segs = self._path_segments(path)
+        enabled = self._enabled_mods_of(unit) if unit else None
+        out = []
+        for e in self._effects_entries(tree):
+            if not self._entry_matches(e["path"], segs):
+                continue
+            out.append({"mod": e["mod"], "value": W.num_plain(e["value"]),
+                        "enabled": (enabled is None or e["mod"] in enabled)})
+        return out
+
     def _enabled_mods_of(self, unit):
         """存档 profile 里该车已启用（enabled）的改装件集合；读不到返回 None。"""
         def _from_profile(prof):
@@ -11690,21 +11966,12 @@ class Store:
         return None
 
     def _kind_vehicle_bullets(self, ch):
-        r"""坦克/舰船「总弹量（携弹量）」：写载具 blk 的 `commonWeapons/Weapon[...]/bullets`。
+        r"""坦克/舰船「总弹量（携弹量）」：写载具 blk `commonWeapons/Weapon[*]/bullets`。
 
-        实测结论（cn_vt_5 / T-34-85 / Tiger H1 / IS-2 / Abrams / T-72A / ZTZ-99A 等 307 台扫描）：
-          * 游戏里一门炮能带多少发 = 载具 blk 的 `commonWeapons/Weapon/bullets`
-            （cn_vt_5 的 105mm = 38 发；同车 7.62mm=1750、12.7mm=300 也在这）；
-          * 炮文件里的 `weapon.bullets` 对地面炮是 -1（占位，不参与计数）；
-          * `char/config/wpcost.blk` 的 `modifications/<弹种>/ammoCount|maxCount` 是
-            **改装经济/补给口径**，不是游戏内携弹量：游戏 backend/modifications.py 里
-            ammoCount = 每次购买的发数（needed = ceil(count/ammoCount)）、maxCount = 补给
-            库存上限（_supply_limit / refill_ammunition_stock）；对原厂车 ammoCount 恒为 1，
-            maxCount 又恰好 = 3 × bullets（VT5 38→114、T-34-85 60→180、虎式 92→276…），
-            是被 bullets 派生出来的数。**改它不会改游戏里能带多少发** —— 这就是旧版
-            「坦克总弹量改不了」的根因（把补给口径当成了携弹量）。
+        游戏读载具 blk 的 bullets；但 `modifications/*/effects/commonWeapons/Weapon[*]/bullets`
+        （如虎王 tank_smoke_screen_system_mod=70）会在改装件启用时覆盖它。
+        这里走通用引擎：写顶层 + 同步所有命中的 effects 覆写（dropOverrides=True 时删除覆写）。
         """
-        rel, t = self._unit_tree(ch["unit"])
         if ch.get("bullets") in (None, ""):
             raise KeyError("缺 bullets（总弹量）")
         n = int(float(ch["bullets"]))
@@ -11712,13 +11979,14 @@ class Store:
             raise KeyError("总弹量不合法（1~100000）：%s" % (ch["bullets"],))
         want_blk = str(ch.get("blk") or "").replace("\\", "/").lower()
         want_trig = str(ch.get("trigger") or "")
+        rel, t = self._unit_tree(ch["unit"])
         cw = W.first(t, "commonWeapons")
         if not isinstance(cw, dict):
             raise KeyError("该载具没有 commonWeapons（不是坦克/舰船？飞机请用「武器挂载」页的携弹量）")
-        hit, wrote, triggers = 0, [], []
+        targets = []
         for w in W.all_of(cw, "Weapon"):
             if not isinstance(w, dict) or W.gv(w, "bullets") is None:
-                continue                       # dummy_weapon 这类占位炮没有 bullets
+                continue
             wb = str(W.gvt(w, "blk") or "").replace("\\", "/").lower()
             trig = str(W.gvt(w, "trigger") or "")
             if want_blk:
@@ -11726,24 +11994,21 @@ class Store:
                     continue
             elif want_trig and trig != want_trig:
                 continue
-            W.set_int(w, "bullets", n)
-            hit += 1
-            triggers.append(trig or wb)
-            wrote.append("commonWeapons/Weapon[%s]/bullets=%d" % (trig or wb, n))
-        if not hit:
+            targets.append((wb, trig))
+        if not targets:
             raise KeyError("commonWeapons 里没有匹配的 Weapon 条目（blk=%s trigger=%s）"
                            % (ch.get("blk") or "-", want_trig or "-"))
-        # ★ 关键（fix146 根因）：改装件 effects 里常带一份 commonWeapons/Weapon 拷贝，
-        #   游戏在战局/属性卡应用已启用改装件后会用它的 bullets 覆盖顶层值
-        #   （虎王 H：tank_smoke_screen_system_mod/effects/.../bullets=70）。
-        #   这里把「同 blk（优先）或同 trigger」的覆写一并改成同值；dropOverrides=True 时删除该覆写。
         drop = bool(ch.get("dropOverrides"))
-        synced = self._sync_bullet_overrides(t, want_blk, want_trig,
-                                             triggers, n, drop=drop)
+        wrote, triggers = [], []
+        for wb, trig in targets:
+            path = "commonWeapons/Weapon{blk=%s}/bullets" % wb
+            wrote += self.write_with_effects(t, path, n, drop=drop)
+            triggers.append(trig or wb)
         self.aces.put(rel, t)
-        return {"blk": rel, "bullets": n, "mounts": hit,
+        return {"blk": rel, "bullets": n, "mounts": len(targets),
                 "triggers": triggers, "wrote": wrote,
-                "overridesSynced": synced, "dropOverrides": drop}
+                "overridesSynced": [x for x in wrote if x.startswith("effects/")],
+                "dropOverrides": drop}
 
     def _kind_optics(self, ch):
         """炮镜/望远镜放大倍率（FOV 越小倍率越高）。cockpit=炮手镜，commanderView=车长镜。"""
@@ -16206,24 +16471,43 @@ class Store:
         return {"blk": rel, "wrote": wrote, "global": True}
 
     def _kind_weapon_reload(self, ch):
-        """炮/机枪射速与换弹：炮的装填间隔 = 1/shotFreq（发/秒），机枪另有 reloadTime（换弹秒）。
-        实测 88mm_Kwk43 shotFreq=0.117（≈8.5 秒/发）；7_92mm_MG34 shotFreq=15 + reloadTime=8。
-        字节等价的孪生武器文件一起改。"""
-        rel, gun = self._gun(ch["blk"])
-        twins = self._twin_weapon_rels(rel)
+        """炮/机枪装填：**游戏读载具 blk 的 `commonWeapons/Weapon[trigger].shotFreq`**
+        （虎王 unit=0.1334 优先于炮文件的 0.117）；只写炮文件对这类车无效（fix150 根因）。
+
+        现在同时写三处：
+          1) 载具 blk `commonWeapons/Weapon{blk=...}/shotFreq|reloadTime`（游戏真正读的）；
+          2) 炮文件 `shotFreq|reloadTime`（对载具 blk 没覆盖的车生效）；
+          3) `modifications/*/effects/commonWeapons/Weapon{blk=...}/shotFreq|reloadTime`
+             （smoke 等改装件的旧快照，启用时会覆盖，必须同步/删除）。
+        返回 data["wrote"] 明细。
+        """
         wrote = []
-        for f in ("shotFreq", "reloadTime"):
-            if ch.get(f) not in (None, ""):
-                W.set_float(gun, f, float(ch[f]))
-                wrote.append(f)
+        rel, gun = self._gun(ch["blk"])
+        unit = ch.get("unit")
+        fields = [f for f in ("shotFreq", "reloadTime") if ch.get(f) not in (None, "")]
+        if not fields:
+            raise KeyError("缺 shotFreq/reloadTime")
+        # 2) 炮文件
+        for f in fields:
+            W.set_float(gun, f, float(ch[f]))
+            wrote.append("weapon-file/%s=%r" % (f, float(ch[f])))
         self.aces.put(rel, gun)
+        # 1) 载具 blk + 3) effects 覆写（同一套通用引擎）
+        if unit:
+            urel, tree = self._unit_tree(unit)
+            blk = str(ch.get("blk") or "")
+            for f in fields:
+                path = "commonWeapons/Weapon{blk=%s}/%s" % (blk, f)
+                wrote += self.write_with_effects(tree, path, float(ch[f]))
+            self.aces.put(urel, tree)
+        # 孪生武器文件
+        twins = self._twin_weapon_rels(rel)
 
         def _mirror(t, _p):
             n = 0
-            for f in ("shotFreq", "reloadTime"):
-                if ch.get(f) not in (None, ""):
-                    W.set_float(t, f, float(ch[f]))
-                    n += 1
+            for f in fields:
+                W.set_float(t, f, float(ch[f]))
+                n += 1
             return n or None
 
         tw = self._mirror_weapon_edit(twins, _mirror, None, "weapon_reload")

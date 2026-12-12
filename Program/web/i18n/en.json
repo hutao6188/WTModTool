@@ -4039,5 +4039,11 @@
  "ui.text.10948": "Effective ammo",
  "ui.text.10949": "overridden by {t1}",
  "ui.text.10950": "Effective ammo = top-level bullets after applying enabled modification effects. Highlighted mods override the ammo count; editing the total also syncs these overrides (or use drop-overrides).",
- "ui.text.10951": "Drop mod override (use top-level value)"
+ "ui.text.10951": "Drop mod override (use top-level value)",
+ "ui.text.10952": "Effective rate",
+ "ui.text.10953": "overridden by {t1}",
+ "ui.text.10954": "{t1} modification(s) on this vehicle override fields on this page: {t2}. Saving syncs these overrides; you can also tick \"Drop mod override\" on the ammo page.",
+ "ui.text.10955": "Restore stock sensors (remove injected radar)",
+ "ui.text.10956": "Stock sensors restored: {t1}",
+ "ui.text.10957": "Restore failed: {t1}"
 }

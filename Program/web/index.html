@@ -8553,6 +8553,7 @@ function renderAmmo(){
     <button class="sm" onclick="customWeaponDialog()" title="玩家自制武器：选母体武器，常规/原子弹模式，改装药与弹道参数">自制武器</button>
     <button class="sm" id="btnExplosives" title="gamedata/damage_model/explosive.blk → explosiveTypes/<装药>/strengthEquivalent（相对 TNT 强度，全局表，改一处影响所有用该装药的弹药）">装药能量密度（全局）</button></h3>
     <div class="alert warn" style="font-weight:600">${esc(I18N.t('ui.text.10940'))}</div>
+    ${(d.effectMods&&d.effectMods.length)?`<div class="alert warn">${esc(I18N.t('ui.text.10954',{t1:d.effectMods.length,t2:d.effectMods.join('、')}))}</div>`:''}
     <div class="alert info">弹链 = 炮文件里的一个顶层 section（地面/舰炮）或顶层 <code>bullet</code> 列表（飞机机炮）；
       导弹/炸弹走 <code>rocket</code>/<code>bomb</code> 块。<b>弹巢容量</b> = 各发 <code>bulletCount</code> 之和。
       <b>坦克/舰船「总弹量」（游戏里能带多少发）= 载具 blk 的 <code>commonWeapons/Weapon/bullets</code></b>，
@@ -9099,7 +9100,11 @@ function ammoWeaponCards(d){
       </div>`)}
       ${hasOwnBody?'':`<div class="kv" style="margin:4px 0">
         <div><label title="射速（shotFreq，发/秒）：装填间隔 = 1 / shotFreq">${w.stats.shotFreq>0&&w.stats.shotFreq<1?I18N.t('ui.text.9980',{t1:Math.round(1/w.stats.shotFreq)}):I18N.t('ui.text.678')}</label>
-          <input data-rl="shotFreq" data-blk="${esc(w.path||'')}" value="${num(w.stats.shotFreq)}" data-orig="${num(w.stats.shotFreq)}" placeholder="shotFreq" title="射速：每秒发射数。88mm KwK43 shotFreq=0.117 ≈ 8.5 秒/发；机枪 shotFreq=100 ≈ 100 发/秒"></div>
+          <input data-rl="shotFreq" data-blk="${esc(w.path||'')}" value="${num(w.stats.shotFreq)}" data-orig="${num(w.stats.shotFreq)}" placeholder="shotFreq" title="射速：每秒发射数。88mm KwK43 shotFreq=0.117 ≈ 8.5 秒/发；机枪 shotFreq=100 ≈ 100 发/秒">
+          ${(()=>{ const eff=w.effectiveShotFreq, ov=w.shotFreqOverrides||[];
+            if(eff==null) return '';
+            if(!ov.length) return `<span class="tag" title="${esc(I18N.t('ui.text.10950'))}">${esc(I18N.t('ui.text.10952'))} ${num(eff)}</span>`;
+            return `<span class="tag bad" title="${esc(I18N.t('ui.text.10950'))}">${esc(I18N.t('ui.text.10952'))} ${num(eff)} · ${esc(I18N.t('ui.text.10953',{t1:ov.map(o=>o.mod).join('/')}))}</span>`; })()}</div>
         ${w.stats.reloadTime!=null?`<div><label title="reloadTime：换弹/装填时间（秒）">换弹时间（秒）</label>
           <input data-rl="reloadTime" data-blk="${esc(w.path||'')}" value="${num(w.stats.reloadTime)}" data-orig="${num(w.stats.reloadTime)}" placeholder="reloadTime" title="换弹时间（机枪弹链换弹等），单位秒"></div>`:''}
         <div style="grid-column:1/-1"><span class="hint">${w.stats.shotFreq>0
@@ -9996,6 +10001,14 @@ function electronicsHtml(d){
     ${groups||'<div class="hint">该类型载具没有可勾选的电子设备。</div>'}
   </div>`;
 }
+async function restoreSensors(){
+  if(!curUnit){ toast('先选载具',8000); return; }
+  if(!confirm(I18N.t('ui.text.10955')+'?\n'+curUnit)) return;
+  const r=await api('/api/save',{method:'POST',body:{changes:[{kind:'sensors_restore',unit:curUnit}]}});
+  const it=(r&&r.results&&r.results[0])||{};
+  if(it.ok){ toast(I18N.t('ui.text.10956',{t1:(it.changed||[]).join('，')}),9000); renderElectronics(); }
+  else toast(I18N.t('ui.text.10957',{t1:esc(it.error||'未知错误')}),10000,true);
+}
 function devicesHtml(d){
   if(!d || d.error) return `<div class="alert">${esc((d&&d.error)||'读取失败')}</div>`;
   const groups=(d.groups||[]).map(g=>{
@@ -10033,7 +10046,8 @@ function devicesHtml(d){
     }).join('');
     return `<div class="card"><h3>${esc(g.category)}</h3><div class="ee-grid">${rows}</div></div>`;
   }).join('');
-  return `<div class="card"><h3>设备块注入 <span class="sub">直接改 ${esc(d.unit)} 的 blk，绕过改装件解锁</span></h3>
+  return `<div class="card"><h3>设备块注入 <span class="sub">直接改 ${esc(d.unit)} 的 blk，绕过改装件解锁</span>
+    <span class="sp"></span><button type="button" class="sm ghost" onclick="restoreSensors()" title="${esc(I18N.t('ui.text.10955'))}">${esc(I18N.t('ui.text.10955'))}</button></h3>
     <div class="alert warn">${esc(d.note||'')}</div>
     ${groups||'<div class="hint">该类型载具没有可注入的设备块。</div>'}
   </div>`;
@@ -13609,7 +13623,7 @@ function collectChanges(){
       if(inp.value===inp.dataset.orig) return;
       if(inp.value.trim()==='') return;
       const k=inp.dataset.blk;
-      rl[k]=rl[k]||{kind:'weapon_reload',blk:inp.dataset.blk};
+      rl[k]=rl[k]||{kind:'weapon_reload',blk:inp.dataset.blk,unit:curUnit};
       rl[k][inp.dataset.rl]=inp.value;
     });
     Object.values(rl).forEach(x=>ch.push(x));
