@@ -136,7 +136,8 @@ except Exception as _e:                      # 允许 golden 单独拷走用（�
     _SANDBOX_IMPORT_ERR = _e
 _AUTO_STARTED = False
 _HEAD_TREE = None        # --source-head 临时目录（Program/）
-_HEAD_COMMIT = None
+_HEAD_COMMIT = None      # --source-head 解析出的 commit sha
+_HEAD_REF = None         # --source-head 传入的 ref（默认 HEAD；基线建议钉重构前 commit）
 
 # ---------------------------------------------------------------- 归一化规则
 # 只抹「运行期噪声」，不抹数据：
@@ -455,34 +456,38 @@ def _git(args, cwd=None):
     return p.returncode, p.stdout, p.stderr
 
 
-def _head_commit():
-    rc, out, err = _git(["rev-parse", "HEAD"])
+def _head_commit(ref="HEAD"):
+    rc, out, err = _git(["rev-parse", ref])
     if rc != 0:
-        raise CollectionError("git rev-parse HEAD 失败：%s"
-                              % (err or b"").decode("utf-8", "replace")[:300])
+        raise CollectionError("git rev-parse %s 失败：%s"
+                              % (ref, (err or b"").decode("utf-8", "replace")[:300]))
     return out.decode("utf-8", "replace").strip()
 
 
-def _prepare_head_tree(quiet=False):
-    """把 HEAD 的 Program 解到临时目录（git archive，不碰工作树，也不改变工作树）。"""
+def _prepare_head_tree(ref="HEAD", quiet=False):
+    """把某个 ref（默认 HEAD）的 Program 解到临时目录（git archive，不碰工作树）。
+
+    基线要钉**重构前**的 commit，因为 HEAD 会随团队提交往前跑：
+        python tools/golden.py baseline --source-head c201e6d
+    """
     import io
     import tarfile
-    sha = _head_commit()
+    sha = _head_commit(ref)
     root = REFACTOR_DIR / "tmp" / ("head-%s" % sha[:12])
     if root.exists():
         shutil.rmtree(root, ignore_errors=True)
     root.mkdir(parents=True, exist_ok=True)
     # core.autocrlf=false：本机 core.autocrlf=true，直接 archive 会把文本文件转成 CRLF，
     # 导致静态资源字节长度/摘要和"仓库原样"不一致（基线/对比出现假 diff）。
-    rc, out, err = _git(["-c", "core.autocrlf=false", "archive", "--format=tar", "HEAD", "Program"])
+    rc, out, err = _git(["-c", "core.autocrlf=false", "archive", "--format=tar", ref, "Program"])
     if rc != 0:
-        raise CollectionError("git archive HEAD 失败：%s"
-                              % (err or b"").decode("utf-8", "replace")[:500])
+        raise CollectionError("git archive %s 失败：%s"
+                              % (ref, (err or b"").decode("utf-8", "replace")[:500]))
     with tarfile.open(fileobj=io.BytesIO(out)) as tf:
         tf.extractall(str(root))
     head_prog = root / "Program"
     if not (head_prog / "server.py").is_file():
-        raise CollectionError("HEAD 解包里没有 Program/server.py")
+        raise CollectionError("%s 解包里没有 Program/server.py" % ref)
     # 本地运行状态（.gitignore，不在版本库）：config.json 决定游戏目录；
     # _custom_weapons.json 等会被接口读取（如 tank 页预注入自定义武器）。
     # 只复制这些"本地状态"，不混入任何工作树代码文件。
@@ -507,7 +512,7 @@ def _status_on(port, timeout=3):
         return None
 
 
-def _ensure_server(quiet=False, source="worktree"):
+def _ensure_server(quiet=False, source="worktree", ref=None):
     """准备"本次采集专用的临时实例"：同步代码 → 起服务 → 等稳定。
 
     设计要点（防"假零 diff"）：
@@ -517,20 +522,21 @@ def _ensure_server(quiet=False, source="worktree"):
       * HEAD 模式（--source-head）：git archive HEAD 到临时目录后启动，基线永远来自 HEAD；
       * 采集结束自动停止实例并清理临时目录（DSH 环境命令结束会回收子进程，起停必须自包含）。
     """
-    global _AUTO_STARTED, _HEAD_TREE, _HEAD_COMMIT, _RUNTIME_BASE, SANDBOX
+    global _AUTO_STARTED, _HEAD_TREE, _HEAD_COMMIT, _HEAD_REF, _RUNTIME_BASE, SANDBOX
     if _sandbox_tool is None:
         raise CollectionError("加载 tools/sandbox.py 失败（%r）——golden 需要它来建临时实例"
                               % (_SANDBOX_IMPORT_ERR,))
 
     if source == "head":
+        ref = ref or "HEAD"
         if _HEAD_TREE is not None:            # 第二遍采集：复用本次命令起好的实例
             _wait_stable(quiet=quiet)
             return _server_status()
         if _status_on(GOLDEN_HEAD_PORT) is not None or _port_listener(GOLDEN_HEAD_PORT):
             raise CollectionError("端口 %d 已被占用（--source-head 专用实例），先停掉占用者"
                                   % GOLDEN_HEAD_PORT)
-        head_prog, sha = _prepare_head_tree(quiet=quiet)
-        _HEAD_TREE, _HEAD_COMMIT = head_prog, sha
+        head_prog, sha = _prepare_head_tree(ref, quiet=quiet)
+        _HEAD_TREE, _HEAD_COMMIT, _HEAD_REF = head_prog, sha, ref
         SANDBOX = head_prog          # 归一化令牌 / cwd / work 根校验都指向 HEAD 临时目录
         _sandbox_tool.configure(head_prog, GOLDEN_HEAD_PORT)
         # 播种只读缓存（data/cache）加速启动；它们不是行为，fingerprint 不匹配会自动重建
@@ -540,20 +546,22 @@ def _ensure_server(quiet=False, source="worktree"):
             raise CollectionError("HEAD 实例启动失败（rc=%s）：看 `python tools/sandbox.py --port %d logs`"
                                   % (rc, GOLDEN_HEAD_PORT))
         _RUNTIME_BASE = "http://127.0.0.1:%d" % GOLDEN_HEAD_PORT
+        _AUTO_STARTED = True      # 先登记：后面任何校验失败，finally 都会把它停掉
         st = _status_on(GOLDEN_HEAD_PORT)
         if not st or not st.get("ready"):
             raise CollectionError("HEAD 实例启动后仍未就绪")
-        # 校验：临时目录里的 server.py 必须等于 git HEAD 的 blob（防止拿错代码）
-        rc2, blob, _ = _git(["show", "HEAD:Program/server.py"])
+        # 校验：临时目录里的 server.py 必须等于 git ref 的 blob（防止拿错代码）
+        rc2, blob, _ = _git(["show", "%s:Program/server.py" % _HEAD_REF])
         if rc2 != 0:
-            raise CollectionError("git show HEAD:Program/server.py 失败")
+            raise CollectionError("git show %s:Program/server.py 失败" % _HEAD_REF)
         exp = hashlib.sha1(blob).hexdigest()
         got = _sha1_file(head_prog / "server.py")
         if exp != got:
             raise CollectionError("HEAD 实例 server.py 与 git blob 不一致（exp=%s got=%s）" % (exp, got))
         _check_work_root(st)
         _print_instance_header(None, None, quiet=quiet, mode="head",
-                               extra={"commit": sha, "tree": str(head_prog), "server_sha1": got})
+                               extra={"commit": "%s (%s)" % (sha, _HEAD_REF),
+                                      "tree": str(head_prog), "server_sha1": got})
         _wait_stable(quiet=quiet)
         _AUTO_STARTED = True
         return st
@@ -596,10 +604,17 @@ def _ensure_server(quiet=False, source="worktree"):
 
     rc = _sandbox_tool.start(build_first=False, timeout=180, quiet=quiet)
     if rc == 3:
-        raise CollectionError("沙箱启动后发现仓库 Program 被写入运行产物（check-source），拒绝采集")
-    if rc != 0:
+        # check-source 在多人并行时会因"别人跑 in-process 自测写仓库 logs"而报变化；
+        # 沙箱是否真的写穿仓库要用归因证据判断（仓库日志里有没有本沙箱 work 根/端口）。
+        if _repo_log_mentions_sandbox():
+            raise CollectionError("沙箱把运行产物写进了仓库 Program（仓库 logs/server.log 出现本沙箱"
+                                  " work 根/端口）——TOOL_DIR 配置错误，拒绝采集")
+        _say("[golden] 注意：仓库 Program 的运行产物有变化（多半是同事的 in-process 自测写的），"
+             "但仓库日志里没有本沙箱痕迹 → 归因为非沙箱写入，继续采集", quiet)
+    elif rc != 0:
         raise CollectionError("启动专用沙箱失败（rc=%s）：看 `python tools/sandbox.py logs`" % rc)
-    st = _server_status()
+    _AUTO_STARTED = True          # 先登记：后面任何校验失败，finally 都会把它停掉
+    st = _status_on(GOLDEN_PORT)
     if not st or not st.get("ready"):
         raise CollectionError("专用沙箱启动后仍未就绪：看 `python tools/sandbox.py logs`")
     _check_work_root(st)
@@ -609,6 +624,26 @@ def _ensure_server(quiet=False, source="worktree"):
     _wait_stable(quiet=quiet)
     _AUTO_STARTED = True
     return st
+
+
+def _repo_log_mentions_sandbox():
+    """仓库 logs/server.log 里有没有"本次沙箱"的启动痕迹（真正的 TOOL_DIR 错位证据）。
+
+    多 agent 并行时，别的同事跑 in-process 自测也会写仓库 Program/logs，check-source
+    会把这些算成"仓库被写"——那不是沙箱的锅。这里做**归因**：只有当仓库日志里出现
+    本沙箱的 work 根 / 端口时，才判定沙箱确实写穿了仓库。
+    """
+    log = PROGRAM / "logs" / "server.log"
+    if not log.is_file():
+        return False
+    try:
+        txt = log.read_text(encoding="utf-8", errors="replace")[-40000:]
+    except Exception:
+        return False
+    for token in ("sandbox-golden", str(GOLDEN_PORT), str(GOLDEN_HEAD_PORT)):
+        if token and token in txt:
+            return True
+    return False
 
 
 def _check_work_root(st):
@@ -654,7 +689,7 @@ def _wait_stable(timeout=300, quiet=False):
 
 def _stop_autostart(quiet=False, clean=False):
     """命令结束前把"本次命令内自动拉起的实例"停掉，并清理 HEAD 临时目录。"""
-    global _AUTO_STARTED, _HEAD_TREE, _HEAD_COMMIT, _RUNTIME_BASE, SANDBOX
+    global _AUTO_STARTED, _HEAD_TREE, _HEAD_COMMIT, _HEAD_REF, _RUNTIME_BASE, SANDBOX
     if _AUTO_STARTED and _sandbox_tool is not None:
         _AUTO_STARTED = False
         try:
@@ -665,7 +700,7 @@ def _stop_autostart(quiet=False, clean=False):
         root = _HEAD_TREE.parent if _HEAD_TREE.name == "Program" else _HEAD_TREE
         shutil.rmtree(root, ignore_errors=True)
         _say("[golden] 已清理 HEAD 临时目录 %s" % root, quiet)
-        _HEAD_TREE, _HEAD_COMMIT, _RUNTIME_BASE = None, None, None
+        _HEAD_TREE, _HEAD_COMMIT, _HEAD_REF, _RUNTIME_BASE = None, None, None, None
         SANDBOX = GOLDEN_SANDBOX
         _sandbox_tool.configure(GOLDEN_SANDBOX, GOLDEN_PORT)
     if clean and GOLDEN_SANDBOX.exists():
@@ -1005,14 +1040,15 @@ def _case_filter(only):
 
 
 def collect_all(only=None, quiet=False, include_namespace=True,
-                include_forward=False, source="worktree"):
+                include_forward=False, source="worktree", ref=None):
     """采集全部（或子集）用例。
 
     返回 (归一化用例 dict, 各用例耗时 dict, 正向断言失败列表)。
     正向断言（include_forward）只对"当前实例"有意义，baseline 采集时关掉。
+    ref：source="head" 时要用的 git ref（默认 HEAD；基线建议钉重构前 commit）。
     """
     want = _case_filter(only)
-    status = _ensure_server(quiet=quiet, source=source)
+    status = _ensure_server(quiet=quiet, source=source, ref=ref)
     roots = _build_roots(status)
 
     out, timings, forward_fails = {}, {}, []
@@ -1069,31 +1105,49 @@ def collect_all(only=None, quiet=False, include_namespace=True,
 
 
 def collect_stable(only=None, quiet=False, include_namespace=True,
-                   include_forward=False, source="worktree"):
-    """连续采集两遍，必须零 diff（确定性证据），返回第二遍结果。
+                   include_forward=False, source="worktree", ref=None,
+                   max_rounds=6):
+    """反复采集，直到**连续两遍完全一致**，返回那一份结果 + 确定性证据。
 
+    为什么不是"固定跑两遍"：
+      * /api/tank /api/ammo 等页面接口会**渐进注入**自定义武器（zz_* blk + lang 条目），
+        有些缓存视图（/api/ammo-library 的 shells 数 487 → 488）要等注入 + 重建都完成
+        才变化，第一遍采到的可能是"还没注入完"的中间态 → 两遍必然不等。
+      * 所以这里循环：第 1 遍预热/固化，之后任意连续两遍字节级一致才收工；
+        最多 max_rounds 遍，超时就报"不稳定"并打印最后两遍的差异（绝不写基线）。
     另外在采集前后各取一次仓库源码 sha1：中途被别的 agent 改了就直接失败——
     代码在变的情况下采集出来的东西不能当"行为不变"的证据。
-    （--source-head 模式跑的是 HEAD 归档，工作树改动不影响结果，所以跳过该检查。）
+    （--source-head 模式跑的是 git ref 归档，工作树改动不影响结果，所以跳过该检查。）
     """
     check_repo = source != "head"
     h0 = _repo_source_hashes() if check_repo else None
-    _say("[collect] 第 1 遍（预热缓存/索引）…", quiet)
-    p1, t1, f1 = collect_all(only, quiet=quiet, include_namespace=include_namespace,
-                             include_forward=include_forward, source=source)
-    _say("[collect] 第 2 遍（确定性自检）…", quiet)
-    p2, t2, f2 = collect_all(only, quiet=quiet, include_namespace=include_namespace,
-                             include_forward=include_forward, source=source)
-    h1 = _repo_source_hashes() if check_repo else None
-    if check_repo and h0 != h1:
-        changed = [k for k in h0 if h0[k] != h1.get(k)]
-        raise CollectionError("采集期间仓库代码被改动（%s）——本次结果不可信，请重跑" % ", ".join(changed))
-    diffs = []
-    diff_values("cases", p1, p2, diffs, 50)
-    if diffs:
-        raise NondeterministicError(diffs)
-    _say("[determinism] 两遍逐字节零 diff（%d 个用例）" % len(p2), quiet)
-    return p2, {"pass1": t1, "pass2": t2}, f2
+    prev = None
+    timings = {}
+    last_diffs = []
+    for r in range(1, max_rounds + 1):
+        note = "（预热：固化内存副作用/缓存重建，不参与对比）" if r == 1 else ""
+        _say("[collect] 第 %d 遍%s…" % (r, note), quiet)
+        cur, t, fwd = collect_all(only, quiet=quiet, include_namespace=include_namespace,
+                                  include_forward=include_forward, source=source, ref=ref)
+        timings["pass%d" % r] = t
+        if prev is not None:
+            diffs = []
+            diff_values("cases", prev, cur, diffs, 50)
+            if not diffs:
+                h1 = _repo_source_hashes() if check_repo else None
+                if check_repo and h0 != h1:
+                    changed = [k for k in h0 if h0[k] != h1.get(k)]
+                    raise CollectionError("采集期间仓库代码被改动（%s）——本次结果不可信，请重跑"
+                                          % ", ".join(changed))
+                _say("[determinism] 第 %d/%d 遍与上一遍逐字节零 diff（%d 个用例）"
+                     % (r, r - 1, len(cur)), quiet)
+                return cur, timings, fwd
+            last_diffs = diffs
+            if r == max_rounds:
+                raise NondeterministicError(diffs)
+            _say("[collect] 与上一遍有 %d 处不同（状态还没饱和），继续…" % len(diffs), quiet)
+        prev = cur
+    raise NondeterministicError(last_diffs)
 
 
 def _sandbox_meta():
@@ -1228,24 +1282,24 @@ def _write_meta(extra):
     _write_json(LAST_META, doc, compact=False)
 
 
-def _head_source_fingerprint(head_commit):
+def _head_source_fingerprint(head_commit, ref="HEAD"):
     files = {}
     for n in ("server.py", "wtlib.py", "devices.py", "meshsrv.py", "avionics.py",
               "collision_decode.py", "integrity.py", "gameloc.py", "web/index.html"):
-        rc, blob, _ = _git(["show", "HEAD:Program/" + n])
+        rc, blob, _ = _git(["show", "%s:Program/%s" % (ref, n)])
         files[n] = hashlib.sha1(blob).hexdigest() if rc == 0 else None
     local_state = {}
     for n in LOCAL_STATE_FILES:
         p = PROGRAM / n
         local_state[n] = _sha1_file(p) if p.is_file() else None
-    return {"mode": "head", "headCommit": head_commit, "files": files,
+    return {"mode": "head", "headRef": ref, "headCommit": head_commit, "files": files,
             "localState": local_state,
             "python": sys.version.split()[0], "platform": sys.platform}
 
 
-def _build_baseline_doc(cases, timings, source_mode="worktree", head_commit=None):
+def _build_baseline_doc(cases, timings, source_mode="worktree", head_commit=None, head_ref="HEAD"):
     if source_mode == "head":
-        fp = _head_source_fingerprint(head_commit)
+        fp = _head_source_fingerprint(head_commit, ref=head_ref)
         base = "http://127.0.0.1:%d" % GOLDEN_HEAD_PORT
     else:
         fp = _source_fingerprint()
@@ -1269,7 +1323,7 @@ def _build_baseline_doc(cases, timings, source_mode="worktree", head_commit=None
         "forwardCases": FORWARD_CASES_NOTE,
         "caseCount": len(cases),
         "caseSha256": {name: _sha256(val) for name, val in cases.items()},
-        "timings": timings.get("pass2") or {},
+        "timings": timings.get("pass2") or (list(timings.values())[-1] if timings else {}),
         "cases": cases,
     }
 
@@ -1287,11 +1341,19 @@ def cmd_baseline(args):
         BASELINE.replace(bak)
         _say("[baseline] 已按批准备份旧基线 → %s" % bak)
 
-    source_mode = "head" if getattr(args, "source_head", False) else "worktree"
+    sh = getattr(args, "source_head", None)
+    if sh == "":
+        _say("[baseline] 拒绝采集：--source-head 必须显式给 ref/commit。")
+        _say("           基线是「行为不变」的参照系，不能随 HEAD 漂移——请钉重构前最后一个提交：")
+        _say("             python tools/golden.py baseline --source-head c201e6d --force")
+        return 3
+    source_mode = "head" if sh else "worktree"
+    head_ref = sh or "HEAD"
     head_commit = None
     try:
         cases, timings, _ = collect_stable(only=args.case, quiet=args.quiet,
-                                           include_forward=False, source=source_mode)
+                                           include_forward=False, source=source_mode,
+                                           ref=head_ref)
         head_commit = _HEAD_COMMIT
     except NondeterministicError as e:
         _say("[baseline] 失败：同一份代码连续两次采集不一致（%d 条），基线不写" % len(e.diffs))
@@ -1302,7 +1364,8 @@ def cmd_baseline(args):
         return 2
     finally:
         _stop_autostart(quiet=args.quiet, clean=getattr(args, "clean", False))
-    doc = _build_baseline_doc(cases, timings, source_mode=source_mode, head_commit=head_commit)
+    doc = _build_baseline_doc(cases, timings, source_mode=source_mode,
+                             head_commit=head_commit, head_ref=head_ref)
     _write_json(BASELINE, doc)
     _write_json(NAMESPACE_BASELINE, {
         "schema": "wtmodtool-golden-namespace/1",
@@ -1322,7 +1385,8 @@ def cmd_baseline(args):
     _say("[baseline] 已写入 %s（%.1f MB，%d 个用例）"
          % (BASELINE, BASELINE.stat().st_size / 1048576.0, doc["caseCount"]))
     if source_mode == "head":
-        _say("[baseline] 基线来源 = HEAD commit %s（git archive，与工作树无关）" % head_commit)
+        _say("[baseline] 基线来源 = %s → commit %s（git archive，与工作树无关）"
+             % (head_ref, head_commit))
     else:
         _say("[baseline] 基线来源 = 工作树（未用 --source-head）")
     for name, sha in sorted(doc["caseSha256"].items()):
@@ -1352,11 +1416,13 @@ def cmd_collect(args):
 
 
 def cmd_compare(args):
-    if not BASELINE.is_file():
-        _say("[compare] 基线不存在：%s" % BASELINE)
-        _say("          先跑 `python tools/golden.py baseline --source-head`（重构前采集，只做一次）。")
+    bp = Path(args.baseline) if args.baseline else BASELINE
+    if not bp.is_file():
+        _say("[compare] 基线不存在：%s" % bp)
+        _say("          先跑 `python tools/golden.py baseline --source-head c201e6d --force`"
+             "（基线必须钉重构前 commit c201e6d，只做一次）。")
         return 3
-    base_doc = _load_baseline(args.baseline or BASELINE)
+    base_doc = _load_baseline(bp)
     try:
         cases, timings, forward_fails = collect_stable(only=args.case, quiet=args.quiet,
                                                        include_forward=True)
@@ -1480,8 +1546,9 @@ def main(argv=None):
 
     p = sub.add_parser("baseline", help="采集基线（只做一次；已存在会拒绝覆盖）")
     p.add_argument("--case", default="", help="只采子集（逗号分隔）")
-    p.add_argument("--source-head", action="store_true",
-                   help="基线来源 = git archive HEAD（不读工作树，任何时刻可复现）")
+    p.add_argument("--source-head", nargs="?", const="", default=None, metavar="REF",
+                   help="基线来源 = git archive <REF>；**必须显式给 commit/ref**"
+                        "（如 --source-head c201e6d）。不给 ref 会报错，防止基线随 HEAD 漂移")
     p.add_argument("--force", action="store_true", help="仅 lead 批准时配合 WT_GOLDEN_OVERWRITE=1")
     p.add_argument("--clean", action="store_true", help="采集后删除专用沙箱目录（下次首采变慢）")
     p.add_argument("--quiet", action="store_true")
