@@ -6,6 +6,7 @@
 """
 from ..registry import register_kind
 from ..services import for_kind
+from .. import schema as _schema  # task-20：BLOCK 整块增删统一入口
 from ..core import (_set_float_checked, _set_int_checked, _set_str_checked)  # task-16：字段写入过 schema 校验
 from ..core import (
     Name, W,
@@ -110,7 +111,10 @@ def smoke_engine(store, ch):
         t[Name.of("modifications")] = [mods]
     has = W.first(mods, "tank_engine_smoke_screen_system") is not None
     if ch.get("enable") is True and not has:
-        mods[Name.of("tank_engine_smoke_screen_system")] = [W.copy.deepcopy(W.DictSection())]
+        # task-20：ESS 整块增删走 schema.apply_block（mods 已由上文保证存在；
+        # 键必须用 Name.of，块值仍是 [deepcopy(DictSection())]，与原实现逐字节一致）
+        _schema.apply_block(t, "engine_smoke_block", True, key_factory=Name.of,
+                            create=lambda: [W.copy.deepcopy(W.DictSection())])
         has = True
         # 首次启用：若顶层 smokeScreen* 缺失，补一套可用的默认值（对齐 t-72a 的 ESS）
         if W.gv(t, "smokeScreenRad") is None:
@@ -121,7 +125,7 @@ def smoke_engine(store, ch):
             _set_str_checked(t, "smokeScreenFxType", "tank_smokescreen")
             _set_str_checked(t, "smokeScreenFx", "smokescreen_no_therm_small")
     elif ch.get("enable") is False and has:
-        mods.pop(Name.of("tank_engine_smoke_screen_system"), None)
+        _schema.apply_block(t, "engine_smoke_block", False, key_factory=Name.of)
     wrote = []
     for f, key in (("rad", "smokeScreenRad"), ("effectTime", "smokeScreenEffectTime"),
                    ("activateTime", "smokeScreenActivateTime")):

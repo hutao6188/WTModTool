@@ -6,6 +6,7 @@
 """
 from ..registry import register_kind
 from ..services import for_kind
+from .. import schema as _schema  # task-20：BLOCK 整块增删统一入口
 from ..core import (_set_float_checked)  # task-16：字段写入过 schema 校验
 from ..core import (
     AV, DEV, Name, W, _ELEC_KEYS, _normalize_elec_entry, note,
@@ -114,11 +115,15 @@ def electronics(store, ch):
         else:
             node = W.copy.deepcopy(svc.catalog.elec_template)
         _normalize_elec_entry(node)
-        m[Name.of(key)] = [node]
+        # task-20：wpcost 改装条目整条增删走 schema.apply_block（键型 Name.of）
+        _schema.apply_block(wc, "wpcost_mod_entry", True, key_factory=Name.of,
+                            select={"unit": wkey, "mod": key},
+                            create=lambda: [node])
     else:
         if not exists:
             return {"wpcost": wkey, "key": key, "state": "already_off"}
-        del m[Name.of(key)]
+        _schema.apply_block(wc, "wpcost_mod_entry", False, key_factory=Name.of,
+                            select={"unit": wkey, "mod": key})
     svc.pkg.char.put(W.WPC, wc)
     # 关键（用户反馈「改装件列表里有、游戏里装不上/没效果」）：
     # wpcost 条目只负责让改装件**出现在列表**里；真正让激光测距/热成像生效的是
@@ -254,10 +259,11 @@ def sensors_restore(store, ch):
         cs = W.first(clean, "sensors")
         if cs is None:
             if W.first(t, "sensors") is not None:
-                t.pop(Name.of("sensors"), None)
+                _schema.apply_block(t, "sensors_drop", False, key_factory=Name.of)
                 changed.append("sensors=删除")
         else:
-            t[Name.of("sensors")] = [W.copy.deepcopy(cs)]
+            _schema.apply_block(t, "sensors_drop", True, key_factory=Name.of,
+                                replace=lambda: [W.copy.deepcopy(cs)])
             changed.append("sensors=恢复快照")
         for f in ("radarAnimVar", "radarDeployTime", "radarAntenaSpeed", "onRadarAs"):
             cv = W.first(clean, f)
@@ -270,7 +276,7 @@ def sensors_restore(store, ch):
                 changed.append(f + "=恢复")
     elif ch.get("drop"):
         if W.first(t, "sensors") is not None:
-            t.pop(Name.of("sensors"), None)
+            _schema.apply_block(t, "sensors_drop", False, key_factory=Name.of)
             changed.append("sensors=删除（无干净快照，按 drop 处理）")
     else:
         raise KeyError("没有该车的干净 sensors 快照（work/patches/base-aces 都没有）；可传 drop=true 直接删除顶层 sensors")

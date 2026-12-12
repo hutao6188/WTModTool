@@ -26,6 +26,7 @@ import copy
 from blk.types import Name, Int2, Int, Float, Bool
 
 import wtlib as W
+from app import schema as _schema  # task-20：BLOCK 整块增删统一入口（app.schema 纯数据/纯函数）
 
 # ------------------------------------------------------------------ 热成像分代（按分辨率 + 噪声）
 # 分辨率越高 = 代越高；noiseFactor 越低越清晰。数值全部来自实测 dump，不硬造 gen 字段。
@@ -286,16 +287,17 @@ def _rm_thermal(tree):
 
 def _inj_night_vision(tree, src, params):
     added = []
-    if W.first(tree, "nightVision") is None:
-        tree[Name.of("nightVision")] = [copy.deepcopy(src["block"])]
+    # task-20：整段 nightVision 注入走 schema.apply_block（键型 Name.of）
+    if _schema.apply_block(tree, "night_vision_block", True, key_factory=Name.of,
+                           create=lambda: [copy.deepcopy(src["block"])]):
         added.append("nightVision")
     _ensure_fire_control(tree, src, added)
     return {"added": added}
 
 
 def _rm_night_vision(tree):
-    if Name.of("nightVision") in tree:
-        del tree[Name.of("nightVision")]
+    # task-20：整段 nightVision 删除走 schema.apply_block
+    if _schema.apply_block(tree, "night_vision_block", False, key_factory=Name.of):
         return {"removed": ["nightVision"]}
     return {"removed": []}
 

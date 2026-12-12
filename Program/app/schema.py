@@ -247,12 +247,19 @@ class BLOCK:
 
     属性：id / path / cn / op / page / doc / container / link / effects
     （`container` 默认 unit；`effects` 表示该段会被改装件 effects 整段覆盖）
+
+    仅供 apply_block 消费、**不进 /api/schema 输出**的两个实现提示：
+      * `values`：`{占位段}` 的默认取值（例如 APS 的三个 DamageParts 部件组名）；
+      * `entry_key`：路径末段是"重名键条目"时的条目标识字段（例如 weapon_presets 的
+        `preset` 是 list，每条用 `name` 区分）。空字符串 = 普通"键 → 值"语义。
+        to_dict() 不含这两个字段，保证契约视图与接线前逐字节一致。
     """
 
-    __slots__ = ("id", "path", "cn", "op", "page", "doc", "container", "link", "effects")
+    __slots__ = ("id", "path", "cn", "op", "page", "doc", "container", "link", "effects",
+                 "values", "entry_key")
 
     def __init__(self, id, path, cn, op="del", page="", doc="",
-                 container="unit", link="", effects=False):
+                 container="unit", link="", effects=False, values=(), entry_key=""):
         object.__setattr__(self, "id", id)
         object.__setattr__(self, "path", path)
         object.__setattr__(self, "cn", cn)
@@ -262,6 +269,8 @@ class BLOCK:
         object.__setattr__(self, "container", container)
         object.__setattr__(self, "link", link)
         object.__setattr__(self, "effects", bool(effects))
+        object.__setattr__(self, "values", tuple(values or ()))
+        object.__setattr__(self, "entry_key", str(entry_key or ""))
 
     def __setattr__(self, k, v):
         raise AttributeError("BLOCK 是只读声明，不能修改（改 schema.py 里的 BLOCKS）")
@@ -620,12 +629,13 @@ BLOCKS = [
           doc="_kind_preset_group_new/_remove：三处同写 —— 载具 blk 的 weapon_presets 条目 + "
               "aces 新建 gamedata/flightModels/weaponPresets/<name>.blk + wpcost weapons/<name>。"
               "空块必须 deepcopy 真实节点，裸 {} 会被静默丢弃。",
-          container="unit", link="preset_group_new"),
+          container="unit", link="preset_group_new", entry_key="name"),
     BLOCK("damage_parts_aps_groups", "DamageParts/{group}",
           "APS 相关部件组（整组删）", "del", "devices",
           doc="_kind_aps(off) 会删 DamageParts 下的 aps_shields/aps_sensors/aps_launchers 三组；"
               "普通装甲部件组不适用（那些用 damage_part_* 字段改值）。",
-          container="unit", link="aps"),
+          container="unit", link="aps",
+          values=("aps_shields", "aps_sensors", "aps_launchers")),
 ]
 
 
@@ -1270,63 +1280,184 @@ def field_id_for_name(name):
 
 # ================================================================ BLOCK 统一入口（op=del/toggle）
 def _blk_get(node, name):
-    """在 blk 节点（dict，键可能是 Name 对象或 str）里取子节点。"""
+    """在 blk 节点（dict，键是 Name 或 str）里取子节点的**第一个值**（同 W.first：值统一是 list）。"""
     if not isinstance(node, dict):
         return None
     for k, v in node.items():
-        kn = getattr(k, "name", k)
-        if kn == name:
+        if getattr(k, "name", k) == name:
+            if isinstance(v, (list, tuple)):
+                return v[0] if v else None
+            return v
+    return None
+
+
+def _blk_raw(node, name):
+    """取子节点的原始值（不拆 list；重名键 list 条目增删用）。"""
+    if not isinstance(node, dict):
+        return None
+    for k, v in node.items():
+        if getattr(k, "name", k) == name:
             return v
     return None
 
 
 def _blk_has(node, name):
-    if not isinstance(node, dict):
-        return False
-    return any(getattr(k, "name", k) == name for k in node)
+    """是否已有该子节点（同 W.first(...) is not None：空 list 视作没有）。"""
+    return _blk_get(node, name) is not None
 
 
-def apply_block(tree, block_id, enable=True):
-    """按 BLOCKS 声明对整块做 del / toggle；返回 True=有变化。
+def _blk_drop(node, name):
+    """按名字删掉全部同名键（Name 对象键与 str 键都认，两者 str 相等）；返回是否删了。"""
+    hit = False
+    for k in list(node):
+        if getattr(k, "name", k) == name:
+            del node[k]
+            hit = True
+    return hit
 
-    * op="del"：enable=False 时删除该整段；enable=True 时无操作（恢复靠快照/备份，语义同原 kind）；
-    * op="toggle"：enable=True 时写入空块（若不存在），enable=False 时删除；
-    * 纯函数：只操作传入的 dict 树，不 import server/wtlib；找不到 block 或容器时返回 False。
+
+def _blk_value(node, name):
+    """取 node 下某键的第一个值并拆掉 blk 标量壳（Str → str，None 保持 None）。"""
+    v = _blk_get(node, name)
+    if isinstance(v, (list, tuple)):
+        v = v[0] if v else None
+    return getattr(v, "value", v)
+
+
+def _block_value_pool(spec, name, select):
+    """占位段的候选取值：调用方 select 优先，否则用 BLOCK.values（多组声明）。"""
+    v = select[name] if select and name in select else (getattr(spec, "values", ()) or ())
+    if isinstance(v, (list, tuple, set)):
+        return [str(x) for x in v if x not in (None, "")]
+    if v in (None, ""):
+        return []
+    return [str(v)]
+
+
+def _block_plans(spec, select):
+    """把 BLOCK.path 展开成若干条写入计划。
+
+    每条计划：{"keys": [逐段真实键名], "entry": (重名键名, 条目匹配值) 或 None}
+    * 普通占位段（`{group}` / `{unit}` / `{mod}`）按 select / spec.values 展开成多个值；
+    * **entry 模式**（BLOCK.entry_key 非空，且末段是纯占位段）：末段占位名就是"重名键名"
+      （如 weapon_presets 下的 `preset`），占位取值是要匹配的条目标识（如 name）；
+      此时 keys 只含它前面的真实段落。
     """
-    spec = block(block_id)
-    if spec is None:
-        return False
-    segs = [s for s in str(spec.path).split("/") if s]
+    segs = path_segments(spec.path)
     if not segs:
-        return False
+        return []
+    plans = [{"keys": [], "entry": None}]
+    for i, s in enumerate(segs):
+        last = (i == len(segs) - 1)
+        if s["placeholder"]:
+            ph = s["placeholder"]
+            vals = _block_value_pool(spec, ph, select)
+            if not vals:
+                return []
+            if last and getattr(spec, "entry_key", ""):
+                plans = [{"keys": p["keys"], "entry": (ph, v)}
+                         for p in plans for v in vals]
+            else:
+                plans = [{"keys": p["keys"] + [v], "entry": p["entry"]}
+                         for p in plans for v in vals]
+        else:
+            plans = [{"keys": p["keys"] + [s["name"]], "entry": p["entry"]}
+                     for p in plans]
+    return plans
+
+
+def _block_walk(tree, keys, keyf, create_missing, missing_factory):
+    """按 keys 逐层下钻；中间节点缺失/不是 dict 时按 create_missing 决定是否补建。"""
     node = tree
-    for seg in segs[:-1]:
-        node = _blk_get(node, seg)
-        if node is None:
-            if spec.op == "toggle" and enable:
-                break
+    for name in keys:
+        child = _blk_get(node, name)
+        if not isinstance(child, dict):
+            if not create_missing:
+                return None
+            node[keyf(name)] = missing_factory(name) if missing_factory is not None else {}
+            child = _blk_get(node, name)
+            if not isinstance(child, dict):
+                return None
+        node = child
+    return node
+
+
+def _apply_block_one(tree, spec, plan, enable, create, replace, keyf,
+                     create_missing, missing_factory):
+    keys = plan["keys"]
+    if plan["entry"] is not None:
+        # 重名键条目模式：weapon_presets/preset 是一个 list，每条用 entry_key 区分。
+        list_key, entry_name = plan["entry"]
+        node = _block_walk(tree, keys, keyf, create_missing, missing_factory)
+        if not isinstance(node, dict):
             return False
-    last = segs[-1]
+        if enable:
+            item = create() if create is not None else {}
+            cur = _blk_raw(node, list_key)
+            if isinstance(cur, list):
+                cur.append(item)          # 原实现：list.append，不重建键
+            else:
+                node[keyf(list_key)] = [item]
+            return True
+        cur = _blk_raw(node, list_key)
+        if cur is None:
+            return False
+        items = list(cur) if isinstance(cur, (list, tuple)) else [cur]
+        kept = [x for x in items
+                if str(_blk_value(x, spec.entry_key)) != str(entry_name)]
+        if len(kept) == len(items):
+            return False
+        node[keyf(list_key)] = kept       # 原实现：即使删空也写成空 list
+        return True
+    node = _block_walk(tree, keys[:-1], keyf, create_missing, missing_factory)
     if not isinstance(node, dict):
         return False
+    last = keys[-1]
     if spec.op == "del":
         if enable:
-            return False
-        if _blk_has(node, last):
-            for k in list(node):
-                if getattr(k, "name", k) == last:
-                    del node[k]
+            if replace is None:
+                return False
+            node[keyf(last)] = replace()  # 恢复快照/整组写回
             return True
-        return False
+        return _blk_drop(node, last)
     # toggle
     if enable:
         if _blk_has(node, last):
             return False
-        node[last] = {}
+        node[keyf(last)] = create() if create is not None else {}
         return True
-    if _blk_has(node, last):
-        for k in list(node):
-            if getattr(k, "name", k) == last:
-                del node[k]
-        return True
-    return False
+    return _blk_drop(node, last)
+
+
+def apply_block(tree, block_id, enable=True, create=None, replace=None,
+                key_factory=None, select=None, create_missing=False,
+                missing_factory=None):
+    """按 BLOCKS 声明对整块做 del / toggle；返回 True=有变化。
+
+    * op="del"：enable=False 删除该整段；enable=True 时若给了 `replace` 则写回
+      `replace()`（恢复快照 / 整组写回），否则无操作（语义同原 kind）；
+    * op="toggle"：enable=True 时写入 `create()`（默认空 dict），enable=False 时删除；
+    * `key_factory`：写新键时用哪种键（blk 树必须传 `Name.of`，否则键型写坏；默认 str）；
+    * `select`：占位段取值字典（`{unit}` / `{mod}` / `{group}` / `{preset}`）；值为 list
+      时按多个值展开（多组声明）；缺省则用 BLOCK.values；
+    * `create_missing`：路径中间节点缺失/不是 dict 时补建（`missing_factory(段名)` 给值，
+      默认 `{}`；blk 树应传 `lambda name: [W.DictSection()]`）；
+    * `entry_key` 由 BLOCK 声明驱动：末段是纯占位段且 BLOCK.entry_key 非空时，按
+      "重名键 list 的条目"处理（增 = append，删 = 按 entry_key 过滤后写回）。
+
+    纯函数：只操作传入的 dict 树，不 import server/wtlib；找不到 block/容器时返回 False。
+    不抛异常，返回值只表示"树有没有被改"。
+    """
+    spec = block(block_id)
+    if spec is None:
+        return False
+    plans = _block_plans(spec, select)
+    if not plans:
+        return False
+    keyf = key_factory or (lambda name: name)
+    changed = False
+    for plan in plans:
+        if _apply_block_one(tree, spec, plan, enable, create, replace, keyf,
+                            create_missing, missing_factory):
+            changed = True
+    return changed

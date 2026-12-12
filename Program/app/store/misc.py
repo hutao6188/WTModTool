@@ -8,6 +8,8 @@ from .readers.tank import TankReaderMixin
 from .readers.air import AirReaderMixin
 from .workdir import WorkdirMixin
 
+from .. import schema as _schema  # task-20：BLOCK 整块增删统一入口
+
 from ..core import (
     AIR_DOCS, AV, Bool, CROSS_MANIFEST, DEV, ELECTRONICS, ELECTRONICS_NOTE, FIELD_DOCS,
     HIDDEN_BAD_PRE, HIDDEN_BAD_SUB, HIDDEN_PROP_KW, LO_DENSITY_STANDARD, LO_D_MAX_MM,
@@ -514,7 +516,9 @@ class MiscMixin(TankReaderMixin, AirReaderMixin, WorkdirMixin):
         if not isinstance(d.get("aps"), dict):
             raise KeyError(f"母体 {donor_id} 没有可用的 ActiveProtectionSystem 源块：{d.get('error') or '未知'}")
         wrote = []
-        tree[Name.of("ActiveProtectionSystem")] = [W.copy.deepcopy(d["aps"])]
+        # task-20：APS 整块 + DamageParts 的 APS 三组都用 schema.apply_block 写回（键型 Name.of）
+        _schema.apply_block(tree, "active_protection_system", True, key_factory=Name.of,
+                            create=lambda: [W.copy.deepcopy(d["aps"])])
         wrote.append("ActiveProtectionSystem")
         dmg = W.first(tree, "DamageParts")
         if isinstance(dmg, dict):
@@ -522,7 +526,9 @@ class MiscMixin(TankReaderMixin, AirReaderMixin, WorkdirMixin):
                              ("aps_sensors", d.get("apsSensors")),
                              ("aps_launchers", d.get("apsLaunchers"))):
                 if isinstance(src, dict):
-                    dmg[Name.of(key)] = [W.copy.deepcopy(src)]
+                    _schema.apply_block(tree, "damage_parts_aps_groups", True,
+                                        key_factory=Name.of, select={"group": key},
+                                        replace=lambda: [W.copy.deepcopy(src)])
                     wrote.append(f"DamageParts/{key}")
         return wrote
 

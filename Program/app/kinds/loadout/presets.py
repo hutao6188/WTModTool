@@ -3,6 +3,7 @@
 
 from ...registry import register_kind
 from ...services import for_kind
+from ... import schema as _schema  # task-20：BLOCK 整块增删统一入口
 from ...core import (_set_int_checked, _set_str_checked)  # task-16：字段写入过 schema 校验
 from ...core import (
     Int, Name, PRESET_IMAGE, W, _PRESET_STRIP, _ammo_key_from_blk, _preset_ammo_masks,
@@ -86,11 +87,9 @@ def preset_group_new(store, ch):
     pnode.pop(Name.of("reqModification"), None)      # 新编组不该继承解锁条件
     _set_str_checked(pnode, "name", name)
     _set_str_checked(pnode, "blk", preset_rel)
-    lst = wps.get(Name.of("preset"))
-    if isinstance(lst, list):
-        lst.append(pnode)                            # 重复键在 blk 里就是 list，保持 list
-    else:
-        wps[Name.of("preset")] = [pnode]
+    # task-20：weapon_presets 的 preset 条目（重名键 list）增删走 schema.apply_block
+    _schema.apply_block(utree, "weapon_presets_entry", True, key_factory=Name.of,
+                        select={"preset": name}, create=lambda: pnode)
     if svc.pkg.aces.find(preset_rel):
         svc.pkg.aces.put(preset_rel, empty_tree)        # 同名文件已存在（删了编组又重建）→ 复用成空
     else:
@@ -133,10 +132,9 @@ def preset_group_remove(store, ch):
     removed_entry = False
     try:
         urel, utree, wps = svc.preset.air_ctx(unit)
-        ents = _preset_entries(utree)
-        kept = [p for p in ents if str(W.gvt(p, "name") or "") != name]
-        if len(kept) != len(ents):
-            wps[Name.of("preset")] = kept            # 空列表就写成空 list（原厂必有 ≥1 条）
+        # task-20：删除走 schema.apply_block（按 name 过滤；删空也写回空 list，同原实现）
+        if _schema.apply_block(utree, "weapon_presets_entry", False, key_factory=Name.of,
+                               select={"preset": name}):
             svc.pkg.aces.put(urel, utree)
             removed_entry = True
     except KeyError:

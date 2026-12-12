@@ -6,6 +6,7 @@
 """
 from ..registry import register_kind
 from ..services import for_kind
+from .. import schema as _schema  # task-20：BLOCK 整块增删统一入口
 from ..core import (_set_float_checked, _set_int_checked, _set_str_checked, _set_bool_checked)  # task-16：字段写入过 schema 校验
 from ..core import (
     Name, W,
@@ -385,16 +386,10 @@ def aps(store, ch):
             raise KeyError("没有可写的 APS 字段")
         svc.pkg.aces.put(rel, t)
         return {"blk": rel, "wrote": wrote}
-    removed = False
-    if Name.of("ActiveProtectionSystem") in t:
-        del t[Name.of("ActiveProtectionSystem")]
+    # task-20：APS 整块 + DamageParts 的 APS 三组删除都走 schema.apply_block（键型 Name.of）
+    removed = _schema.apply_block(t, "active_protection_system", False, key_factory=Name.of)
+    if _schema.apply_block(t, "damage_parts_aps_groups", False, key_factory=Name.of):
         removed = True
-    dmg = W.first(t, "DamageParts")
-    if isinstance(dmg, dict):
-        for k in ("aps_shields", "aps_sensors", "aps_launchers"):
-            if Name.of(k) in dmg:
-                del dmg[Name.of(k)]
-                removed = True
     if removed:
         svc.pkg.aces.put(rel, t)
     return {"blk": rel, "state": "off"}

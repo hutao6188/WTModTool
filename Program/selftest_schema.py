@@ -587,6 +587,143 @@ def check_caps(sc, kinds):
         ok("5b-caps", "type 能力（vec2/blk）与 op 能力（del/toggle）+ BLOCKS 都已落地且被使用")
 
 
+# ---------------------------------------------------------------- 检查 5c：apply_block（BLOCK 统一入口）
+
+class _FakeName(str):
+    """模拟 blk 的 Name（str 子类）；apply_block 只依赖 str 相等语义。"""
+
+
+def _N(s):
+    return _FakeName(s)
+
+
+def check_apply_block(sc):
+    """apply_block 扩展选项的纯函数断言（不 import server/wtlib，不需要游戏文件）。
+
+    覆盖：del / del+replace（恢复快照）/ toggle+create_missing / 多组（BLOCK.values）/
+    select 占位模板 / entry 模式（重名键 list 按 entry_key 匹配）/ 边界返回 False。
+    """
+    if not hasattr(sc, "apply_block"):
+        fail("5c-apply", "schema 没有 apply_block（BLOCK 统一入口缺失）")
+        return
+    bad = 0
+
+    def t(cond, msg):
+        nonlocal bad
+        if not cond:
+            fail("5c-apply", msg)
+            bad += 1
+
+    try:
+        # 1) del 删除 + 幂等
+        tree = {_N("sensors"): [{_N("x"): ["1"]}], _N("keep"): ["v"]}
+        t(sc.apply_block(tree, "sensors_drop", False, key_factory=_N) is True, "del 删除未返回 True")
+        t("sensors" not in [str(k) for k in tree] and list(tree) == [_N("keep")], "del 删错/多删键")
+        t(sc.apply_block(tree, "sensors_drop", False, key_factory=_N) is False, "del 重复删未返回 False")
+        # 2) del + replace（恢复快照；键型必须走 key_factory）
+        tree = {}
+        t(sc.apply_block(tree, "sensors_drop", True, key_factory=_N,
+                         replace=lambda: [{"cs": 1}]) is True, "del+replace 未写回")
+        t(list(tree.keys()) == [_N("sensors")] and isinstance(list(tree)[0], _FakeName),
+          "del+replace 键型不对（应为 Name 型，不是裸 str）")
+        # 3) toggle 增删 + create_missing 补建中间节点
+        tree = {}
+        t(sc.apply_block(tree, "engine_smoke_block", True, key_factory=_N, create_missing=True,
+                         missing_factory=lambda name: [{}], create=lambda: [{}]) is True,
+          "toggle on + create_missing 未建块")
+        t(list(tree) == [_N("modifications")]
+          and _N("tank_engine_smoke_screen_system") in tree[_N("modifications")][0],
+          "toggle 建的中间节点/块位置不对")
+        t(sc.apply_block(tree, "engine_smoke_block", True, key_factory=_N) is False,
+          "toggle 重复 on 未返回 False")
+        t(sc.apply_block(tree, "engine_smoke_block", False, key_factory=_N) is True, "toggle off 未删块")
+        # 4) 多组（BLOCK.values 驱动：damage_parts_aps_groups 三组）
+        dmg = {_N("aps_shields"): [{}], _N("aps_sensors"): [{}],
+               _N("aps_launchers"): [{}], _N("hull"): [{}]}
+        tree = {_N("DamageParts"): [dmg]}
+        t(sc.apply_block(tree, "damage_parts_aps_groups", False, key_factory=_N) is True,
+          "多组删除未返回 True")
+        t([str(k) for k in dmg] == ["hull"], "多组删除误删普通部件组")
+        # 5) select 占位模板（wpcost {unit}/modifications/{mod}）
+        tree = {_N("germ_x"): {_N("modifications"): {_N("a"): ["1"]}}}
+        t(sc.apply_block(tree, "wpcost_mod_entry", True, key_factory=_N,
+                         select={"unit": "germ_x", "mod": "laser"}, create=lambda: [{}]) is True,
+          "select 模板 on 未写条目")
+        t(sc.apply_block(tree, "wpcost_mod_entry", False, key_factory=_N,
+                         select={"unit": "germ_x", "mod": "laser"}) is True,
+          "select 模板 off 未删条目")
+        t(sc.apply_block(tree, "wpcost_mod_entry", True, key_factory=_N,
+                         select={"unit": "germ_x"}, create=lambda: [{}]) is False,
+          "缺占位取值未返回 False")
+        # 6) entry 模式（weapon_presets 的 preset list，按 entry_key=name 匹配）
+        wps = {_N("preset"): [{_N("name"): ["a"]}, {_N("name"): ["b"]}]}
+        tree = {_N("weapon_presets"): wps}
+        t(sc.apply_block(tree, "weapon_presets_entry", True, key_factory=_N,
+                         select={"preset": "c"}, create=lambda: {_N("name"): ["c"]}) is True,
+          "entry 模式 append 未生效")
+        t([str(p[_N("name")][0]) for p in wps[_N("preset")]] == ["a", "b", "c"],
+          "entry append 未保序")
+        t(sc.apply_block(tree, "weapon_presets_entry", False, key_factory=_N,
+                         select={"preset": "a"}) is True, "entry 模式删除未生效")
+        t([str(p[_N("name")][0]) for p in wps[_N("preset")]] == ["b", "c"],
+          "entry 删除误删其它条目")
+        t(_N("preset") in wps, "entry 删除把 preset 键删掉了（应保留 list）")
+        # 7) 边界
+        t(sc.apply_block({}, "no_such_block", False) is False, "未知 block_id 未返回 False")
+        t(sc.apply_block({_N("weapon_presets"): {_N("preset"): []}},
+                         "weapon_presets_entry", False, key_factory=_N) is False,
+          "entry 缺 select 未返回 False")
+    except Exception as e:
+        fail("5c-apply", "apply_block 断言抛异常：%r" % (e,))
+        return
+    if not bad:
+        ok("5c-apply", "apply_block 扩展选项断言全过（del/replace/toggle/create_missing/多组/select/entry）")
+
+
+def check_apply_block_coverage(sc):
+    """静态统计 apply_block 覆盖的 BLOCK 数：AST 扫 app/** 与 devices.py 的第 2 个实参。
+
+    返回 {known, covered, missing}；未覆盖的 BLOCK 只 WARN（接线是逐步的），
+    调用未声明的 block_id 直接 FAIL（拼错会静默无效，必须拦）。
+    """
+    ids = set()
+    files = sorted(APP_DIR.rglob("*.py")) if APP_DIR.is_dir() else []
+    dv = PROG / "devices.py"
+    if dv.is_file():
+        files.append(dv)
+    for py in files:
+        try:
+            tree = ast.parse(py.read_text(encoding="utf-8", errors="replace"))
+        except Exception:
+            continue
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            fn = node.func
+            name = getattr(fn, "attr", None) or getattr(fn, "id", None)
+            if name != "apply_block":
+                continue
+            if len(node.args) >= 2 and isinstance(node.args[1], ast.Constant) \
+                    and isinstance(node.args[1].value, str):
+                ids.add(node.args[1].value)
+    known = {b.id for b in getattr(sc, "BLOCKS", [])}
+    covered = sorted(ids & known)
+    unknown = sorted(ids - known)
+    miss = sorted(known - ids)
+    info("5c-cover", "apply_block 覆盖 BLOCK %d/%d：%s"
+         % (len(covered), len(known), ",".join(covered) or "-"))
+    if unknown:
+        fail("5c-cover", "apply_block 调用了未声明的 block_id：%s" % unknown)
+    if miss:
+        warn("5c-cover", "未走 apply_block 的 BLOCK %d 个：%s" % (len(miss), ",".join(miss)))
+    if covered:
+        ok("5c-cover", "apply_block 统一入口已覆盖 %d 条 BLOCK（%s）"
+           % (len(covered), ",".join(covered)))
+    else:
+        fail("5c-cover", "没有任何 BLOCK 走 apply_block（统一入口空转）")
+    return {"known": sorted(known), "covered": covered, "missing": miss}
+
+
 # ---------------------------------------------------------------- 检查 6：对外视图
 
 def check_api_view(sc):
@@ -866,6 +1003,8 @@ def main():
     check_pages_links(sc, kinds)
     check_effects(sc)
     check_caps(sc, kinds)
+    check_apply_block(sc)
+    ab_cov = check_apply_block_coverage(sc)
     check_api_view(sc)
     facts = scrape_code_facts()
     cov = check_coverage(sc, facts, kinds)
@@ -909,6 +1048,9 @@ def main():
              len(getattr(sc, "BLOCKS", [])),
              ", ".join("%s=%d" % (o, sum(1 for b in sc.BLOCKS if b.op == o))
                        for o in sc.OPS if any(b.op == o for b in sc.BLOCKS)) or "无"))
+    print("apply_block：覆盖 BLOCK %d/%d（%s）"
+          % (len(ab_cov["covered"]), len(ab_cov["known"]),
+             ", ".join(ab_cov["covered"]) or "-"))
     print("覆盖率：字段路径字面量 %d/%d（%.1f%%）；叶子名 %d/%d；kind %d/%d"
           % (cov["paths"]["hit"], cov["paths"]["code"],
              (100.0 * cov["paths"]["hit"] / cov["paths"]["code"]) if cov["paths"]["code"] else 0.0,
