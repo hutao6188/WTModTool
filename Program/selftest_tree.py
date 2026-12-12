@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """前端渲染自检：把 index.html 的 <script> 抽出来，在 Node 里用真数据跑 techTreeHtml()，
 检查是否抛异常、格子/段落/连线/组角标数量是否与 layout 一致。"""
-import io, json, os, re, subprocess, urllib.request
+import io, json, os, re, subprocess, sys, urllib.request
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 HTML = os.path.join(ROOT, "web", "index.html")
@@ -17,8 +17,79 @@ with io.open(os.path.join(ROOT, "_t_layout.json"), "w", encoding="utf-8") as f:
 
 # 2. 抽 script
 html = io.open(HTML, encoding="utf-8").read()
+
+
+def external_js_text(html_text):
+    """B3 之后脚本外置到 web/js/**：按 index.html 里 <script src="/js/..."> 的顺序
+    再按路径排序，把它们拼进"前端源码文本"，否则这只剩下壳里的 2 小段内联脚本，
+    下面的 techTreeHtml/layoutFor 都找不到（node 直接 ReferenceError）。"""
+    web = os.path.join(ROOT, "web")
+    js_dir = os.path.join(web, "js")
+    ordered, seen = [], set()
+
+    def _key(path):
+        # 用规范化绝对路径去重：index.html 里的 "js/legacy/x.js" 和 os.walk 出来的
+        # "js\\legacy\\x.js" 字符串不同，不归一化会把同一个文件拼两遍（重复声明 const）。
+        return os.path.normcase(os.path.abspath(path))
+
+    if os.path.isdir(js_dir):
+        for m in re.finditer(r'<script[^>]*\bsrc\s*=\s*["\']([^"\']+)["\']', html_text, re.I):
+            src = m.group(1).strip().split("?")[0].split("#")[0]
+            src = re.sub(r'^(?:\./|/)+', '', src)
+            if not src.startswith("js/"):
+                continue
+            p = os.path.join(web, src)
+            if os.path.isfile(p) and _key(p) not in seen:
+                seen.add(_key(p))
+                ordered.append(p)
+        for base, dirs, files in os.walk(js_dir):
+            for f in sorted(files):
+                if f.endswith(".js"):
+                    p = os.path.join(base, f)
+                    if _key(p) not in seen:
+                        seen.add(_key(p))
+                        ordered.append(p)
+    parts = []
+    skipped = []
+    for p in ordered:
+        code = io.open(p, encoding="utf-8").read()
+        # 只拼**经典脚本**：ESM 模块（顶层 import/export）不能直接塞进 node 脚本，
+        # 会 SyntaxError（而且会和经典脚本重复声明 $/esc 等）。它们的语法由
+        # selftest_js.py 单独用 .mjs 检查。
+        if re.search(r"^\s*(?:import|export)\s", code, re.M):
+            skipped.append(os.path.relpath(p, web).replace("\\", "/"))
+            continue
+        parts.append("\n/* ===== %s ===== */\n"
+                     % os.path.relpath(p, web).replace("\\", "/"))
+        parts.append(code)
+    if skipped:
+        print("（外置 ESM 模块跳过，由 selftest_js.py 单独检查：%s）" % ", ".join(skipped))
+    return "\n".join(parts)
+
+
+def find_node():
+    """找 node：WT_NODE / PATH / DSH 运行时 / Program Files。"""
+    cands = []
+    env = os.environ.get("WT_NODE") or os.environ.get("DSH_NODE")
+    if env:
+        cands.append(env)
+    from shutil import which
+    w = which("node") or which("node.exe")
+    if w:
+        cands.append(w)
+    home = os.path.expanduser("~")
+    import glob as _glob
+    cands += sorted(_glob.glob(os.path.join(home, ".dsh", "dsh-runtimes", "*",
+                                             "dependencies", "node", "bin", "node.exe")))
+    cands.append(r"C:\Program Files\nodejs\node.exe")
+    for c in cands:
+        if c and os.path.isfile(c):
+            return c
+    return None
+
+
 blocks = re.findall(r"<script(?![^>]*\bsrc=)(?![^>]*\btype=)[^>]*>(.*?)</script>", html, re.S)
-body = "\n".join(blocks)
+body = "\n".join(blocks) + "\n" + external_js_text(html)
 
 STUB = r"""
 // ---- DOM / 环境 stub（只为让脚本能在 Node 里求值） ----
@@ -47,6 +118,8 @@ globalThis.document={ querySelector:()=>__stub, querySelectorAll:()=>[], createE
   documentElement:{classList:{toggle(){},add(){},remove(){},contains(){return false}}},
   addEventListener(){}, removeEventListener(){}, };
 globalThis.window={ addEventListener(){}, matchMedia:()=>({matches:false}), innerWidth:1600, innerHeight:900 };
+// B3 外置后的经典脚本会在顶层调 addEventListener('DOMContentLoaded', …)（浏览器全局）
+globalThis.addEventListener=()=>{}; globalThis.removeEventListener=()=>{};
 globalThis.localStorage={ getItem:()=>null, setItem(){}, removeItem(){} };
 globalThis.matchMedia=()=>({matches:false});
 globalThis.fetch=async()=>({json:async()=>({})});
@@ -132,7 +205,10 @@ io.open(harness, "w", encoding="utf-8").write(
 with io.open(os.path.join(ROOT, "_t_layout_tree.json"), "w", encoding="utf-8") as f:
     json.dump(tree, f)
 
-node = r"C:\Users\hutao\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\node\bin\node.exe"
+node = find_node()
+if not node:
+    print("找不到 node：设 WT_NODE=<node.exe 路径> 后再跑")
+    sys.exit(1)
 r = subprocess.run([node, harness], capture_output=True, text=True, cwd=ROOT,
                    encoding="utf-8", errors="replace")
 print("=== node stdout ===")
@@ -140,5 +216,5 @@ print(r.stdout[-3000:])
 if r.returncode != 0:
     print("=== node stderr ===")
     print(r.stderr[-4000:])
-else:
-    print("exit 0")
+    sys.exit(1)
+print("exit 0")

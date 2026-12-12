@@ -6,15 +6,25 @@
     python selftest_js.py --quiet    # 只报结果
 
 做两件事：
-  1. **语法**：把 index.html 里的内联脚本和 web/vendor/viewer3d.js 抠出来，
-     逐个 `node --check`（等价于浏览器解析，语法错会在这里挂）。
-     注意 web/index.html 里有两段 <script>，第一段是 importmap（JSON，不是 JS），跳过。
+  1. **语法**：把前端源码逐段 `node --check`（等价于浏览器解析，语法错会在这里挂）：
+       * index.html 里的内联脚本（importmap 那段是 JSON，跳过）；
+       * web/js/** 下所有外置脚本（重构 B3 之后脚本主要在这里）。
   2. **纯函数**：用打桩的 three.js / OrbitControls 在 node 里真的 import
      viewer3d.js（不建渲染器、不开 WebGL），验证
        * qualityColor 的蓝→绿→红映射
        * 透明度常量（需求：默认 0.55~0.65、hover/选中 0.9、滑杆 0.2~1.0）
        * 筛选规则 visibleByRules（层 / 部位 / 搜索 / 只显示有装甲的 / 残骸 / 车体底图）
        * window.WT3D 暴露的方法齐不齐
+
+向后兼容（重构 B3 过渡期）：
+  * 以前所有前端逻辑都在 index.html 的内联脚本里，现在逐步外置到 web/js/**。
+    本脚本会把「index.html + web/js/** 全部脚本」拼成一份**前端源码文本**，
+    再用原来的 extract_function / extract_const / 结构断言逻辑扫这份文本，
+    所以壳化前后都能跑：web/js 不存在时自动退回只读 index.html。
+  * 拼接顺序：先按 index.html 里 `<script src="...">` 的出现顺序，其次按路径排序；
+    同一文件只算一次。
+  * 临时目录：优先 $env:WT_TMP，其次 Program/work/_selftest_tmp、系统 TEMP；
+    环境不允许写系统 temp 时也不会崩。
   找不到 node 时打印找过的路径并以 1 退出（不许"大概能过"）。
 """
 import json
@@ -195,6 +205,9 @@ const $$ = s => [];
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const num = v => (v === null || v === undefined || v === '') ? '' : v;
 function toast() {}
+/* i18n：真实页面由 /i18n/i18n.js 提供全局 I18N；冒烟里翻译键原样返回即可
+   （index.html 的渲染函数已经改成 I18N.t(...)，没有这个 stub 会 ReferenceError） */
+const I18N = { t: k => k, apply() {}, lang: 'zh' };
 let ARMOR_MATERIALS = [];
 const HP_FACTOR = 0.885;
 const hpShow = v => (v === null || v === undefined || v === '') ? '' : num(v * HP_FACTOR);
@@ -486,6 +499,104 @@ def script_blocks(html):
     return out
 
 
+def frontend_source_text():
+    """把「index.html + web/js/** 全部脚本」拼成一份**前端源码文本**。
+
+    壳化过渡期两套结构都支持：
+      * B3 之前：逻辑全在 index.html 的内联脚本里 → 外置列表为空，文本就是 html；
+      * B3 之后：index.html 只剩壳，函数/常量搬到 web/js/** → 拼在 html 后面一起扫。
+
+    拼接顺序：先按 index.html 里 `<script src="/js/...">` 的出现顺序，
+    其次按路径排序；同一文件只算一次。返回 (文本, 外置脚本路径列表)。
+    """
+    html = HTML.read_text(encoding='utf-8')
+    js_dir = WEB / 'js'
+    ordered, seen = [], set()
+
+    def _key(path):
+        # 规范化路径去重：'/js/x.js' 与 os.walk 出来的 'js\\x.js' 字符串不同，
+        # 不归一化会把同一个文件拼两遍（UI 冒烟会重复声明 const）。
+        try:
+            return str(path.resolve()).lower()
+        except Exception:
+            return str(path).lower()
+
+    if js_dir.is_dir():
+        for m in re.finditer(r'<script[^>]*\bsrc\s*=\s*["\']([^"\']+)["\']', html, re.I):
+            src = m.group(1).strip().split('?')[0].split('#')[0]
+            src = re.sub(r'^(?:\./|/)+', '', src)
+            if not src.startswith('js/'):
+                continue
+            p = WEB / src
+            if not p.is_file() or _key(p) in seen:
+                continue
+            seen.add(_key(p))
+            ordered.append(p)
+        rest = list(js_dir.rglob('*.js')) + list(js_dir.rglob('*.mjs'))
+        for p in sorted(rest, key=lambda x: str(x).lower()):
+            if not p.is_file() or _key(p) in seen:
+                continue
+            seen.add(_key(p))
+            ordered.append(p)
+    parts = [html]
+    for p in ordered:
+        parts.append('\n\n/* ===== %s ===== */\n' % p.relative_to(WEB).as_posix())
+        parts.append(p.read_text(encoding='utf-8'))
+    return '\n\n'.join(parts), ordered
+
+
+def _new_tmp_dir():
+    """找一个可写临时目录（运行环境可能不允许写系统 temp）。
+
+    顺序：$WT_TMP / $WT_TMP_ROOM → Program/_selftest_tmp → 系统 TEMP/TMP → tempfile 默认。
+    注意**不能直接用 tempfile.mkdtemp**：它用 os.mkdir(mode=0o700) 建目录，
+    在某些受限环境（如 DSH 的 workspace-write 沙箱，靠能力 SID 的 ACL 授权）里，
+    这种目录建出来自己都写不进去；这里改用默认权限建目录并做一次写探针。
+    """
+    import random
+    cands = []
+    for env in ('WT_TMP', 'WT_TMP_ROOM'):
+        v = os.environ.get(env)
+        if v:
+            cands.append(Path(v))
+    cands.append(ROOT / '_selftest_tmp')
+    for env in ('TEMP', 'TMP'):
+        v = os.environ.get(env)
+        if v:
+            cands.append(Path(v))
+    cands.append(Path(tempfile.gettempdir()))
+    tried = []
+    for c in cands:
+        try:
+            c.mkdir(parents=True, exist_ok=True)
+        except Exception:
+            continue
+        tried.append(str(c))
+        for _ in range(5):
+            d = c / ('wtjs-%d-%06d' % (os.getpid(), random.randrange(1000000)))
+            try:
+                os.makedirs(d)          # 默认权限；不用 mkdtemp（见 docstring）
+            except FileExistsError:
+                continue
+            except Exception:
+                break
+            try:
+                probe = d / '_probe'
+                probe.write_text('ok', encoding='utf-8')
+                probe.unlink()
+                return d
+            except Exception:
+                shutil.rmtree(d, ignore_errors=True)
+                break
+    raise RuntimeError('找不到可写临时目录（可用环境变量 WT_TMP 指定；试过：%s）'
+                       % ', '.join(tried) or '无')
+
+
+def js_is_module(code):
+    """粗略判断是 ESM（顶层 import/export）还是经典脚本，决定 node --check 的扩展名。"""
+    return bool(re.search(r'^\s*(?:import|export)\s', code, re.M))
+
+
 def main():
     quiet = '--quiet' in sys.argv
     node = find_node()
@@ -498,18 +609,26 @@ def main():
         return 1
     print('node 版本：%s' % subprocess.run([str(node), '--version'], capture_output=True,
                                           text=True, encoding='utf-8', errors='replace').stdout.strip())
-    html = HTML.read_text(encoding='utf-8')
+    html = HTML.read_text(encoding='utf-8')          # 内联脚本语法检查用
+    src_text, ext_files = frontend_source_text()     # 函数/常量/结构断言扫这份
     blocks = script_blocks(html)
-    print('index.html 内联脚本：%d 段（%s），vendor/viewer3d.js：1 个模块'
-          % (len(blocks), ', '.join('%d 字符' % len(c) for _, c in blocks)))
+    print('前端源码：index.html %d 字符 + 内联脚本 %d 段 + web/js 外置脚本 %d 个'
+          '（合计 %d 字符）；vendor/viewer3d.js：1 个模块'
+          % (len(html), len(blocks), len(ext_files), len(src_text)))
 
-    tmp = Path(tempfile.mkdtemp(prefix='wtjs-'))
+    tmp = _new_tmp_dir()
     bad = 0
     try:
-        # ---- 1) 语法检查
+        # ---- 1) 语法检查（内联脚本 + web/js/** 外置脚本 + vendor/viewer3d.js）
         targets = []
         for i, (attrs, code) in enumerate(blocks):
             f = tmp / ('inline%d.mjs' % i)
+            f.write_text(code, encoding='utf-8')
+            targets.append(f)
+        for i, p in enumerate(ext_files):
+            code = p.read_text(encoding='utf-8')
+            suffix = '.mjs' if js_is_module(code) else '.js'
+            f = tmp / ('ext%02d_%s%s' % (i, re.sub(r'[^A-Za-z0-9_.-]', '_', p.name), suffix))
             f.write_text(code, encoding='utf-8')
             targets.append(f)
         viewer = (WEB / 'vendor' / 'viewer3d.js').read_text(encoding='utf-8')
@@ -527,8 +646,8 @@ def main():
             if not ok:
                 print(r.stderr[-1200:])
         if bad == 0:
-            print('  synt ok：%d 段内联脚本 + vendor/viewer3d.js 全部通过 node --check'
-                  % len(blocks))
+            print('  synt ok：%d 段内联脚本 + %d 个外置脚本 + vendor/viewer3d.js 全部通过 node --check'
+                  % (len(blocks), len(ext_files)))
 
         # ---- 2) 纯函数（打桩 three.js，无 WebGL）
         (tmp / 'three-stub.mjs').write_text(THREE_STUB, encoding='utf-8')
@@ -570,14 +689,14 @@ def main():
         pieces = []
         for cname in ('LAYER_CN', 'BUCKET_CN', 'LAYER_LEGEND', 'V3OPT', 'ARMOR_TIPS'):
             try:
-                pieces.append(extract_const(html, cname))
+                pieces.append(extract_const(src_text, cname))
             except ValueError as e:
                 print('  FAIL 抠 const 失败：%s' % e)
                 bad += 1
         for fname in ('layerTag', 'v3Legend', 'v3Shell', 'v3Panel', 'bindV3PanelInputs',
                       'v3List', 'qColor', 'armorEff', 'matSelect'):
             try:
-                pieces.append(extract_function(html, fname))
+                pieces.append(extract_function(src_text, fname))
             except ValueError as e:
                 print('  FAIL 抠函数失败：%s' % e)
                 bad += 1
@@ -625,7 +744,7 @@ def main():
             ('渲染：EdgesGeometry 轮廓', 'new THREE.EdgesGeometry'),
             ('按钮 focus-visible', 'button:focus-visible'),
         ]
-        miss = [(n, s) for n, s in ui if s not in html and s not in viewer]
+        miss = [(n, s) for n, s in ui if s not in src_text and s not in viewer]
         for n, s in ui:
             if not quiet:
                 print('  %s %s' % ('OK  ' if (n, s) not in miss else 'FAIL', n))

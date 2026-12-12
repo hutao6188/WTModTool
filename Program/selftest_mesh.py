@@ -19,6 +19,7 @@
   7. 索引全部在顶点范围内、子块区间首尾相接铺满索引
 """
 import sys
+import gzip
 import json
 import urllib.request
 
@@ -52,7 +53,12 @@ def fetch(unit, port=PORT, xray=False):
     url = 'http://127.0.0.1:%d/api/mesh/%s%s' % (
         port, urllib.parse.quote(unit), '?xray=1' if xray else '')
     with urllib.request.urlopen(url, timeout=600) as f:
-        return json.loads(f.read().decode('utf-8'))
+        raw = f.read()
+        # /api/mesh 走 _send_gz：带 Content-Encoding: gzip 返回压缩体，客户端要自己解
+        # （urllib 不自动解压；不解就会 json 解码失败，报 "byte 0x8b"）
+        if (f.headers.get('Content-Encoding') or '').lower() == 'gzip':
+            raw = gzip.decompress(raw)
+        return json.loads(raw.decode('utf-8'))
 
 
 def direct(unit, xray=False):
