@@ -4010,5 +4010,9 @@
  "ui.text.10918": "레이더 교체는 이 기체의 sensor 참조만 변경합니다. gamedata/sensors/*.blk 는 공용이라 파라미터를 고치면 같은 레이더를 쓰는 모든 기체에 영향을 줍니다.",
  "ui.text.10919": "레이더 교체됨: 이 기체의 sensor 참조만 변경(레이더 파일 자체는 그대로)",
  "ui.text.10920": "APS 가 요격할 수 있는 표적 속도이며 요격탄 자체 속도가 아닙니다",
- "ui.text.10921": "채프/플레어 발사기의 'bullets'는 발사기 파일(gamedata/counterMeasures/*.blk, 같은型号 공용)에 있고, '탑재 할당량'은 기체 blk 의 WeaponSlots/WeaponPreset 에서 옵니다. 두 데이터는 별개라 하나를 고쳐도 다른 하나는 바뀌지 않습니다."
+ "ui.text.10921": "채프/플레어 발사기의 'bullets'는 발사기 파일(gamedata/counterMeasures/*.blk, 같은型号 공용)에 있고, '탑재 할당량'은 기체 blk 의 WeaponSlots/WeaponPreset 에서 옵니다. 두 데이터는 별개라 하나를 고쳐도 다른 하나는 바뀌지 않습니다.",
+ "ui.text.10922": "승무원 경험치 초과 수정",
+ "ui.text.10923": "승무원 연구 경험치/스킬 포인트 범위 초과를 수정합니다. 게임 백엔드는 승무원 연구 경험치를 0~10,000,000 정수로 제한하며, 세이브에 상한 도달 또는 실수/음수가 있으면 전투 정산이 'Earned crew research experience ...' 오류로 실패합니다. 클릭하면 정수화+clamp 후 세이브에 기록합니다(profile.sqlite3, revision+1).",
+ "ui.text.10924": "승무원 수치 {t1}건 수정됨(revision {t2}); 게임 재시작 후 적용",
+ "ui.text.10925": "승무원 수치가 모두 유효 범위라 수정할 것이 없습니다"
 }

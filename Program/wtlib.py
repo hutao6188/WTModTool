@@ -4653,6 +4653,70 @@ def aps_info(tree):
     return out
 
 
+# ------------------------------------------------------------------ 乘员经验/技能点越界修复
+# 游戏后端 backend/profile_progression.py 对乘员经验做严格校验：
+#   _integer(value, 'Earned crew research experience', maximum=10_000_000)
+# 只要存档里积到 10,000,000 以上（或写成浮点/负数），战斗结算就会直接抛
+#   "Earned crew research experience must be an integer between 0 and 10000000"
+# 这里把乘员状态里的数值统一「取整 + clamp」，供修复入口和写存档前兜底使用。
+CREW_XP_MAX = 10_000_000
+CREW_POINTS_MAX = 1_000_000_000_000
+CREW_FIELD_LIMITS = {
+    "earnedExperience": (0, CREW_XP_MAX),
+    "skillPoints": (0, CREW_POINTS_MAX),
+    "earnedSkillPoints": (0, CREW_POINTS_MAX),
+    "xpRemainder": (0, 999_999),
+}
+
+
+def _clamp_num(v, lo, hi):
+    try:
+        import math
+        f = float(v)
+        if math.isnan(f) or math.isinf(f):
+            return lo
+        n = int(f) if f >= 0 else int(math.ceil(f))
+    except Exception:
+        return lo
+    return max(lo, min(hi, n))
+
+
+def clamp_crew(profile):
+    """把 profile 里所有乘员数值取整并 clamp；返回改动清单（空 = 已正常）。
+
+    覆盖：crewSkills[*] 的 earnedExperience / skillPoints / earnedSkillPoints / xpRemainder，
+    以及 crewQualifications[*][*] 的 aceExperience。只改数值字段，不动 skills 结构。
+    """
+    changed = []
+    cs = profile.get("crewSkills")
+    if isinstance(cs, dict):
+        for key, st in cs.items():
+            if not isinstance(st, dict):
+                continue
+            for field, (lo, hi) in CREW_FIELD_LIMITS.items():
+                if field not in st:
+                    continue
+                old = st.get(field)
+                new = _clamp_num(old, lo, hi)
+                if new != old:
+                    st[field] = new
+                    changed.append({"key": str(key), "field": field, "before": old, "after": new})
+    cq = profile.get("crewQualifications")
+    if isinstance(cq, dict):
+        for ckey, units in cq.items():
+            if not isinstance(units, dict):
+                continue
+            for u, st in units.items():
+                if isinstance(st, dict) and "aceExperience" in st:
+                    old = st.get("aceExperience")
+                    new = _clamp_num(old, 0, CREW_POINTS_MAX)
+                    if new != old:
+                        st["aceExperience"] = new
+                        changed.append({"key": "%s/%s" % (ckey, u), "field": "aceExperience",
+                                        "before": old, "after": new})
+    return changed
+
+
 def set_aps(tree, fields):
     """原地改 ActiveProtectionSystem：顶层标量 + targetSpeed/verAngles/horAngles（p2）+
     modules 里每个 module 的标量。只改已有叶子，不新增块。返回写的字段名列表。"""

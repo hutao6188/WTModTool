@@ -4010,5 +4010,9 @@
  "ui.text.10918": "レーダー交換は本機の sensor 参照だけを変更します。gamedata/sensors/*.blk は全機共有で、パラメータの変更は同じレーダーを使う全車両に影響します。",
  "ui.text.10919": "レーダー交換完了：本機の sensor 参照のみ変更（レーダーファイル自体は未変更）",
  "ui.text.10920": "これは APS が迎撃できる目標の速度で、迎撃弾自身の速度ではありません",
- "ui.text.10921": "チャフ/フレア発射器の「bullets」は発射器ファイル（gamedata/counterMeasures/*.blk、同型番で全機共有）にあり、「搭載枠」は車体 blk の WeaponSlots/WeaponPreset 由来です。二つは別データで、片方を変えても他方は変わりません。"
+ "ui.text.10921": "チャフ/フレア発射器の「bullets」は発射器ファイル（gamedata/counterMeasures/*.blk、同型番で全機共有）にあり、「搭載枠」は車体 blk の WeaponSlots/WeaponPreset 由来です。二つは別データで、片方を変えても他方は変わりません。",
+ "ui.text.10922": "乗員経験値のオーバーフロー修復",
+ "ui.text.10923": "乗員の研究経験値/スキルポイントの範囲外を修正します。ゲーム側は乗員研究経験値を 0〜10,000,000 の整数に制限しており、上限到達や浮動小数/負値があると戦闘結果処理が「Earned crew research experience ...」で失敗します。クリックで整数化＋clamp してセーブに書き戻します（profile.sqlite3、revision+1）。",
+ "ui.text.10924": "乗員数値を {t1} 件修正しました（revision {t2}）。ゲーム再起動で反映されます",
+ "ui.text.10925": "乗員数値はすべて有効範囲内のため修復不要です"
 }

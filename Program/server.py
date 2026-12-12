@@ -9761,6 +9761,7 @@ class Store:
         "radar_field": "_kind_radar_field",
         "radar_simple": "_kind_radar_simple",
         "restore_vehicle": "_kind_restore_vehicle",
+        "crew_repair": "_kind_crew_repair",
     }
     # ---------------------------------------------------------------- 字段联动组（第二批）
     # 用途：/api/save 成功后把「本次动到哪些联动组」返回给前端（touched），
@@ -10952,6 +10953,12 @@ class Store:
                 if row:
                     revision, value = row
                     prof = json.loads(value)
+                    try:
+                        _crew_fixed = W.clamp_crew(prof)
+                        if _crew_fixed:
+                            prof_changed_by_clamp = True
+                    except Exception:
+                        prof_changed_by_clamp = False
             except Exception:
                 if conn:
                     try:
@@ -16115,6 +16122,58 @@ class Store:
         if _dev_added is not None:
             _res["deviceBlock"] = _dev_added
         return _res
+
+    def _kind_crew_repair(self, ch):
+        """修复乘员经验/技能点越界（游戏后端对 earnedExperience 的硬上限是 10,000,000）。
+
+        报错原文（游戏后端 backend/profile_progression.py 抛的，不是本工具）：
+            "Earned crew research experience must be an integer between 0 and 10000000"
+        触发条件：存档 profile.sqlite3 的 crewSkills 里 earnedExperience 累积到 ≥ 10,000,000，
+        或该字段被写成浮点/负数；下一次战斗结算就会整单失败。
+        本入口把乘员数值统一「取整 + clamp」后写回 sqlite3（revision+1）与 profile.json 快照。
+        """
+        save_dir = self._game_save_dir()
+        if save_dir is None:
+            raise KeyError("找不到 Save/<账号> 目录")
+        db = save_dir / "profile.sqlite3"
+        if not db.is_file():
+            raise KeyError("找不到 profile.sqlite3")
+        import sqlite3
+        try:
+            conn = sqlite3.connect(str(db))
+        except Exception as e:
+            raise KeyError("打开存档失败：%r" % (e,))
+        new_rev = None
+        prof = None
+        try:
+            row = conn.execute("SELECT revision,value FROM profile WHERE id=1").fetchone()
+            if not row:
+                raise KeyError("profile 表为空")
+            rev, val = row
+            prof = json.loads(val)
+            changed = W.clamp_crew(prof)
+            if not changed:
+                return {"ok": True, "changed": [], "changedCount": 0, "revision": rev,
+                        "note": "乘员数值都在合法区间，无需修复"}
+            new_rev = int(rev or 0) + 1
+            conn.execute("UPDATE profile SET revision=?,value=? WHERE id=1",
+                         (new_rev, json.dumps(prof, ensure_ascii=False, separators=(",", ":"))))
+            conn.commit()
+        finally:
+            try:
+                conn.close()
+            except Exception:
+                pass
+        # profile.json 只是快照：写失败不影响 sqlite 权威数据
+        try:
+            jp = save_dir / "profile.json"
+            jp.write_text(json.dumps({"schemaVersion": prof.get("schemaVersion", 2),
+                                      "revision": new_rev, "profile": prof},
+                                     ensure_ascii=False), encoding="utf-8")
+        except Exception:
+            pass
+        return {"ok": True, "changed": changed[:50], "changedCount": len(changed),
+                "revision": new_rev, "saveDir": str(save_dir)}
 
     def _kind_aps(self, ch):
         """坦克主动防御系统（APS）：

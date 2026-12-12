@@ -4010,5 +4010,9 @@
  "ui.text.10918": "换雷达：只改本机 sensor 引用；gamedata/sensors/*.blk 是全局共享的，改参数会影响所有用它的载具。",
  "ui.text.10919": "已换雷达：只改本机 sensor 引用（雷达文件本身没改）",
  "ui.text.10920": "这是「能拦截的目标速度」，不是拦截弹自身速度",
- "ui.text.10921": "干扰弹发射器的「数量 bullets」是发射器文件（gamedata/counterMeasures/*.blk，同型号全局共享）；「挂载配额」来自载具 blk 的 WeaponSlots/WeaponPreset，是两套数据：改发射器不会改挂载配额，反之亦然。"
+ "ui.text.10921": "干扰弹发射器的「数量 bullets」是发射器文件（gamedata/counterMeasures/*.blk，同型号全局共享）；「挂载配额」来自载具 blk 的 WeaponSlots/WeaponPreset，是两套数据：改发射器不会改挂载配额，反之亦然。",
+ "ui.text.10922": "修复乘员经验溢出",
+ "ui.text.10923": "乘员经验/技能点越界修复：游戏后端要求乘员研发经验是 0~10,000,000 的整数；存档里积到上限或写成浮点/负数时，战斗结算会报「Earned crew research experience ...」。点这里取整并 clamp 后写回存档（会改 profile.sqlite3，revision+1）。",
+ "ui.text.10924": "乘员数值已修复 {t1} 处（revision {t2}）；重启游戏后生效",
+ "ui.text.10925": "乘员数值都在合法区间，无需修复"
 }
