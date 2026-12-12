@@ -1,0 +1,38 @@
+# ARCH-EDGES —— 同层横向依赖登记表（受控 DAG 的"例外清单"）
+
+> 规则（ARCH-CONTRACT R2/R4）：允许的形态是 **分层 + 同层受控 DAG**，不是严格树。
+> 同层 A → B 的 import 必须在**本文件**登记一行（`A -> B：为什么需要`），否则 `tools/check_arch.py`
+> 在 `--enforce` 模式下判 FAIL。**新增边不登记 = 违规；登记了 = 通过**。
+> 反向依赖、跨 kind 域、kinds 越权访问 store 具体模块、import 环，一律硬 FAIL，不允许登记豁免。
+>
+> 层号（越小越底层）：`0 叶子(core/runtime/registry/schema)` → `1 store` → `2 services`（R1 起）→
+> `3 kinds` → `4 webapi` → `5 server.py`。store 内部子层：`paths(0) → effects/links(1) →
+> catalog/save/install/pending/misc(2)`。
+
+## 初始基线（R2a，2026-12-12，阶段 D 之后）
+
+**这份基线是 R3 拆分前的快照；R3（core/ 与 store/* 二次拆分）会把边数打散、把大文件拆小，
+届时本文件的行会随之变化（拆分只允许"同一逻辑边换模块名"，不允许新增未登记边）。**
+
+当前统计：依赖边 **65 条**；同层横向边 **2 条**（均已在下方登记）；import 环 0；
+反向依赖 0；kinds 越权 0；跨 kind 域 0。
+
+## 已登记的同层横向边
+
+- `app.webapi.handlers_get` -> `app.webapi.routes`：路由处理函数需要 `_dispatch` 的哨兵
+  （`_WT_CONT` / `_WT_STOP`）与统一定义，routes.py 是入口层唯一的共享表模块。
+- `app.webapi.handlers_post` -> `app.webapi.routes`：同上（POST 分支共用同一套哨兵语义）。
+
+## 候选（R1/R3 预计会新增，落地时先登记再改代码）
+
+- 功能层依赖服务层（`app.kinds.*` 依赖 `app.services`）：层 3 → 层 2 是**上层 import 下层**，
+  属正常方向，**不需要**登记；登记只针对**同层**。
+- `app.store` 内部（R1 的服务门面）引用各 mixin 的私有方法：属 store 层内部实现，
+  由 R1 的服务白名单约束，不逐条登记。
+
+## 新增一条边的正确流程
+
+1. 先确认它真的无法用"下沉到叶子层"或"上移到服务层"解决；
+2. 在本文件追加一行：`- <模块A> -> <模块B>：<一句话原因>`（模块 id 用点号形式，与 `check_arch.py` 输出一致）；
+3. 跑 `python tools/check_arch.py --tree` 确认该条从"未登记横向边"消失；
+4. 如果同一方向反复出现，说明抽象缺位（该建服务/该下沉），不要靠登记掩盖。
