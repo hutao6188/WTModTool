@@ -1,0 +1,91 @@
+/* ============================================================================
+ * WT 改模工具 · 动力页（B4 逐页迁移，从 legacy/03-app-main.js 逐字符迁出）
+ *
+ * 形态：**经典脚本**（非 ES module）—— 见 ARCH-CONTRACT §8.1：
+ *   legacy/03 末尾的启动 IIFE 在解析结束后立刻（module 求值之前）就会调用页面渲染函数，
+ *   所以页面函数必须保持经典脚本语义：顶层 function 声明天然进 window，
+ *   全局符号集合与迁移前逐项相同，无需 window shim。
+ * 加载：index.html 里紧跟 legacy/03（在已有 pages/* 之后）：
+ *   <script src="/js/pages/power.js?v=3.9.1"></script>
+ * 维护：本文件只做逐字符搬运，**不要在这里顺手重构**；改逻辑请另开提交。
+ *      迁回/回滚：python B4-migrate.py restore power（team/work/wtmodtool/refactor2）。
+ * ========================================================================== */
+
+/* 以下函数自 legacy/03-app-main.js 原样搬入（顺序与原文一致，便于 diff）。 */
+
+/* ==================================================================== 动力（坦克「动力」/ 飞机「气动」里都复用这一块） */
+function powerFieldsHtml(d){
+  const air=d.kind==='air';
+  const tr=(d&&d.transmission)||{};
+  return `<div class="card"><h3>${esc(d.name)} <span class="sub">${esc(d.unit)}</span></h3>
+    ${air?`<div class="alert"><b>飞机引擎单位是牛顿</b>：5000 kgf = 49000 N；
+      <code>ThrustMax</code> 是<b>按高度/速度的表</b>，不能换成标量；
+      <code>Mode0..4/ThrustMult</code> 会乘到实际输出上，改了 <code>Thrust</code> 要把倍率设成 1.0。</div>`
+     :`<div class="alert info">坦克马力写在 <code>VehiclePhys/engine/horsePowers</code>（实测生效）。
+       游戏里显示的马力 = horsePowers × ${HP_FACTOR}；下面的输入框填<b>想看到的显示马力</b>，工具自动反算 horsePowers。
+       炮塔转速填的是<b>白板转速</b>（= <code>commonWeapons/Weapon/speedYaw|speedPitch</code>，1:1 直接对应）。
+       <b>王牌转速会自动变慢</b>：方向机 ≈ 白板 ×0.85(mulSpeedYaw) ×0.6(gunnerSpeedDeflection) ≈ ×0.51；高低机 ≈ 白板 ×0.8(mulSpeedPitch)，再乘乘员技能（≈×0.9）。要王牌更快，就<b>把白板值再填大</b>。</div>`}
+    <div class="kv">
+      <div><label>马力（游戏显示值）★</label><input id="pw_hp" value="${hpShow(d.engine.horsePowers)}" data-orig="${hpShow(d.engine.horsePowers)}"
+        title="填 5000 → 游戏里就显示 5000（实际写入 horsePowers=5000/${HP_FACTOR}）"></div>
+      <div><label title="最大转速 maxRPM：发动机红线转速。改大 = 允许更高转速，配合马力提升极速/加速">maxRPM</label><input id="pw_rpm" value="${num(d.engine.maxRPM)}" data-orig="${num(d.engine.maxRPM)}" title="最大转速 maxRPM：改大 = 更高转速上限"></div>
+      <div><label title="白板转速（方向机 speedYaw，度/秒，1:1 对应数据卡白板值）。王牌 ≈ 白板 ×0.85(mulSpeedYaw) ×0.6(gunnerSpeedDeflection) ≈ ×0.51，再乘乘员技能">白板转速（方向机）°/s</label><input id="pw_yaw" value="${num(d.turret.speedYaw)}" data-orig="${num(d.turret.speedYaw)}"
+        title="填白板转速。想王牌=X，白板填 X÷0.51 左右"></div>
+      <div><label title="白板转速（高低机 speedPitch，度/秒）。王牌 ≈ 白板 ×0.8(mulSpeedPitch)，再乘乘员技能">白板转速（高低机）°/s</label><input id="pw_pitch" value="${num(d.turret.speedPitch)}" data-orig="${num(d.turret.speedPitch)}"
+        title="填白板转速。想王牌=X，白板填 X÷0.8 左右"></div>
+      <div><label title="总弹量 = 载具 blk 的 commonWeapons/Weapon/bullets（主炮游戏里能带多少发）。多门炮请到「弹药」页按门各改各的">总弹量（主炮）★</label><input id="pw_bul" value="${num(d.turret.bullets)}" data-orig="${num(d.turret.bullets)}" title="总弹量（commonWeapons/Weapon/bullets）：游戏里主炮能带多少发。改大 = 带弹更多；改小 = 更少"></div>
+    </div>
+    <div class="kv" style="margin-top:10px">
+      <div style="grid-column:1/-1;font-weight:600;color:var(--acc)">火炮射界（俯仰角 + 水平射界）</div>
+      <div><label title="俯角下限 = limits.pitch[0]，负值表示能压多低（如 -5 = 俯角 5°）">俯角下限 °</label><input id="pw_pmin" value="${num((d.turret.pitch||{}).pitch?.[0])}" data-orig="${num((d.turret.pitch||{}).pitch?.[0])}" placeholder="如 -5"></div>
+      <div><label title="仰角上限 = limits.pitch[1]，正值表示能抬多高（如 15 = 仰角 15°）">仰角上限 °</label><input id="pw_pmax" value="${num((d.turret.pitch||{}).pitch?.[1])}" data-orig="${num((d.turret.pitch||{}).pitch?.[1])}" placeholder="如 15"></div>
+      <div><label title="左射界 = limits.yaw[0]（负 = 向左，如 -180 = 全向）">左射界 °</label><input id="pw_ymin" value="${num((d.turret.pitch||{}).yaw?.[0])}" data-orig="${num((d.turret.pitch||{}).yaw?.[0])}" placeholder="如 -180"></div>
+      <div><label title="右射界 = limits.yaw[1]（正 = 向右，如 180 = 全向）">右射界 °</label><input id="pw_ymax" value="${num((d.turret.pitch||{}).yaw?.[1])}" data-orig="${num((d.turret.pitch||{}).yaw?.[1])}" placeholder="如 180"></div>
+      <div class="hint" style="align-self:end;padding-bottom:6px">改多极端都行，穿模纯视觉、不影响开火/伤害。留空 = 不修改。<br><b style="color:var(--warn)">俯角受首上装甲模型限制：炮管下压会撞到车体首上装甲，实际俯角可能压不到设定值。</b></div>
+    </div>
+    <div class="kv" style="margin-top:10px">
+      <div style="grid-column:1/-1;font-weight:600;color:var(--acc)">炮镜 / 望远镜放大倍率（FOV 越小 = 倍率越高，倍率 ≈ 60 ÷ FOV）</div>
+      ${zoOpt('gunner','zoomOutFov','炮手镜 低倍 FOV','cockpit 块，广角视野角（度）')}
+      ${zoOpt('gunner','zoomInFov','炮手镜 高倍 FOV','cockpit 块，放大视野角（度）')}
+      ${zoOpt('commander','zoomOutFov','车长镜 低倍 FOV','commanderView 块')}
+      ${zoOpt('commander','zoomInFov','车长镜 高倍 FOV','commanderView 块')}
+    </div>
+    <div class="kv" style="margin-top:10px">
+      <div style="grid-column:1/-1;font-weight:600;color:var(--acc)">传动系统（速度上限 · 车体转向 · 档位传动比）</div>
+      <div><label title="maxFwdSpeed：物理「速度上限」（引擎每帧封顶），不是实际极速。真实极速由 转速×档位比×驱动轮半径 决定（详见下方说明）。">前进速度上限 km/h</label><input data-trans="maxFwdSpeed" value="${num((d.transmission||{}).maxFwdSpeed)}" data-orig="${num((d.transmission||{}).maxFwdSpeed)}" title="物理封顶值，不是实际极速"></div>
+      <div><label title="maxRevSpeed：倒车物理速度上限（km/h），同样不是实际极速">倒车速度上限 km/h</label><input data-trans="maxRevSpeed" value="${num((d.transmission||{}).maxRevSpeed)}" data-orig="${num((d.transmission||{}).maxRevSpeed)}" title="物理封顶值，不是实际极速"></div>
+      <div><label title="maxAngSpeed：车体转向角速度上限（度/秒）">车体转向 °/s</label><input data-trans="maxAngSpeed" value="${num((d.transmission||{}).maxAngSpeed)}" data-orig="${num((d.transmission||{}).maxAngSpeed)}" title="车体转向角速度上限"></div>
+      <div style="grid-column:1/-1"><span class="hint">${esc(I18N.t('ui.text.10001'))}</span></div>
+      ${((d.transmission||{}).gearRatios||[]).map((r,i)=>{
+        const kn=r<0?I18N.t('ui.js.515'):r===0?I18N.t('ui.js.516'):I18N.t('ui.js.517');
+        return `<div><label title="${esc(I18N.t('ui.text.10012',{t1:i,t2:kn}))}">${esc(I18N.t('ui.text.9996',{t1:kn,t2:i}))}</label><input data-trans-gear="${i}" value="${num(r)}" data-orig="${num(r)}" title="${esc(I18N.t('ui.attr.243'))}"></div>`;
+      }).join('')}
+      <div style="grid-column:1/-1;font-weight:600;color:var(--acc);margin-top:6px">传动机构（真正决定极速 · VehiclePhys/mechanics）</div>
+      <div><label title="driveGearRadius：驱动轮半径（米）。极速 ∝ 半径，调大 = 更快（过大加速变肉）。BT-5 实测 0.25">驱动轮半径 m</label><input data-trans="driveGearRadius" value="${num(tr.driveGearRadius)}" data-orig="${num(tr.driveGearRadius)}" placeholder="0.25" inputmode="decimal"></div>
+      <div><label title="mainGearRatio：主减速比（最终传动）。极速 ∝ 1/主减速比，调小 = 更快（扭矩变小）">主减速比</label><input data-trans="mainGearRatio" value="${num(tr.mainGearRatio)}" data-orig="${num(tr.mainGearRatio)}" placeholder="1.88" inputmode="decimal"></div>
+      <div><label title="sideGearRatio：侧减速比（左右侧传动）。极速 ∝ 1/侧减速比">侧减速比</label><input data-trans="sideGearRatio" value="${num(tr.sideGearRatio)}" data-orig="${num(tr.sideGearRatio)}" placeholder="4.4" inputmode="decimal"></div>
+      <div><label title="maxBrakeForce：最大制动力（牛顿）。越大刹车/原地转向越猛">最大制动力 N</label><input data-trans="maxBrakeForce" value="${num(tr.maxBrakeForce)}" data-orig="${num(tr.maxBrakeForce)}" placeholder="40000" inputmode="decimal"></div>
+      <div><label title="steerType：转向类型（clutch_braking 离合制动 / differential 差速转向 …）。老车多为 clutch_braking">转向类型</label><input data-trans="steerType" value="${esc(tr.steerType||'')}" data-orig="${esc(tr.steerType||'')}" placeholder="clutch_braking"></div>
+      <div style="grid-column:1/-1" class="hint">${esc(I18N.t('ui.text.10000',{t1:num((tr.theory||{}).fwdKmh),t2:num((tr.theory||{}).revKmh),t3:num((tr.theory||{}).rpm),t4:num((tr.theory||{}).driveGearRadius),t5:num((tr.theory||{}).topRatio),t6:num((tr.theory||{}).mainGearRatio),t7:num((tr.theory||{}).sideGearRatio)}))}</div>
+      <div><label title="按目标极速反算：填想要的 km/h，工具把「最高前进档」的档位比改成刚好跑到这个速度（用当前 maxRPM / 半径 / 主 / 侧减速比）。留空 = 不改">目标前进极速 km/h</label><input data-trans="targetFwdSpeed" data-orig="" value="" placeholder="例如 105" inputmode="decimal"></div>
+      <div><label title="按目标倒车极速反算：填想要的 km/h，工具改倒档的档位比。留空 = 不改">目标倒车极速 km/h</label><input data-trans="targetRevSpeed" data-orig="" value="" placeholder="例如 20" inputmode="decimal"></div>
+      <div style="grid-column:1/-1"><span class="hint">${esc(I18N.t('ui.text.10002'))}</span></div>
+    </div>
+    <div class="hint">${air?'':`<button class="sm" id="btnOverheat" title="炮管过热参数（全局表）：连续射击多久过热 / 冷却多久 / 过热后残留温度。改一处影响所有载具">炮管过热（全局表）</button>　`}改完点右上角「保存并安装到游戏」一次性落盘。</div>
+  </div>`;
+}
+
+function zoOpt(slot,key,label,tip){
+  const o=(A&&A.optics&&A.optics[slot])||{};
+  const v=o[key];
+  return `<div><label title="${esc(tip)}">${esc(label)}</label>
+    <input data-opt="${slot}|${key}" value="${num(v)}" data-orig="${num(v)}" placeholder="无" title="${esc(tip)}（倍率 ≈ ${v?Math.round(600/v)/10:'—'}x）"></div>`;
+}
+
+function renderPower(){
+  const d=A;
+  $('#tabbox').innerHTML=powerFieldsHtml(d);
+  $$('#tabbox input').forEach(inp=>inp.addEventListener('input',()=>
+    inp.classList.toggle('changed',inp.value!==inp.dataset.orig)));
+  const ob=$('#btnOverheat'); if(ob) ob.onclick=overheatDialog;
+}
