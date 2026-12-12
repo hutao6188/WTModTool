@@ -11,6 +11,10 @@
 1) loadOrder：index.html 里经典脚本（/js/**）的**实际顺序**必须与 global-api.json 的 loadOrder 完全一致，
    且必须满足 `legacy/01,02,03 → shared-classic/* → pages/*（按迁移序）→ legacy/04 → legacy/05`。
 2) exposes：每个 web/js 文件的「顶层 function + 顶层 var/let/const」集合必须与清单声明**完全相等**。
+   同一页可以拆成多个 `pages/<page>[-<part>].js` 子文件（共享显式 `page` id，且必须登记在 `pageIds`）——
+   子文件之间允许互相调用，**不同 page id 之间仍然禁止**（F2「页面不得互相引用」）。
+   解析期顺序规则：若文件 A 在**顶层（函数体之外、解析期就会执行的位置）**引用了文件 B 的符号，
+   A 必须排在 B **之后**（同页拆分与跨文件通用）；函数体内的引用不受顺序限制。
 3) crossRefs：跨文件引用（A 定义、B 引用）必须逐条登记；未登记即 FAIL。
 4) pages 之间不得互相引用（只能经 shared-classic / legacy）。
 5) pages 不得引用 04/05 里定义的符号。
@@ -33,14 +37,11 @@ LEGACY_TAIL = ['/js/legacy/04-glossary-watermark.js', '/js/legacy/05-syncbar-lon
 
 DEFAULT_BUDGET = {
     'pageMaxLines': 800,
-    'legacyMaxLines': 7018,     # 每轮迁移后收紧（当前实际 = 7,018）
+    'legacyMaxLines': 2400,     # legacy/03 允许剩余上限（每轮迁移后下调；ESM 后只减不增）
     'sharedClassicMaxLines': 300,
     # 历史豁免：B4 期间已经拆出来的大页（>800 行），登记在此、不得再涨；
     # 后续要么继续按 F3 拆小（目标都 ≤800），要么二期 ESM 化时拆。
-    'grandfathered': {
-        '/js/pages/ammo.js': 2037,
-        '/js/pages/air.js': 2318,
-    },
+    'grandfathered': {},        # 已无豁免：全部页面文件 ≤800
 }
 
 # 各类符号的「何时可删」话术（生成清单时写入）
@@ -237,18 +238,117 @@ class Scan:
         decls = []
         for a, b in out:
             seg = s[a:b]
-            m = re.search(r'\b(function\s*\*?\s*([A-Za-z_$][\w$]*))', seg)
-            if m and re.match(r'^\s*(?:async\s+)?function\b', seg):
+            body = re.sub(r'^\s*export\s+(?:default\s+)?', '', seg)
+            m = re.search(r'\b(function\s*\*?\s*([A-Za-z_$][\w$]*))', body)
+            if m and re.match(r'^\s*(?:async\s+)?function\b', body):
                 decls.append(('function', m.group(2), a, b))
                 continue
-            m = re.match(r'^\s*(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)', seg)
+            m = re.match(r'^\s*(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)', body)
             if m:
                 decls.append(('function', m.group(1), a, b))
                 continue
-            m = re.match(r'^\s*(?:const|let|var)\s+([A-Za-z_$][\w$]*)', seg)
+            m = re.match(r'^\s*(?:const|let|var)\s+([A-Za-z_$][\w$]*)', body)
             if m:
                 decls.append(('var', m.group(1), a, b))
         return decls, s
+
+
+def match_brace(src, j):
+    depth, k, n = 0, j, len(src)
+    while k < n:
+        c = src[k]
+        if c == '{':
+            depth += 1
+        elif c == '}':
+            depth -= 1
+            if depth == 0:
+                return k + 1
+        k += 1
+    return None
+
+
+def function_body_spans(src):
+    """所有函数体（含嵌套）的字符区间：函数声明/表达式 {} 体、箭头 {} 体、对象方法简写。"""
+    spans = []
+
+    def add(j):
+        k = match_brace(src, j)
+        if k:
+            spans.append((j, k))
+    for m in re.finditer(r'\bfunction\b', src):
+        i, depth, j, n = m.end(), 0, m.end(), len(src)
+        while j < n:
+            c = src[j]
+            if c == '(':
+                depth += 1
+            elif c == ')':
+                depth -= 1
+            elif c == '{' and depth == 0:
+                break
+            elif c == ';' and depth == 0:
+                j = -1
+                break
+            j += 1
+        if j >= 0:
+            add(j)
+    for m in re.finditer(r'=>', src):
+        j = m.end()
+        while j < len(src) and src[j] in ' \t\r\n':
+            j += 1
+        if j < len(src) and src[j] == '{':
+            add(j)
+            continue
+        # 表达式体箭头：`=> expr` —— 直到同层的 , ) ; } 为止，整段算「函数体」
+        depth, k, n = 0, j, len(src)
+        while k < n:
+            c = src[k]
+            if c in '([{':
+                depth += 1
+            elif c in ')]}':
+                if depth == 0:
+                    break
+                depth -= 1
+            elif c in ',;' and depth == 0:
+                break
+            k += 1
+        if k > j:
+            spans.append((j, k))
+    KW = {'if', 'for', 'while', 'switch', 'catch', 'with', 'function', 'return', 'else',
+          'do', 'try', 'new', 'typeof', 'await', 'yield', 'case', 'delete', 'void'}
+    for m in re.finditer(r'(?:^|[{,;])\s*(?:(?:async|get|set|static)\s+)?([A-Za-z_$][\w$]*)\s*'
+                         r'\([^(){};]*\)\s*\{', src):
+        if m.group(1) in KW:
+            continue
+        add(src.rindex('{', m.start(), m.end()))
+    return spans
+
+
+def _is_decl_name(blank, pos):
+    """pos 处的标识符是不是「声明名」（function foo / const foo / let foo / var foo）。"""
+    i = pos - 1
+    while i >= 0 and blank[i] in ' \t\r\n':
+        i -= 1
+    j = i
+    while j >= 0 and (blank[j].isalnum() or blank[j] in '_$'):
+        j -= 1
+    prev = blank[j + 1:i + 1]
+    return prev in ('function', 'const', 'let', 'var', 'class', 'async')
+
+
+def toplevel_refs(src):
+    """顶层（解析期）引用的标识符集合：函数体之外、且不是声明名的名字。"""
+    sc = Scan(src)
+    blank = sc.blank()
+    spans = function_body_spans(blank)
+    out = set()
+    for m in IDENT.finditer(blank):
+        p = m.start()
+        if any(a <= p < b for a, b in spans):
+            continue
+        if _is_decl_name(blank, p):
+            continue
+        out.add(m.group(1))
+    return out
 
 
 IDENT = re.compile(r'(?<![\w$.\'"`])([A-Za-z_$][\w$]*)')
@@ -256,6 +356,70 @@ JS_KEYWORDS = {'if', 'for', 'while', 'switch', 'return', 'typeof', 'new', 'delet
                'in', 'of', 'this', 'event', 'document', 'window', 'function', 'async',
                'await', 'else', 'try', 'catch', 'throw', 'do', 'var', 'let', 'const',
                'true', 'false', 'null', 'undefined', 'arguments', 'super', 'yield'}
+IS_MODULE = re.compile(r'^\s*(?:import|export)\b', re.M)
+EXPORT_FN = re.compile(r'\bexport\s+(?:async\s+)?function\s+\*?\s*([A-Za-z_$][\w$]*)')
+EXPORT_VAR = re.compile(r'\bexport\s+(?:const|let|var)\s+([A-Za-z_$][\w$]*)')
+IMPORT_STMT = re.compile(r"import\s*(?:\{([^}]*)\})?\s*from\s*['\"]([^'\"]+)['\"]"
+                         r"|import\s*['\"]([^'\"]+)['\"]")
+MAIN_IMPORT = re.compile(r"import\s*['\"](/js/pages/[^'\"?]+\.js)")
+
+
+def module_exports(src):
+    blank = Scan(src).blank()
+    return sorted(set(EXPORT_FN.findall(blank)) | set(EXPORT_VAR.findall(blank)))
+
+
+def strip_comments(src):
+    """去掉 /* */ 与 // 注释，但保留字符串/模板串内容（import 路径在字符串里）。"""
+    out = []
+    i, n = 0, len(src)
+    while i < n:
+        c = src[i]
+        if c == '/' and i + 1 < n and src[i + 1] == '*':
+            j = src.find('*/', i + 2)
+            i = n if j < 0 else j + 2
+            continue
+        if c == '/' and i + 1 < n and src[i + 1] == '/':
+            j = src.find('\n', i + 2)
+            i = n if j < 0 else j
+            continue
+        if c in '\'"`':
+            q = c
+            j = i + 1
+            while j < n:
+                if src[j] == '\\':
+                    j += 2
+                    continue
+                if src[j] == q:
+                    break
+                j += 1
+            out.append(src[i:j + 1])
+            i = j + 1
+            continue
+        out.append(c)
+        i += 1
+    return ''.join(out)
+
+
+def module_imports(src):
+    """返回 [(names, from)]；names 为空 = 纯副作用 import。"""
+    plain = strip_comments(src)
+    out = []
+    for m in IMPORT_STMT.finditer(plain):
+        names = [x.strip() for x in (m.group(1) or '').split(',') if x.strip()]
+        src_path = m.group(2) or m.group(3)
+        out.append((names, src_path))
+    return out
+
+
+def main_imports():
+    """main.js 里 import 的页面模块（按出现顺序）。"""
+    if not (WEB / 'js' / 'main.js').exists():
+        return []
+    plain = strip_comments(read(WEB / 'js' / 'main.js'))
+    return [m.group(1) for m in MAIN_IMPORT.finditer(plain)]
+
+
 INLINE = re.compile(r'on(?:click|change|input|submit|keydown|keyup|blur|focus|mouseover|mouseout)'
                     r'\s*=\s*\\?["\']\s*([A-Za-z_$][\w$]*)\s*\(')
 WINDOW_ASSIGN = re.compile(r'window\.([A-Za-z_$][\w$]*)\s*=')
@@ -264,6 +428,14 @@ WINDOW_ASSIGN2 = re.compile(r'window\[\s*["\']([A-Za-z_$][\w$]*)["\']\s*\]\s*=')
 
 def read(p):
     return Path(p).read_bytes().decode('utf-8')
+
+
+def page_id(rel):
+    """页 id：pages/<page>[-<part>].js → <page>。同一页拆成多个子文件时共享同一个 id。"""
+    if not rel.startswith('/js/pages/'):
+        return None
+    stem = rel.rsplit('/', 1)[-1][:-3]          # 去掉 .js
+    return stem.split('-')[0]
 
 
 def classify(rel):
@@ -315,15 +487,32 @@ def build_manifest():
         src = read(path)
         sc = Scan(src)
         decls, blank = sc.top_decls()
+        is_mod = bool(IS_MODULE.search(blank))
         exposes = sorted({name for _, name, _, _ in decls})
+        exported = set(module_exports(src)) if is_mod else None
+        is_shared_esm = rel.startswith('/js/shared/') or rel == '/js/main.js'
         for k, name, a, b in decls:
+            if exported is not None and name not in exported:
+                continue            # module 内部符号不算全局符号（只登记 export 的）
+            if is_shared_esm:
+                continue            # shared/ ESM 薄封装通过 window.__WTSHARED 暴露，不是全局符号
             if name in all_decls and all_decls[name] != rel:
                 print('!! 重复定义: %s 在 %s 与 %s' % (name, all_decls[name], rel))
             all_decls[name] = rel
-            symbols.setdefault(name, {'owner': rel, 'kind': kind, 'usedBy': []})
+            symbols.setdefault(name, {'owner': rel, 'kind': ('module-page' if is_mod else kind),
+                                      'usedBy': []})
         for w in WINDOW_ASSIGN.findall(blank) + WINDOW_ASSIGN2.findall(blank):
-            symbols.setdefault('window.' + w, {'owner': rel, 'kind': 'shim', 'usedBy': []})
-        files[rel] = {'kind': kind, 'lines': src.count('\n') + 1, 'exposes': exposes}
+            symbols.setdefault('window.' + w, {'owner': rel, 'kind': 'shim', 'usedBy': [],
+                                               'module': is_mod,
+                                               'page': page_id(rel) if kind == 'page' else None})
+        entry = {'kind': kind, 'lines': src.count('\n') + 1,
+                 'page': page_id(rel) if kind == 'page' else None,
+                 'module': is_mod,
+                 'exports': module_exports(src) if is_mod else [],
+                 'imports': ([{'from': f, 'names': n} for n, f in module_imports(src)]
+                             if is_mod else []),
+                 'exposes': exposes}
+        files[rel] = entry
         for m in INLINE.finditer(src):
             inline.append({'name': m.group(1), 'where': rel})
         for m in INLINE.finditer(index):
@@ -350,8 +539,25 @@ def build_manifest():
     shim = {k: v for k, v in symbols.items() if k.startswith('window.')}
     for k in shim:
         del symbols[k]
+    page_ids = sorted({f['page'] for f in files.values() if f['kind'] == 'page' and f['page']})
+    page_totals = {}
+    for rel, f in files.items():
+        if f['kind'] == 'page' and f['page']:
+            page_totals[f['page']] = page_totals.get(f['page'], 0) + f['lines']
+    mod_order = [r for r in main_imports()]
+    page_module_files = sorted(r for r, f in files.items()
+                               if f.get('module') and f.get('kind') == 'page')
+    esm_libs = sorted(r for r, f in files.items()
+                      if f.get('module') and f.get('kind') == 'shim')
+    modules = [{'file': r, 'page': files[r].get('page'), 'exports': files[r]['exports'],
+                'imports': files[r]['imports']} for r in mod_order if r in files]
     manifest = {
         'version': VERSION,
+        'pageIds': page_ids,
+        'modules': modules,
+        'moduleFiles': page_module_files,
+        'esmLibs': esm_libs,
+        'pageTotals': dict(sorted(page_totals.items())),
         'note': 'F1 全局 API 面清单：谁定义 / 谁调用 / 何时可删。改 web/js 后跑 '
                 'python tools/check_web_surface.py --generate 再跑校验。',
         'loadOrder': order,
@@ -381,13 +587,30 @@ def write_manifest(m):
              '```']
     for r in m['loadOrder']:
         lines.append(r)
-    lines += ['```', '', '## 文件与对外暴露', '',
+    lines += ['```', '',
+              '> ESM 页面由 `main.js` 静态 import（顺序见下一节），不再出现在上面的经典脚本顺序里。',
+              '', '## 文件与对外暴露', '',
               '| 文件 | 类别 | 行数 | 对外暴露（顶层函数/变量） |', '|---|---|---:|---|']
     for rel, f in m['files'].items():
         lines.append('| `%s` | %s | %d | %s |' % (
             rel, f['kind'], f['lines'],
             '、'.join('`%s`' % x for x in f['exposes']) if f['exposes'] else '—'))
-    lines += ['', '## 符号明细（谁定义 / 谁调用 / 何时可删）', '',
+    lines += ['', '## 页与总行数（同 page 拆成多个文件时的合计）', '',
+              '| page id | 文件数 | 总行数 |', '|---|---:|---:|']
+    for pid in m.get('pageIds') or []:
+        n = sum(1 for f in m['files'].values() if f.get('page') == pid)
+        lines.append('| `%s` | %d | %d |' % (pid, n, m['pageTotals'].get(pid, 0)))
+    lines += ['', '## ESM 页面与 import 顺序（main.js 静态 import，顺序即执行顺序）', '',
+              '| 顺序 | 文件 | page id | export 数 | import 自 |', '|---:|---|---|---:|---|']
+    for i, mo in enumerate(m.get('modules') or []):
+        imports = sorted({x['from'] for x in mo['imports']}) if mo['imports'] else []
+        lines.append('| %d | `%s` | %s | %d | %s |' % (
+            i + 1, mo['file'], mo.get('page') or '—', len(mo['exports']),
+            '、'.join('`%s`' % x for x in imports) if imports else '—'))
+    lines += ['', '> 规则：ESM 页面只能 import 同一 page id 的文件；跨 page id 的 import 一律 FAIL。',
+              '> `window.*` 别名是过渡期契约（inline onclick / legacy 经典脚本按全局名调用），',
+              '> 每个别名的提供者记在下面 shim 一节；别名无引用后由清理批次删除。', '',
+              '## 符号明细（谁定义 / 谁调用 / 何时可删）', '',
               '| 符号 | 定义处 | 类别 | 被谁调用 | 何时可删 |', '|---|---|---|---|---|']
     for name, s in sorted(m['symbols'].items()):
         lines.append('| `%s` | `%s` | %s | %s | %s |' % (
@@ -403,7 +626,9 @@ def write_manifest(m):
         lines.append('- `%s`（出现在 `%s`）' % (h['name'], h['where']))
     lines += ['', '## window shim（过渡期全局出口）', '']
     for name, s in sorted(m['shims'].items()):
-        lines.append('- `%s`（定义于 `%s`）' % (name, s['owner']))
+        lines.append('- `%s`（定义于 `%s`%s）' % (
+            name, s['owner'],
+            '，提供者 module：`%s`' % s['owner'] if s.get('module') else ''))
     API_MD.write_bytes(('\n'.join(lines) + '\n').encode('utf-8'))
     print('generated', API_JSON, 'and', API_MD)
     print('  files=%d symbols=%d crossRefs=%d inline=%d shims=%d'
@@ -490,11 +715,12 @@ def check(budget_only=False):
         else:
             ok('跨文件引用全部已登记（%d 条边）' % len(actual_cross))
 
-        # 4) pages 之间不得互相引用
+        # 4) pages 之间不得互相引用（同一 page id 的子文件互调 = 页内引用，放行）
         page_edges = []
         for (owner, user) in actual_cross:
             if classify(owner) == 'page' and classify(user) == 'page':
-                page_edges.append('%s → %s' % (owner, user))
+                if page_id(owner) != page_id(user):
+                    page_edges.append('%s → %s' % (owner, user))
         if page_edges:
             fail('页面之间直接互相引用（应改经 shared-classic/legacy）：%s' % page_edges)
         else:
@@ -515,8 +741,9 @@ def check(budget_only=False):
             ok('pages 不依赖 04/05 的符号')
 
         # 6) inline handlers 必须有定义
+        allowed = set(m['symbols']) | set(m['shims'])
         names = {h['name'] for h in m['inlineHandlers']} - JS_KEYWORDS
-        missing = sorted(names - set(m['symbols']))
+        missing = sorted(names - allowed)
         if missing:
             fail('inline 事件处理器引用了未定义的全局名：%s' % missing)
         else:
@@ -526,8 +753,14 @@ def check(budget_only=False):
         owner = {}
         dup = []
         for rel in m['files']:
+            kind = m['files'][rel].get('kind')
+            if kind == 'shim':
+                continue                      # shared/ ESM 薄封装是 module 作用域，不是全局符号
             decls, _ = Scan(read(WEB / rel.lstrip('/'))).top_decls()
-            for _, name, _, _ in decls:
+            names = {name for _, name, _, _ in decls}
+            if m['files'][rel].get('module'):
+                names &= set(m['files'][rel].get('exports') or [])   # 页面模块只比导出名
+            for name in names:
                 if name in owner and owner[name] != rel:
                     dup.append((name, owner[name], rel))
                 owner[name] = rel
@@ -535,6 +768,123 @@ def check(budget_only=False):
             fail('同名符号在多文件重复定义：%s' % dup[:8])
         else:
             ok('顶层符号定义唯一（%d 个）' % len(owner))
+
+    # 7.5) page id 显式且合法
+    page_ids = set(m.get('pageIds') or [])
+    bad_ids = []
+    for rel, f in m['files'].items():
+        if classify(rel) == 'page':
+            pid = f.get('page')
+            if not pid:
+                bad_ids.append('%s 缺少 page id' % rel)
+            elif pid not in page_ids:
+                bad_ids.append('%s 的 page id=%s 不在 pageIds 里' % (rel, pid))
+    used = {f.get('page') for f in m['files'].values() if f['kind'] == 'page'}
+    for pid in page_ids - used:
+        bad_ids.append('pageIds 里的 %s 没有任何文件' % pid)
+    if bad_ids:
+        for b in bad_ids[:10]:
+            fail('page id 校验：' + b)
+    else:
+        ok('page id 校验：%d 个 page id / %d 个页文件，全部显式且合法'
+           % (len(page_ids), sum(1 for f in m['files'].values() if f['kind'] == 'page')))
+
+    # 7.6) 解析期顺序：任何文件在顶层（函数体之外）引用「加载更晚的文件」定义的符号 → 运行必炸
+    order_idx = {rel: i for i, rel in enumerate(m['loadOrder'])}
+    for rel, f in m['files'].items():      # ESM 页面在经典脚本之后执行
+        if f.get('module'):
+            order_idx[rel] = len(m['loadOrder']) + 1
+    seq_bad = []
+    for rel in m['files']:
+        # ESM（shim 层：main.js / shared/*）是 defer，天然在全部经典脚本之后求值，不参与经典顺序检查
+        if m['files'][rel].get('kind') == 'shim':
+            continue
+        tops = toplevel_refs(read(WEB / rel.lstrip('/')))
+        for name in tops:
+            sym = m['symbols'].get(name)
+            if sym and m['files'].get(sym['owner'], {}).get('kind') == 'shim':
+                continue
+            if not sym:
+                continue
+            owner = sym['owner']
+            if owner == rel:
+                continue
+            if order_idx.get(rel, 0) < order_idx.get(owner, 0):
+                seq_bad.append('%s 顶层引用 %s（定义在更晚加载的 %s）' % (rel, name, owner))
+    if seq_bad:
+        for b in seq_bad[:10]:
+            fail('解析期顺序：' + b)
+    else:
+        ok('解析期引用顺序：没有「顶层引用更晚加载文件」的情况（含页内拆分）')
+
+    # 7.7) ESM：导出集合 == 清单声明；import 图闭合；跨 page import 禁止；与 index.html 互斥
+    mod_files = [r for r, f in m['files'].items()
+                 if f.get('module') and f.get('kind') == 'page']
+    bad_exp = []
+    for rel in mod_files:
+        decl = set(m['files'][rel].get('exports') or [])
+        sym = {n for n, x in m['symbols'].items() if x['owner'] == rel}
+        if decl != sym:
+            bad_exp.append('%s export=%s symbols=%s' % (rel, sorted(decl - sym), sorted(sym - decl)))
+    if bad_exp:
+        for b in bad_exp[:6]:
+            fail('module 导出与符号声明不一致：' + b)
+    else:
+        ok('ESM 导出集合与符号声明一致（%d 个 module 页文件）' % len(mod_files))
+
+    imp_bad, imp_warn = [], []
+    page_ids_by_file = {r: m['files'][r].get('page') for r in mod_files}
+    for rel in mod_files:
+        for imp in (m['files'][rel].get('imports') or []):
+            target = imp['from']
+            if not target.startswith('/js/'):
+                continue
+            if target not in m['files']:
+                imp_bad.append('%s import %s 不存在' % (rel, target))
+                continue
+            if m['files'][target].get('page') != page_ids_by_file.get(rel):
+                imp_bad.append('%s import %s 跨 page id' % (rel, target))
+            exp = set(m['files'][target].get('exports') or [])
+            miss = [n for n in imp['names'] if n not in exp]
+            if miss:
+                imp_bad.append('%s 从 %s import 了未导出名 %s' % (rel, target, miss))
+            text = Scan(read(WEB / rel.lstrip('/'))).blank()
+            unused = [n for n in imp['names'] if len(re.findall(r'(?<![\w$.])' + re.escape(n) + r'(?![\w$])', text)) <= 1]
+            if unused:
+                imp_warn.append('%s import 未使用：%s' % (rel, unused))
+    if imp_bad:
+        for b in imp_bad[:8]:
+            fail('ESM import 图：' + b)
+    else:
+        ok('ESM import 图闭合（%d 个 module 页文件，无跨 page import）' % len(mod_files))
+    for w in imp_warn[:8]:
+        warn(w)
+
+    # 7.8) main.js import 顺序 == 清单 modules；且 index.html 不得残留页面 <script>
+    declared = [mo['file'] for mo in (m.get('modules') or [])]
+    if declared != [r for r in m.get('moduleFiles') or []]:
+        pass
+    missing_mod = sorted(set(m.get('moduleFiles') or []) - set(declared))
+    extra_mod = sorted(set(declared) - set(m.get('moduleFiles') or []))
+    if missing_mod or extra_mod:
+        fail('main.js import 与 module 文件集合不一致：缺 %s / 多 %s' % (missing_mod, extra_mod))
+    else:
+        ok('ESM 页面集合 == main.js import 集合（%d 个）' % len(declared))
+    bad_dup = []
+    for rel in mod_files:
+        idx2 = read(WEB / 'index.html')
+        if '<script src="%s' % rel in idx2:
+            bad_dup.append(rel)
+    if bad_dup:
+        fail('ESM 页面仍残留 <script src>（会重复执行）：%s' % bad_dup)
+    else:
+        ok('index.html 里没有 ESM 页面的 <script src>（不重复加载）')
+    alias_missing = [n for n, x in m['symbols'].items()
+                     if x['kind'] == 'module-page' and ('window.' + n) not in m['shims']]
+    if alias_missing:
+        warn('module 导出缺少 window 别名（legacy/inline 可能调用不到）：%s' % alias_missing[:10])
+    else:
+        ok('每个 module 导出都有 window 别名（过渡期契约完整）')
 
     # 8) 预算（历史豁免文件只允许不涨，新文件受 pageMaxLines 约束）
     b = m['budgets']

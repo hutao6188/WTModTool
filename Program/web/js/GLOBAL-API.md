@@ -9,21 +9,14 @@
 /js/legacy/01-boot-version-errbar.js
 /js/legacy/02-i18n-switcher.js
 /js/legacy/03-app-main.js
+/js/legacy/06-collect.js
 /js/shared-classic/armor-utils.js
 /js/shared-classic/ammo-utils.js
-/js/pages/ammo.js
-/js/pages/armor.js
-/js/pages/air.js
-/js/pages/mesh.js
-/js/pages/ship.js
-/js/pages/power.js
-/js/pages/smoke.js
-/js/pages/electronics.js
-/js/pages/weight.js
-/js/pages/overview.js
 /js/legacy/04-glossary-watermark.js
 /js/legacy/05-syncbar-longapi.js
 ```
+
+> ESM 页面由 `main.js` 静态 import（顺序见下一节），不再出现在上面的经典脚本顺序里。
 
 ## 文件与对外暴露
 
@@ -31,104 +24,175 @@
 |---|---|---:|---|
 | `/js/legacy/01-boot-version-errbar.js` | legacy | 21 | — |
 | `/js/legacy/02-i18n-switcher.js` | legacy | 8 | — |
-| `/js/legacy/03-app-main.js` | legacy | 7018 | `$`、`AE_RULES`、`AE_TIP`、`AIR_AERO_MODE`、`AIR_ARMOR_NOTE`、`AIR_LABEL`、`AIR_SIMPLE_PRESETS`、`ALERT_ARMOR`、`AMMO_CAT`、`AMMO_PAGE`、`AMMO_PICK_CATS`、`AMMO_SHOW_SHARED`、`AMMO_SUFFIX_CN`、`API_DEBUG_ON`、`API_TIMEOUT_MS`、`ARMOR_MATERIALS`、`ARMOR_TIPS`、`BATCH_ERA`、`BOMB_FILTER`、`BOMB_FLAG_CN`、`BR_BYM_LABEL`、`BUCKET_CN`、`BULLET_TYPES`、`CHANGELOG_PAGES`、`CHANGE_ID_KEYS`、`CL_DETAIL_RETURN`、`CL_PAGE`、`CMP`、`CMP_BIG_KEY`、`CMP_BRANCH_CN`、`CMP_CHARTS`、`CMP_COLORS`、`CMP_COUNTRIES`、`CMP_COUNTRY_FULL`、`CMP_DIFF_ON`、`CMP_DIST_CAP`、`CMP_KIND_CN`、`CMP_KLINE`、`CMP_LIB`、`CMP_LIB_ERR`、`CMP_LIB_REASON`、`CMP_LIB_STALE`、`CMP_LINEDIFFS`、`CMP_MAX`、`CMP_PICK_N`、`CMP_POOL`、`CMP_SLOPE`、`CMP_TREE_PICK`、`CMP_YAW0`、`CM_CAL_FACTOR`、`CM_TIPS`、`COUNTRY_ABBR`、`COUNTRY_CN`、`CROSS_UNITS`、`DART_C`、`DART_LIMITS_DEF`、`DART_MATERIALS`、`EXPLOSIVES`、`FILTER`、`FLAG_LIST`、`FLAG_MAIN_CODES`、`GUIDANCE_CONVERT_TYPES`、`GUIDANCE_TYPE_CN`、`HAS_PART3D`、`HAS_TURRET_GROUP`、`HP_FACTOR`、`HP_INFO`、`HP_META`、`HP_VIEWS`、`INTEGRITY_BROKEN`、`KIND2TYPE`、`KIND_CN`、`KIND_NOTE`、`KIND_ORDER`、`KIND_SHORT`、`KIND_TABS`、`LAYER_CN`、`LAYER_LEGEND`、`LAYOUTS`、`LAYOUTS_LOADING`、`LINK_PANEL_REFRESH`、`MODS_PENDING`、`MOD_ONLY`、`NLB_ON`、`NOISE_PREFIXES`、`OPT`、`PAY_TIP`、`PENDING`、`PENDING_OP_CN`、`RACK_LIB`、`RADAR_MODE`、`RADAR_SIMPLE_PRESETS`、`ROCKET_FLDS`、`ROMAN`、`SEEKER_FLDS`、`SHOW_PLACEHOLDER`、`TAB_GROUPS`、`TAB_GROUP_OF`、`TREE_COL`、`TREE_FLAG`、`TREE_FLAG_KEY`、`UNITS`、`UNIT_CACHE`、`V3`、`V3KEY`、`V3OPT`、`V3SEL`、`V3SHOWN`、`VIEW`、`WANTPART`、`WARM_LABELS`、`WN`、`W_KEY_PREFIXES`、`_UMAP`、`_ammoMore`、`_ammoScroll`、`_apiRaw`、`_dirtySyncTimer`、`_flushInFlight`、`_loadState`、`_openSeq`、`_pollBusy`、`_saveState`、`addCmpSel`、`afterSave`、`ammoEffect`、`api`、`appliedChanges`、`applyTheme`、`applyTreeFlagBg`、`applyViewUI`、`beltNameCn`、`bindAmmoCompare`、`bindAmmoCompareSteps`、`bindCmp3dHover`、`bindCmpChartHover`、`bindCmpKlineDiffHover`、`bindCmpKlineHover`、`bindCmpLineDiffHover`、`bindCrossStrip`、`bindLoadoutLimit`、`bindRadarFieldsPanel`、`bindTreeClicks`、`bindVehicleControls`、`buildFilters`、`bulkEditDialog`、`bumpDirtyNow`、`changeFieldCount`、`clDetailClose`、`clDetailOpen`、`clDetailOpen_`、`clGoPage`、`clI18nArr`、`clI18nText`、`clLang`、`clPageBody`、`clPageDetail`、`clearSaveError`、`closeCmpBig`、`closeDlg`、`cmCalShow`、`cmCalStore`、`cmp3dAttrs`、`cmp3dGeom`、`cmpAngChart`、`cmpAngleBar`、`cmpBackToVehicleTree`、`cmpBest`、`cmpBigRotate`、`cmpCandList`、`cmpChartCard`、`cmpCoefAt`、`cmpCountryCardHtml`、`cmpCountryCounts`、`cmpCountryOfBelt`、`cmpCountrySectionHtml`、`cmpCountryUnits`、`cmpDistBar`、`cmpDistChart`、`cmpDistMax`、`cmpFirstNum`、`cmpFocusTreeUnit`、`cmpGroupHasUnit`、`cmpHeatColor`、`cmpHeatText`、`cmpHeatmap`、`cmpHitpoints`、`cmpIcon`、`cmpKlineBody`、`cmpKlineDiffHtml`、`cmpKlineSection`、`cmpLegendHtml`、`cmpLineDiffHtml`、`cmpLineSvg`、`cmpLoadUnitAmmoFilter`、`cmpMaxDistOf`、`cmpN`、`cmpNiceMax`、`cmpNormSection`、`cmpNormalize`、`cmpNum`、`cmpNumRow`、`cmpOpenAmmoLibrary`、`cmpPen`、`cmpPenAt`、`cmpPickVehicles`、`cmpPrepareTreePick`、`cmpRAF`、`cmpRowHtml`、`cmpSelectCountry`、`cmpSeriesColor`、`cmpSlopeGroups`、`cmpSlopeM`、`cmpSlopeModel`、`cmpSlopePreset`、`cmpSurfCtx`、`cmpSurfSection`、`cmpSurface3d`、`cmpSurface3dOverlay`、`cmpSurfaceBars`、`cmpTakeTreeUnit`、`cmpTextRow`、`cmpTraj`、`cmpTrajChart`、`cmpTreeBar`、`cmpVehicleList`、`cnLabel`、`collectChanges`、`crossCountryName`、`crossKindName`、`crossKindOf`、`crossMetaLine`、`crossNationDialog`、`crossRemoveUnit`、`crossUnitImg`、`crossUnitMatches`、`crossUnitsStripHtml`、`curKind`、`currentKind`、`delCmpSel`、`dirtyCount`、`dirtyDebounce`、`dirtySeeded`、`duplicateDialog`、`effParts`、`effPreviewHtml`、`enhanceNumInputs`、`ensureCmpPool`、`ensureCmpSlope`、`enterCmpAmmoStep`、`esc`、`explosiveStrength`、`flagCodeOfCountry`、`flagGridHtml`、`flushPendingEdits`、`foldHints`、`groupTabs`、`hpShow`、`hpStore`、`installDisabledReason`、`isPlaceholderUnit`、`isTtCollapsed`、`layoutCountry`、`layoutFor`、`loadCrossUnits`、`loadExplosives`、`loadFieldOptions`、`loadFlagList`、`loadLayouts`、`loadMaterials`、`loadUnits`、`loadWeaponNames`、`loadoutLimitHtml`、`matSelect`、`mode`、`nlbState`、`num`、`numDecimals`、`openAmmoCompare`、`openCmpBig`、`openCrossManage`、`openGroupPopup`、`openPendingPanel`、`openSettingsDialog`、`openUnit`、`optSelect`、`pendingGroups`、`pendingRowHtml`、`phVisible`、`pickCmpVehicle`、`placeholderCount`、`poll`、`pollBody`、`pollTimer`、`post`、`prettyStem`、`rankLabel`、`recalcSeg`、`refetchData`、`refreshAfterPendingChange`、`refreshModsPending`、`refreshOrigAfterSave`、`refreshRadarFieldsPanel`、`renderAmmoCompare`、`renderChangelog`、`renderCmpAmmoPicker`、`renderCmpBody`、`renderCmpCands`、`renderCmpCountries`、`renderCmpPickPage`、`renderCmpSel`、`renderCmpVList`、`renderCmpVehicles`、`renderPendingPanel`、`renderTab`、`renderTabGroups`、`renderTabs`、`renderUnitList`、`renderUnits`、`restoreVehicle`、`revertPendingAll`、`revertPendingOne`、`saveTreeFlag`、`scheduleCmpBody`、`scheduleDirtySync`、`setHtml`、`setMode`、`setText`、`setTtCollapsed`、`setUnitView`、`setView`、`shotFreqShort`、`showChangelog`、`showDetail`、`showNotReadyBanner`、`showSaveError`、`showTree`、`so`、`syncCmpDistUI`、`syncDirtyFromServer`、`syncRail`、`tabGroup`、`tabGroupOf`、`tabsOfKind`、`techTreeCountryPicker`、`techTreeHtml`、`tipKey`、`toast`、`toastUnitChange`、`trText`、`treeFlagCode`、`ttColKey`、`unitById`、`unitIndex`、`unitListHtml`、`unitTag`、`updateCmpAngle`、`updateCrumbs`、`updateDirtyBadge`、`viewErrorLog`、`warnMountWeight`、`wname` |
+| `/js/legacy/03-app-main.js` | legacy | 2396 | `$`、`AE_RULES`、`AE_TIP`、`AIR_AERO_MODE`、`AIR_ARMOR_NOTE`、`AIR_LABEL`、`AIR_SIMPLE_PRESETS`、`ALERT_ARMOR`、`AMMO_CAT`、`AMMO_PAGE`、`AMMO_PICK_CATS`、`AMMO_SHOW_SHARED`、`AMMO_SUFFIX_CN`、`API_DEBUG_ON`、`API_TIMEOUT_MS`、`ARMOR_MATERIALS`、`ARMOR_TIPS`、`BATCH_ERA`、`BOMB_FILTER`、`BOMB_FLAG_CN`、`BR_BYM_LABEL`、`BUCKET_CN`、`BULLET_TYPES`、`CHANGE_ID_KEYS`、`CMP`、`CMP_BIG_KEY`、`CMP_BRANCH_CN`、`CMP_CHARTS`、`CMP_COLORS`、`CMP_COUNTRIES`、`CMP_COUNTRY_FULL`、`CMP_DIFF_ON`、`CMP_DIST_CAP`、`CMP_KIND_CN`、`CMP_KLINE`、`CMP_LIB`、`CMP_LIB_ERR`、`CMP_LIB_REASON`、`CMP_LIB_STALE`、`CMP_LINEDIFFS`、`CMP_MAX`、`CMP_PICK_N`、`CMP_POOL`、`CMP_SLOPE`、`CMP_TREE_PICK`、`CMP_YAW0`、`CM_CAL_FACTOR`、`CM_TIPS`、`COUNTRY_ABBR`、`COUNTRY_CN`、`CROSS_UNITS`、`DART_C`、`DART_LIMITS_DEF`、`DART_MATERIALS`、`EXPLOSIVES`、`FILTER`、`FLAG_LIST`、`FLAG_MAIN_CODES`、`GUIDANCE_CONVERT_TYPES`、`GUIDANCE_TYPE_CN`、`HAS_PART3D`、`HAS_TURRET_GROUP`、`HP_FACTOR`、`HP_INFO`、`HP_META`、`HP_VIEWS`、`INTEGRITY_BROKEN`、`KIND2TYPE`、`KIND_CN`、`KIND_NOTE`、`KIND_ORDER`、`KIND_SHORT`、`KIND_TABS`、`LAYER_CN`、`LAYER_LEGEND`、`LAYOUTS`、`LAYOUTS_LOADING`、`LINK_PANEL_REFRESH`、`MODS_PENDING`、`MOD_ONLY`、`NLB_ON`、`NOISE_PREFIXES`、`OPT`、`PAY_TIP`、`PENDING`、`PENDING_OP_CN`、`RACK_LIB`、`RADAR_MODE`、`RADAR_SIMPLE_PRESETS`、`ROCKET_FLDS`、`ROMAN`、`SEEKER_FLDS`、`SHOW_PLACEHOLDER`、`TAB_GROUPS`、`TAB_GROUP_OF`、`TREE_COL`、`TREE_FLAG`、`TREE_FLAG_KEY`、`UNITS`、`UNIT_CACHE`、`V3`、`V3KEY`、`V3OPT`、`V3SEL`、`V3SHOWN`、`VIEW`、`WANTPART`、`WARM_LABELS`、`WN`、`W_KEY_PREFIXES`、`_UMAP`、`_ammoMore`、`_ammoScroll`、`_apiRaw`、`_dirtySyncTimer`、`_flushInFlight`、`_loadState`、`_openSeq`、`_pollBusy`、`_saveState`、`afterSave`、`ammoEffect`、`api`、`appliedChanges`、`applyTheme`、`applyTreeFlagBg`、`beltNameCn`、`bindAmmoCompare`、`bindAmmoCompareSteps`、`bulkEditDialog`、`bumpDirtyNow`、`changeFieldCount`、`clearSaveError`、`closeDlg`、`cmCalShow`、`cmCalStore`、`cmpBackToVehicleTree`、`cmpRAF`、`cmpSelectCountry`、`cmpTakeTreeUnit`、`cnLabel`、`curKind`、`currentKind`、`dirtyCount`、`dirtyDebounce`、`dirtySeeded`、`effParts`、`effPreviewHtml`、`enhanceNumInputs`、`esc`、`explosiveStrength`、`flushPendingEdits`、`foldHints`、`groupTabs`、`hpShow`、`hpStore`、`installDisabledReason`、`isPlaceholderUnit`、`loadExplosives`、`loadFieldOptions`、`loadMaterials`、`loadUnits`、`loadWeaponNames`、`matSelect`、`mode`、`nlbState`、`num`、`numDecimals`、`openAmmoCompare`、`openPendingPanel`、`openUnit`、`optSelect`、`pendingGroups`、`pendingRowHtml`、`phVisible`、`placeholderCount`、`poll`、`pollBody`、`pollTimer`、`post`、`prettyStem`、`recalcSeg`、`refetchData`、`refreshAfterPendingChange`、`refreshOrigAfterSave`、`renderPendingPanel`、`renderTab`、`renderTabGroups`、`renderTabs`、`restoreVehicle`、`revertPendingAll`、`revertPendingOne`、`scheduleDirtySync`、`setHtml`、`setMode`、`setText`、`setView`、`shotFreqShort`、`showDetail`、`showNotReadyBanner`、`showSaveError`、`showTree`、`so`、`syncDirtyFromServer`、`syncRail`、`tabGroup`、`tabGroupOf`、`tabsOfKind`、`tipKey`、`toast`、`toastUnitChange`、`trText`、`unitTag`、`updateCrumbs`、`updateDirtyBadge`、`warnMountWeight`、`wname` |
 | `/js/legacy/04-glossary-watermark.js` | legacy | 140 | `GLOSSARY_TIPS`、`applyGlossaryTips` |
 | `/js/legacy/05-syncbar-longapi.js` | legacy | 84 | — |
-| `/js/main.js` | shim | 49 | `VERSION`、`boot`、`shared` |
-| `/js/pages/air.js` | page | 2318 | `_aeRead`、`_hpChip`、`_hpDelBtn`、`airAeroDialectHtml`、`airAeroHtml`、`airAeroRow`、`airAutoTune`、`airAutoTw`、`airCn`、`airEngineAdvCollect`、`airEngineAdvHints`、`airEngineAdvHtml`、`airEngineHtml`、`airFuelHtml`、`airGroupsHtml`、`airHeadHtml`、`airPerfHtml`、`airSimpleHtml`、`airSkinPartsHtml`、`applyAirEngineAdv`、`bindAirEngineAdv`、`bindAirPerf`、`bindAirSimple`、`bindHardpoints`、`cmKindOf`、`countermeasureHtml`、`countermeasuresHtml`、`eraArmorDecorDialog`、`hardpointRow`、`hardpointsHtml`、`hpApplyView`、`hpBindView`、`hpBuildInfo`、`hpItemCardHtml`、`hpItemIcon`、`hpItemName`、`hpMatrixExpHtml`、`hpMatrixHtml`、`hpSmooth`、`hpTierMeta`、`loadAirThen`、`matEqText`、`modAmmoDialog`、`nestRackDialog`、`newHardpointAmmoDialog`、`newRackDialog`、`payRow`、`payloadHtml`、`presetAddAmmoDialog`、`rackDragEditorHtml`、`rackEditDialog`、`rackSetAmmoDialog`、`reloadAirPayload`、`renderAirAero`、`renderAirArmor`、`renderAirPayload`、`renderAirPower`、`renderHardpointMap`、`replaceAmmoDialog`、`skinMatHtml` |
-| `/js/pages/ammo.js` | page | 2037 | `_ammoMoreClick`、`addAmmoDialog`、`addVariantDialog`、`ammoBeltShared`、`ammoBeltStats`、`ammoBeltUsable`、`ammoGridHtml`、`ammoGunHasModTree`、`ammoItemBody`、`ammoItemHtml`、`ammoUnlockToggle`、`ammoVariantHtml`、`ammoWeaponCards`、`beltHtml`、`bindAmmoCatalog`、`bindDarts`、`bombFlagTags`、`bulletEditorHtml`、`collectDarts`、`customWeaponDialog`、`cwDel`、`dartBlockHtml`、`dartLimits`、`dartMaterialCn`、`explosivesDialog`、`findAmmoItem`、`flushAmmoEdits`、`guidanceNeedTags`、`loPenetration`、`mountVariantDialog`、`newBeltDialog`、`newBulletDialog`、`normalizeAmmoCatalog`、`openAmmoDistributeDialog`、`openAmmoEditor`、`propulsionHtml`、`reloadAmmoCatalog`、`renderAmmo`、`renderAmmoCatalog`、`seekerDetailHtml`、`seekerFieldsHtml`、`stowageCardHtml`、`torpedoReadonlyHtml` |
-| `/js/pages/armor.js` | page | 382 | `armorGroupRow`、`armorPartRow`、`batchDialog`、`cnPart`、`isNoisePart`、`partWeight`、`pushKinds`、`renderArmor`、`treeHtml` |
-| `/js/pages/electronics.js` | page | 736 | `apsHtml`、`avionicsHtml`、`bindRadarSimple`、`devicesHtml`、`electronicsHtml`、`radarFieldsPanelHtml`、`radarSimpleHtml`、`refreshElectronicsRow`、`renderElectronics`、`restoreSensors` |
-| `/js/pages/mesh.js` | page | 636 | `bindV3PanelInputs`、`bindV3Shell`、`layerTag`、`qColor`、`renderMesh`、`syncV3Chips`、`v3Legend`、`v3List`、`v3Panel`、`v3PushFilters`、`v3Select`、`v3Shell`、`wait3D` |
-| `/js/pages/overview.js` | page | 80 | `renderOverview` |
-| `/js/pages/power.js` | page | 135 | `overheatDialog`、`powerFieldsHtml`、`renderPower`、`zoOpt` |
-| `/js/pages/ship.js` | page | 242 | `bindShipInputs`、`oldShipArmorHtml`、`oldShipWeaponsHtml`、`renderShipArmor`、`renderShipWeapons`、`shipCn`、`shipGroupRow`、`shipGuard`、`shipPartRow`、`shipShellRowHtml`、`shipWeaponsHtml` |
-| `/js/pages/smoke.js` | page | 71 | `renderSmoke` |
-| `/js/pages/weight.js` | page | 73 | `brBaseTitle`、`brHtml`、`renderBR` |
-| `/js/shared/api.js` | shim | 42 | `legacyApi` |
-| `/js/shared/dirty.js` | shim | 35 | — |
-| `/js/shared/dom.js` | shim | 54 | — |
-| `/js/shared/i18n.js` | shim | 40 | — |
-| `/js/shared/state.js` | shim | 44 | — |
+| `/js/legacy/06-collect.js` | legacy | 571 | `collectChanges`、`refreshModsPending` |
+| `/js/main.js` | shim | 87 | `VERSION`、`boot`、`readyPromise`、`readyResolve`、`shared` |
+| `/js/pages/air-dialogs.js` | page | 701 | `eraArmorDecorDialog`、`modAmmoDialog`、`nestRackDialog`、`newHardpointAmmoDialog`、`newRackDialog`、`presetAddAmmoDialog`、`rackEditDialog`、`rackSetAmmoDialog`、`replaceAmmoDialog` |
+| `/js/pages/air-engine.js` | page | 357 | `_aeRead`、`airAutoTune`、`airAutoTw`、`airEngineAdvCollect`、`airEngineAdvHints`、`airEngineAdvHtml`、`airEngineHtml`、`applyAirEngineAdv`、`bindAirEngineAdv` |
+| `/js/pages/air-hardpoints.js` | page | 714 | `_hpChip`、`_hpDelBtn`、`bindHardpoints`、`hardpointRow`、`hardpointsHtml`、`hpApplyView`、`hpBindView`、`hpBuildInfo`、`hpItemCardHtml`、`hpItemIcon`、`hpItemName`、`hpMatrixExpHtml`、`hpMatrixHtml`、`hpSmooth`、`hpTierMeta`、`rackDragEditorHtml`、`renderHardpointMap` |
+| `/js/pages/air.js` | page | 719 | `airAeroDialectHtml`、`airAeroHtml`、`airAeroRow`、`airCn`、`airFuelHtml`、`airGroupsHtml`、`airHeadHtml`、`airPerfHtml`、`airSimpleHtml`、`airSkinPartsHtml`、`bindAirPerf`、`bindAirSimple`、`bindLoadoutLimit`、`cmKindOf`、`countermeasureHtml`、`countermeasuresHtml`、`loadAirThen`、`loadoutLimitHtml`、`matEqText`、`payRow`、`payloadHtml`、`reloadAirPayload`、`renderAirAero`、`renderAirArmor`、`renderAirPayload`、`renderAirPower`、`skinMatHtml` |
+| `/js/pages/ammo-catalog.js` | page | 623 | `_ammoMoreClick`、`addVariantDialog`、`ammoGridHtml`、`ammoItemBody`、`ammoItemHtml`、`ammoVariantHtml`、`bindAmmoCatalog`、`bombFlagTags`、`cwDel`、`findAmmoItem`、`flushAmmoEdits`、`mountVariantDialog`、`normalizeAmmoCatalog`、`openAmmoEditor`、`reloadAmmoCatalog`、`renderAmmoCatalog`、`torpedoReadonlyHtml` |
+| `/js/pages/ammo-create.js` | page | 656 | `addAmmoDialog`、`customWeaponDialog`、`openAmmoDistributeDialog` |
+| `/js/pages/ammo-dialogs.js` | page | 182 | `explosivesDialog`、`newBeltDialog`、`newBulletDialog` |
+| `/js/pages/ammo-editors.js` | page | 74 | `propulsionHtml`、`seekerDetailHtml`、`seekerFieldsHtml` |
+| `/js/pages/ammo.js` | page | 616 | `ammoBeltShared`、`ammoBeltStats`、`ammoBeltUsable`、`ammoGunHasModTree`、`ammoUnlockToggle`、`ammoWeaponCards`、`beltHtml`、`bindDarts`、`bulletEditorHtml`、`collectDarts`、`dartBlockHtml`、`dartLimits`、`dartMaterialCn`、`guidanceNeedTags`、`loPenetration`、`renderAmmo`、`stowageCardHtml` |
+| `/js/pages/armor.js` | page | 394 | `armorGroupRow`、`armorPartRow`、`batchDialog`、`cnPart`、`isNoisePart`、`partWeight`、`pushKinds`、`renderArmor`、`treeHtml` |
+| `/js/pages/backup.js` | page | 123 | `crossNationDialog`、`duplicateDialog` |
+| `/js/pages/changelog.js` | page | 681 | `CHANGELOG_PAGES`、`CL_DETAIL_RETURN`、`CL_PAGE`、`clDetailClose`、`clDetailOpen`、`clDetailOpen_`、`clGoPage`、`clI18nArr`、`clI18nText`、`clLang`、`clPageBody`、`clPageDetail`、`renderChangelog`、`showChangelog` |
+| `/js/pages/compare-3d.js` | page | 394 | `bindCmp3dHover`、`closeCmpBig`、`cmpBigRotate`、`cmpSurfSection`、`cmpSurface3d`、`cmpSurface3dOverlay`、`cmpSurfaceBars`、`openCmpBig` |
+| `/js/pages/compare-charts.js` | page | 622 | `cmpAngChart`、`cmpAngleBar`、`cmpChartCard`、`cmpDistBar`、`cmpDistChart`、`cmpKlineBody`、`cmpKlineDiffHtml`、`cmpKlineSection`、`cmpLegendHtml`、`cmpLineDiffHtml`、`cmpLineSvg`、`cmpNormSection`、`cmpTrajChart`、`renderCmpBody`、`scheduleCmpBody`、`syncCmpDistUI` |
+| `/js/pages/compare-data.js` | page | 658 | `addCmpSel`、`cmp3dAttrs`、`cmp3dGeom`、`cmpBest`、`cmpCandList`、`cmpCoefAt`、`cmpCountryOfBelt`、`cmpDistMax`、`cmpFirstNum`、`cmpHeatColor`、`cmpHeatText`、`cmpHeatmap`、`cmpHitpoints`、`cmpIcon`、`cmpMaxDistOf`、`cmpN`、`cmpNiceMax`、`cmpNormalize`、`cmpNum`、`cmpNumRow`、`cmpPen`、`cmpPenAt`、`cmpRowHtml`、`cmpSeriesColor`、`cmpSlopeGroups`、`cmpSlopeM`、`cmpSlopeModel`、`cmpSlopePreset`、`cmpSurfCtx`、`cmpTextRow`、`cmpTraj`、`delCmpSel`、`ensureCmpPool`、`ensureCmpSlope`、`renderCmpCands`、`renderCmpSel`、`updateCmpAngle` |
+| `/js/pages/compare-hover.js` | page | 256 | `bindCmpChartHover`、`bindCmpKlineDiffHover`、`bindCmpKlineHover`、`bindCmpLineDiffHover` |
+| `/js/pages/compare-picker.js` | page | 611 | `bindVehicleControls`、`cmpCountryCardHtml`、`cmpCountryCounts`、`cmpCountrySectionHtml`、`cmpCountryUnits`、`cmpFocusTreeUnit`、`cmpGroupHasUnit`、`cmpLoadUnitAmmoFilter`、`cmpOpenAmmoLibrary`、`cmpPickVehicles`、`cmpPrepareTreePick`、`cmpTreeBar`、`cmpVehicleList`、`enterCmpAmmoStep`、`pickCmpVehicle`、`renderAmmoCompare`、`renderCmpAmmoPicker`、`renderCmpCountries`、`renderCmpPickPage`、`renderCmpVList`、`renderCmpVehicles` |
+| `/js/pages/electronics-radar.js` | page | 289 | `avionicsHtml`、`bindRadarFieldsPanel`、`radarFieldsPanelHtml`、`refreshRadarFieldsPanel` |
+| `/js/pages/electronics.js` | page | 571 | `apsHtml`、`bindRadarSimple`、`devicesHtml`、`electronicsHtml`、`radarSimpleHtml`、`refreshElectronicsRow`、`renderElectronics`、`restoreSensors` |
+| `/js/pages/mesh.js` | page | 652 | `bindV3PanelInputs`、`bindV3Shell`、`layerTag`、`qColor`、`renderMesh`、`syncV3Chips`、`v3Legend`、`v3List`、`v3Panel`、`v3PushFilters`、`v3Select`、`v3Shell`、`wait3D` |
+| `/js/pages/overview.js` | page | 84 | `renderOverview` |
+| `/js/pages/power.js` | page | 142 | `overheatDialog`、`powerFieldsHtml`、`renderPower`、`zoOpt` |
+| `/js/pages/settings.js` | page | 408 | `flagCodeOfCountry`、`flagGridHtml`、`loadFlagList`、`openSettingsDialog`、`saveTreeFlag`、`treeFlagCode`、`viewErrorLog` |
+| `/js/pages/ship.js` | page | 256 | `bindShipInputs`、`oldShipArmorHtml`、`oldShipWeaponsHtml`、`renderShipArmor`、`renderShipWeapons`、`shipCn`、`shipGroupRow`、`shipGuard`、`shipPartRow`、`shipShellRowHtml`、`shipWeaponsHtml` |
+| `/js/pages/smoke.js` | page | 74 | `renderSmoke` |
+| `/js/pages/tech.js` | page | 633 | `applyViewUI`、`bindCrossStrip`、`bindTreeClicks`、`buildFilters`、`crossCountryName`、`crossKindName`、`crossKindOf`、`crossMetaLine`、`crossRemoveUnit`、`crossUnitImg`、`crossUnitMatches`、`crossUnitsStripHtml`、`isTtCollapsed`、`layoutCountry`、`layoutFor`、`loadCrossUnits`、`loadLayouts`、`openCrossManage`、`openGroupPopup`、`rankLabel`、`renderUnitList`、`renderUnits`、`setTtCollapsed`、`setUnitView`、`techTreeCountryPicker`、`techTreeHtml`、`ttColKey`、`unitById`、`unitIndex`、`unitListHtml` |
+| `/js/pages/weight.js` | page | 79 | `brBaseTitle`、`brHtml`、`renderBR` |
+| `/js/shared/api.js` | shim | 42 | `api`、`getText`、`legacyApi`、`post` |
+| `/js/shared/dirty.js` | shim | 35 | `dirtyCount`、`hasDirty`、`installBlockedReason`、`refreshBadge` |
+| `/js/shared/dom.js` | shim | 54 | `$`、`$$`、`esc`、`num`、`setHtml`、`setText`、`toast`、`visible` |
+| `/js/shared/i18n.js` | shim | 40 | `apply`、`lang`、`setLang`、`t` |
+| `/js/shared/state.js` | shim | 44 | `filter`、`kind`、`opt`、`readGlobal`、`tab`、`unit`、`units`、`valueOf` |
 | `/js/shared-classic/ammo-utils.js` | shared-classic | 236 | `ammoPickCat`、`bindAmmo`、`bombEditorHtml`、`missileEditorHtml`、`reloadAmmo` |
 | `/js/shared-classic/armor-utils.js` | shared-classic | 84 | `armorEff`、`bindAirInputs`、`cssq`、`kindOfArmorPart`、`kindOfSub`、`kindsFromLayersBuckets`、`part3dTag`、`sortParts` |
+
+## 页与总行数（同 page 拆成多个文件时的合计）
+
+| page id | 文件数 | 总行数 |
+|---|---:|---:|
+| `air` | 4 | 2491 |
+| `ammo` | 5 | 2151 |
+| `armor` | 1 | 394 |
+| `backup` | 1 | 123 |
+| `changelog` | 1 | 681 |
+| `compare` | 5 | 2541 |
+| `electronics` | 2 | 860 |
+| `mesh` | 1 | 652 |
+| `overview` | 1 | 84 |
+| `power` | 1 | 142 |
+| `settings` | 1 | 408 |
+| `ship` | 1 | 256 |
+| `smoke` | 1 | 74 |
+| `tech` | 1 | 633 |
+| `weight` | 1 | 79 |
+
+## ESM 页面与 import 顺序（main.js 静态 import，顺序即执行顺序）
+
+| 顺序 | 文件 | page id | export 数 | import 自 |
+|---:|---|---|---:|---|
+| 1 | `/js/pages/ammo.js` | ammo | 17 | `/js/pages/ammo-catalog.js` |
+| 2 | `/js/pages/ammo-catalog.js` | ammo | 17 | — |
+| 3 | `/js/pages/ammo-editors.js` | ammo | 3 | — |
+| 4 | `/js/pages/ammo-dialogs.js` | ammo | 3 | — |
+| 5 | `/js/pages/ammo-create.js` | ammo | 3 | `/js/pages/ammo-catalog.js` |
+| 6 | `/js/pages/armor.js` | armor | 9 | — |
+| 7 | `/js/pages/air.js` | air | 27 | `/js/pages/air-engine.js`、`/js/pages/air-hardpoints.js` |
+| 8 | `/js/pages/air-hardpoints.js` | air | 17 | `/js/pages/air-dialogs.js`、`/js/pages/air.js` |
+| 9 | `/js/pages/air-dialogs.js` | air | 9 | `/js/pages/air.js` |
+| 10 | `/js/pages/air-engine.js` | air | 9 | `/js/pages/air.js` |
+| 11 | `/js/pages/mesh.js` | mesh | 13 | — |
+| 12 | `/js/pages/ship.js` | ship | 11 | — |
+| 13 | `/js/pages/power.js` | power | 4 | — |
+| 14 | `/js/pages/smoke.js` | smoke | 1 | — |
+| 15 | `/js/pages/electronics.js` | electronics | 8 | `/js/pages/electronics-radar.js` |
+| 16 | `/js/pages/electronics-radar.js` | electronics | 4 | `/js/pages/electronics.js` |
+| 17 | `/js/pages/weight.js` | weight | 3 | — |
+| 18 | `/js/pages/overview.js` | overview | 1 | — |
+| 19 | `/js/pages/settings.js` | settings | 7 | — |
+| 20 | `/js/pages/backup.js` | backup | 2 | — |
+| 21 | `/js/pages/changelog.js` | changelog | 11 | — |
+| 22 | `/js/pages/tech.js` | tech | 30 | — |
+| 23 | `/js/pages/compare-data.js` | compare | 37 | `/js/pages/compare-charts.js` |
+| 24 | `/js/pages/compare-charts.js` | compare | 16 | `/js/pages/compare-3d.js`、`/js/pages/compare-data.js`、`/js/pages/compare-hover.js` |
+| 25 | `/js/pages/compare-3d.js` | compare | 8 | `/js/pages/compare-charts.js`、`/js/pages/compare-data.js` |
+| 26 | `/js/pages/compare-hover.js` | compare | 4 | `/js/pages/compare-data.js` |
+| 27 | `/js/pages/compare-picker.js` | compare | 21 | `/js/pages/compare-charts.js`、`/js/pages/compare-data.js` |
+
+> 规则：ESM 页面只能 import 同一 page id 的文件；跨 page id 的 import 一律 FAIL。
+> `window.*` 别名是过渡期契约（inline onclick / legacy 经典脚本按全局名调用），
+> 每个别名的提供者记在下面 shim 一节；别名无引用后由清理批次删除。
 
 ## 符号明细（谁定义 / 谁调用 / 何时可删）
 
 | 符号 | 定义处 | 类别 | 被谁调用 | 何时可删 |
 |---|---|---|---|---|
-| `$` | `/js/legacy/03-app-main.js` | legacy | `/js/legacy/04-glossary-watermark.js`、`/js/legacy/05-syncbar-longapi.js`、`/js/main.js`、`/js/pages/air.js`、`/js/pages/ammo.js`、`/js/pages/armor.js`、`/js/pages/electronics.js`、`/js/pages/mesh.js`、`/js/pages/overview.js`、`/js/pages/power.js`、`/js/pages/ship.js`、`/js/pages/smoke.js`、`/js/pages/weight.js`、`/js/shared-classic/ammo-utils.js`、`/js/shared-classic/armor-utils.js`、`/js/shared/dom.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `AE_RULES` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `AE_TIP` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `$` | `/js/legacy/03-app-main.js` | legacy | `/js/legacy/04-glossary-watermark.js`、`/js/legacy/05-syncbar-longapi.js`、`/js/legacy/06-collect.js`、`/js/main.js`、`/js/pages/air-dialogs.js`、`/js/pages/air-engine.js`、`/js/pages/air-hardpoints.js`、`/js/pages/air.js`、`/js/pages/ammo-catalog.js`、`/js/pages/ammo-create.js`、`/js/pages/ammo-dialogs.js`、`/js/pages/ammo-editors.js`、`/js/pages/ammo.js`、`/js/pages/armor.js`、`/js/pages/backup.js`、`/js/pages/changelog.js`、`/js/pages/compare-3d.js`、`/js/pages/compare-charts.js`、`/js/pages/compare-data.js`、`/js/pages/compare-picker.js`、`/js/pages/electronics-radar.js`、`/js/pages/electronics.js`、`/js/pages/mesh.js`、`/js/pages/overview.js`、`/js/pages/power.js`、`/js/pages/settings.js`、`/js/pages/ship.js`、`/js/pages/smoke.js`、`/js/pages/tech.js`、`/js/pages/weight.js`、`/js/shared-classic/ammo-utils.js`、`/js/shared-classic/armor-utils.js`、`/js/shared/dom.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `AE_RULES` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air-engine.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `AE_TIP` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air-engine.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `AIR_AERO_MODE` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `AIR_ARMOR_NOTE` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `AIR_LABEL` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `AIR_SIMPLE_PRESETS` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `ALERT_ARMOR` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/armor.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `AMMO_CAT` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air.js`、`/js/pages/ammo.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `AMMO_PAGE` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `AMMO_PICK_CATS` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `AMMO_CAT` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air-dialogs.js`、`/js/pages/air.js`、`/js/pages/ammo-catalog.js`、`/js/pages/ammo-create.js`、`/js/pages/compare-data.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `AMMO_PAGE` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo-catalog.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `AMMO_PICK_CATS` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air-dialogs.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `AMMO_SHOW_SHARED` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo.js`、`/js/shared-classic/ammo-utils.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `AMMO_SUFFIX_CN` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `API_DEBUG_ON` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `API_DEBUG_ON` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/settings.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `API_TIMEOUT_MS` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `ARMOR_MATERIALS` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `ARMOR_TIPS` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/armor.js`、`/js/pages/mesh.js`、`/js/pages/ship.js`、`/js/shared-classic/ammo-utils.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `BATCH_ERA` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/armor.js`、`/js/pages/mesh.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `BOMB_FILTER` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `BOMB_FLAG_CN` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `BOMB_FILTER` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo-catalog.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `BOMB_FLAG_CN` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo-catalog.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `BR_BYM_LABEL` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/weight.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `BUCKET_CN` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/mesh.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `BULLET_TYPES` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo.js`、`/js/shared-classic/ammo-utils.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `CHANGELOG_PAGES` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `CHANGE_ID_KEYS` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `CL_DETAIL_RETURN` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `CL_PAGE` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `CMP` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `CMP_BIG_KEY` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `CMP_BRANCH_CN` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `CMP_CHARTS` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `CMP_COLORS` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `CMP_COUNTRIES` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `CMP_COUNTRY_FULL` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `CMP_DIFF_ON` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `CMP_DIST_CAP` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `CMP_KIND_CN` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `CMP_KLINE` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `CMP_LIB` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `CMP_LIB_ERR` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `CMP_LIB_REASON` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `CMP_LIB_STALE` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `CMP_LINEDIFFS` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `CMP_MAX` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `CMP_PICK_N` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `CMP_POOL` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `CMP_SLOPE` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `CMP_TREE_PICK` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `CMP_YAW0` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `CMP` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/compare-3d.js`、`/js/pages/compare-charts.js`、`/js/pages/compare-data.js`、`/js/pages/compare-picker.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `CMP_BIG_KEY` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/compare-3d.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `CMP_BRANCH_CN` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/compare-picker.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `CMP_CHARTS` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/compare-charts.js`、`/js/pages/compare-hover.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `CMP_COLORS` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/compare-data.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `CMP_COUNTRIES` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/compare-picker.js`、`/js/pages/settings.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `CMP_COUNTRY_FULL` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/compare-data.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `CMP_DIFF_ON` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/compare-charts.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `CMP_DIST_CAP` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/compare-3d.js`、`/js/pages/compare-charts.js`、`/js/pages/compare-data.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `CMP_KIND_CN` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/compare-picker.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `CMP_KLINE` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/compare-charts.js`、`/js/pages/compare-hover.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `CMP_LIB` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/compare-data.js`、`/js/pages/compare-picker.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `CMP_LIB_ERR` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/compare-data.js`、`/js/pages/compare-picker.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `CMP_LIB_REASON` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/compare-data.js`、`/js/pages/compare-picker.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `CMP_LIB_STALE` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/compare-data.js`、`/js/pages/compare-picker.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `CMP_LINEDIFFS` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/compare-charts.js`、`/js/pages/compare-hover.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `CMP_MAX` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/compare-data.js`、`/js/pages/compare-picker.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `CMP_PICK_N` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/compare-picker.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `CMP_POOL` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/compare-data.js`、`/js/pages/compare-picker.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `CMP_SLOPE` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/compare-charts.js`、`/js/pages/compare-data.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `CMP_TREE_PICK` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/compare-picker.js`、`/js/pages/tech.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `CMP_YAW0` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/compare-3d.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `CM_CAL_FACTOR` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `CM_TIPS` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `COUNTRY_ABBR` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `COUNTRY_CN` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `CROSS_UNITS` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `COUNTRY_ABBR` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/compare-data.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `COUNTRY_CN` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/compare-picker.js`、`/js/pages/settings.js`、`/js/pages/tech.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `CROSS_UNITS` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/tech.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `DART_C` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `DART_LIMITS_DEF` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `DART_MATERIALS` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `EXPLOSIVES` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `FILTER` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `FLAG_LIST` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `FLAG_MAIN_CODES` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `EXPLOSIVES` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo-dialogs.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `FILTER` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo-catalog.js`、`/js/pages/compare-picker.js`、`/js/pages/settings.js`、`/js/pages/tech.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `FLAG_LIST` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/settings.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `FLAG_MAIN_CODES` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/settings.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `GLOSSARY_TIPS` | `/js/legacy/04-glossary-watermark.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `GUIDANCE_CONVERT_TYPES` | `/js/legacy/03-app-main.js` | legacy | `/js/shared-classic/ammo-utils.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `GUIDANCE_TYPE_CN` | `/js/legacy/03-app-main.js` | legacy | `/js/shared-classic/ammo-utils.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `HAS_PART3D` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air.js`、`/js/pages/armor.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `HAS_TURRET_GROUP` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/armor.js`、`/js/shared-classic/armor-utils.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `HP_FACTOR` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/mesh.js`、`/js/pages/power.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `HP_INFO` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `HP_META` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `HP_VIEWS` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `HP_INFO` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air-hardpoints.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `HP_META` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air-hardpoints.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `HP_VIEWS` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air-hardpoints.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `INTEGRITY_BROKEN` | `/js/legacy/03-app-main.js` | legacy | `/js/legacy/04-glossary-watermark.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `KIND2TYPE` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `KIND2TYPE` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/tech.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `KIND_CN` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `KIND_NOTE` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/armor.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `KIND_ORDER` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/armor.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
@@ -136,504 +200,560 @@
 | `KIND_TABS` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `LAYER_CN` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/mesh.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `LAYER_LEGEND` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/mesh.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `LAYOUTS` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `LAYOUTS_LOADING` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `LAYOUTS` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/compare-picker.js`、`/js/pages/tech.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `LAYOUTS_LOADING` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/tech.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `LINK_PANEL_REFRESH` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `MODS_PENDING` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `MOD_ONLY` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `MODS_PENDING` | `/js/legacy/03-app-main.js` | legacy | `/js/legacy/06-collect.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `MOD_ONLY` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo-catalog.js`、`/js/pages/compare-picker.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `NLB_ON` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `NOISE_PREFIXES` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/armor.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `OPT` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/armor.js`、`/js/pages/ship.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `PAY_TIP` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `PENDING` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `PENDING_OP_CN` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `RACK_LIB` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air.js`、`/js/pages/ammo.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `RACK_LIB` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air.js`、`/js/pages/ammo-catalog.js`、`/js/pages/ammo-create.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `RADAR_MODE` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/electronics.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `RADAR_SIMPLE_PRESETS` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/electronics.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `ROCKET_FLDS` | `/js/legacy/03-app-main.js` | legacy | `/js/shared-classic/ammo-utils.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `ROMAN` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `SEEKER_FLDS` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `SHOW_PLACEHOLDER` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `ROMAN` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/tech.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `SEEKER_FLDS` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo-editors.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `SHOW_PLACEHOLDER` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/tech.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `TAB_GROUPS` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `TAB_GROUP_OF` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `TREE_COL` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `TREE_FLAG` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `TREE_FLAG_KEY` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `UNITS` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `UNIT_CACHE` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `TREE_COL` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/tech.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `TREE_FLAG` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/settings.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `TREE_FLAG_KEY` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/settings.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `UNITS` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo-catalog.js`、`/js/pages/backup.js`、`/js/pages/compare-picker.js`、`/js/pages/tech.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `UNIT_CACHE` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo-catalog.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `V3` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/mesh.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `V3KEY` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/mesh.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `V3OPT` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/armor.js`、`/js/pages/mesh.js`、`/js/shared-classic/armor-utils.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `V3SEL` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/mesh.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `V3SHOWN` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/mesh.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `VERSION` | `/js/main.js` | shim | — | 旧调用点全部改用 window.__WTSHARED 之后 |
-| `VIEW` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `VIEW` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/tech.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `WANTPART` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/armor.js`、`/js/pages/mesh.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `WARM_LABELS` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `WN` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `W_KEY_PREFIXES` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `_UMAP` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `_aeRead` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `_ammoMore` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `_ammoMoreClick` | `/js/pages/ammo.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `_ammoScroll` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `_UMAP` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/tech.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `_aeRead` | `/js/pages/air-engine.js` | module-page | — |  |
+| `_ammoMore` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo-catalog.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `_ammoMoreClick` | `/js/pages/ammo-catalog.js` | module-page | — |  |
+| `_ammoScroll` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo-catalog.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `_apiRaw` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `_dirtySyncTimer` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `_flushInFlight` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `_hpChip` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `_hpDelBtn` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
+| `_hpChip` | `/js/pages/air-hardpoints.js` | module-page | — |  |
+| `_hpDelBtn` | `/js/pages/air-hardpoints.js` | module-page | — |  |
 | `_loadState` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `_openSeq` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air.js`、`/js/pages/ammo.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `_pollBusy` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `_saveState` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `addAmmoDialog` | `/js/pages/ammo.js` | page | `/js/shared-classic/ammo-utils.js` | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `addCmpSel` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `addVariantDialog` | `/js/pages/ammo.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
+| `_saveState` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/tech.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `addAmmoDialog` | `/js/pages/ammo-create.js` | module-page | `/js/shared-classic/ammo-utils.js` |  |
+| `addCmpSel` | `/js/pages/compare-data.js` | module-page | `/js/legacy/03-app-main.js` |  |
+| `addVariantDialog` | `/js/pages/ammo-catalog.js` | module-page | — |  |
 | `afterSave` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `airAeroDialectHtml` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `airAeroHtml` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `airAeroRow` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `airAutoTune` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `airAutoTw` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `airCn` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `airEngineAdvCollect` | `/js/pages/air.js` | page | `/js/legacy/03-app-main.js` | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `airEngineAdvHints` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `airEngineAdvHtml` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `airEngineHtml` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `airFuelHtml` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `airGroupsHtml` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `airHeadHtml` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `airPerfHtml` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `airSimpleHtml` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `airSkinPartsHtml` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `ammoBeltShared` | `/js/pages/ammo.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `ammoBeltStats` | `/js/pages/ammo.js` | page | `/js/shared-classic/ammo-utils.js` | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `ammoBeltUsable` | `/js/pages/ammo.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `ammoEffect` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `ammoGridHtml` | `/js/pages/ammo.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `ammoGunHasModTree` | `/js/pages/ammo.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `ammoItemBody` | `/js/pages/ammo.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `ammoItemHtml` | `/js/pages/ammo.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `ammoPickCat` | `/js/shared-classic/ammo-utils.js` | shared-classic | `/js/pages/air.js` | 二期 ESM 化后由 web/js/shared/ 的 ESM 模块替代；在此之前不得删除 |
-| `ammoUnlockToggle` | `/js/pages/ammo.js` | page | `/js/shared-classic/ammo-utils.js` | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `ammoVariantHtml` | `/js/pages/ammo.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `ammoWeaponCards` | `/js/pages/ammo.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `api` | `/js/legacy/03-app-main.js` | legacy | `/js/main.js`、`/js/pages/air.js`、`/js/pages/ammo.js`、`/js/pages/armor.js`、`/js/pages/electronics.js`、`/js/pages/mesh.js`、`/js/pages/power.js`、`/js/shared-classic/ammo-utils.js`、`/js/shared/api.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `appliedChanges` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air.js`、`/js/pages/ammo.js`、`/js/pages/armor.js`、`/js/pages/electronics.js`、`/js/pages/mesh.js`、`/js/pages/power.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `applyAirEngineAdv` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
+| `airAeroDialectHtml` | `/js/pages/air.js` | module-page | — |  |
+| `airAeroHtml` | `/js/pages/air.js` | module-page | — |  |
+| `airAeroRow` | `/js/pages/air.js` | module-page | — |  |
+| `airAutoTune` | `/js/pages/air-engine.js` | module-page | — |  |
+| `airAutoTw` | `/js/pages/air-engine.js` | module-page | — |  |
+| `airCn` | `/js/pages/air.js` | module-page | — |  |
+| `airEngineAdvCollect` | `/js/pages/air-engine.js` | module-page | `/js/legacy/06-collect.js` |  |
+| `airEngineAdvHints` | `/js/pages/air-engine.js` | module-page | — |  |
+| `airEngineAdvHtml` | `/js/pages/air-engine.js` | module-page | — |  |
+| `airEngineHtml` | `/js/pages/air-engine.js` | module-page | `/js/pages/air.js` |  |
+| `airFuelHtml` | `/js/pages/air.js` | module-page | — |  |
+| `airGroupsHtml` | `/js/pages/air.js` | module-page | — |  |
+| `airHeadHtml` | `/js/pages/air.js` | module-page | — |  |
+| `airPerfHtml` | `/js/pages/air.js` | module-page | — |  |
+| `airSimpleHtml` | `/js/pages/air.js` | module-page | — |  |
+| `airSkinPartsHtml` | `/js/pages/air.js` | module-page | — |  |
+| `ammoBeltShared` | `/js/pages/ammo.js` | module-page | — |  |
+| `ammoBeltStats` | `/js/pages/ammo.js` | module-page | `/js/shared-classic/ammo-utils.js` |  |
+| `ammoBeltUsable` | `/js/pages/ammo.js` | module-page | — |  |
+| `ammoEffect` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/compare-data.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `ammoGridHtml` | `/js/pages/ammo-catalog.js` | module-page | — |  |
+| `ammoGunHasModTree` | `/js/pages/ammo.js` | module-page | — |  |
+| `ammoItemBody` | `/js/pages/ammo-catalog.js` | module-page | — |  |
+| `ammoItemHtml` | `/js/pages/ammo-catalog.js` | module-page | — |  |
+| `ammoPickCat` | `/js/shared-classic/ammo-utils.js` | shared-classic | `/js/pages/air-dialogs.js` | 二期 ESM 化后由 web/js/shared/ 的 ESM 模块替代；在此之前不得删除 |
+| `ammoUnlockToggle` | `/js/pages/ammo.js` | module-page | `/js/shared-classic/ammo-utils.js` |  |
+| `ammoVariantHtml` | `/js/pages/ammo-catalog.js` | module-page | — |  |
+| `ammoWeaponCards` | `/js/pages/ammo.js` | module-page | — |  |
+| `api` | `/js/legacy/03-app-main.js` | legacy | `/js/legacy/06-collect.js`、`/js/main.js`、`/js/pages/air-dialogs.js`、`/js/pages/air-hardpoints.js`、`/js/pages/air.js`、`/js/pages/ammo-catalog.js`、`/js/pages/ammo-create.js`、`/js/pages/ammo.js`、`/js/pages/armor.js`、`/js/pages/backup.js`、`/js/pages/compare-data.js`、`/js/pages/compare-picker.js`、`/js/pages/electronics-radar.js`、`/js/pages/electronics.js`、`/js/pages/mesh.js`、`/js/pages/power.js`、`/js/pages/settings.js`、`/js/pages/tech.js`、`/js/shared-classic/ammo-utils.js`、`/js/shared/api.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `appliedChanges` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air-dialogs.js`、`/js/pages/air-engine.js`、`/js/pages/air-hardpoints.js`、`/js/pages/air.js`、`/js/pages/ammo-catalog.js`、`/js/pages/ammo-create.js`、`/js/pages/ammo-dialogs.js`、`/js/pages/ammo.js`、`/js/pages/armor.js`、`/js/pages/electronics-radar.js`、`/js/pages/electronics.js`、`/js/pages/mesh.js`、`/js/pages/power.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `applyAirEngineAdv` | `/js/pages/air-engine.js` | module-page | — |  |
 | `applyGlossaryTips` | `/js/legacy/04-glossary-watermark.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `applyTheme` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `applyTreeFlagBg` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `applyViewUI` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `apsHtml` | `/js/pages/electronics.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
+| `applyTreeFlagBg` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/settings.js`、`/js/pages/tech.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `applyViewUI` | `/js/pages/tech.js` | module-page | `/js/legacy/03-app-main.js` |  |
+| `apsHtml` | `/js/pages/electronics.js` | module-page | — |  |
 | `armorEff` | `/js/shared-classic/armor-utils.js` | shared-classic | `/js/pages/armor.js`、`/js/pages/mesh.js` | 二期 ESM 化后由 web/js/shared/ 的 ESM 模块替代；在此之前不得删除 |
-| `armorGroupRow` | `/js/pages/armor.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `armorPartRow` | `/js/pages/armor.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `avionicsHtml` | `/js/pages/electronics.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `batchDialog` | `/js/pages/armor.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `beltHtml` | `/js/pages/ammo.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
+| `armorGroupRow` | `/js/pages/armor.js` | module-page | — |  |
+| `armorPartRow` | `/js/pages/armor.js` | module-page | — |  |
+| `avionicsHtml` | `/js/pages/electronics-radar.js` | module-page | `/js/pages/electronics.js` |  |
+| `batchDialog` | `/js/pages/armor.js` | module-page | — |  |
+| `beltHtml` | `/js/pages/ammo.js` | module-page | — |  |
 | `beltNameCn` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo.js`、`/js/pages/overview.js`、`/js/shared-classic/ammo-utils.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `bindAirEngineAdv` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
+| `bindAirEngineAdv` | `/js/pages/air-engine.js` | module-page | `/js/pages/air.js` |  |
 | `bindAirInputs` | `/js/shared-classic/armor-utils.js` | shared-classic | `/js/pages/air.js`、`/js/pages/armor.js` | 二期 ESM 化后由 web/js/shared/ 的 ESM 模块替代；在此之前不得删除 |
-| `bindAirPerf` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `bindAirSimple` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
+| `bindAirPerf` | `/js/pages/air.js` | module-page | — |  |
+| `bindAirSimple` | `/js/pages/air.js` | module-page | — |  |
 | `bindAmmo` | `/js/shared-classic/ammo-utils.js` | shared-classic | `/js/pages/air.js`、`/js/pages/ammo.js` | 二期 ESM 化后由 web/js/shared/ 的 ESM 模块替代；在此之前不得删除 |
-| `bindAmmoCatalog` | `/js/pages/ammo.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `bindAmmoCompare` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `bindAmmoCompareSteps` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `bindCmp3dHover` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `bindCmpChartHover` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `bindCmpKlineDiffHover` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `bindCmpKlineHover` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `bindCmpLineDiffHover` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `bindCrossStrip` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `bindDarts` | `/js/pages/ammo.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `bindHardpoints` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `bindLoadoutLimit` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `bindRadarFieldsPanel` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/electronics.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `bindRadarSimple` | `/js/pages/electronics.js` | page | `/js/legacy/03-app-main.js` | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `bindShipInputs` | `/js/pages/ship.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `bindTreeClicks` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `bindV3PanelInputs` | `/js/pages/mesh.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `bindV3Shell` | `/js/pages/mesh.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `bindVehicleControls` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `bombEditorHtml` | `/js/shared-classic/ammo-utils.js` | shared-classic | `/js/pages/air.js`、`/js/pages/ammo.js` | 二期 ESM 化后由 web/js/shared/ 的 ESM 模块替代；在此之前不得删除 |
-| `bombFlagTags` | `/js/pages/ammo.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `boot` | `/js/main.js` | shim | — | 旧调用点全部改用 window.__WTSHARED 之后 |
-| `brBaseTitle` | `/js/pages/weight.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `brHtml` | `/js/pages/weight.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `buildFilters` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `bindAmmoCatalog` | `/js/pages/ammo-catalog.js` | module-page | — |  |
+| `bindAmmoCompare` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/compare-picker.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `bindAmmoCompareSteps` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/compare-picker.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `bindCmp3dHover` | `/js/pages/compare-3d.js` | module-page | `/js/pages/compare-charts.js` |  |
+| `bindCmpChartHover` | `/js/pages/compare-hover.js` | module-page | `/js/pages/compare-charts.js` |  |
+| `bindCmpKlineDiffHover` | `/js/pages/compare-hover.js` | module-page | `/js/pages/compare-charts.js` |  |
+| `bindCmpKlineHover` | `/js/pages/compare-hover.js` | module-page | `/js/pages/compare-charts.js` |  |
+| `bindCmpLineDiffHover` | `/js/pages/compare-hover.js` | module-page | `/js/pages/compare-charts.js` |  |
+| `bindCrossStrip` | `/js/pages/tech.js` | module-page | — |  |
+| `bindDarts` | `/js/pages/ammo.js` | module-page | — |  |
+| `bindHardpoints` | `/js/pages/air-hardpoints.js` | module-page | `/js/pages/air.js` |  |
+| `bindLoadoutLimit` | `/js/pages/air.js` | module-page | — |  |
+| `bindRadarFieldsPanel` | `/js/pages/electronics-radar.js` | module-page | `/js/pages/electronics.js` |  |
+| `bindRadarSimple` | `/js/pages/electronics.js` | module-page | `/js/pages/electronics-radar.js` |  |
+| `bindShipInputs` | `/js/pages/ship.js` | module-page | — |  |
+| `bindTreeClicks` | `/js/pages/tech.js` | module-page | — |  |
+| `bindV3PanelInputs` | `/js/pages/mesh.js` | module-page | — |  |
+| `bindV3Shell` | `/js/pages/mesh.js` | module-page | — |  |
+| `bindVehicleControls` | `/js/pages/compare-picker.js` | module-page | — |  |
+| `bombEditorHtml` | `/js/shared-classic/ammo-utils.js` | shared-classic | `/js/pages/air-dialogs.js`、`/js/pages/ammo-catalog.js`、`/js/pages/ammo.js` | 二期 ESM 化后由 web/js/shared/ 的 ESM 模块替代；在此之前不得删除 |
+| `bombFlagTags` | `/js/pages/ammo-catalog.js` | module-page | — |  |
+| `brBaseTitle` | `/js/pages/weight.js` | module-page | — |  |
+| `brHtml` | `/js/pages/weight.js` | module-page | — |  |
+| `buildFilters` | `/js/pages/tech.js` | module-page | `/js/legacy/03-app-main.js` |  |
 | `bulkEditDialog` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `bulletEditorHtml` | `/js/pages/ammo.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `bumpDirtyNow` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/electronics.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `changeFieldCount` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `clDetailClose` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `clDetailOpen` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `clDetailOpen_` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `clGoPage` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `clI18nArr` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `clI18nText` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `clLang` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `clPageBody` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `clPageDetail` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `clearSaveError` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `closeCmpBig` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `closeDlg` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air.js`、`/js/pages/ammo.js`、`/js/pages/armor.js`、`/js/pages/power.js`、`/js/shared-classic/ammo-utils.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `bulletEditorHtml` | `/js/pages/ammo.js` | module-page | — |  |
+| `bumpDirtyNow` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air.js`、`/js/pages/electronics.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `changeFieldCount` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air-dialogs.js`、`/js/pages/air-hardpoints.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `clDetailClose` | `/js/pages/changelog.js` | module-page | `/js/legacy/03-app-main.js` |  |
+| `clDetailOpen` | `/js/pages/changelog.js` | module-page | — |  |
+| `clDetailOpen_` | `/js/pages/changelog.js` | module-page | `/js/legacy/03-app-main.js` |  |
+| `clGoPage` | `/js/pages/changelog.js` | module-page | — |  |
+| `clI18nArr` | `/js/pages/changelog.js` | module-page | — |  |
+| `clI18nText` | `/js/pages/changelog.js` | module-page | — |  |
+| `clLang` | `/js/pages/changelog.js` | module-page | — |  |
+| `clPageBody` | `/js/pages/changelog.js` | module-page | — |  |
+| `clPageDetail` | `/js/pages/changelog.js` | module-page | — |  |
+| `clearSaveError` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo-catalog.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `closeCmpBig` | `/js/pages/compare-3d.js` | module-page | — |  |
+| `closeDlg` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air-dialogs.js`、`/js/pages/air-engine.js`、`/js/pages/ammo-catalog.js`、`/js/pages/ammo-create.js`、`/js/pages/ammo-dialogs.js`、`/js/pages/armor.js`、`/js/pages/changelog.js`、`/js/pages/power.js`、`/js/pages/settings.js`、`/js/pages/tech.js`、`/js/shared-classic/ammo-utils.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `cmCalShow` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmCalStore` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmKindOf` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `cmp3dAttrs` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmp3dGeom` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpAngChart` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpAngleBar` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpBackToVehicleTree` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpBest` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpBigRotate` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpCandList` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpChartCard` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpCoefAt` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpCountryCardHtml` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpCountryCounts` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpCountryOfBelt` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpCountrySectionHtml` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpCountryUnits` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpDistBar` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpDistChart` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpDistMax` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpFirstNum` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpFocusTreeUnit` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpGroupHasUnit` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpHeatColor` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpHeatText` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpHeatmap` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpHitpoints` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpIcon` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpKlineBody` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpKlineDiffHtml` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpKlineSection` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpLegendHtml` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpLineDiffHtml` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpLineSvg` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpLoadUnitAmmoFilter` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpMaxDistOf` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpN` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpNiceMax` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpNormSection` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpNormalize` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpNum` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpNumRow` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpOpenAmmoLibrary` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpPen` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpPenAt` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpPickVehicles` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpPrepareTreePick` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpRAF` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpRowHtml` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `cmCalStore` | `/js/legacy/03-app-main.js` | legacy | `/js/legacy/06-collect.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `cmKindOf` | `/js/pages/air.js` | module-page | — |  |
+| `cmp3dAttrs` | `/js/pages/compare-data.js` | module-page | `/js/pages/compare-3d.js` |  |
+| `cmp3dGeom` | `/js/pages/compare-data.js` | module-page | `/js/pages/compare-3d.js` |  |
+| `cmpAngChart` | `/js/pages/compare-charts.js` | module-page | — |  |
+| `cmpAngleBar` | `/js/pages/compare-charts.js` | module-page | `/js/pages/compare-picker.js` |  |
+| `cmpBackToVehicleTree` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/compare-picker.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `cmpBest` | `/js/pages/compare-data.js` | module-page | — |  |
+| `cmpBigRotate` | `/js/pages/compare-3d.js` | module-page | — |  |
+| `cmpCandList` | `/js/pages/compare-data.js` | module-page | `/js/pages/compare-picker.js` |  |
+| `cmpChartCard` | `/js/pages/compare-charts.js` | module-page | — |  |
+| `cmpCoefAt` | `/js/pages/compare-data.js` | module-page | `/js/pages/compare-3d.js`、`/js/pages/compare-charts.js` |  |
+| `cmpCountryCardHtml` | `/js/pages/compare-picker.js` | module-page | — |  |
+| `cmpCountryCounts` | `/js/pages/compare-picker.js` | module-page | — |  |
+| `cmpCountryOfBelt` | `/js/pages/compare-data.js` | module-page | `/js/pages/compare-picker.js` |  |
+| `cmpCountrySectionHtml` | `/js/pages/compare-picker.js` | module-page | — |  |
+| `cmpCountryUnits` | `/js/pages/compare-picker.js` | module-page | — |  |
+| `cmpDistBar` | `/js/pages/compare-charts.js` | module-page | `/js/pages/compare-picker.js` |  |
+| `cmpDistChart` | `/js/pages/compare-charts.js` | module-page | — |  |
+| `cmpDistMax` | `/js/pages/compare-data.js` | module-page | `/js/pages/compare-charts.js` |  |
+| `cmpFirstNum` | `/js/pages/compare-data.js` | module-page | — |  |
+| `cmpFocusTreeUnit` | `/js/pages/compare-picker.js` | module-page | `/js/legacy/03-app-main.js` |  |
+| `cmpGroupHasUnit` | `/js/pages/compare-picker.js` | module-page | — |  |
+| `cmpHeatColor` | `/js/pages/compare-data.js` | module-page | — |  |
+| `cmpHeatText` | `/js/pages/compare-data.js` | module-page | — |  |
+| `cmpHeatmap` | `/js/pages/compare-data.js` | module-page | `/js/pages/compare-3d.js` |  |
+| `cmpHitpoints` | `/js/pages/compare-data.js` | module-page | `/js/pages/compare-charts.js` |  |
+| `cmpIcon` | `/js/pages/compare-data.js` | module-page | — |  |
+| `cmpKlineBody` | `/js/pages/compare-charts.js` | module-page | — |  |
+| `cmpKlineDiffHtml` | `/js/pages/compare-charts.js` | module-page | — |  |
+| `cmpKlineSection` | `/js/pages/compare-charts.js` | module-page | — |  |
+| `cmpLegendHtml` | `/js/pages/compare-charts.js` | module-page | — |  |
+| `cmpLineDiffHtml` | `/js/pages/compare-charts.js` | module-page | — |  |
+| `cmpLineSvg` | `/js/pages/compare-charts.js` | module-page | — |  |
+| `cmpLoadUnitAmmoFilter` | `/js/pages/compare-picker.js` | module-page | — |  |
+| `cmpMaxDistOf` | `/js/pages/compare-data.js` | module-page | — |  |
+| `cmpN` | `/js/pages/compare-data.js` | module-page | `/js/pages/compare-3d.js`、`/js/pages/compare-charts.js`、`/js/pages/compare-hover.js`、`/js/pages/compare-picker.js` |  |
+| `cmpNiceMax` | `/js/pages/compare-data.js` | module-page | `/js/pages/compare-charts.js`、`/js/pages/compare-hover.js` |  |
+| `cmpNormSection` | `/js/pages/compare-charts.js` | module-page | — |  |
+| `cmpNormalize` | `/js/pages/compare-data.js` | module-page | — |  |
+| `cmpNum` | `/js/pages/compare-data.js` | module-page | `/js/pages/compare-3d.js`、`/js/pages/compare-charts.js`、`/js/pages/compare-hover.js`、`/js/pages/compare-picker.js` |  |
+| `cmpNumRow` | `/js/pages/compare-data.js` | module-page | `/js/pages/compare-charts.js` |  |
+| `cmpOpenAmmoLibrary` | `/js/pages/compare-picker.js` | module-page | — |  |
+| `cmpPen` | `/js/pages/compare-data.js` | module-page | `/js/pages/compare-3d.js`、`/js/pages/compare-charts.js` |  |
+| `cmpPenAt` | `/js/pages/compare-data.js` | module-page | `/js/pages/compare-3d.js`、`/js/pages/compare-charts.js`、`/js/pages/compare-hover.js` |  |
+| `cmpPickVehicles` | `/js/pages/compare-picker.js` | module-page | — |  |
+| `cmpPrepareTreePick` | `/js/pages/compare-picker.js` | module-page | `/js/legacy/03-app-main.js` |  |
+| `cmpRAF` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/compare-charts.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `cmpRowHtml` | `/js/pages/compare-data.js` | module-page | `/js/pages/compare-charts.js` |  |
 | `cmpSelectCountry` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpSeriesColor` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpSlopeGroups` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpSlopeM` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpSlopeModel` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpSlopePreset` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpSurfCtx` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpSurfSection` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpSurface3d` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpSurface3dOverlay` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpSurfaceBars` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpTakeTreeUnit` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpTextRow` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpTraj` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpTrajChart` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpTreeBar` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cmpVehicleList` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cnLabel` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air.js`、`/js/pages/ammo.js`、`/js/shared-classic/ammo-utils.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cnPart` | `/js/pages/armor.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `collectChanges` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `collectDarts` | `/js/pages/ammo.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `countermeasureHtml` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `countermeasuresHtml` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `crossCountryName` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `crossKindName` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `crossKindOf` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `crossMetaLine` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `crossNationDialog` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `crossRemoveUnit` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `crossUnitImg` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `crossUnitMatches` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `crossUnitsStripHtml` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `cssq` | `/js/shared-classic/armor-utils.js` | shared-classic | `/js/legacy/03-app-main.js`、`/js/pages/air.js`、`/js/pages/ammo.js`、`/js/pages/armor.js`、`/js/pages/electronics.js`、`/js/shared-classic/ammo-utils.js` | 二期 ESM 化后由 web/js/shared/ 的 ESM 模块替代；在此之前不得删除 |
+| `cmpSeriesColor` | `/js/pages/compare-data.js` | module-page | `/js/pages/compare-3d.js`、`/js/pages/compare-charts.js` |  |
+| `cmpSlopeGroups` | `/js/pages/compare-data.js` | module-page | — |  |
+| `cmpSlopeM` | `/js/pages/compare-data.js` | module-page | — |  |
+| `cmpSlopeModel` | `/js/pages/compare-data.js` | module-page | `/js/pages/compare-charts.js` |  |
+| `cmpSlopePreset` | `/js/pages/compare-data.js` | module-page | `/js/pages/compare-charts.js` |  |
+| `cmpSurfCtx` | `/js/pages/compare-data.js` | module-page | `/js/pages/compare-3d.js` |  |
+| `cmpSurfSection` | `/js/pages/compare-3d.js` | module-page | `/js/pages/compare-charts.js` |  |
+| `cmpSurface3d` | `/js/pages/compare-3d.js` | module-page | — |  |
+| `cmpSurface3dOverlay` | `/js/pages/compare-3d.js` | module-page | — |  |
+| `cmpSurfaceBars` | `/js/pages/compare-3d.js` | module-page | — |  |
+| `cmpTakeTreeUnit` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/tech.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `cmpTextRow` | `/js/pages/compare-data.js` | module-page | `/js/pages/compare-charts.js` |  |
+| `cmpTraj` | `/js/pages/compare-data.js` | module-page | `/js/pages/compare-charts.js` |  |
+| `cmpTrajChart` | `/js/pages/compare-charts.js` | module-page | — |  |
+| `cmpTreeBar` | `/js/pages/compare-picker.js` | module-page | `/js/legacy/03-app-main.js` |  |
+| `cmpVehicleList` | `/js/pages/compare-picker.js` | module-page | — |  |
+| `cnLabel` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air-dialogs.js`、`/js/pages/ammo-editors.js`、`/js/shared-classic/ammo-utils.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `cnPart` | `/js/pages/armor.js` | module-page | — |  |
+| `collectChanges` | `/js/legacy/06-collect.js` | legacy | `/js/legacy/03-app-main.js`、`/js/pages/ammo-catalog.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `collectDarts` | `/js/pages/ammo.js` | module-page | — |  |
+| `countermeasureHtml` | `/js/pages/air.js` | module-page | — |  |
+| `countermeasuresHtml` | `/js/pages/air.js` | module-page | — |  |
+| `crossCountryName` | `/js/pages/tech.js` | module-page | — |  |
+| `crossKindName` | `/js/pages/tech.js` | module-page | — |  |
+| `crossKindOf` | `/js/pages/tech.js` | module-page | — |  |
+| `crossMetaLine` | `/js/pages/tech.js` | module-page | — |  |
+| `crossNationDialog` | `/js/pages/backup.js` | module-page | — |  |
+| `crossRemoveUnit` | `/js/pages/tech.js` | module-page | — |  |
+| `crossUnitImg` | `/js/pages/tech.js` | module-page | — |  |
+| `crossUnitMatches` | `/js/pages/tech.js` | module-page | — |  |
+| `crossUnitsStripHtml` | `/js/pages/tech.js` | module-page | — |  |
+| `cssq` | `/js/shared-classic/armor-utils.js` | shared-classic | `/js/legacy/03-app-main.js`、`/js/legacy/06-collect.js`、`/js/pages/air-hardpoints.js`、`/js/pages/ammo-create.js`、`/js/pages/armor.js`、`/js/pages/compare-picker.js`、`/js/pages/electronics.js`、`/js/shared-classic/ammo-utils.js` | 二期 ESM 化后由 web/js/shared/ 的 ESM 模块替代；在此之前不得删除 |
 | `curKind` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `currentKind` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/electronics.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `customWeaponDialog` | `/js/pages/ammo.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `cwDel` | `/js/pages/ammo.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `dartBlockHtml` | `/js/pages/ammo.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `dartLimits` | `/js/pages/ammo.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `dartMaterialCn` | `/js/pages/ammo.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `delCmpSel` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `devicesHtml` | `/js/pages/electronics.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
+| `customWeaponDialog` | `/js/pages/ammo-create.js` | module-page | — |  |
+| `cwDel` | `/js/pages/ammo-catalog.js` | module-page | — |  |
+| `dartBlockHtml` | `/js/pages/ammo.js` | module-page | — |  |
+| `dartLimits` | `/js/pages/ammo.js` | module-page | — |  |
+| `dartMaterialCn` | `/js/pages/ammo.js` | module-page | — |  |
+| `delCmpSel` | `/js/pages/compare-data.js` | module-page | `/js/legacy/03-app-main.js` |  |
+| `devicesHtml` | `/js/pages/electronics.js` | module-page | — |  |
 | `dirtyCount` | `/js/legacy/03-app-main.js` | legacy | `/js/main.js`、`/js/shared/dirty.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `dirtyDebounce` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `dirtySeeded` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `duplicateDialog` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `duplicateDialog` | `/js/pages/backup.js` | module-page | — |  |
 | `effParts` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `effPreviewHtml` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `electronicsHtml` | `/js/pages/electronics.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
+| `electronicsHtml` | `/js/pages/electronics.js` | module-page | — |  |
 | `enhanceNumInputs` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `ensureCmpPool` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `ensureCmpSlope` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `enterCmpAmmoStep` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `eraArmorDecorDialog` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `esc` | `/js/legacy/03-app-main.js` | legacy | `/js/main.js`、`/js/pages/air.js`、`/js/pages/ammo.js`、`/js/pages/armor.js`、`/js/pages/electronics.js`、`/js/pages/mesh.js`、`/js/pages/overview.js`、`/js/pages/power.js`、`/js/pages/ship.js`、`/js/pages/smoke.js`、`/js/pages/weight.js`、`/js/shared-classic/ammo-utils.js`、`/js/shared-classic/armor-utils.js`、`/js/shared/dom.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `explosiveStrength` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `explosivesDialog` | `/js/pages/ammo.js` | page | `/js/shared-classic/ammo-utils.js` | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `findAmmoItem` | `/js/pages/ammo.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `flagCodeOfCountry` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `flagGridHtml` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `flushAmmoEdits` | `/js/pages/ammo.js` | page | `/js/legacy/03-app-main.js` | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `flushPendingEdits` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air.js`、`/js/pages/armor.js`、`/js/pages/electronics.js`、`/js/pages/mesh.js`、`/js/pages/ship.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `ensureCmpPool` | `/js/pages/compare-data.js` | module-page | `/js/pages/compare-picker.js` |  |
+| `ensureCmpSlope` | `/js/pages/compare-data.js` | module-page | `/js/legacy/03-app-main.js`、`/js/pages/compare-picker.js` |  |
+| `enterCmpAmmoStep` | `/js/pages/compare-picker.js` | module-page | `/js/legacy/03-app-main.js` |  |
+| `eraArmorDecorDialog` | `/js/pages/air-dialogs.js` | module-page | — |  |
+| `esc` | `/js/legacy/03-app-main.js` | legacy | `/js/main.js`、`/js/pages/air-dialogs.js`、`/js/pages/air-engine.js`、`/js/pages/air-hardpoints.js`、`/js/pages/air.js`、`/js/pages/ammo-catalog.js`、`/js/pages/ammo-create.js`、`/js/pages/ammo-dialogs.js`、`/js/pages/ammo-editors.js`、`/js/pages/ammo.js`、`/js/pages/armor.js`、`/js/pages/backup.js`、`/js/pages/changelog.js`、`/js/pages/compare-3d.js`、`/js/pages/compare-charts.js`、`/js/pages/compare-data.js`、`/js/pages/compare-hover.js`、`/js/pages/compare-picker.js`、`/js/pages/electronics-radar.js`、`/js/pages/electronics.js`、`/js/pages/mesh.js`、`/js/pages/overview.js`、`/js/pages/power.js`、`/js/pages/settings.js`、`/js/pages/ship.js`、`/js/pages/smoke.js`、`/js/pages/tech.js`、`/js/pages/weight.js`、`/js/shared-classic/ammo-utils.js`、`/js/shared-classic/armor-utils.js`、`/js/shared/dom.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `explosiveStrength` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/compare-charts.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `explosivesDialog` | `/js/pages/ammo-dialogs.js` | module-page | `/js/shared-classic/ammo-utils.js` |  |
+| `findAmmoItem` | `/js/pages/ammo-catalog.js` | module-page | — |  |
+| `flagCodeOfCountry` | `/js/pages/settings.js` | module-page | — |  |
+| `flagGridHtml` | `/js/pages/settings.js` | module-page | — |  |
+| `flushAmmoEdits` | `/js/pages/ammo-catalog.js` | module-page | `/js/legacy/03-app-main.js`、`/js/pages/ammo.js` |  |
+| `flushPendingEdits` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air-engine.js`、`/js/pages/air.js`、`/js/pages/armor.js`、`/js/pages/electronics.js`、`/js/pages/mesh.js`、`/js/pages/ship.js`、`/js/pages/tech.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `foldHints` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `groupTabs` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `guidanceNeedTags` | `/js/pages/ammo.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `hardpointRow` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `hardpointsHtml` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `hpApplyView` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `hpBindView` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `hpBuildInfo` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `hpItemCardHtml` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `hpItemIcon` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `hpItemName` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `hpMatrixExpHtml` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `hpMatrixHtml` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
+| `guidanceNeedTags` | `/js/pages/ammo.js` | module-page | — |  |
+| `hardpointRow` | `/js/pages/air-hardpoints.js` | module-page | — |  |
+| `hardpointsHtml` | `/js/pages/air-hardpoints.js` | module-page | `/js/pages/air.js` |  |
+| `hpApplyView` | `/js/pages/air-hardpoints.js` | module-page | — |  |
+| `hpBindView` | `/js/pages/air-hardpoints.js` | module-page | — |  |
+| `hpBuildInfo` | `/js/pages/air-hardpoints.js` | module-page | — |  |
+| `hpItemCardHtml` | `/js/pages/air-hardpoints.js` | module-page | — |  |
+| `hpItemIcon` | `/js/pages/air-hardpoints.js` | module-page | — |  |
+| `hpItemName` | `/js/pages/air-hardpoints.js` | module-page | — |  |
+| `hpMatrixExpHtml` | `/js/pages/air-hardpoints.js` | module-page | — |  |
+| `hpMatrixHtml` | `/js/pages/air-hardpoints.js` | module-page | — |  |
 | `hpShow` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/mesh.js`、`/js/pages/power.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `hpSmooth` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `hpStore` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `hpTierMeta` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
+| `hpSmooth` | `/js/pages/air-hardpoints.js` | module-page | — |  |
+| `hpStore` | `/js/legacy/03-app-main.js` | legacy | `/js/legacy/06-collect.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `hpTierMeta` | `/js/pages/air-hardpoints.js` | module-page | — |  |
 | `installDisabledReason` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `isNoisePart` | `/js/pages/armor.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
+| `isNoisePart` | `/js/pages/armor.js` | module-page | — |  |
 | `isPlaceholderUnit` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `isTtCollapsed` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `isTtCollapsed` | `/js/pages/tech.js` | module-page | — |  |
 | `kindOfArmorPart` | `/js/shared-classic/armor-utils.js` | shared-classic | `/js/pages/armor.js` | 二期 ESM 化后由 web/js/shared/ 的 ESM 模块替代；在此之前不得删除 |
 | `kindOfSub` | `/js/shared-classic/armor-utils.js` | shared-classic | — | 二期 ESM 化后由 web/js/shared/ 的 ESM 模块替代；在此之前不得删除 |
 | `kindsFromLayersBuckets` | `/js/shared-classic/armor-utils.js` | shared-classic | `/js/pages/mesh.js` | 二期 ESM 化后由 web/js/shared/ 的 ESM 模块替代；在此之前不得删除 |
-| `layerTag` | `/js/pages/mesh.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `layoutCountry` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `layoutFor` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `legacyApi` | `/js/shared/api.js` | shim | — | 旧调用点全部改用 window.__WTSHARED 之后 |
-| `loPenetration` | `/js/pages/ammo.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `loadAirThen` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `loadCrossUnits` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `loadExplosives` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `layerTag` | `/js/pages/mesh.js` | module-page | — |  |
+| `layoutCountry` | `/js/pages/tech.js` | module-page | — |  |
+| `layoutFor` | `/js/pages/tech.js` | module-page | — |  |
+| `loPenetration` | `/js/pages/ammo.js` | module-page | — |  |
+| `loadAirThen` | `/js/pages/air.js` | module-page | — |  |
+| `loadCrossUnits` | `/js/pages/tech.js` | module-page | `/js/legacy/03-app-main.js` |  |
+| `loadExplosives` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo-dialogs.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `loadFieldOptions` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `loadFlagList` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `loadLayouts` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `loadFlagList` | `/js/pages/settings.js` | module-page | — |  |
+| `loadLayouts` | `/js/pages/tech.js` | module-page | `/js/legacy/03-app-main.js` |  |
 | `loadMaterials` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `loadUnits` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `loadUnits` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/backup.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `loadWeaponNames` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `loadoutLimitHtml` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `matEqText` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
+| `loadoutLimitHtml` | `/js/pages/air.js` | module-page | — |  |
+| `matEqText` | `/js/pages/air.js` | module-page | — |  |
 | `matSelect` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/armor.js`、`/js/pages/mesh.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `missileEditorHtml` | `/js/shared-classic/ammo-utils.js` | shared-classic | `/js/pages/air.js`、`/js/pages/ammo.js` | 二期 ESM 化后由 web/js/shared/ 的 ESM 模块替代；在此之前不得删除 |
-| `modAmmoDialog` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `mode` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air.js`、`/js/pages/ammo.js`、`/js/pages/weight.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `mountVariantDialog` | `/js/pages/ammo.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `nestRackDialog` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `newBeltDialog` | `/js/pages/ammo.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `newBulletDialog` | `/js/pages/ammo.js` | page | `/js/shared-classic/ammo-utils.js` | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `newHardpointAmmoDialog` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `newRackDialog` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
+| `missileEditorHtml` | `/js/shared-classic/ammo-utils.js` | shared-classic | `/js/pages/air-dialogs.js`、`/js/pages/ammo-catalog.js`、`/js/pages/ammo.js` | 二期 ESM 化后由 web/js/shared/ 的 ESM 模块替代；在此之前不得删除 |
+| `modAmmoDialog` | `/js/pages/air-dialogs.js` | module-page | `/js/pages/air-hardpoints.js` |  |
+| `mode` | `/js/legacy/03-app-main.js` | legacy | `/js/legacy/06-collect.js`、`/js/pages/air-engine.js`、`/js/pages/ammo-catalog.js`、`/js/pages/ammo-create.js`、`/js/pages/compare-3d.js`、`/js/pages/compare-picker.js`、`/js/pages/settings.js`、`/js/pages/tech.js`、`/js/pages/weight.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `mountVariantDialog` | `/js/pages/ammo-catalog.js` | module-page | — |  |
+| `nestRackDialog` | `/js/pages/air-dialogs.js` | module-page | `/js/pages/air-hardpoints.js` |  |
+| `newBeltDialog` | `/js/pages/ammo-dialogs.js` | module-page | — |  |
+| `newBulletDialog` | `/js/pages/ammo-dialogs.js` | module-page | `/js/shared-classic/ammo-utils.js` |  |
+| `newHardpointAmmoDialog` | `/js/pages/air-dialogs.js` | module-page | `/js/pages/air-hardpoints.js` |  |
+| `newRackDialog` | `/js/pages/air-dialogs.js` | module-page | `/js/pages/air-hardpoints.js` |  |
 | `nlbState` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `normalizeAmmoCatalog` | `/js/pages/ammo.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `num` | `/js/legacy/03-app-main.js` | legacy | `/js/main.js`、`/js/pages/air.js`、`/js/pages/ammo.js`、`/js/pages/armor.js`、`/js/pages/electronics.js`、`/js/pages/mesh.js`、`/js/pages/overview.js`、`/js/pages/power.js`、`/js/pages/ship.js`、`/js/pages/smoke.js`、`/js/pages/weight.js`、`/js/shared-classic/ammo-utils.js`、`/js/shared/dom.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `normalizeAmmoCatalog` | `/js/pages/ammo-catalog.js` | module-page | — |  |
+| `num` | `/js/legacy/03-app-main.js` | legacy | `/js/main.js`、`/js/pages/air-dialogs.js`、`/js/pages/air-engine.js`、`/js/pages/air-hardpoints.js`、`/js/pages/air.js`、`/js/pages/ammo-catalog.js`、`/js/pages/ammo-create.js`、`/js/pages/ammo-dialogs.js`、`/js/pages/ammo-editors.js`、`/js/pages/ammo.js`、`/js/pages/armor.js`、`/js/pages/compare-charts.js`、`/js/pages/compare-data.js`、`/js/pages/electronics-radar.js`、`/js/pages/electronics.js`、`/js/pages/mesh.js`、`/js/pages/overview.js`、`/js/pages/power.js`、`/js/pages/ship.js`、`/js/pages/smoke.js`、`/js/pages/tech.js`、`/js/pages/weight.js`、`/js/shared-classic/ammo-utils.js`、`/js/shared/dom.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `numDecimals` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `oldShipArmorHtml` | `/js/pages/ship.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `oldShipWeaponsHtml` | `/js/pages/ship.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `openAmmoCompare` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `openAmmoDistributeDialog` | `/js/pages/ammo.js` | page | `/js/shared-classic/ammo-utils.js` | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `openAmmoEditor` | `/js/pages/ammo.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `openCmpBig` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `openCrossManage` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `openGroupPopup` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `oldShipArmorHtml` | `/js/pages/ship.js` | module-page | — |  |
+| `oldShipWeaponsHtml` | `/js/pages/ship.js` | module-page | — |  |
+| `openAmmoCompare` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo-catalog.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `openAmmoDistributeDialog` | `/js/pages/ammo-create.js` | module-page | `/js/shared-classic/ammo-utils.js` |  |
+| `openAmmoEditor` | `/js/pages/ammo-catalog.js` | module-page | — |  |
+| `openCmpBig` | `/js/pages/compare-3d.js` | module-page | `/js/legacy/03-app-main.js` |  |
+| `openCrossManage` | `/js/pages/tech.js` | module-page | — |  |
+| `openGroupPopup` | `/js/pages/tech.js` | module-page | — |  |
 | `openPendingPanel` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `openSettingsDialog` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `openUnit` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `openSettingsDialog` | `/js/pages/settings.js` | module-page | `/js/legacy/03-app-main.js` |  |
+| `openUnit` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/tech.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `optSelect` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo.js`、`/js/shared-classic/ammo-utils.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `overheatDialog` | `/js/pages/power.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
+| `overheatDialog` | `/js/pages/power.js` | module-page | — |  |
 | `part3dTag` | `/js/shared-classic/armor-utils.js` | shared-classic | `/js/pages/air.js`、`/js/pages/armor.js` | 二期 ESM 化后由 web/js/shared/ 的 ESM 模块替代；在此之前不得删除 |
-| `partWeight` | `/js/pages/armor.js` | page | `/js/shared-classic/armor-utils.js` | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `payRow` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `payloadHtml` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
+| `partWeight` | `/js/pages/armor.js` | module-page | `/js/shared-classic/armor-utils.js` |  |
+| `payRow` | `/js/pages/air.js` | module-page | — |  |
+| `payloadHtml` | `/js/pages/air.js` | module-page | — |  |
 | `pendingGroups` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `pendingRowHtml` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `phVisible` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `pickCmpVehicle` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `placeholderCount` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `phVisible` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/tech.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `pickCmpVehicle` | `/js/pages/compare-picker.js` | module-page | `/js/legacy/03-app-main.js` |  |
+| `placeholderCount` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/tech.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `poll` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `pollBody` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `pollTimer` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `post` | `/js/legacy/03-app-main.js` | legacy | `/js/legacy/04-glossary-watermark.js`、`/js/main.js`、`/js/pages/air.js`、`/js/pages/ammo.js`、`/js/pages/armor.js`、`/js/pages/electronics.js`、`/js/pages/mesh.js`、`/js/pages/power.js`、`/js/shared-classic/ammo-utils.js`、`/js/shared/api.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `powerFieldsHtml` | `/js/pages/power.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `presetAddAmmoDialog` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `prettyStem` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `propulsionHtml` | `/js/pages/ammo.js` | page | `/js/shared-classic/ammo-utils.js` | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `pushKinds` | `/js/pages/armor.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `qColor` | `/js/pages/mesh.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `rackDragEditorHtml` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `rackEditDialog` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `rackSetAmmoDialog` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `radarFieldsPanelHtml` | `/js/pages/electronics.js` | page | `/js/legacy/03-app-main.js` | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `radarSimpleHtml` | `/js/pages/electronics.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `rankLabel` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `post` | `/js/legacy/03-app-main.js` | legacy | `/js/legacy/04-glossary-watermark.js`、`/js/main.js`、`/js/pages/air-dialogs.js`、`/js/pages/air-engine.js`、`/js/pages/air-hardpoints.js`、`/js/pages/air.js`、`/js/pages/ammo-catalog.js`、`/js/pages/ammo-create.js`、`/js/pages/ammo-dialogs.js`、`/js/pages/ammo.js`、`/js/pages/armor.js`、`/js/pages/backup.js`、`/js/pages/electronics-radar.js`、`/js/pages/electronics.js`、`/js/pages/mesh.js`、`/js/pages/power.js`、`/js/pages/settings.js`、`/js/pages/tech.js`、`/js/shared-classic/ammo-utils.js`、`/js/shared/api.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `powerFieldsHtml` | `/js/pages/power.js` | module-page | — |  |
+| `presetAddAmmoDialog` | `/js/pages/air-dialogs.js` | module-page | `/js/pages/air-hardpoints.js` |  |
+| `prettyStem` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo-create.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `propulsionHtml` | `/js/pages/ammo-editors.js` | module-page | `/js/shared-classic/ammo-utils.js` |  |
+| `pushKinds` | `/js/pages/armor.js` | module-page | — |  |
+| `qColor` | `/js/pages/mesh.js` | module-page | — |  |
+| `rackDragEditorHtml` | `/js/pages/air-hardpoints.js` | module-page | — |  |
+| `rackEditDialog` | `/js/pages/air-dialogs.js` | module-page | — |  |
+| `rackSetAmmoDialog` | `/js/pages/air-dialogs.js` | module-page | `/js/pages/air-hardpoints.js` |  |
+| `radarFieldsPanelHtml` | `/js/pages/electronics-radar.js` | module-page | — |  |
+| `radarSimpleHtml` | `/js/pages/electronics.js` | module-page | `/js/pages/electronics-radar.js` |  |
+| `rankLabel` | `/js/pages/tech.js` | module-page | — |  |
 | `recalcSeg` | `/js/legacy/03-app-main.js` | legacy | `/js/shared-classic/ammo-utils.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `refetchData` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air.js`、`/js/pages/armor.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `refetchData` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air-engine.js`、`/js/pages/air.js`、`/js/pages/armor.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `refreshAfterPendingChange` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `refreshElectronicsRow` | `/js/pages/electronics.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `refreshModsPending` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `refreshOrigAfterSave` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `refreshRadarFieldsPanel` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/electronics.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `reloadAirPayload` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `reloadAmmo` | `/js/shared-classic/ammo-utils.js` | shared-classic | `/js/legacy/03-app-main.js`、`/js/pages/air.js`、`/js/pages/ammo.js` | 二期 ESM 化后由 web/js/shared/ 的 ESM 模块替代；在此之前不得删除 |
-| `reloadAmmoCatalog` | `/js/pages/ammo.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `renderAirAero` | `/js/pages/air.js` | page | `/js/legacy/03-app-main.js` | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `renderAirArmor` | `/js/pages/air.js` | page | `/js/legacy/03-app-main.js` | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `renderAirPayload` | `/js/pages/air.js` | page | `/js/legacy/03-app-main.js` | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `renderAirPower` | `/js/pages/air.js` | page | `/js/legacy/03-app-main.js` | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `renderAmmo` | `/js/pages/ammo.js` | page | `/js/legacy/03-app-main.js` | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `renderAmmoCatalog` | `/js/pages/ammo.js` | page | `/js/legacy/03-app-main.js` | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `renderAmmoCompare` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `renderArmor` | `/js/pages/armor.js` | page | `/js/legacy/03-app-main.js` | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `renderBR` | `/js/pages/weight.js` | page | `/js/legacy/03-app-main.js` | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `renderChangelog` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `renderCmpAmmoPicker` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `renderCmpBody` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `renderCmpCands` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `renderCmpCountries` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `renderCmpPickPage` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `renderCmpSel` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `renderCmpVList` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `renderCmpVehicles` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `renderElectronics` | `/js/pages/electronics.js` | page | `/js/legacy/03-app-main.js` | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `renderHardpointMap` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `renderMesh` | `/js/pages/mesh.js` | page | `/js/legacy/03-app-main.js` | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `renderOverview` | `/js/pages/overview.js` | page | `/js/legacy/03-app-main.js` | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
+| `refreshElectronicsRow` | `/js/pages/electronics.js` | module-page | — |  |
+| `refreshModsPending` | `/js/legacy/06-collect.js` | legacy | `/js/pages/backup.js`、`/js/pages/tech.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `refreshOrigAfterSave` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo-catalog.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `refreshRadarFieldsPanel` | `/js/pages/electronics-radar.js` | module-page | `/js/legacy/03-app-main.js`、`/js/pages/electronics.js` |  |
+| `reloadAirPayload` | `/js/pages/air.js` | module-page | `/js/pages/air-dialogs.js`、`/js/pages/air-hardpoints.js` |  |
+| `reloadAmmo` | `/js/shared-classic/ammo-utils.js` | shared-classic | `/js/legacy/03-app-main.js`、`/js/pages/air-dialogs.js`、`/js/pages/ammo-catalog.js`、`/js/pages/ammo-create.js`、`/js/pages/ammo-dialogs.js`、`/js/pages/ammo.js` | 二期 ESM 化后由 web/js/shared/ 的 ESM 模块替代；在此之前不得删除 |
+| `reloadAmmoCatalog` | `/js/pages/ammo-catalog.js` | module-page | `/js/pages/ammo-create.js` |  |
+| `renderAirAero` | `/js/pages/air.js` | module-page | `/js/legacy/03-app-main.js` |  |
+| `renderAirArmor` | `/js/pages/air.js` | module-page | `/js/legacy/03-app-main.js` |  |
+| `renderAirPayload` | `/js/pages/air.js` | module-page | `/js/legacy/03-app-main.js` |  |
+| `renderAirPower` | `/js/pages/air.js` | module-page | `/js/legacy/03-app-main.js`、`/js/pages/air-engine.js` |  |
+| `renderAmmo` | `/js/pages/ammo.js` | module-page | `/js/legacy/03-app-main.js` |  |
+| `renderAmmoCatalog` | `/js/pages/ammo-catalog.js` | module-page | `/js/legacy/03-app-main.js` |  |
+| `renderAmmoCompare` | `/js/pages/compare-picker.js` | module-page | `/js/legacy/03-app-main.js` |  |
+| `renderArmor` | `/js/pages/armor.js` | module-page | `/js/legacy/03-app-main.js` |  |
+| `renderBR` | `/js/pages/weight.js` | module-page | `/js/legacy/03-app-main.js` |  |
+| `renderChangelog` | `/js/pages/changelog.js` | module-page | — |  |
+| `renderCmpAmmoPicker` | `/js/pages/compare-picker.js` | module-page | — |  |
+| `renderCmpBody` | `/js/pages/compare-charts.js` | module-page | `/js/legacy/03-app-main.js`、`/js/pages/compare-3d.js`、`/js/pages/compare-data.js`、`/js/pages/compare-picker.js` |  |
+| `renderCmpCands` | `/js/pages/compare-data.js` | module-page | `/js/legacy/03-app-main.js`、`/js/pages/compare-picker.js` |  |
+| `renderCmpCountries` | `/js/pages/compare-picker.js` | module-page | — |  |
+| `renderCmpPickPage` | `/js/pages/compare-picker.js` | module-page | — |  |
+| `renderCmpSel` | `/js/pages/compare-data.js` | module-page | `/js/pages/compare-picker.js` |  |
+| `renderCmpVList` | `/js/pages/compare-picker.js` | module-page | — |  |
+| `renderCmpVehicles` | `/js/pages/compare-picker.js` | module-page | — |  |
+| `renderElectronics` | `/js/pages/electronics.js` | module-page | `/js/legacy/03-app-main.js` |  |
+| `renderHardpointMap` | `/js/pages/air-hardpoints.js` | module-page | `/js/pages/air.js` |  |
+| `renderMesh` | `/js/pages/mesh.js` | module-page | `/js/legacy/03-app-main.js` |  |
+| `renderOverview` | `/js/pages/overview.js` | module-page | `/js/legacy/03-app-main.js` |  |
 | `renderPendingPanel` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `renderPower` | `/js/pages/power.js` | page | `/js/legacy/03-app-main.js` | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `renderShipArmor` | `/js/pages/ship.js` | page | `/js/legacy/03-app-main.js` | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `renderShipWeapons` | `/js/pages/ship.js` | page | `/js/legacy/03-app-main.js` | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `renderSmoke` | `/js/pages/smoke.js` | page | `/js/legacy/03-app-main.js` | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
+| `renderPower` | `/js/pages/power.js` | module-page | `/js/legacy/03-app-main.js` |  |
+| `renderShipArmor` | `/js/pages/ship.js` | module-page | `/js/legacy/03-app-main.js` |  |
+| `renderShipWeapons` | `/js/pages/ship.js` | module-page | `/js/legacy/03-app-main.js` |  |
+| `renderSmoke` | `/js/pages/smoke.js` | module-page | `/js/legacy/03-app-main.js` |  |
 | `renderTab` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air.js`、`/js/shared-classic/ammo-utils.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `renderTabGroups` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `renderTabs` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `renderUnitList` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `renderUnits` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `replaceAmmoDialog` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `restoreSensors` | `/js/pages/electronics.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
+| `renderUnitList` | `/js/pages/tech.js` | module-page | — |  |
+| `renderUnits` | `/js/pages/tech.js` | module-page | `/js/legacy/03-app-main.js` |  |
+| `replaceAmmoDialog` | `/js/pages/air-dialogs.js` | module-page | `/js/pages/air-hardpoints.js` |  |
+| `restoreSensors` | `/js/pages/electronics.js` | module-page | — |  |
 | `restoreVehicle` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `revertPendingAll` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `revertPendingOne` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `saveTreeFlag` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `scheduleCmpBody` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `saveTreeFlag` | `/js/pages/settings.js` | module-page | — |  |
+| `scheduleCmpBody` | `/js/pages/compare-charts.js` | module-page | `/js/legacy/03-app-main.js`、`/js/pages/compare-3d.js` |  |
 | `scheduleDirtySync` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `seekerDetailHtml` | `/js/pages/ammo.js` | page | `/js/shared-classic/ammo-utils.js` | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `seekerFieldsHtml` | `/js/pages/ammo.js` | page | `/js/shared-classic/ammo-utils.js` | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `setHtml` | `/js/legacy/03-app-main.js` | legacy | `/js/main.js`、`/js/pages/air.js`、`/js/pages/ammo.js`、`/js/shared/dom.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `setMode` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `setText` | `/js/legacy/03-app-main.js` | legacy | `/js/main.js`、`/js/pages/air.js`、`/js/shared/dom.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `setTtCollapsed` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `setUnitView` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `setView` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `shared` | `/js/main.js` | shim | `/js/pages/ammo.js` | 旧调用点全部改用 window.__WTSHARED 之后 |
-| `shipCn` | `/js/pages/ship.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `shipGroupRow` | `/js/pages/ship.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `shipGuard` | `/js/pages/ship.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `shipPartRow` | `/js/pages/ship.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `shipShellRowHtml` | `/js/pages/ship.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `shipWeaponsHtml` | `/js/pages/ship.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
+| `seekerDetailHtml` | `/js/pages/ammo-editors.js` | module-page | `/js/shared-classic/ammo-utils.js` |  |
+| `seekerFieldsHtml` | `/js/pages/ammo-editors.js` | module-page | `/js/shared-classic/ammo-utils.js` |  |
+| `setHtml` | `/js/legacy/03-app-main.js` | legacy | `/js/main.js`、`/js/pages/air-dialogs.js`、`/js/pages/ammo-create.js`、`/js/shared/dom.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `setMode` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/tech.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `setText` | `/js/legacy/03-app-main.js` | legacy | `/js/main.js`、`/js/pages/air-dialogs.js`、`/js/shared/dom.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `setTtCollapsed` | `/js/pages/tech.js` | module-page | — |  |
+| `setUnitView` | `/js/pages/tech.js` | module-page | `/js/legacy/03-app-main.js` |  |
+| `setView` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/compare-picker.js`、`/js/pages/tech.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `shipCn` | `/js/pages/ship.js` | module-page | — |  |
+| `shipGroupRow` | `/js/pages/ship.js` | module-page | — |  |
+| `shipGuard` | `/js/pages/ship.js` | module-page | — |  |
+| `shipPartRow` | `/js/pages/ship.js` | module-page | — |  |
+| `shipShellRowHtml` | `/js/pages/ship.js` | module-page | — |  |
+| `shipWeaponsHtml` | `/js/pages/ship.js` | module-page | — |  |
 | `shotFreqShort` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo.js`、`/js/pages/ship.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `showChangelog` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `showChangelog` | `/js/pages/changelog.js` | module-page | — |  |
 | `showDetail` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `showNotReadyBanner` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `showSaveError` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `showSaveError` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo-catalog.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `showTree` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `skinMatHtml` | `/js/pages/air.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
+| `skinMatHtml` | `/js/pages/air.js` | module-page | — |  |
 | `so` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `sortParts` | `/js/shared-classic/armor-utils.js` | shared-classic | `/js/pages/armor.js`、`/js/pages/ship.js` | 二期 ESM 化后由 web/js/shared/ 的 ESM 模块替代；在此之前不得删除 |
-| `stowageCardHtml` | `/js/pages/ammo.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `syncCmpDistUI` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `syncDirtyFromServer` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `syncRail` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `syncV3Chips` | `/js/pages/mesh.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
+| `stowageCardHtml` | `/js/pages/ammo.js` | module-page | — |  |
+| `syncCmpDistUI` | `/js/pages/compare-charts.js` | module-page | — |  |
+| `syncDirtyFromServer` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo-catalog.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `syncRail` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/compare-picker.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `syncV3Chips` | `/js/pages/mesh.js` | module-page | — |  |
 | `tabGroup` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `tabGroupOf` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `tabsOfKind` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `techTreeCountryPicker` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `techTreeHtml` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `tipKey` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo.js`、`/js/shared-classic/ammo-utils.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `toast` | `/js/legacy/03-app-main.js` | legacy | `/js/legacy/04-glossary-watermark.js`、`/js/main.js`、`/js/pages/air.js`、`/js/pages/ammo.js`、`/js/pages/armor.js`、`/js/pages/electronics.js`、`/js/pages/mesh.js`、`/js/pages/power.js`、`/js/shared-classic/ammo-utils.js`、`/js/shared/dom.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `toastUnitChange` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air.js`、`/js/pages/ammo.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `torpedoReadonlyHtml` | `/js/pages/ammo.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
+| `techTreeCountryPicker` | `/js/pages/tech.js` | module-page | — |  |
+| `techTreeHtml` | `/js/pages/tech.js` | module-page | — |  |
+| `tipKey` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo-editors.js`、`/js/shared-classic/ammo-utils.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `toast` | `/js/legacy/03-app-main.js` | legacy | `/js/legacy/04-glossary-watermark.js`、`/js/legacy/06-collect.js`、`/js/main.js`、`/js/pages/air-dialogs.js`、`/js/pages/air-engine.js`、`/js/pages/air-hardpoints.js`、`/js/pages/air.js`、`/js/pages/ammo-catalog.js`、`/js/pages/ammo-create.js`、`/js/pages/ammo-dialogs.js`、`/js/pages/ammo.js`、`/js/pages/armor.js`、`/js/pages/backup.js`、`/js/pages/compare-data.js`、`/js/pages/compare-picker.js`、`/js/pages/electronics-radar.js`、`/js/pages/electronics.js`、`/js/pages/mesh.js`、`/js/pages/power.js`、`/js/pages/settings.js`、`/js/pages/tech.js`、`/js/shared-classic/ammo-utils.js`、`/js/shared/dom.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `toastUnitChange` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air-dialogs.js`、`/js/pages/ammo-catalog.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `torpedoReadonlyHtml` | `/js/pages/ammo-catalog.js` | module-page | `/js/pages/ammo.js` |  |
 | `trText` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `treeFlagCode` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `treeHtml` | `/js/pages/armor.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `ttColKey` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `unitById` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `unitIndex` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `unitListHtml` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `unitTag` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `updateCmpAngle` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `treeFlagCode` | `/js/pages/settings.js` | module-page | `/js/legacy/03-app-main.js` |  |
+| `treeHtml` | `/js/pages/armor.js` | module-page | — |  |
+| `ttColKey` | `/js/pages/tech.js` | module-page | — |  |
+| `unitById` | `/js/pages/tech.js` | module-page | `/js/legacy/03-app-main.js` |  |
+| `unitIndex` | `/js/pages/tech.js` | module-page | — |  |
+| `unitListHtml` | `/js/pages/tech.js` | module-page | — |  |
+| `unitTag` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo-create.js`、`/js/pages/compare-picker.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `updateCmpAngle` | `/js/pages/compare-data.js` | module-page | `/js/legacy/03-app-main.js`、`/js/pages/compare-3d.js` |  |
 | `updateCrumbs` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `updateDirtyBadge` | `/js/legacy/03-app-main.js` | legacy | `/js/legacy/04-glossary-watermark.js`、`/js/pages/air.js`、`/js/pages/ammo.js`、`/js/pages/electronics.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `v3Legend` | `/js/pages/mesh.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `v3List` | `/js/pages/mesh.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `v3Panel` | `/js/pages/mesh.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `v3PushFilters` | `/js/pages/mesh.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `v3Select` | `/js/pages/mesh.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `v3Shell` | `/js/pages/mesh.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `viewErrorLog` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `wait3D` | `/js/pages/mesh.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
-| `warnMountWeight` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `wname` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air.js`、`/js/pages/ammo.js`、`/js/pages/overview.js`、`/js/pages/ship.js`、`/js/shared-classic/ammo-utils.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
-| `zoOpt` | `/js/pages/power.js` | page | — | 该页完成 ESM 化、且页内 inline onclick 全部改为 addEventListener 之后 |
+| `updateDirtyBadge` | `/js/legacy/03-app-main.js` | legacy | `/js/legacy/04-glossary-watermark.js`、`/js/legacy/06-collect.js`、`/js/pages/air-dialogs.js`、`/js/pages/air-engine.js`、`/js/pages/air-hardpoints.js`、`/js/pages/ammo-catalog.js`、`/js/pages/ammo-dialogs.js`、`/js/pages/ammo.js`、`/js/pages/electronics-radar.js`、`/js/pages/electronics.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `v3Legend` | `/js/pages/mesh.js` | module-page | — |  |
+| `v3List` | `/js/pages/mesh.js` | module-page | — |  |
+| `v3Panel` | `/js/pages/mesh.js` | module-page | — |  |
+| `v3PushFilters` | `/js/pages/mesh.js` | module-page | — |  |
+| `v3Select` | `/js/pages/mesh.js` | module-page | — |  |
+| `v3Shell` | `/js/pages/mesh.js` | module-page | — |  |
+| `viewErrorLog` | `/js/pages/settings.js` | module-page | — |  |
+| `wait3D` | `/js/pages/mesh.js` | module-page | — |  |
+| `warnMountWeight` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air-dialogs.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `wname` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air-dialogs.js`、`/js/pages/air-hardpoints.js`、`/js/pages/air.js`、`/js/pages/ammo-create.js`、`/js/pages/ammo-dialogs.js`、`/js/pages/ammo.js`、`/js/pages/compare-data.js`、`/js/pages/compare-picker.js`、`/js/pages/overview.js`、`/js/pages/ship.js`、`/js/shared-classic/ammo-utils.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `zoOpt` | `/js/pages/power.js` | module-page | — |  |
 
 ## 跨文件引用（已登记的「接口面」）
 
 - `/js/legacy/03-app-main.js` → `/js/legacy/04-glossary-watermark.js`：`$`、`INTEGRITY_BROKEN`、`post`、`toast`、`updateDirtyBadge`
 - `/js/legacy/03-app-main.js` → `/js/legacy/05-syncbar-longapi.js`：`$`
+- `/js/legacy/03-app-main.js` → `/js/legacy/06-collect.js`：`$`、`MODS_PENDING`、`api`、`cmCalStore`、`hpStore`、`mode`、`toast`、`updateDirtyBadge`
 - `/js/legacy/03-app-main.js` → `/js/main.js`：`$`、`api`、`dirtyCount`、`esc`、`num`、`post`、`setHtml`、`setText`、`toast`
-- `/js/legacy/03-app-main.js` → `/js/pages/air.js`：`$`、`AE_RULES`、`AE_TIP`、`AIR_AERO_MODE`、`AIR_ARMOR_NOTE`、`AIR_LABEL`、`AIR_SIMPLE_PRESETS`、`AMMO_CAT`、`AMMO_PICK_CATS`、`CM_TIPS`、`HAS_PART3D`、`HP_INFO`、`HP_META`、`HP_VIEWS`、`PAY_TIP`、`RACK_LIB`、`_openSeq`、`api`、`appliedChanges`、`bindLoadoutLimit`、`changeFieldCount`、`closeDlg`、`cmCalShow`、`cnLabel`、`esc`、`flushPendingEdits`、`loadoutLimitHtml`、`mode`、`num`、`post`、`refetchData`、`renderTab`、`setHtml`、`setText`、`so`、`toast`、`toastUnitChange`、`updateDirtyBadge`、`warnMountWeight`、`wname`
-- `/js/legacy/03-app-main.js` → `/js/pages/ammo.js`：`$`、`AMMO_CAT`、`AMMO_PAGE`、`AMMO_SHOW_SHARED`、`BOMB_FILTER`、`BOMB_FLAG_CN`、`BULLET_TYPES`、`DART_C`、`DART_LIMITS_DEF`、`DART_MATERIALS`、`EXPLOSIVES`、`FILTER`、`MOD_ONLY`、`RACK_LIB`、`SEEKER_FLDS`、`UNITS`、`UNIT_CACHE`、`_ammoMore`、`_ammoScroll`、`_openSeq`、`api`、`appliedChanges`、`beltNameCn`、`clearSaveError`、`closeDlg`、`cnLabel`、`collectChanges`、`effPreviewHtml`、`esc`、`loadExplosives`、`mode`、`num`、`openAmmoCompare`、`optSelect`、`post`、`prettyStem`、`refreshOrigAfterSave`、`setHtml`、`shotFreqShort`、`showSaveError`、`syncDirtyFromServer`、`tipKey`、`toast`、`toastUnitChange`、`unitTag`、`updateDirtyBadge`、`wname`
+- `/js/legacy/03-app-main.js` → `/js/pages/air-dialogs.js`：`$`、`AMMO_CAT`、`AMMO_PICK_CATS`、`api`、`appliedChanges`、`changeFieldCount`、`closeDlg`、`cnLabel`、`esc`、`num`、`post`、`setHtml`、`setText`、`toast`、`toastUnitChange`、`updateDirtyBadge`、`warnMountWeight`、`wname`
+- `/js/legacy/03-app-main.js` → `/js/pages/air-engine.js`：`$`、`AE_RULES`、`AE_TIP`、`appliedChanges`、`closeDlg`、`esc`、`flushPendingEdits`、`mode`、`num`、`post`、`refetchData`、`toast`、`updateDirtyBadge`
+- `/js/legacy/03-app-main.js` → `/js/pages/air-hardpoints.js`：`$`、`HP_INFO`、`HP_META`、`HP_VIEWS`、`api`、`appliedChanges`、`changeFieldCount`、`esc`、`num`、`post`、`toast`、`updateDirtyBadge`、`wname`
+- `/js/legacy/03-app-main.js` → `/js/pages/air.js`：`$`、`AIR_AERO_MODE`、`AIR_ARMOR_NOTE`、`AIR_LABEL`、`AIR_SIMPLE_PRESETS`、`AMMO_CAT`、`CM_TIPS`、`HAS_PART3D`、`PAY_TIP`、`RACK_LIB`、`_openSeq`、`api`、`appliedChanges`、`bumpDirtyNow`、`cmCalShow`、`esc`、`flushPendingEdits`、`num`、`post`、`refetchData`、`renderTab`、`so`、`toast`、`wname`
+- `/js/legacy/03-app-main.js` → `/js/pages/ammo-catalog.js`：`$`、`AMMO_CAT`、`AMMO_PAGE`、`BOMB_FILTER`、`BOMB_FLAG_CN`、`FILTER`、`MOD_ONLY`、`RACK_LIB`、`UNITS`、`UNIT_CACHE`、`_ammoMore`、`_ammoScroll`、`api`、`appliedChanges`、`clearSaveError`、`closeDlg`、`esc`、`mode`、`num`、`openAmmoCompare`、`post`、`refreshOrigAfterSave`、`showSaveError`、`syncDirtyFromServer`、`toast`、`toastUnitChange`、`updateDirtyBadge`
+- `/js/legacy/03-app-main.js` → `/js/pages/ammo-create.js`：`$`、`AMMO_CAT`、`RACK_LIB`、`api`、`appliedChanges`、`closeDlg`、`esc`、`mode`、`num`、`post`、`prettyStem`、`setHtml`、`toast`、`unitTag`、`wname`
+- `/js/legacy/03-app-main.js` → `/js/pages/ammo-dialogs.js`：`$`、`EXPLOSIVES`、`appliedChanges`、`closeDlg`、`esc`、`loadExplosives`、`num`、`post`、`toast`、`updateDirtyBadge`、`wname`
+- `/js/legacy/03-app-main.js` → `/js/pages/ammo-editors.js`：`$`、`SEEKER_FLDS`、`cnLabel`、`esc`、`num`、`tipKey`
+- `/js/legacy/03-app-main.js` → `/js/pages/ammo.js`：`$`、`AMMO_SHOW_SHARED`、`BULLET_TYPES`、`DART_C`、`DART_LIMITS_DEF`、`DART_MATERIALS`、`_openSeq`、`api`、`appliedChanges`、`beltNameCn`、`effPreviewHtml`、`esc`、`num`、`optSelect`、`post`、`shotFreqShort`、`toast`、`updateDirtyBadge`、`wname`
 - `/js/legacy/03-app-main.js` → `/js/pages/armor.js`：`$`、`ALERT_ARMOR`、`ARMOR_TIPS`、`BATCH_ERA`、`HAS_PART3D`、`HAS_TURRET_GROUP`、`KIND_NOTE`、`KIND_ORDER`、`KIND_SHORT`、`NOISE_PREFIXES`、`OPT`、`V3OPT`、`WANTPART`、`api`、`appliedChanges`、`closeDlg`、`esc`、`flushPendingEdits`、`matSelect`、`num`、`post`、`refetchData`、`toast`
-- `/js/legacy/03-app-main.js` → `/js/pages/electronics.js`：`$`、`RADAR_MODE`、`RADAR_SIMPLE_PRESETS`、`api`、`appliedChanges`、`bindRadarFieldsPanel`、`bumpDirtyNow`、`currentKind`、`esc`、`flushPendingEdits`、`num`、`post`、`refreshRadarFieldsPanel`、`toast`、`updateDirtyBadge`
+- `/js/legacy/03-app-main.js` → `/js/pages/backup.js`：`$`、`UNITS`、`api`、`esc`、`loadUnits`、`post`、`toast`
+- `/js/legacy/03-app-main.js` → `/js/pages/changelog.js`：`$`、`closeDlg`、`esc`
+- `/js/legacy/03-app-main.js` → `/js/pages/compare-3d.js`：`$`、`CMP`、`CMP_BIG_KEY`、`CMP_DIST_CAP`、`CMP_YAW0`、`esc`、`mode`
+- `/js/legacy/03-app-main.js` → `/js/pages/compare-charts.js`：`$`、`CMP`、`CMP_CHARTS`、`CMP_DIFF_ON`、`CMP_DIST_CAP`、`CMP_KLINE`、`CMP_LINEDIFFS`、`CMP_SLOPE`、`cmpRAF`、`esc`、`explosiveStrength`、`num`
+- `/js/legacy/03-app-main.js` → `/js/pages/compare-data.js`：`$`、`AMMO_CAT`、`CMP`、`CMP_COLORS`、`CMP_COUNTRY_FULL`、`CMP_DIST_CAP`、`CMP_LIB`、`CMP_LIB_ERR`、`CMP_LIB_REASON`、`CMP_LIB_STALE`、`CMP_MAX`、`CMP_POOL`、`CMP_SLOPE`、`COUNTRY_ABBR`、`ammoEffect`、`api`、`esc`、`num`、`toast`、`wname`
+- `/js/legacy/03-app-main.js` → `/js/pages/compare-hover.js`：`CMP_CHARTS`、`CMP_KLINE`、`CMP_LINEDIFFS`、`esc`
+- `/js/legacy/03-app-main.js` → `/js/pages/compare-picker.js`：`$`、`CMP`、`CMP_BRANCH_CN`、`CMP_COUNTRIES`、`CMP_KIND_CN`、`CMP_LIB`、`CMP_LIB_ERR`、`CMP_LIB_REASON`、`CMP_LIB_STALE`、`CMP_MAX`、`CMP_PICK_N`、`CMP_POOL`、`CMP_TREE_PICK`、`COUNTRY_CN`、`FILTER`、`LAYOUTS`、`MOD_ONLY`、`UNITS`、`api`、`bindAmmoCompare`、`bindAmmoCompareSteps`、`cmpBackToVehicleTree`、`esc`、`mode`、`setView`、`syncRail`、`toast`、`unitTag`、`wname`
+- `/js/legacy/03-app-main.js` → `/js/pages/electronics-radar.js`：`$`、`api`、`appliedChanges`、`esc`、`num`、`post`、`toast`、`updateDirtyBadge`
+- `/js/legacy/03-app-main.js` → `/js/pages/electronics.js`：`$`、`RADAR_MODE`、`RADAR_SIMPLE_PRESETS`、`api`、`appliedChanges`、`bumpDirtyNow`、`currentKind`、`esc`、`flushPendingEdits`、`num`、`post`、`toast`、`updateDirtyBadge`
 - `/js/legacy/03-app-main.js` → `/js/pages/mesh.js`：`$`、`ARMOR_TIPS`、`BATCH_ERA`、`BUCKET_CN`、`HP_FACTOR`、`KIND_SHORT`、`LAYER_CN`、`LAYER_LEGEND`、`V3`、`V3KEY`、`V3OPT`、`V3SEL`、`V3SHOWN`、`WANTPART`、`api`、`appliedChanges`、`esc`、`flushPendingEdits`、`hpShow`、`matSelect`、`num`、`post`、`toast`
 - `/js/legacy/03-app-main.js` → `/js/pages/overview.js`：`$`、`beltNameCn`、`esc`、`num`、`wname`
 - `/js/legacy/03-app-main.js` → `/js/pages/power.js`：`$`、`HP_FACTOR`、`api`、`appliedChanges`、`closeDlg`、`esc`、`hpShow`、`num`、`post`、`toast`
+- `/js/legacy/03-app-main.js` → `/js/pages/settings.js`：`$`、`API_DEBUG_ON`、`CMP_COUNTRIES`、`COUNTRY_CN`、`FILTER`、`FLAG_LIST`、`FLAG_MAIN_CODES`、`TREE_FLAG`、`TREE_FLAG_KEY`、`api`、`applyTreeFlagBg`、`closeDlg`、`esc`、`mode`、`post`、`toast`
 - `/js/legacy/03-app-main.js` → `/js/pages/ship.js`：`$`、`ARMOR_TIPS`、`OPT`、`esc`、`flushPendingEdits`、`num`、`shotFreqShort`、`wname`
 - `/js/legacy/03-app-main.js` → `/js/pages/smoke.js`：`$`、`esc`、`num`
+- `/js/legacy/03-app-main.js` → `/js/pages/tech.js`：`$`、`CMP_TREE_PICK`、`COUNTRY_CN`、`CROSS_UNITS`、`FILTER`、`KIND2TYPE`、`LAYOUTS`、`LAYOUTS_LOADING`、`ROMAN`、`SHOW_PLACEHOLDER`、`TREE_COL`、`UNITS`、`VIEW`、`_UMAP`、`_saveState`、`api`、`applyTreeFlagBg`、`closeDlg`、`cmpTakeTreeUnit`、`esc`、`flushPendingEdits`、`mode`、`num`、`openUnit`、`phVisible`、`placeholderCount`、`post`、`setMode`、`setView`、`toast`
 - `/js/legacy/03-app-main.js` → `/js/pages/weight.js`：`$`、`BR_BYM_LABEL`、`esc`、`mode`、`num`
 - `/js/legacy/03-app-main.js` → `/js/shared-classic/ammo-utils.js`：`$`、`AMMO_SHOW_SHARED`、`ARMOR_TIPS`、`BULLET_TYPES`、`GUIDANCE_CONVERT_TYPES`、`GUIDANCE_TYPE_CN`、`ROCKET_FLDS`、`api`、`beltNameCn`、`closeDlg`、`cnLabel`、`esc`、`num`、`optSelect`、`post`、`recalcSeg`、`renderTab`、`tipKey`、`toast`、`wname`
 - `/js/legacy/03-app-main.js` → `/js/shared-classic/armor-utils.js`：`$`、`HAS_TURRET_GROUP`、`V3OPT`、`esc`
 - `/js/legacy/03-app-main.js` → `/js/shared/api.js`：`api`、`post`
 - `/js/legacy/03-app-main.js` → `/js/shared/dirty.js`：`dirtyCount`
 - `/js/legacy/03-app-main.js` → `/js/shared/dom.js`：`$`、`esc`、`num`、`setHtml`、`setText`、`toast`
-- `/js/main.js` → `/js/pages/ammo.js`：`shared`
-- `/js/pages/air.js` → `/js/legacy/03-app-main.js`：`airEngineAdvCollect`、`renderAirAero`、`renderAirArmor`、`renderAirPayload`、`renderAirPower`
-- `/js/pages/ammo.js` → `/js/legacy/03-app-main.js`：`flushAmmoEdits`、`renderAmmo`、`renderAmmoCatalog`
-- `/js/pages/ammo.js` → `/js/shared-classic/ammo-utils.js`：`addAmmoDialog`、`ammoBeltStats`、`ammoUnlockToggle`、`explosivesDialog`、`newBulletDialog`、`openAmmoDistributeDialog`、`propulsionHtml`、`seekerDetailHtml`、`seekerFieldsHtml`
+- `/js/legacy/06-collect.js` → `/js/legacy/03-app-main.js`：`collectChanges`
+- `/js/legacy/06-collect.js` → `/js/pages/ammo-catalog.js`：`collectChanges`
+- `/js/legacy/06-collect.js` → `/js/pages/backup.js`：`refreshModsPending`
+- `/js/legacy/06-collect.js` → `/js/pages/tech.js`：`refreshModsPending`
+- `/js/pages/air-dialogs.js` → `/js/pages/air-hardpoints.js`：`modAmmoDialog`、`nestRackDialog`、`newHardpointAmmoDialog`、`newRackDialog`、`presetAddAmmoDialog`、`rackSetAmmoDialog`、`replaceAmmoDialog`
+- `/js/pages/air-engine.js` → `/js/legacy/06-collect.js`：`airEngineAdvCollect`
+- `/js/pages/air-engine.js` → `/js/pages/air.js`：`airEngineHtml`、`bindAirEngineAdv`
+- `/js/pages/air-hardpoints.js` → `/js/pages/air.js`：`bindHardpoints`、`hardpointsHtml`、`renderHardpointMap`
+- `/js/pages/air.js` → `/js/legacy/03-app-main.js`：`renderAirAero`、`renderAirArmor`、`renderAirPayload`、`renderAirPower`
+- `/js/pages/air.js` → `/js/pages/air-dialogs.js`：`reloadAirPayload`
+- `/js/pages/air.js` → `/js/pages/air-engine.js`：`renderAirPower`
+- `/js/pages/air.js` → `/js/pages/air-hardpoints.js`：`reloadAirPayload`
+- `/js/pages/ammo-catalog.js` → `/js/legacy/03-app-main.js`：`flushAmmoEdits`、`renderAmmoCatalog`
+- `/js/pages/ammo-catalog.js` → `/js/pages/ammo-create.js`：`reloadAmmoCatalog`
+- `/js/pages/ammo-catalog.js` → `/js/pages/ammo.js`：`flushAmmoEdits`、`torpedoReadonlyHtml`
+- `/js/pages/ammo-create.js` → `/js/shared-classic/ammo-utils.js`：`addAmmoDialog`、`openAmmoDistributeDialog`
+- `/js/pages/ammo-dialogs.js` → `/js/shared-classic/ammo-utils.js`：`explosivesDialog`、`newBulletDialog`
+- `/js/pages/ammo-editors.js` → `/js/shared-classic/ammo-utils.js`：`propulsionHtml`、`seekerDetailHtml`、`seekerFieldsHtml`
+- `/js/pages/ammo.js` → `/js/legacy/03-app-main.js`：`renderAmmo`
+- `/js/pages/ammo.js` → `/js/shared-classic/ammo-utils.js`：`ammoBeltStats`、`ammoUnlockToggle`
 - `/js/pages/armor.js` → `/js/legacy/03-app-main.js`：`renderArmor`
 - `/js/pages/armor.js` → `/js/shared-classic/armor-utils.js`：`partWeight`
-- `/js/pages/electronics.js` → `/js/legacy/03-app-main.js`：`bindRadarSimple`、`radarFieldsPanelHtml`、`renderElectronics`
+- `/js/pages/changelog.js` → `/js/legacy/03-app-main.js`：`clDetailClose`、`clDetailOpen_`
+- `/js/pages/compare-3d.js` → `/js/legacy/03-app-main.js`：`openCmpBig`
+- `/js/pages/compare-3d.js` → `/js/pages/compare-charts.js`：`bindCmp3dHover`、`cmpSurfSection`
+- `/js/pages/compare-charts.js` → `/js/legacy/03-app-main.js`：`renderCmpBody`、`scheduleCmpBody`
+- `/js/pages/compare-charts.js` → `/js/pages/compare-3d.js`：`renderCmpBody`、`scheduleCmpBody`
+- `/js/pages/compare-charts.js` → `/js/pages/compare-data.js`：`renderCmpBody`
+- `/js/pages/compare-charts.js` → `/js/pages/compare-picker.js`：`cmpAngleBar`、`cmpDistBar`、`renderCmpBody`
+- `/js/pages/compare-data.js` → `/js/legacy/03-app-main.js`：`addCmpSel`、`delCmpSel`、`ensureCmpSlope`、`renderCmpCands`、`updateCmpAngle`
+- `/js/pages/compare-data.js` → `/js/pages/compare-3d.js`：`cmp3dAttrs`、`cmp3dGeom`、`cmpCoefAt`、`cmpHeatmap`、`cmpN`、`cmpNum`、`cmpPen`、`cmpPenAt`、`cmpSeriesColor`、`cmpSurfCtx`、`updateCmpAngle`
+- `/js/pages/compare-data.js` → `/js/pages/compare-charts.js`：`cmpCoefAt`、`cmpDistMax`、`cmpHitpoints`、`cmpN`、`cmpNiceMax`、`cmpNum`、`cmpNumRow`、`cmpPen`、`cmpPenAt`、`cmpRowHtml`、`cmpSeriesColor`、`cmpSlopeModel`、`cmpSlopePreset`、`cmpTextRow`、`cmpTraj`
+- `/js/pages/compare-data.js` → `/js/pages/compare-hover.js`：`cmpN`、`cmpNiceMax`、`cmpNum`、`cmpPenAt`
+- `/js/pages/compare-data.js` → `/js/pages/compare-picker.js`：`cmpCandList`、`cmpCountryOfBelt`、`cmpN`、`cmpNum`、`ensureCmpPool`、`ensureCmpSlope`、`renderCmpCands`、`renderCmpSel`
+- `/js/pages/compare-hover.js` → `/js/pages/compare-charts.js`：`bindCmpChartHover`、`bindCmpKlineDiffHover`、`bindCmpKlineHover`、`bindCmpLineDiffHover`
+- `/js/pages/compare-picker.js` → `/js/legacy/03-app-main.js`：`cmpFocusTreeUnit`、`cmpPrepareTreePick`、`cmpTreeBar`、`enterCmpAmmoStep`、`pickCmpVehicle`、`renderAmmoCompare`
+- `/js/pages/electronics-radar.js` → `/js/legacy/03-app-main.js`：`refreshRadarFieldsPanel`
+- `/js/pages/electronics-radar.js` → `/js/pages/electronics.js`：`avionicsHtml`、`bindRadarFieldsPanel`、`refreshRadarFieldsPanel`
+- `/js/pages/electronics.js` → `/js/legacy/03-app-main.js`：`renderElectronics`
+- `/js/pages/electronics.js` → `/js/pages/electronics-radar.js`：`bindRadarSimple`、`radarSimpleHtml`
 - `/js/pages/mesh.js` → `/js/legacy/03-app-main.js`：`renderMesh`
 - `/js/pages/overview.js` → `/js/legacy/03-app-main.js`：`renderOverview`
 - `/js/pages/power.js` → `/js/legacy/03-app-main.js`：`renderPower`
+- `/js/pages/settings.js` → `/js/legacy/03-app-main.js`：`openSettingsDialog`、`treeFlagCode`
 - `/js/pages/ship.js` → `/js/legacy/03-app-main.js`：`renderShipArmor`、`renderShipWeapons`
 - `/js/pages/smoke.js` → `/js/legacy/03-app-main.js`：`renderSmoke`
+- `/js/pages/tech.js` → `/js/legacy/03-app-main.js`：`applyViewUI`、`buildFilters`、`loadCrossUnits`、`loadLayouts`、`renderUnits`、`setUnitView`、`unitById`
 - `/js/pages/weight.js` → `/js/legacy/03-app-main.js`：`renderBR`
 - `/js/shared-classic/ammo-utils.js` → `/js/legacy/03-app-main.js`：`reloadAmmo`
-- `/js/shared-classic/ammo-utils.js` → `/js/pages/air.js`：`ammoPickCat`、`bindAmmo`、`bombEditorHtml`、`missileEditorHtml`、`reloadAmmo`
+- `/js/shared-classic/ammo-utils.js` → `/js/pages/air-dialogs.js`：`ammoPickCat`、`bombEditorHtml`、`missileEditorHtml`、`reloadAmmo`
+- `/js/shared-classic/ammo-utils.js` → `/js/pages/air.js`：`bindAmmo`
+- `/js/shared-classic/ammo-utils.js` → `/js/pages/ammo-catalog.js`：`bombEditorHtml`、`missileEditorHtml`、`reloadAmmo`
+- `/js/shared-classic/ammo-utils.js` → `/js/pages/ammo-create.js`：`reloadAmmo`
+- `/js/shared-classic/ammo-utils.js` → `/js/pages/ammo-dialogs.js`：`reloadAmmo`
 - `/js/shared-classic/ammo-utils.js` → `/js/pages/ammo.js`：`bindAmmo`、`bombEditorHtml`、`missileEditorHtml`、`reloadAmmo`
 - `/js/shared-classic/armor-utils.js` → `/js/legacy/03-app-main.js`：`cssq`
-- `/js/shared-classic/armor-utils.js` → `/js/pages/air.js`：`bindAirInputs`、`cssq`、`part3dTag`
-- `/js/shared-classic/armor-utils.js` → `/js/pages/ammo.js`：`cssq`
+- `/js/shared-classic/armor-utils.js` → `/js/legacy/06-collect.js`：`cssq`
+- `/js/shared-classic/armor-utils.js` → `/js/pages/air-hardpoints.js`：`cssq`
+- `/js/shared-classic/armor-utils.js` → `/js/pages/air.js`：`bindAirInputs`、`part3dTag`
+- `/js/shared-classic/armor-utils.js` → `/js/pages/ammo-create.js`：`cssq`
 - `/js/shared-classic/armor-utils.js` → `/js/pages/armor.js`：`armorEff`、`bindAirInputs`、`cssq`、`kindOfArmorPart`、`part3dTag`、`sortParts`
+- `/js/shared-classic/armor-utils.js` → `/js/pages/compare-picker.js`：`cssq`
 - `/js/shared-classic/armor-utils.js` → `/js/pages/electronics.js`：`cssq`
 - `/js/shared-classic/armor-utils.js` → `/js/pages/mesh.js`：`armorEff`、`kindsFromLayersBuckets`
 - `/js/shared-classic/armor-utils.js` → `/js/pages/ship.js`：`sortParts`
@@ -641,42 +761,338 @@
 
 ## inline 事件处理器（模板里的 onclick 等，必须是已定义的全局名）
 
-- `airAutoTune`（出现在 `/js/pages/air.js`）
-- `airAutoTw`（出现在 `/js/pages/air.js`）
-- `applyAirEngineAdv`（出现在 `/js/pages/air.js`）
+- `airAutoTune`（出现在 `/js/pages/air-engine.js`）
+- `airAutoTw`（出现在 `/js/pages/air-engine.js`）
+- `applyAirEngineAdv`（出现在 `/js/pages/air-engine.js`）
 - `closeCmpBig`（出现在 `/index.html`）
 - `cmpBigRotate`（出现在 `/index.html`）
-- `customWeaponDialog`（出现在 `/js/pages/air.js`）
+- `customWeaponDialog`（出现在 `/js/pages/air-dialogs.js`）
+- `customWeaponDialog`（出现在 `/js/pages/air-hardpoints.js`）
+- `customWeaponDialog`（出现在 `/js/pages/ammo-catalog.js`）
 - `customWeaponDialog`（出现在 `/js/pages/ammo.js`）
-- `eraArmorDecorDialog`（出现在 `/js/pages/air.js`）
+- `eraArmorDecorDialog`（出现在 `/js/pages/air-hardpoints.js`）
 - `if`（出现在 `/index.html`）
 - `newBeltDialog`（出现在 `/js/pages/ammo.js`）
 - `openAmmoDistributeDialog`（出现在 `/js/pages/ammo.js`）
-- `rackEditDialog`（出现在 `/js/pages/air.js`）
-- `rackEditDialog`（出现在 `/js/pages/ammo.js`）
+- `rackEditDialog`（出现在 `/js/pages/air-hardpoints.js`）
+- `rackEditDialog`（出现在 `/js/pages/ammo-catalog.js`）
 - `restoreSensors`（出现在 `/js/pages/electronics.js`）
 
 ## window shim（过渡期全局出口）
 
 - `window.SYNC_LONG_APIS`（定义于 `/js/legacy/05-syncbar-longapi.js`）
-- `window.__WT3D_STRUCT_MODE`（定义于 `/js/pages/mesh.js`）
-- `window.__WT3D_STRUCT_ON`（定义于 `/js/pages/mesh.js`）
-- `window.__WTSHARED`（定义于 `/js/main.js`）
+- `window.__WT3D_STRUCT_MODE`（定义于 `/js/pages/mesh.js`，提供者 module：`/js/pages/mesh.js`）
+- `window.__WT3D_STRUCT_ON`（定义于 `/js/pages/mesh.js`，提供者 module：`/js/pages/mesh.js`）
+- `window.__WTSHARED`（定义于 `/js/main.js`，提供者 module：`/js/main.js`）
 - `window.__WTV`（定义于 `/js/legacy/01-boot-version-errbar.js`）
 - `window.__bootT0`（定义于 `/js/legacy/03-app-main.js`）
 - `window.__verDriftShown`（定义于 `/js/legacy/03-app-main.js`）
-- `window.__wlConvert`（定义于 `/js/legacy/03-app-main.js`）
 - `window.__wlHideHelp`（定义于 `/js/legacy/03-app-main.js`）
 - `window.__wlShowHelp`（定义于 `/js/legacy/03-app-main.js`）
 - `window.__wtSyncGet`（定义于 `/js/legacy/05-syncbar-longapi.js`）
 - `window.__wtSyncHide`（定义于 `/js/legacy/05-syncbar-longapi.js`）
 - `window.__wtSyncPaint`（定义于 `/js/legacy/05-syncbar-longapi.js`）
 - `window.__wtSyncShow`（定义于 `/js/legacy/05-syncbar-longapi.js`）
+- `window._aeRead`（定义于 `/js/pages/air-engine.js`，提供者 module：`/js/pages/air-engine.js`）
+- `window._ammoMoreClick`（定义于 `/js/pages/ammo-catalog.js`，提供者 module：`/js/pages/ammo-catalog.js`）
+- `window._hpChip`（定义于 `/js/pages/air-hardpoints.js`，提供者 module：`/js/pages/air-hardpoints.js`）
+- `window._hpDelBtn`（定义于 `/js/pages/air-hardpoints.js`，提供者 module：`/js/pages/air-hardpoints.js`）
 - `window._metaDone`（定义于 `/js/legacy/03-app-main.js`）
 - `window._status`（定义于 `/js/legacy/03-app-main.js`）
-- `window.api`（定义于 `/js/shared/api.js`）
+- `window.addAmmoDialog`（定义于 `/js/pages/ammo-create.js`，提供者 module：`/js/pages/ammo-create.js`）
+- `window.addCmpSel`（定义于 `/js/pages/compare-data.js`，提供者 module：`/js/pages/compare-data.js`）
+- `window.addVariantDialog`（定义于 `/js/pages/ammo-catalog.js`，提供者 module：`/js/pages/ammo-catalog.js`）
+- `window.airAeroDialectHtml`（定义于 `/js/pages/air.js`，提供者 module：`/js/pages/air.js`）
+- `window.airAeroHtml`（定义于 `/js/pages/air.js`，提供者 module：`/js/pages/air.js`）
+- `window.airAeroRow`（定义于 `/js/pages/air.js`，提供者 module：`/js/pages/air.js`）
+- `window.airAutoTune`（定义于 `/js/pages/air-engine.js`，提供者 module：`/js/pages/air-engine.js`）
+- `window.airAutoTw`（定义于 `/js/pages/air-engine.js`，提供者 module：`/js/pages/air-engine.js`）
+- `window.airCn`（定义于 `/js/pages/air.js`，提供者 module：`/js/pages/air.js`）
+- `window.airEngineAdvCollect`（定义于 `/js/pages/air-engine.js`，提供者 module：`/js/pages/air-engine.js`）
+- `window.airEngineAdvHints`（定义于 `/js/pages/air-engine.js`，提供者 module：`/js/pages/air-engine.js`）
+- `window.airEngineAdvHtml`（定义于 `/js/pages/air-engine.js`，提供者 module：`/js/pages/air-engine.js`）
+- `window.airEngineHtml`（定义于 `/js/pages/air-engine.js`，提供者 module：`/js/pages/air-engine.js`）
+- `window.airFuelHtml`（定义于 `/js/pages/air.js`，提供者 module：`/js/pages/air.js`）
+- `window.airGroupsHtml`（定义于 `/js/pages/air.js`，提供者 module：`/js/pages/air.js`）
+- `window.airHeadHtml`（定义于 `/js/pages/air.js`，提供者 module：`/js/pages/air.js`）
+- `window.airPerfHtml`（定义于 `/js/pages/air.js`，提供者 module：`/js/pages/air.js`）
+- `window.airSimpleHtml`（定义于 `/js/pages/air.js`，提供者 module：`/js/pages/air.js`）
+- `window.airSkinPartsHtml`（定义于 `/js/pages/air.js`，提供者 module：`/js/pages/air.js`）
+- `window.ammoBeltShared`（定义于 `/js/pages/ammo.js`，提供者 module：`/js/pages/ammo.js`）
+- `window.ammoBeltStats`（定义于 `/js/pages/ammo.js`，提供者 module：`/js/pages/ammo.js`）
+- `window.ammoBeltUsable`（定义于 `/js/pages/ammo.js`，提供者 module：`/js/pages/ammo.js`）
+- `window.ammoGridHtml`（定义于 `/js/pages/ammo-catalog.js`，提供者 module：`/js/pages/ammo-catalog.js`）
+- `window.ammoGunHasModTree`（定义于 `/js/pages/ammo.js`，提供者 module：`/js/pages/ammo.js`）
+- `window.ammoItemBody`（定义于 `/js/pages/ammo-catalog.js`，提供者 module：`/js/pages/ammo-catalog.js`）
+- `window.ammoItemHtml`（定义于 `/js/pages/ammo-catalog.js`，提供者 module：`/js/pages/ammo-catalog.js`）
+- `window.ammoUnlockToggle`（定义于 `/js/pages/ammo.js`，提供者 module：`/js/pages/ammo.js`）
+- `window.ammoVariantHtml`（定义于 `/js/pages/ammo-catalog.js`，提供者 module：`/js/pages/ammo-catalog.js`）
+- `window.ammoWeaponCards`（定义于 `/js/pages/ammo.js`，提供者 module：`/js/pages/ammo.js`）
+- `window.api`（定义于 `/js/shared/api.js`，提供者 module：`/js/shared/api.js`）
 - `window.apiSync`（定义于 `/js/legacy/05-syncbar-longapi.js`）
-- `window.dirtyCount`（定义于 `/js/shared/dirty.js`）
-- `window.installDisabledReason`（定义于 `/js/shared/dirty.js`）
-- `window.toast`（定义于 `/js/shared/dom.js`）
-- `window.updateDirtyBadge`（定义于 `/js/shared/dirty.js`）
+- `window.applyAirEngineAdv`（定义于 `/js/pages/air-engine.js`，提供者 module：`/js/pages/air-engine.js`）
+- `window.applyViewUI`（定义于 `/js/pages/tech.js`，提供者 module：`/js/pages/tech.js`）
+- `window.apsHtml`（定义于 `/js/pages/electronics.js`，提供者 module：`/js/pages/electronics.js`）
+- `window.armorGroupRow`（定义于 `/js/pages/armor.js`，提供者 module：`/js/pages/armor.js`）
+- `window.armorPartRow`（定义于 `/js/pages/armor.js`，提供者 module：`/js/pages/armor.js`）
+- `window.avionicsHtml`（定义于 `/js/pages/electronics-radar.js`，提供者 module：`/js/pages/electronics-radar.js`）
+- `window.batchDialog`（定义于 `/js/pages/armor.js`，提供者 module：`/js/pages/armor.js`）
+- `window.beltHtml`（定义于 `/js/pages/ammo.js`，提供者 module：`/js/pages/ammo.js`）
+- `window.bindAirEngineAdv`（定义于 `/js/pages/air-engine.js`，提供者 module：`/js/pages/air-engine.js`）
+- `window.bindAirPerf`（定义于 `/js/pages/air.js`，提供者 module：`/js/pages/air.js`）
+- `window.bindAirSimple`（定义于 `/js/pages/air.js`，提供者 module：`/js/pages/air.js`）
+- `window.bindAmmoCatalog`（定义于 `/js/pages/ammo-catalog.js`，提供者 module：`/js/pages/ammo-catalog.js`）
+- `window.bindCmp3dHover`（定义于 `/js/pages/compare-3d.js`，提供者 module：`/js/pages/compare-3d.js`）
+- `window.bindCmpChartHover`（定义于 `/js/pages/compare-hover.js`，提供者 module：`/js/pages/compare-hover.js`）
+- `window.bindCmpKlineDiffHover`（定义于 `/js/pages/compare-hover.js`，提供者 module：`/js/pages/compare-hover.js`）
+- `window.bindCmpKlineHover`（定义于 `/js/pages/compare-hover.js`，提供者 module：`/js/pages/compare-hover.js`）
+- `window.bindCmpLineDiffHover`（定义于 `/js/pages/compare-hover.js`，提供者 module：`/js/pages/compare-hover.js`）
+- `window.bindCrossStrip`（定义于 `/js/pages/tech.js`，提供者 module：`/js/pages/tech.js`）
+- `window.bindDarts`（定义于 `/js/pages/ammo.js`，提供者 module：`/js/pages/ammo.js`）
+- `window.bindHardpoints`（定义于 `/js/pages/air-hardpoints.js`，提供者 module：`/js/pages/air-hardpoints.js`）
+- `window.bindLoadoutLimit`（定义于 `/js/pages/air.js`，提供者 module：`/js/pages/air.js`）
+- `window.bindRadarFieldsPanel`（定义于 `/js/pages/electronics-radar.js`，提供者 module：`/js/pages/electronics-radar.js`）
+- `window.bindRadarSimple`（定义于 `/js/pages/electronics.js`，提供者 module：`/js/pages/electronics.js`）
+- `window.bindShipInputs`（定义于 `/js/pages/ship.js`，提供者 module：`/js/pages/ship.js`）
+- `window.bindTreeClicks`（定义于 `/js/pages/tech.js`，提供者 module：`/js/pages/tech.js`）
+- `window.bindV3PanelInputs`（定义于 `/js/pages/mesh.js`，提供者 module：`/js/pages/mesh.js`）
+- `window.bindV3Shell`（定义于 `/js/pages/mesh.js`，提供者 module：`/js/pages/mesh.js`）
+- `window.bindVehicleControls`（定义于 `/js/pages/compare-picker.js`，提供者 module：`/js/pages/compare-picker.js`）
+- `window.bombFlagTags`（定义于 `/js/pages/ammo-catalog.js`，提供者 module：`/js/pages/ammo-catalog.js`）
+- `window.brBaseTitle`（定义于 `/js/pages/weight.js`，提供者 module：`/js/pages/weight.js`）
+- `window.brHtml`（定义于 `/js/pages/weight.js`，提供者 module：`/js/pages/weight.js`）
+- `window.buildFilters`（定义于 `/js/pages/tech.js`，提供者 module：`/js/pages/tech.js`）
+- `window.bulletEditorHtml`（定义于 `/js/pages/ammo.js`，提供者 module：`/js/pages/ammo.js`）
+- `window.clDetailClose`（定义于 `/js/pages/changelog.js`，提供者 module：`/js/pages/changelog.js`）
+- `window.clDetailOpen`（定义于 `/js/pages/changelog.js`，提供者 module：`/js/pages/changelog.js`）
+- `window.clDetailOpen_`（定义于 `/js/pages/changelog.js`，提供者 module：`/js/pages/changelog.js`）
+- `window.clGoPage`（定义于 `/js/pages/changelog.js`，提供者 module：`/js/pages/changelog.js`）
+- `window.clI18nArr`（定义于 `/js/pages/changelog.js`，提供者 module：`/js/pages/changelog.js`）
+- `window.clI18nText`（定义于 `/js/pages/changelog.js`，提供者 module：`/js/pages/changelog.js`）
+- `window.clLang`（定义于 `/js/pages/changelog.js`，提供者 module：`/js/pages/changelog.js`）
+- `window.clPageBody`（定义于 `/js/pages/changelog.js`，提供者 module：`/js/pages/changelog.js`）
+- `window.clPageDetail`（定义于 `/js/pages/changelog.js`，提供者 module：`/js/pages/changelog.js`）
+- `window.closeCmpBig`（定义于 `/js/pages/compare-3d.js`，提供者 module：`/js/pages/compare-3d.js`）
+- `window.cmKindOf`（定义于 `/js/pages/air.js`，提供者 module：`/js/pages/air.js`）
+- `window.cmp3dAttrs`（定义于 `/js/pages/compare-data.js`，提供者 module：`/js/pages/compare-data.js`）
+- `window.cmp3dGeom`（定义于 `/js/pages/compare-data.js`，提供者 module：`/js/pages/compare-data.js`）
+- `window.cmpAngChart`（定义于 `/js/pages/compare-charts.js`，提供者 module：`/js/pages/compare-charts.js`）
+- `window.cmpAngleBar`（定义于 `/js/pages/compare-charts.js`，提供者 module：`/js/pages/compare-charts.js`）
+- `window.cmpBest`（定义于 `/js/pages/compare-data.js`，提供者 module：`/js/pages/compare-data.js`）
+- `window.cmpBigRotate`（定义于 `/js/pages/compare-3d.js`，提供者 module：`/js/pages/compare-3d.js`）
+- `window.cmpCandList`（定义于 `/js/pages/compare-data.js`，提供者 module：`/js/pages/compare-data.js`）
+- `window.cmpChartCard`（定义于 `/js/pages/compare-charts.js`，提供者 module：`/js/pages/compare-charts.js`）
+- `window.cmpCoefAt`（定义于 `/js/pages/compare-data.js`，提供者 module：`/js/pages/compare-data.js`）
+- `window.cmpCountryCardHtml`（定义于 `/js/pages/compare-picker.js`，提供者 module：`/js/pages/compare-picker.js`）
+- `window.cmpCountryCounts`（定义于 `/js/pages/compare-picker.js`，提供者 module：`/js/pages/compare-picker.js`）
+- `window.cmpCountryOfBelt`（定义于 `/js/pages/compare-data.js`，提供者 module：`/js/pages/compare-data.js`）
+- `window.cmpCountrySectionHtml`（定义于 `/js/pages/compare-picker.js`，提供者 module：`/js/pages/compare-picker.js`）
+- `window.cmpCountryUnits`（定义于 `/js/pages/compare-picker.js`，提供者 module：`/js/pages/compare-picker.js`）
+- `window.cmpDistBar`（定义于 `/js/pages/compare-charts.js`，提供者 module：`/js/pages/compare-charts.js`）
+- `window.cmpDistChart`（定义于 `/js/pages/compare-charts.js`，提供者 module：`/js/pages/compare-charts.js`）
+- `window.cmpDistMax`（定义于 `/js/pages/compare-data.js`，提供者 module：`/js/pages/compare-data.js`）
+- `window.cmpFirstNum`（定义于 `/js/pages/compare-data.js`，提供者 module：`/js/pages/compare-data.js`）
+- `window.cmpFocusTreeUnit`（定义于 `/js/pages/compare-picker.js`，提供者 module：`/js/pages/compare-picker.js`）
+- `window.cmpGroupHasUnit`（定义于 `/js/pages/compare-picker.js`，提供者 module：`/js/pages/compare-picker.js`）
+- `window.cmpHeatColor`（定义于 `/js/pages/compare-data.js`，提供者 module：`/js/pages/compare-data.js`）
+- `window.cmpHeatText`（定义于 `/js/pages/compare-data.js`，提供者 module：`/js/pages/compare-data.js`）
+- `window.cmpHeatmap`（定义于 `/js/pages/compare-data.js`，提供者 module：`/js/pages/compare-data.js`）
+- `window.cmpHitpoints`（定义于 `/js/pages/compare-data.js`，提供者 module：`/js/pages/compare-data.js`）
+- `window.cmpIcon`（定义于 `/js/pages/compare-data.js`，提供者 module：`/js/pages/compare-data.js`）
+- `window.cmpKlineBody`（定义于 `/js/pages/compare-charts.js`，提供者 module：`/js/pages/compare-charts.js`）
+- `window.cmpKlineDiffHtml`（定义于 `/js/pages/compare-charts.js`，提供者 module：`/js/pages/compare-charts.js`）
+- `window.cmpKlineSection`（定义于 `/js/pages/compare-charts.js`，提供者 module：`/js/pages/compare-charts.js`）
+- `window.cmpLegendHtml`（定义于 `/js/pages/compare-charts.js`，提供者 module：`/js/pages/compare-charts.js`）
+- `window.cmpLineDiffHtml`（定义于 `/js/pages/compare-charts.js`，提供者 module：`/js/pages/compare-charts.js`）
+- `window.cmpLineSvg`（定义于 `/js/pages/compare-charts.js`，提供者 module：`/js/pages/compare-charts.js`）
+- `window.cmpLoadUnitAmmoFilter`（定义于 `/js/pages/compare-picker.js`，提供者 module：`/js/pages/compare-picker.js`）
+- `window.cmpMaxDistOf`（定义于 `/js/pages/compare-data.js`，提供者 module：`/js/pages/compare-data.js`）
+- `window.cmpN`（定义于 `/js/pages/compare-data.js`，提供者 module：`/js/pages/compare-data.js`）
+- `window.cmpNiceMax`（定义于 `/js/pages/compare-data.js`，提供者 module：`/js/pages/compare-data.js`）
+- `window.cmpNormSection`（定义于 `/js/pages/compare-charts.js`，提供者 module：`/js/pages/compare-charts.js`）
+- `window.cmpNormalize`（定义于 `/js/pages/compare-data.js`，提供者 module：`/js/pages/compare-data.js`）
+- `window.cmpNum`（定义于 `/js/pages/compare-data.js`，提供者 module：`/js/pages/compare-data.js`）
+- `window.cmpNumRow`（定义于 `/js/pages/compare-data.js`，提供者 module：`/js/pages/compare-data.js`）
+- `window.cmpOpenAmmoLibrary`（定义于 `/js/pages/compare-picker.js`，提供者 module：`/js/pages/compare-picker.js`）
+- `window.cmpPen`（定义于 `/js/pages/compare-data.js`，提供者 module：`/js/pages/compare-data.js`）
+- `window.cmpPenAt`（定义于 `/js/pages/compare-data.js`，提供者 module：`/js/pages/compare-data.js`）
+- `window.cmpPickVehicles`（定义于 `/js/pages/compare-picker.js`，提供者 module：`/js/pages/compare-picker.js`）
+- `window.cmpPrepareTreePick`（定义于 `/js/pages/compare-picker.js`，提供者 module：`/js/pages/compare-picker.js`）
+- `window.cmpRowHtml`（定义于 `/js/pages/compare-data.js`，提供者 module：`/js/pages/compare-data.js`）
+- `window.cmpSeriesColor`（定义于 `/js/pages/compare-data.js`，提供者 module：`/js/pages/compare-data.js`）
+- `window.cmpSlopeGroups`（定义于 `/js/pages/compare-data.js`，提供者 module：`/js/pages/compare-data.js`）
+- `window.cmpSlopeM`（定义于 `/js/pages/compare-data.js`，提供者 module：`/js/pages/compare-data.js`）
+- `window.cmpSlopeModel`（定义于 `/js/pages/compare-data.js`，提供者 module：`/js/pages/compare-data.js`）
+- `window.cmpSlopePreset`（定义于 `/js/pages/compare-data.js`，提供者 module：`/js/pages/compare-data.js`）
+- `window.cmpSurfCtx`（定义于 `/js/pages/compare-data.js`，提供者 module：`/js/pages/compare-data.js`）
+- `window.cmpSurfSection`（定义于 `/js/pages/compare-3d.js`，提供者 module：`/js/pages/compare-3d.js`）
+- `window.cmpSurface3d`（定义于 `/js/pages/compare-3d.js`，提供者 module：`/js/pages/compare-3d.js`）
+- `window.cmpSurface3dOverlay`（定义于 `/js/pages/compare-3d.js`，提供者 module：`/js/pages/compare-3d.js`）
+- `window.cmpSurfaceBars`（定义于 `/js/pages/compare-3d.js`，提供者 module：`/js/pages/compare-3d.js`）
+- `window.cmpTextRow`（定义于 `/js/pages/compare-data.js`，提供者 module：`/js/pages/compare-data.js`）
+- `window.cmpTraj`（定义于 `/js/pages/compare-data.js`，提供者 module：`/js/pages/compare-data.js`）
+- `window.cmpTrajChart`（定义于 `/js/pages/compare-charts.js`，提供者 module：`/js/pages/compare-charts.js`）
+- `window.cmpTreeBar`（定义于 `/js/pages/compare-picker.js`，提供者 module：`/js/pages/compare-picker.js`）
+- `window.cmpVehicleList`（定义于 `/js/pages/compare-picker.js`，提供者 module：`/js/pages/compare-picker.js`）
+- `window.cnPart`（定义于 `/js/pages/armor.js`，提供者 module：`/js/pages/armor.js`）
+- `window.collectDarts`（定义于 `/js/pages/ammo.js`，提供者 module：`/js/pages/ammo.js`）
+- `window.countermeasureHtml`（定义于 `/js/pages/air.js`，提供者 module：`/js/pages/air.js`）
+- `window.countermeasuresHtml`（定义于 `/js/pages/air.js`，提供者 module：`/js/pages/air.js`）
+- `window.crossCountryName`（定义于 `/js/pages/tech.js`，提供者 module：`/js/pages/tech.js`）
+- `window.crossKindName`（定义于 `/js/pages/tech.js`，提供者 module：`/js/pages/tech.js`）
+- `window.crossKindOf`（定义于 `/js/pages/tech.js`，提供者 module：`/js/pages/tech.js`）
+- `window.crossMetaLine`（定义于 `/js/pages/tech.js`，提供者 module：`/js/pages/tech.js`）
+- `window.crossNationDialog`（定义于 `/js/pages/backup.js`，提供者 module：`/js/pages/backup.js`）
+- `window.crossRemoveUnit`（定义于 `/js/pages/tech.js`，提供者 module：`/js/pages/tech.js`）
+- `window.crossUnitImg`（定义于 `/js/pages/tech.js`，提供者 module：`/js/pages/tech.js`）
+- `window.crossUnitMatches`（定义于 `/js/pages/tech.js`，提供者 module：`/js/pages/tech.js`）
+- `window.crossUnitsStripHtml`（定义于 `/js/pages/tech.js`，提供者 module：`/js/pages/tech.js`）
+- `window.customWeaponDialog`（定义于 `/js/pages/ammo-create.js`，提供者 module：`/js/pages/ammo-create.js`）
+- `window.cwDel`（定义于 `/js/pages/ammo-catalog.js`，提供者 module：`/js/pages/ammo-catalog.js`）
+- `window.dartBlockHtml`（定义于 `/js/pages/ammo.js`，提供者 module：`/js/pages/ammo.js`）
+- `window.dartLimits`（定义于 `/js/pages/ammo.js`，提供者 module：`/js/pages/ammo.js`）
+- `window.dartMaterialCn`（定义于 `/js/pages/ammo.js`，提供者 module：`/js/pages/ammo.js`）
+- `window.delCmpSel`（定义于 `/js/pages/compare-data.js`，提供者 module：`/js/pages/compare-data.js`）
+- `window.devicesHtml`（定义于 `/js/pages/electronics.js`，提供者 module：`/js/pages/electronics.js`）
+- `window.dirtyCount`（定义于 `/js/shared/dirty.js`，提供者 module：`/js/shared/dirty.js`）
+- `window.duplicateDialog`（定义于 `/js/pages/backup.js`，提供者 module：`/js/pages/backup.js`）
+- `window.electronicsHtml`（定义于 `/js/pages/electronics.js`，提供者 module：`/js/pages/electronics.js`）
+- `window.ensureCmpPool`（定义于 `/js/pages/compare-data.js`，提供者 module：`/js/pages/compare-data.js`）
+- `window.ensureCmpSlope`（定义于 `/js/pages/compare-data.js`，提供者 module：`/js/pages/compare-data.js`）
+- `window.enterCmpAmmoStep`（定义于 `/js/pages/compare-picker.js`，提供者 module：`/js/pages/compare-picker.js`）
+- `window.eraArmorDecorDialog`（定义于 `/js/pages/air-dialogs.js`，提供者 module：`/js/pages/air-dialogs.js`）
+- `window.explosivesDialog`（定义于 `/js/pages/ammo-dialogs.js`，提供者 module：`/js/pages/ammo-dialogs.js`）
+- `window.findAmmoItem`（定义于 `/js/pages/ammo-catalog.js`，提供者 module：`/js/pages/ammo-catalog.js`）
+- `window.flagCodeOfCountry`（定义于 `/js/pages/settings.js`，提供者 module：`/js/pages/settings.js`）
+- `window.flagGridHtml`（定义于 `/js/pages/settings.js`，提供者 module：`/js/pages/settings.js`）
+- `window.flushAmmoEdits`（定义于 `/js/pages/ammo-catalog.js`，提供者 module：`/js/pages/ammo-catalog.js`）
+- `window.guidanceNeedTags`（定义于 `/js/pages/ammo.js`，提供者 module：`/js/pages/ammo.js`）
+- `window.hardpointRow`（定义于 `/js/pages/air-hardpoints.js`，提供者 module：`/js/pages/air-hardpoints.js`）
+- `window.hardpointsHtml`（定义于 `/js/pages/air-hardpoints.js`，提供者 module：`/js/pages/air-hardpoints.js`）
+- `window.hpApplyView`（定义于 `/js/pages/air-hardpoints.js`，提供者 module：`/js/pages/air-hardpoints.js`）
+- `window.hpBindView`（定义于 `/js/pages/air-hardpoints.js`，提供者 module：`/js/pages/air-hardpoints.js`）
+- `window.hpBuildInfo`（定义于 `/js/pages/air-hardpoints.js`，提供者 module：`/js/pages/air-hardpoints.js`）
+- `window.hpItemCardHtml`（定义于 `/js/pages/air-hardpoints.js`，提供者 module：`/js/pages/air-hardpoints.js`）
+- `window.hpItemIcon`（定义于 `/js/pages/air-hardpoints.js`，提供者 module：`/js/pages/air-hardpoints.js`）
+- `window.hpItemName`（定义于 `/js/pages/air-hardpoints.js`，提供者 module：`/js/pages/air-hardpoints.js`）
+- `window.hpMatrixExpHtml`（定义于 `/js/pages/air-hardpoints.js`，提供者 module：`/js/pages/air-hardpoints.js`）
+- `window.hpMatrixHtml`（定义于 `/js/pages/air-hardpoints.js`，提供者 module：`/js/pages/air-hardpoints.js`）
+- `window.hpSmooth`（定义于 `/js/pages/air-hardpoints.js`，提供者 module：`/js/pages/air-hardpoints.js`）
+- `window.hpTierMeta`（定义于 `/js/pages/air-hardpoints.js`，提供者 module：`/js/pages/air-hardpoints.js`）
+- `window.installDisabledReason`（定义于 `/js/shared/dirty.js`，提供者 module：`/js/shared/dirty.js`）
+- `window.isNoisePart`（定义于 `/js/pages/armor.js`，提供者 module：`/js/pages/armor.js`）
+- `window.isTtCollapsed`（定义于 `/js/pages/tech.js`，提供者 module：`/js/pages/tech.js`）
+- `window.layerTag`（定义于 `/js/pages/mesh.js`，提供者 module：`/js/pages/mesh.js`）
+- `window.layoutCountry`（定义于 `/js/pages/tech.js`，提供者 module：`/js/pages/tech.js`）
+- `window.layoutFor`（定义于 `/js/pages/tech.js`，提供者 module：`/js/pages/tech.js`）
+- `window.loPenetration`（定义于 `/js/pages/ammo.js`，提供者 module：`/js/pages/ammo.js`）
+- `window.loadAirThen`（定义于 `/js/pages/air.js`，提供者 module：`/js/pages/air.js`）
+- `window.loadCrossUnits`（定义于 `/js/pages/tech.js`，提供者 module：`/js/pages/tech.js`）
+- `window.loadFlagList`（定义于 `/js/pages/settings.js`，提供者 module：`/js/pages/settings.js`）
+- `window.loadLayouts`（定义于 `/js/pages/tech.js`，提供者 module：`/js/pages/tech.js`）
+- `window.loadoutLimitHtml`（定义于 `/js/pages/air.js`，提供者 module：`/js/pages/air.js`）
+- `window.matEqText`（定义于 `/js/pages/air.js`，提供者 module：`/js/pages/air.js`）
+- `window.modAmmoDialog`（定义于 `/js/pages/air-dialogs.js`，提供者 module：`/js/pages/air-dialogs.js`）
+- `window.mountVariantDialog`（定义于 `/js/pages/ammo-catalog.js`，提供者 module：`/js/pages/ammo-catalog.js`）
+- `window.nestRackDialog`（定义于 `/js/pages/air-dialogs.js`，提供者 module：`/js/pages/air-dialogs.js`）
+- `window.newBeltDialog`（定义于 `/js/pages/ammo-dialogs.js`，提供者 module：`/js/pages/ammo-dialogs.js`）
+- `window.newBulletDialog`（定义于 `/js/pages/ammo-dialogs.js`，提供者 module：`/js/pages/ammo-dialogs.js`）
+- `window.newHardpointAmmoDialog`（定义于 `/js/pages/air-dialogs.js`，提供者 module：`/js/pages/air-dialogs.js`）
+- `window.newRackDialog`（定义于 `/js/pages/air-dialogs.js`，提供者 module：`/js/pages/air-dialogs.js`）
+- `window.normalizeAmmoCatalog`（定义于 `/js/pages/ammo-catalog.js`，提供者 module：`/js/pages/ammo-catalog.js`）
+- `window.oldShipArmorHtml`（定义于 `/js/pages/ship.js`，提供者 module：`/js/pages/ship.js`）
+- `window.oldShipWeaponsHtml`（定义于 `/js/pages/ship.js`，提供者 module：`/js/pages/ship.js`）
+- `window.openAmmoDistributeDialog`（定义于 `/js/pages/ammo-create.js`，提供者 module：`/js/pages/ammo-create.js`）
+- `window.openAmmoEditor`（定义于 `/js/pages/ammo-catalog.js`，提供者 module：`/js/pages/ammo-catalog.js`）
+- `window.openCmpBig`（定义于 `/js/pages/compare-3d.js`，提供者 module：`/js/pages/compare-3d.js`）
+- `window.openCrossManage`（定义于 `/js/pages/tech.js`，提供者 module：`/js/pages/tech.js`）
+- `window.openGroupPopup`（定义于 `/js/pages/tech.js`，提供者 module：`/js/pages/tech.js`）
+- `window.openSettingsDialog`（定义于 `/js/pages/settings.js`，提供者 module：`/js/pages/settings.js`）
+- `window.overheatDialog`（定义于 `/js/pages/power.js`，提供者 module：`/js/pages/power.js`）
+- `window.partWeight`（定义于 `/js/pages/armor.js`，提供者 module：`/js/pages/armor.js`）
+- `window.payRow`（定义于 `/js/pages/air.js`，提供者 module：`/js/pages/air.js`）
+- `window.payloadHtml`（定义于 `/js/pages/air.js`，提供者 module：`/js/pages/air.js`）
+- `window.pickCmpVehicle`（定义于 `/js/pages/compare-picker.js`，提供者 module：`/js/pages/compare-picker.js`）
+- `window.powerFieldsHtml`（定义于 `/js/pages/power.js`，提供者 module：`/js/pages/power.js`）
+- `window.presetAddAmmoDialog`（定义于 `/js/pages/air-dialogs.js`，提供者 module：`/js/pages/air-dialogs.js`）
+- `window.propulsionHtml`（定义于 `/js/pages/ammo-editors.js`，提供者 module：`/js/pages/ammo-editors.js`）
+- `window.pushKinds`（定义于 `/js/pages/armor.js`，提供者 module：`/js/pages/armor.js`）
+- `window.qColor`（定义于 `/js/pages/mesh.js`，提供者 module：`/js/pages/mesh.js`）
+- `window.rackDragEditorHtml`（定义于 `/js/pages/air-hardpoints.js`，提供者 module：`/js/pages/air-hardpoints.js`）
+- `window.rackEditDialog`（定义于 `/js/pages/air-dialogs.js`，提供者 module：`/js/pages/air-dialogs.js`）
+- `window.rackSetAmmoDialog`（定义于 `/js/pages/air-dialogs.js`，提供者 module：`/js/pages/air-dialogs.js`）
+- `window.radarFieldsPanelHtml`（定义于 `/js/pages/electronics-radar.js`，提供者 module：`/js/pages/electronics-radar.js`）
+- `window.radarSimpleHtml`（定义于 `/js/pages/electronics.js`，提供者 module：`/js/pages/electronics.js`）
+- `window.rankLabel`（定义于 `/js/pages/tech.js`，提供者 module：`/js/pages/tech.js`）
+- `window.refreshElectronicsRow`（定义于 `/js/pages/electronics.js`，提供者 module：`/js/pages/electronics.js`）
+- `window.refreshRadarFieldsPanel`（定义于 `/js/pages/electronics-radar.js`，提供者 module：`/js/pages/electronics-radar.js`）
+- `window.reloadAirPayload`（定义于 `/js/pages/air.js`，提供者 module：`/js/pages/air.js`）
+- `window.reloadAmmoCatalog`（定义于 `/js/pages/ammo-catalog.js`，提供者 module：`/js/pages/ammo-catalog.js`）
+- `window.renderAirAero`（定义于 `/js/pages/air.js`，提供者 module：`/js/pages/air.js`）
+- `window.renderAirArmor`（定义于 `/js/pages/air.js`，提供者 module：`/js/pages/air.js`）
+- `window.renderAirPayload`（定义于 `/js/pages/air.js`，提供者 module：`/js/pages/air.js`）
+- `window.renderAirPower`（定义于 `/js/pages/air.js`，提供者 module：`/js/pages/air.js`）
+- `window.renderAmmo`（定义于 `/js/pages/ammo.js`，提供者 module：`/js/pages/ammo.js`）
+- `window.renderAmmoCatalog`（定义于 `/js/pages/ammo-catalog.js`，提供者 module：`/js/pages/ammo-catalog.js`）
+- `window.renderAmmoCompare`（定义于 `/js/pages/compare-picker.js`，提供者 module：`/js/pages/compare-picker.js`）
+- `window.renderArmor`（定义于 `/js/pages/armor.js`，提供者 module：`/js/pages/armor.js`）
+- `window.renderBR`（定义于 `/js/pages/weight.js`，提供者 module：`/js/pages/weight.js`）
+- `window.renderChangelog`（定义于 `/js/pages/changelog.js`，提供者 module：`/js/pages/changelog.js`）
+- `window.renderCmpAmmoPicker`（定义于 `/js/pages/compare-picker.js`，提供者 module：`/js/pages/compare-picker.js`）
+- `window.renderCmpBody`（定义于 `/js/pages/compare-charts.js`，提供者 module：`/js/pages/compare-charts.js`）
+- `window.renderCmpCands`（定义于 `/js/pages/compare-data.js`，提供者 module：`/js/pages/compare-data.js`）
+- `window.renderCmpCountries`（定义于 `/js/pages/compare-picker.js`，提供者 module：`/js/pages/compare-picker.js`）
+- `window.renderCmpPickPage`（定义于 `/js/pages/compare-picker.js`，提供者 module：`/js/pages/compare-picker.js`）
+- `window.renderCmpSel`（定义于 `/js/pages/compare-data.js`，提供者 module：`/js/pages/compare-data.js`）
+- `window.renderCmpVList`（定义于 `/js/pages/compare-picker.js`，提供者 module：`/js/pages/compare-picker.js`）
+- `window.renderCmpVehicles`（定义于 `/js/pages/compare-picker.js`，提供者 module：`/js/pages/compare-picker.js`）
+- `window.renderElectronics`（定义于 `/js/pages/electronics.js`，提供者 module：`/js/pages/electronics.js`）
+- `window.renderHardpointMap`（定义于 `/js/pages/air-hardpoints.js`，提供者 module：`/js/pages/air-hardpoints.js`）
+- `window.renderMesh`（定义于 `/js/pages/mesh.js`，提供者 module：`/js/pages/mesh.js`）
+- `window.renderOverview`（定义于 `/js/pages/overview.js`，提供者 module：`/js/pages/overview.js`）
+- `window.renderPower`（定义于 `/js/pages/power.js`，提供者 module：`/js/pages/power.js`）
+- `window.renderShipArmor`（定义于 `/js/pages/ship.js`，提供者 module：`/js/pages/ship.js`）
+- `window.renderShipWeapons`（定义于 `/js/pages/ship.js`，提供者 module：`/js/pages/ship.js`）
+- `window.renderSmoke`（定义于 `/js/pages/smoke.js`，提供者 module：`/js/pages/smoke.js`）
+- `window.renderUnitList`（定义于 `/js/pages/tech.js`，提供者 module：`/js/pages/tech.js`）
+- `window.renderUnits`（定义于 `/js/pages/tech.js`，提供者 module：`/js/pages/tech.js`）
+- `window.replaceAmmoDialog`（定义于 `/js/pages/air-dialogs.js`，提供者 module：`/js/pages/air-dialogs.js`）
+- `window.restoreSensors`（定义于 `/js/pages/electronics.js`，提供者 module：`/js/pages/electronics.js`）
+- `window.saveTreeFlag`（定义于 `/js/pages/settings.js`，提供者 module：`/js/pages/settings.js`）
+- `window.scheduleCmpBody`（定义于 `/js/pages/compare-charts.js`，提供者 module：`/js/pages/compare-charts.js`）
+- `window.seekerDetailHtml`（定义于 `/js/pages/ammo-editors.js`，提供者 module：`/js/pages/ammo-editors.js`）
+- `window.seekerFieldsHtml`（定义于 `/js/pages/ammo-editors.js`，提供者 module：`/js/pages/ammo-editors.js`）
+- `window.setTtCollapsed`（定义于 `/js/pages/tech.js`，提供者 module：`/js/pages/tech.js`）
+- `window.setUnitView`（定义于 `/js/pages/tech.js`，提供者 module：`/js/pages/tech.js`）
+- `window.shipCn`（定义于 `/js/pages/ship.js`，提供者 module：`/js/pages/ship.js`）
+- `window.shipGroupRow`（定义于 `/js/pages/ship.js`，提供者 module：`/js/pages/ship.js`）
+- `window.shipGuard`（定义于 `/js/pages/ship.js`，提供者 module：`/js/pages/ship.js`）
+- `window.shipPartRow`（定义于 `/js/pages/ship.js`，提供者 module：`/js/pages/ship.js`）
+- `window.shipShellRowHtml`（定义于 `/js/pages/ship.js`，提供者 module：`/js/pages/ship.js`）
+- `window.shipWeaponsHtml`（定义于 `/js/pages/ship.js`，提供者 module：`/js/pages/ship.js`）
+- `window.showChangelog`（定义于 `/js/pages/changelog.js`，提供者 module：`/js/pages/changelog.js`）
+- `window.skinMatHtml`（定义于 `/js/pages/air.js`，提供者 module：`/js/pages/air.js`）
+- `window.stowageCardHtml`（定义于 `/js/pages/ammo.js`，提供者 module：`/js/pages/ammo.js`）
+- `window.syncCmpDistUI`（定义于 `/js/pages/compare-charts.js`，提供者 module：`/js/pages/compare-charts.js`）
+- `window.syncV3Chips`（定义于 `/js/pages/mesh.js`，提供者 module：`/js/pages/mesh.js`）
+- `window.techTreeCountryPicker`（定义于 `/js/pages/tech.js`，提供者 module：`/js/pages/tech.js`）
+- `window.techTreeHtml`（定义于 `/js/pages/tech.js`，提供者 module：`/js/pages/tech.js`）
+- `window.toast`（定义于 `/js/shared/dom.js`，提供者 module：`/js/shared/dom.js`）
+- `window.torpedoReadonlyHtml`（定义于 `/js/pages/ammo-catalog.js`，提供者 module：`/js/pages/ammo-catalog.js`）
+- `window.treeFlagCode`（定义于 `/js/pages/settings.js`，提供者 module：`/js/pages/settings.js`）
+- `window.treeHtml`（定义于 `/js/pages/armor.js`，提供者 module：`/js/pages/armor.js`）
+- `window.ttColKey`（定义于 `/js/pages/tech.js`，提供者 module：`/js/pages/tech.js`）
+- `window.unitById`（定义于 `/js/pages/tech.js`，提供者 module：`/js/pages/tech.js`）
+- `window.unitIndex`（定义于 `/js/pages/tech.js`，提供者 module：`/js/pages/tech.js`）
+- `window.unitListHtml`（定义于 `/js/pages/tech.js`，提供者 module：`/js/pages/tech.js`）
+- `window.updateCmpAngle`（定义于 `/js/pages/compare-data.js`，提供者 module：`/js/pages/compare-data.js`）
+- `window.updateDirtyBadge`（定义于 `/js/shared/dirty.js`，提供者 module：`/js/shared/dirty.js`）
+- `window.v3Legend`（定义于 `/js/pages/mesh.js`，提供者 module：`/js/pages/mesh.js`）
+- `window.v3List`（定义于 `/js/pages/mesh.js`，提供者 module：`/js/pages/mesh.js`）
+- `window.v3Panel`（定义于 `/js/pages/mesh.js`，提供者 module：`/js/pages/mesh.js`）
+- `window.v3PushFilters`（定义于 `/js/pages/mesh.js`，提供者 module：`/js/pages/mesh.js`）
+- `window.v3Select`（定义于 `/js/pages/mesh.js`，提供者 module：`/js/pages/mesh.js`）
+- `window.v3Shell`（定义于 `/js/pages/mesh.js`，提供者 module：`/js/pages/mesh.js`）
+- `window.viewErrorLog`（定义于 `/js/pages/settings.js`，提供者 module：`/js/pages/settings.js`）
+- `window.wait3D`（定义于 `/js/pages/mesh.js`，提供者 module：`/js/pages/mesh.js`）
+- `window.zoOpt`（定义于 `/js/pages/power.js`，提供者 module：`/js/pages/power.js`）
