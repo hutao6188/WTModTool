@@ -430,11 +430,18 @@ export function setAirStructureMode(on) {
     const m = state.materials[i];
     if (!m) return;
     if (sub.structure) {
-      m.opacity = 0.95; m.transparent = true; m.depthWrite = true;
+      m.opacity = 1.0; m.transparent = false; m.depthWrite = true;
     } else if (sub.role === 'part') {
-      m.opacity = state.airStructOn ? 0.30 : 1.0;
-      m.transparent = state.airStructOn;
-      m.depthWrite = !state.airStructOn;
+      // 外壳：3D 背景是浅色（0xeef2f7），浅灰模型在 0.30 透明度下几乎与背景同色 → 用户"看不到外壳"。
+      // 内构模式下改成偏深的蓝灰 + 0.62 半透明：轮廓清楚，又能透出内部结构；关闭时恢复原色/不透明。
+      if (state.airStructOn) {
+        m.color.setHex(0x7f93ad);
+        m.opacity = 0.62; m.transparent = true; m.depthWrite = false;
+      } else {
+        const base = state.baseColors[i];
+        if (base !== undefined) m.color.setHex(base);
+        m.opacity = 1.0; m.transparent = false; m.depthWrite = true;
+      }
     }
   });
   state.vis.forEach((v, i) => { const sub = state.submeshes[i]; if (sub && sub.structure) state.vis[i] = !!on; });
