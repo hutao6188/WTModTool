@@ -1073,6 +1073,10 @@ class Package:
         self._lower = None
         self._trees = {}
         self.edited = {}
+        # 要**从容器里剔除**的成员（安装过的文件被删除时必须记这里，否则重打包时又抄回来）
+        self.dropped = set()
+        # 最近一次 open() 时容器里已有的成员（小写路径）→ 用来判断"删除的是已装盘成员"还是"撤销还没装盘的 put_new"
+        self._orig = set()
         self.lock = threading.RLock()
 
     # ---- 生命周期
@@ -1088,6 +1092,8 @@ class Package:
             self._lower = {}
             for p in self._paths:
                 self._lower.setdefault(p.lower(), p)
+            # 每次重新打开容器都刷新基线：装机后新容器里的成员才算"已装盘"
+            self._orig = {p.lower() for p in self._paths}
         return self
 
     def close(self):
@@ -1196,6 +1202,7 @@ class Package:
         with self.lock:
             self._trees[act] = tree
             self.edited[act] = tree
+            self.dropped.discard(act.lower())
 
     def put_new(self, rel, tree):
         """登记一个**新的**成员（归档里还没有）。装机时整包解包后写入新文件再打包。
@@ -1212,26 +1219,59 @@ class Package:
         with self.lock:
             self._trees[rel] = tree
             self.edited[rel] = tree
+            self.dropped.discard(rel.lower())
             if rel not in self._paths:
                 self._paths.append(rel)
             self._lower.setdefault(rel.lower(), rel)
         return rel
 
     def remove_new(self, rel):
-        """撤销一个 put_new 登记的新成员（装机前删除，从 _trees/edited/_paths/_lower 移除）。
-        只用于「新加的成员」，原容器里已有的成员不能这样删（要用 edited 标记）。"""
+        """删除一个成员（工具新增武器的 `*_user.blk`、子弹药变体、预设文件等）。
+
+        两种情况：
+        * **还没装盘**（只由 put_new 登记在内存里）→ 只从 _trees/edited/_paths/_lower 移除；
+        * **已经装盘**（上次装机写进容器了）→ 额外记进 `self.dropped`，重打包时从容器里剔除，
+          否则 `fast_repack` 会照原容器把成员抄回来（用户看到的现象：「删了重启又回来」）。
+
+        注意：原厂（从未被工具写过）的成员不要走这里——那会把游戏原文件删掉。
+        """
+        rel = str(rel).replace("\\", "/").lstrip("/")
+        self.open()
+        low = rel.lower()
+        with self.lock:
+            act = self._lower.get(low) or rel
+            installed = low in self._orig
+            self._trees.pop(act, None)
+            self.edited.pop(act, None)
+            if act in self._paths:
+                self._paths.remove(act)
+            self._lower.pop(low, None)
+            if installed:
+                self.dropped.add(act.lower())
+                self._orig.discard(low)
+        return rel
+
+    def drop(self, rel):
+        """直接登记「把这个成员从容器里删掉」（已装盘成员专用，原厂成员禁止使用）。"""
         rel = str(rel).replace("\\", "/").lstrip("/")
         self.open()
         with self.lock:
-            self._trees.pop(rel, None)
-            self.edited.pop(rel, None)
-            if rel in self._paths:
-                self._paths.remove(rel)
-            self._lower.pop(rel.lower(), None)
-        return rel
+            low = rel.lower()
+            act = self._lower.get(low) or rel
+            if low not in self._orig and low not in self._lower:
+                return False
+            self._trees.pop(act, None)
+            self.edited.pop(act, None)
+            if act in self._paths:
+                self._paths.remove(act)
+            self._lower.pop(low, None)
+            self.dropped.add(act.lower())
+            self._orig.discard(low)
+        return True
 
     def dirty(self):
-        return sorted(self.edited)
+        """待写入的成员：编辑过的 + 要剔除的（纯删除也算改动，否则前端计数为 0）。"""
+        return sorted(set(self.edited) | set(self.dropped))
 
     # ---- 整包解包（装机用；约 20~30 秒）
     def unpack_all(self, tree):
@@ -1637,7 +1677,8 @@ class Installer:
                 # 持锁重打包，避免和并发的成员读取（轮询/读载具）在共享内存流上 seek/read 交错，
                 # 导致 .dict 等成员间歇性解包失败。
                 with pkg.lock:
-                    raw_bytes, wanted = fast_repack(pkg.arch, pkg.edited, extended=False, checked=False)
+                    raw_bytes, wanted = fast_repack(pkg.arch, pkg.edited, extended=False, checked=False,
+                                                     drop=pkg.dropped)
                 break
             except Exception as e:
                 if attempt == 2:
@@ -1987,7 +2028,7 @@ class Installer:
     # ---- 主流程
     def run(self):
         t0 = time.time()
-        pkgs = [p for p in self.packages if p.edited]
+        pkgs = [p for p in self.packages if p.edited or p.dropped]
         if not pkgs:
             raise RuntimeError("没有待写入的改动")
         wd = work_dir(self.tag)
@@ -2023,6 +2064,7 @@ class Installer:
                                           "先核对上面的关键行，确认是装机写坏再回滚）")
             for pkg in pkgs:
                 pkg.edited.clear()
+                pkg.dropped.clear()
             self._step(f"完成，用时 {time.time()-t0:.0f}s")
         except Exception as e:
             self.report["ok"] = False

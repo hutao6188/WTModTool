@@ -14665,8 +14665,12 @@ class Store:
                         removed.append(W.gvt(pr, "name"))
                         _pblk = W.gvt(pr, "blk")
                         _prel = self.aces.resolve(_pblk) if _pblk else None
-                        if _prel and self._is_new_member(self.aces, _prel):
-                            self.aces.remove_new(_prel)   # 预设文件一起删，否则又成孤儿
+                        if _prel:
+                            _low = str(_prel).lower()
+                            _toolmade = ("_user" in _low or _low.endswith(("_fix.blk", "_v2.blk"))
+                                         or _low in {str(x).lower() for x in (self._mod_weapon_set() or ())})
+                            if self._is_new_member(self.aces, _prel) or _toolmade:
+                                self.aces.remove_new(_prel)   # 预设文件一起删，否则又成孤儿
                         continue
                     pblk = W.gvt(pr, "blk")
                     prel = self.aces.resolve(pblk) if pblk else None
@@ -17429,6 +17433,15 @@ print("WTVERIFY:" + json.dumps(out, ensure_ascii=False))
                     truncated = truncated or cache["truncated"]
                     for r in cache["rows"]:
                         rows.append(_p_public_row(r))
+                # 纯删除（已装盘成员）：也列进待改动，否则前端看不到、计数为 0
+                for act in sorted(getattr(pkg, "dropped", ()) or ()):
+                    if not act or any(act.lower() == str(a).lower() for a in pkg.edited):
+                        continue
+                    files += 1
+                    rows.append(_p_public_row({
+                        "container": pkg.key, "path": act, "field": "", "op": "delete",
+                        "before": "成员已装盘", "after": "安装时从容器剔除",
+                        "note": "纯删除：安装后文件从容器里移除"}))
             mods = self.mods_pending_state()
             return {"ok": True, "count": len(rows) + (mods.get("value") or 0),
                     "files": files + (1 if mods.get("pending") else 0),
@@ -17457,7 +17470,14 @@ print("WTVERIFY:" + json.dumps(out, ensure_ascii=False))
                 raise KeyError("这条改动已经不存在（可能已被撤销或安装）")
             pkg, act, row = target
             op = row["op"]
-            if op == "newfile":
+            if op == "delete":
+                pkg.dropped.discard(str(act).lower())
+                try:
+                    pkg.close()
+                    pkg.open()
+                except Exception:
+                    pass
+            elif op == "newfile":
                 pkg.remove_new(act)
             elif op in ("file", "opaque"):
                 pkg.edited.pop(act, None)
