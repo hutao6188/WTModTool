@@ -103,4 +103,5 @@ _POST_ROUTES = [
     (lambda h, p: p == '/api/noloadoutbr', "_route_post_17"),  # 原 do_POST L1335
     (lambda h, p: p == '/api/aces-fix', "_route_post_18"),  # 原 do_POST L1344
     (lambda h, p: p == '/api/update/apply', "_route_post_19"),  # 原 do_POST L1350
+    (lambda h, p: p == '/api/ammo-chain/repair', "_route_post_20"),  # A3：历史缺陷修复（GET→POST）
 ]

@@ -356,3 +356,17 @@ class PostRoutesMixin:
         except Exception as e:
             return self._internal_error(e)
         return _WT_CONT
+
+    # A3：GET→POST 迁移后的正式入口（原 GET 分支引用未定义 payload，必 500）
+    def _route_post_20(self, p, payload):
+        """补弹药链：twin/wpcost/lang/catalog 一路补齐（{unit, blk, bulletName}）。"""
+        if not _rt.STORE.ready:
+            return self._send(503, {"ok": False, "error": "正在打开归档，请稍候"})
+        unit = str(payload.get("unit") or "")
+        if not unit:
+            return self._send(400, {"error": "缺少 unit（要修哪台载具的弹药链）"})
+        try:
+            return self._send(200, _rt.STORE.ammo_chain_repair(
+                unit, payload.get("blk"), payload.get("bulletName")))
+        except Exception as e:
+            return self._internal_error(e)

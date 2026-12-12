@@ -101,7 +101,7 @@ def discover_kinds():
             if fn.name.startswith("_kind_"):
                 kinds[fn.name[len("_kind_"):]] = "server.py:L%d" % fn.lineno
     if APP_DIR.is_dir():
-        for py in sorted((APP_DIR / "kinds").glob("*.py")) if (APP_DIR / "kinds").is_dir() else []:
+        for py in sorted((APP_DIR / "kinds").rglob("*.py")) if (APP_DIR / "kinds").is_dir() else []:
             try:
                 tree = ast.parse(py.read_text(encoding="utf-8", errors="replace"))
             except Exception:

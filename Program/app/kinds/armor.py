@@ -53,6 +53,33 @@ def armor_group(store, ch):
     return {"blk": rel}
 
 
+@register_kind('armor_batch', groups=('armor',), needs=('pkg', 'unit'))
+def armor_batch(store, ch):
+    """按部位批量改装甲：front/side/top/bottom 四组数值。
+
+    payload（见 docs/README.md 的接口清单）：
+        {"kind":"armor_batch","unit":"...","zones":{"front":20,"side":12,"top":8,"bottom":4},
+         "skipNonArmor":true,"writeGroupDefaults":false,"field":"armorQuality"}
+    `field` 默认 armorQuality；填 "armorThickness" 则批量改厚度。
+    只写 DamageParts 里的装甲叶子（与 armor / armor_group 同一层，不涉及改装件 effects 层）。
+
+    历史说明：这个 kind 在 docs/README.md 里一直是公开接口，但某次补丁把实现体误写成了
+    前一个方法 return 之后的死代码（没有 def 行），导致一直是「未知改动类型 armor_batch」。
+    本次重构收尾按文档恢复。
+    """
+    svc = for_kind(store, ('pkg', 'unit'), 'armor_batch')
+    rel, t = svc.unit.tree(ch["unit"])
+    zones = {z: float(v) for z, v in (ch.get("zones") or {}).items() if v not in (None, "")}
+    if not zones:
+        raise KeyError("四组数值都空着")
+    r = W.apply_armor_batch(t, zones,
+                            skip_non_armor=bool(ch.get("skipNonArmor", True)),
+                            write_group_defaults=bool(ch.get("writeGroupDefaults", False)),
+                            field=ch.get("field") or "armorQuality")
+    svc.pkg.aces.put(rel, t)
+    return {"blk": rel, **r}
+
+
 @register_kind('armorclass_mix', groups=('armor',), needs=('pkg',))
 def armorclass_mix(store, ch):
     """复合材质（armorclasses.blk 里没有 armorThickness/armorThrough、只有成分比例的类，

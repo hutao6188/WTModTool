@@ -450,13 +450,6 @@ class Store(PathsMixin, EffectsMixin, LinksMixin, SaveMixin, InstallMixin, Catal
     _PENDING_CAP = 2000       # 单个文件最多列多少条（超出截断并提示）
 
 
-# [split_backend] 迁移期适配：已搬到 app/kinds/* 的 kind 挂回 Store
-# 让 Store._KIND_METHODS 分发与 kind 互调（_kind_nest_rack → 兄弟 kind）零改动。
-for _split_kind_name, _split_kind_fn in list(KINDS.items()):
-    if not hasattr(Store, "_kind_" + _split_kind_name):
-        setattr(Store, "_kind_" + _split_kind_name, _split_kind_fn)
-
-
 STORE = Store()
 runtime.STORE = STORE  # [split_backend] 运行期单例注入 之后 core/kinds/store 用 runtime.STORE 访问
 

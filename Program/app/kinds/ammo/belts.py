@@ -1,0 +1,401 @@
+# -*- coding: utf-8 -*-
+"""app/kinds/ammo/belts.py —— A1 机械拆分（kind 函数体逐字符未改）。"""
+
+from ...registry import register_kind
+from ...services import for_kind
+from ...core import (
+    LO_DENSITY_STANDARD, LO_D_MAX_MM, LO_D_MIN_MM, LO_LD_MAX, LO_LD_MIN, LO_MATERIAL_DENSITY,
+    LO_SPEED_MAX, LO_SPEED_MIN, LO_WL_MAX, LO_WL_MIN, Name, W, _cache_drop,
+    _normalize_ammo_mod_entry, note, re,
+)
+
+
+@register_kind('belt_mag', groups=('ammo',), needs=('ammo', 'catalog', 'effects', 'pkg'))
+def belt_mag(store, ch):
+    """弹夹长度（机枪/机炮都走这里，但**两类炮的容量字段不是同一个**）：
+
+        * **有 bulletCount 的弹链**（机炮/火炮，如 155mm、GAU-8）：每发 `bulletCount` = 该弹位装几发，
+          弹链容量 = 各发之和 → 写 `bulletCount`。
+        * **没有 bulletCount 的弹链**（车载/航空机枪，如 7.62mm DT：子弹节点的 bulletCount 全是
+          null）：引擎读的是 **炮/section 上的 `bulletsCartridge`**（一个弹匣/一条弹链装几发）。
+          以前这里照样去写 `bulletCount`（**新建一个引擎不读的叶子**）→ 玩家把「弹巢容量」改到 300+，
+          游戏里还是原来的 63/75 发（P1，网友反馈）。
+
+        所以：**MG 型弹链把传入的 bulletCount 自动落到 bulletsCartridge**，并在返回里说明写了哪个字段
+        （`field` / `note`），前端据此提示，避免"和改总备弹量一样白改"的错觉。
+        孪生武器文件一起改。
+        """
+    svc = for_kind(store, ('ammo', 'catalog', 'effects', 'pkg'), 'belt_mag')
+    rel, gun = svc.ammo.gun(ch["blk"])
+    twins = svc.effects.twin_weapon_rels(rel)
+    belt = svc.ammo.belt(gun, ch["belt"])
+    bullets = belt["bullets"] or []
+    mg_style = bool(bullets) and all(W.num_plain(W.gv(b, "bulletCount")) is None for b in bullets)
+    wrote, field_written = [], None
+
+    def _write_cartridge(node, val):
+        W.set_int(node, "bulletsCartridge", int(float(val)))
+
+    if ch.get("bulletCount") not in (None, ""):
+        cnt = int(float(ch["bulletCount"]))
+        if mg_style:
+            # 机枪：容量在 gun（默认弹链）或 section 节点上
+            _write_cartridge(belt["node"] if belt["kind"] == "section" else gun, cnt)
+            field_written = "bulletsCartridge"
+            wrote.append("bulletsCartridge=%d（机枪：弹匣/弹链长度）" % cnt)
+        else:
+            for bn in bullets:
+                W.set_int(bn, "bulletCount", cnt)
+            field_written = "bulletCount"
+            wrote.append(f"bulletCount={ch['bulletCount']}×{len(bullets)}")
+    if ch.get("bulletsCartridge") not in (None, ""):
+        _write_cartridge(belt["node"] if belt["kind"] == "section" else gun,
+                         ch["bulletsCartridge"])
+        field_written = field_written or "bulletsCartridge"
+        wrote.append(f"bulletsCartridge={ch['bulletsCartridge']}")
+    if ch.get("bullets") not in (None, "") and ch.get("unit") is None:
+        # 炮/枪顶层总备弹（不传 unit 时只改文件，不动载具携弹量）
+        W.set_int(gun, "bullets", int(float(ch["bullets"])))
+        wrote.append(f"bullets={ch['bullets']}")
+    svc.pkg.aces.put(rel, gun)
+    # ② 游戏内「这条弹链每种弹几发」读的是 wpcost 的 ammoCount/maxCount：
+    #   只改炮文件的弹链弹数 → 进游戏看不到变化（用户报的"改完弹链不显示"）。
+    #   前端带 unit + syncWpcost 时，把新数量同步进本车 wpcost 对应弹种条目。
+    _wsync = None
+    if ch.get("unit") and ch.get("syncWpcost") is not False:
+        _cnt = ch.get("bulletCount")
+        if _cnt in (None, ""):
+            _cnt = ch.get("bulletsCartridge")
+        if _cnt not in (None, ""):
+            _wsync = svc.catalog.sync_belt_ammo_count(ch["unit"], belt["id"], int(float(_cnt)))
+            if isinstance(_wsync, dict) and _wsync.get("ok"):
+                wrote.append("wpcost ammoCount 已同步（%d 项）" % _wsync.get("updated", 0))
+
+    def _mirror(t, _p):
+        tb = next((b for b in W.gun_belts(t) if b["id"] == ch["belt"]), None)
+        if tb is None:
+            return None
+        tbl = tb["bullets"] or []
+        tmg = bool(tbl) and all(W.num_plain(W.gv(b, "bulletCount")) is None for b in tbl)
+        if ch.get("bulletCount") not in (None, ""):
+            if tmg:
+                W.set_int(tb["node"] if tb["kind"] == "section" else t,
+                          "bulletsCartridge", int(float(ch["bulletCount"])))
+            else:
+                for bn in tbl:
+                    W.set_int(bn, "bulletCount", int(float(ch["bulletCount"])))
+        if ch.get("bulletsCartridge") not in (None, ""):
+            W.set_int(tb["node"] if tb["kind"] == "section" else t,
+                      "bulletsCartridge", int(float(ch["bulletsCartridge"])))
+        if ch.get("bullets") not in (None, "") and ch.get("unit") is None:
+            W.set_int(t, "bullets", int(float(ch["bullets"])))
+        return True
+
+    tw = svc.effects.mirror_weapon_edit(twins, _mirror, None, "belt_mag")
+    out = {"blk": rel, "belt": belt["id"], "wrote": wrote,
+           "field": field_written, "mgStyle": mg_style}
+    if mg_style and field_written == "bulletsCartridge":
+        out["note"] = ("机枪没有单发 bulletCount：弹匣长度写在 bulletsCartridge 上"
+                           "（总备弹在炮顶层 bullets / 载具 commonWeapons/Weapon/bullets）")
+    if tw:
+        out["twins"] = tw
+    return out
+
+
+@register_kind('belt_remove', groups=('ammo',), needs=('ammo', 'effects', 'pkg'))
+def belt_remove(store, ch):
+    """删除一条**具名 section 弹链**（炮文件顶层 key）。v3.8.2 之前只有 new_belt、没有删。
+
+        护栏（与 bullet_remove 同一套思路）：
+          * `<default>` 是顶层 `bullet` 列表的虚拟 id，删它 = 清空主弹种 → 直接拒；
+          * 原厂弹链默认不删：炮文件多车共用，删一条所有用这门炮的车都会少一条；
+            只允许删工具造的 `*_user` 名字，或显式 `allowBuiltin=true`；
+          * wpcost 里的登记**不在这里动**（删它属于「改装表」操作，走 ammo_unlock off / 移除此炮弹），
+            返回里给一句 note 提示。
+        payload: {blk, belt, allowBuiltin?(bool)}
+        """
+    svc = for_kind(store, ('ammo', 'effects', 'pkg'), 'belt_remove')
+    rel, gun = svc.ammo.gun(ch["blk"])
+    name = str(ch.get("belt") or "").strip()
+    if not name or name == "<default>":
+        raise KeyError("不能删除 <default> 弹链（它只是炮文件顶层 bullet 列表）")
+    belt = svc.ammo.belt(gun, name)
+    if belt.get("kind") != "section":
+        raise KeyError("只能删除具名 section 弹链：%s" % name)
+    low = name.lower()
+    tool_made = bool(re.search(r"_user\d*$", low)) or "_user_" in low
+    if not tool_made and not ch.get("allowBuiltin"):
+        raise ValueError(
+            "「%s」看起来是原厂弹链，默认不允许删除（炮文件多车共用，删了所有同炮的车都会少这条）。"
+                "只删本工具建的 *_user 弹链；确实要删原厂弹链请显式传 allowBuiltin=true。" % name)
+    gun.pop(Name.of(name), None)
+    svc.pkg.aces.put(rel, gun)
+
+    def _mirror(t, _p):
+        if W.first(t, name) is None:
+            return None
+        t.pop(Name.of(name), None)
+        return True
+
+    tw = svc.effects.mirror_weapon_edit(svc.effects.twin_weapon_rels(rel), _mirror, None, "belt_remove")
+    out = {"blk": rel, "belt": name, "removed": True,
+           "note": "已从炮文件删掉这条弹链；wpcost 里的登记仍在（要清掉请到弹药页用「移除此炮弹」）"}
+    if tw:
+        out["twins"] = tw
+    return out
+
+
+@register_kind('new_belt', groups=('ammo',), needs=('ammo', 'effects', 'pkg'))
+def new_belt(store, ch):
+    """新建一条弹链：复制源弹链的 section，按指定顺序重建 bullet 列表。
+
+        payload: {blk, name, source?, order:[{bullet:<bulletType或bulletName>, count:N}], isBulletBelt?}
+        弹链的本质就是「按顺序发射预定的单发炮弹」，所以只需复制弹种节点、改 bulletCount。
+        """
+    svc = for_kind(store, ('ammo', 'effects', 'pkg'), 'new_belt')
+    rel, gun = svc.ammo.gun(ch["blk"])
+    name = str(ch.get("name") or "").strip()
+    if not name:
+        raise KeyError("缺弹链名")
+    # 工具建的弹链统一带 _user 后缀：① 前端删除按钮只对 *_user 弹链显示；
+    # ② belt_remove 只允许删工具建的弹链（共享炮文件被多车共用，原厂弹链不能乱删）。
+    # 用户没写后缀时自动补，并在返回体里标 autoSuffix（前端提示实际名字）。
+    _auto_suffix = False
+    if not re.search(r"_user\d*$", name.lower()):
+        name = name + "_user"
+        _auto_suffix = True
+    belts = W.gun_belts(gun)
+    if not belts:
+        raise KeyError("这把炮没有弹链")
+    src_belt = next((b for b in belts if b["id"] == ch.get("source")), None)
+    # <default> 是顶层 bullet 的虚拟弹链，没有同名 section 可复制；一律回退到第一条具名 section。
+    if src_belt is None or src_belt.get("kind") == "default":
+        src_belt = next((b for b in belts if b.get("kind") == "section"), None)
+    if src_belt is None:
+        raise KeyError("这把炮没有具名 section 可作为源弹链（<default> 只是顶层 bullet，不能直接复制）")
+    snode = src_belt.get("node")
+    if not isinstance(snode, dict):
+        raise KeyError(f"找不到源弹链 {src_belt['id']}")
+    by_type = {}
+    for b in belts:
+        for bn in b["bullets"]:
+            if not isinstance(bn, dict):
+                continue
+            for kk in (W.gvt(bn, "bulletName"), W.gvt(bn, "bulletType")):
+                if kk:
+                    by_type.setdefault(str(kk), bn)
+    out = []
+    for item in (ch.get("order") or []):
+        key = str(item.get("bullet") or "")
+        cnt = int(item.get("count") or 1)
+        src_bullet = by_type.get(key)
+        if src_bullet is None:
+            continue
+        bn = W.copy.deepcopy(src_bullet)
+        W.set_int(bn, "bulletCount", max(1, cnt))
+        out.append(bn)
+    if not out:
+        raise KeyError("没有可用的弹种（order 里的 bullet 必须匹配已有弹种）")
+    newnode = W.copy.deepcopy(snode)
+    try:
+        newnode[Name.of("bullet")] = out
+    except Exception:
+        snode_keys = list(newnode.keys())
+        raise KeyError(f"弹链结构异常（{snode_keys}）")
+    gun[Name.of(name)] = [newnode]
+    if ch.get("isBulletBelt") is not None:
+        W.set_bool(gun, "isBulletBelt", bool(ch["isBulletBelt"]))
+    svc.pkg.aces.put(rel, gun)
+    # 登记进本车 wpcost：没有这条登记，游戏里这条弹链的弹种**解析不到**
+    # （表现就是装完机进游戏看到「滚木」/占位图标）。前端一直传 register/label，以前后端没读。
+    _wreg = None
+    if ch.get("register") is not False and ch.get("unit"):
+        try:
+            _src_mod = str(src_belt.get("id") or "")
+            if not _src_mod:
+                _src_mod = next((str(W.gvt(bn, "bulletName") or "") for bn in out
+                                 if W.gvt(bn, "bulletName")), "")
+            _wreg = svc.ammo.register_ammo(ch["unit"], _src_mod, name,
+                                        str(ch.get("label") or name), None, 0)
+        except Exception as _re:
+            _wreg = {"ok": False, "error": str(_re)[:200]}
+
+    def _mirror(t, _p):
+        if W.first(t, name) is not None:
+            return None
+        tbelts = W.gun_belts(t)
+        if not tbelts:
+            return None
+        tsrc = next((b for b in tbelts if b["id"] == src_belt["id"]), None)
+        if tsrc is None or tsrc.get("kind") == "default":
+            tsrc = next((b for b in tbelts if b.get("kind") == "section"), None)
+        if tsrc is None:
+            return None
+        tsnode = tsrc.get("node")
+        if not isinstance(tsnode, dict):
+            return None
+        tby = {}
+        for b in tbelts:
+            for bn in b["bullets"]:
+                if not isinstance(bn, dict):
+                    continue
+                for kk in (W.gvt(bn, "bulletName"), W.gvt(bn, "bulletType")):
+                    if kk:
+                        tby.setdefault(str(kk), bn)
+        tput = []
+        for item in (ch.get("order") or []):
+            sb = tby.get(str(item.get("bullet") or ""))
+            if sb is None:
+                continue
+            nb2 = W.copy.deepcopy(sb)
+            W.set_int(nb2, "bulletCount", max(1, int(item.get("count") or 1)))
+            tput.append(nb2)
+        if not tput:
+            return None
+        tnode = W.copy.deepcopy(tsnode)
+        tnode[Name.of("bullet")] = tput
+        t[Name.of(name)] = [tnode]
+        if ch.get("isBulletBelt") is not None:
+            W.set_bool(t, "isBulletBelt", bool(ch["isBulletBelt"]))
+        return True
+
+    tw = svc.effects.mirror_weapon_edit(svc.effects.twin_weapon_rels(rel), _mirror, None, "new_belt")
+    _out = {"blk": rel, "name": name, "bullets": len(out), "source": src_belt["id"],
+            "autoSuffix": _auto_suffix, "twins": tw}
+    if _wreg is not None:
+        _out["wpcostRegister"] = _wreg
+    return _out
+    # 登记进游戏改装表（否则游戏里看不到这条弹链）
+    reg, warn = None, None
+    want_reg = ch.get("register")
+    if want_reg is None:
+        want_reg = bool(ch.get("unit"))
+    if want_reg and ch.get("unit"):
+        try:
+            reg = svc.ammo.register_ammo(ch["unit"], src_belt["id"], name,
+                                      ch.get("label") or name)
+        except Exception as e:
+            warn = ("弹链已写进炮文件，但没能登记进游戏改装表（%s）—— 游戏内可能看不到这条弹链；"
+                        "可到「弹药」页用「弹种解锁」手动加入。" % (e,))
+    elif not want_reg:
+        warn = "弹链只写进了炮文件，没有登记 wpcost —— 游戏内弹药列表里不会出现它。"
+    out = {"blk": rel, "belt": name, "bullets": len(out),
+           "order": [str(i.get("bullet")) for i in (ch.get("order") or [])]}
+    if tw:
+        out["twins"] = tw
+    if reg:
+        out["register"] = reg
+    if warn:
+        out["warning"] = warn
+    return out
+
+
+@register_kind('vehicle_bullets', groups=('ammo',), needs=('effects', 'pkg', 'unit'))
+def vehicle_bullets(store, ch):
+    r"""坦克/舰船「总弹量（携弹量）」：写载具 blk `commonWeapons/Weapon[*]/bullets`。
+
+        游戏读载具 blk 的 bullets；但 `modifications/*/effects/commonWeapons/Weapon[*]/bullets`
+        （如虎王 tank_smoke_screen_system_mod=70）会在改装件启用时覆盖它。
+        这里走通用引擎：写顶层 + 同步所有命中的 effects 覆写（dropOverrides=True 时删除覆写）。
+        """
+    svc = for_kind(store, ('effects', 'pkg', 'unit'), 'vehicle_bullets')
+    if ch.get("bullets") in (None, ""):
+        raise KeyError("缺 bullets（总弹量）")
+    n = int(float(ch["bullets"]))
+    if n < 1 or n > 100000:
+        raise KeyError("总弹量不合法（1~100000）：%s" % (ch["bullets"],))
+    want_blk = str(ch.get("blk") or "").replace("\\", "/").lower()
+    want_trig = str(ch.get("trigger") or "")
+    rel, t = svc.unit.tree(ch["unit"])
+    cw = W.first(t, "commonWeapons")
+    if not isinstance(cw, dict):
+        raise KeyError("该载具没有 commonWeapons（不是坦克/舰船？飞机请用「武器挂载」页的携弹量）")
+    targets = []
+    for w in W.all_of(cw, "Weapon"):
+        if not isinstance(w, dict) or W.gv(w, "bullets") is None:
+            continue
+        wb = str(W.gvt(w, "blk") or "").replace("\\", "/").lower()
+        trig = str(W.gvt(w, "trigger") or "")
+        if want_blk:
+            if wb != want_blk:
+                continue
+        elif want_trig and trig != want_trig:
+            continue
+        targets.append((wb, trig))
+    if not targets:
+        raise KeyError("commonWeapons 里没有匹配的 Weapon 条目（blk=%s trigger=%s）"
+                       % (ch.get("blk") or "-", want_trig or "-"))
+    drop = bool(ch.get("dropOverrides"))
+    wrote, triggers = [], []
+    for wb, trig in targets:
+        path = "commonWeapons/Weapon{blk=%s}/bullets" % wb
+        wrote += svc.effects.write_with_effects(t, path, n, drop=drop)
+        triggers.append(trig or wb)
+    svc.pkg.aces.put(rel, t)
+    # P2-2 反向互校：总携弹 < 首发弹架总数 → 战局会按 bullets 截断
+    warnings = []
+    st = W.first(t, "ammoStowages")
+    if isinstance(st, dict):
+        for sk in st.keys():
+            sv = W.first(st, str(sk))
+            trig = W.gvt(sv, "weaponTrigger")
+            if trig and want_trig and trig != want_trig:
+                continue
+            grp = W.first(sv, "shells")
+            if isinstance(grp, dict) and W.gv(grp, "firstStage"):
+                ready = sum(int(W.gv(W.first(grp, str(pk)), "count") or 0)
+                            for pk in grp.keys()
+                            if str(pk) not in ("firstStage", "index", "autoLoad",
+                                               "autoloader", "fireEvent",
+                                               "explosionEvent", "wreckedPartId")
+                            and isinstance(W.first(grp, str(pk)), dict))
+                if ready > n:
+                    warnings.append("首发弹架 %d 发 > 新总弹量 %d：战局按总弹量封顶，"
+                                        "可同时把「待发弹药数」降到 ≤ %d" % (ready, n, n))
+    out = {"blk": rel, "bullets": n, "mounts": len(targets),
+           "triggers": triggers, "wrote": wrote,
+           "overridesSynced": [x for x in wrote if x.startswith("effects/")],
+           "dropOverrides": drop}
+    if warnings:
+        out["warnings"] = warnings
+    return out
+
+
+@register_kind('ammo_count', groups=('ammo',), needs=('ammo', 'pkg', 'unit'))
+def ammo_count(store, ch):
+    """char:wpcost 的 ammoCount / maxCount —— 决定“带多少发”。"""
+    svc = for_kind(store, ('ammo', 'pkg', 'unit'), 'ammo_count')
+    wkey = svc.unit.wpcost_key(ch["unit"]) or ch.get("wpcostKey")
+    if not wkey:
+        raise KeyError("wpcost 里没有这台载具")
+    want = str(ch.get("mod") or "")
+    wc = svc.pkg.char.load(W.WPC)
+    u = W.first(wc, wkey)
+    m = W.first(u, "modifications")
+    e, used = None, None
+    if isinstance(m, dict):
+        # 弹链 id ≠ 改装键名（T-34 家族 28 台 / 67 条受影响）→ 先用 belt2keys 反查真实 modKey，
+        # 再按 effects.additiveBulletMod 回指兜底。
+        cands = [want] + [str(x) for x in
+                          (svc.ammo.ammo_def_map()["belt2keys"].get(want) or [])]
+        for k in cands:
+            node = W.first(m, k) if k else None
+            if isinstance(node, dict):
+                e, used = node, k
+                break
+        if e is None:
+            for k in m.keys():
+                node = W.first(m, k)
+                eff = W.first(node, "effects") if isinstance(node, dict) else None
+                if isinstance(eff, dict) and \
+                        str(W.gvt(eff, "additiveBulletMod") or "") == want:
+                    e, used = node, str(k)
+                    break
+    if not isinstance(e, dict):
+        raise KeyError(f"wpcost/{wkey}/modifications 里没有 {want}")
+    if ch.get("ammoCount") not in (None, ""):
+        W.set_int(e, "ammoCount", int(float(ch["ammoCount"])))
+    if ch.get("maxCount") not in (None, ""):
+        W.set_int(e, "maxCount", int(float(ch["maxCount"])))
+    svc.pkg.char.put(W.WPC, wc)
+    return {"wpcost": wkey, "mod": used, "requested": want}

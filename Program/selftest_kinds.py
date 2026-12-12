@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""kind 注册表自测：89 个 kind 的注册数 / 重复 / groups / 别名 / 分发文案。
+"""kind 注册表自测：90 个 kind 的注册数 / 重复 / groups / 别名 / 分发文案。
 
-为什么单独一个自测：阶段 B 把 89 个 `Store._kind_*` 搬成 `app/kinds/*.py` 里的
+为什么单独一个自测：阶段 B 把 90 个 `Store._kind_*` 搬成 `app/kinds/*.py` 里的
 `@register_kind(...)` 函数后，最容易出的错是「漏注册 / 重复注册 / groups 抄错」。
 这里用**冻结的原表**（重构前 server.py 的 CHANGE_GROUPS + _KIND_METHODS）逐项对账，
 不依赖任何外部基线文件。
@@ -23,11 +23,11 @@ sys.path.insert(0, str(HERE))
 from app.registry import SERVICE_NAMES  # noqa: E402
 
 # ---------------------------------------------------------------- 冻结的原表（禁止手改）
-# 89 个 kind：原 Store._KIND_METHODS 的键（= 前端/接口里用的 kind 名）
+# 90 个 kind：原 Store._KIND_METHODS 的键（= 前端/接口里用的 kind 名）
 EXPECTED_KINDS = (
      "air_aero", "air_autotune", "air_engine", "air_fuel", "air_material", "air_part",
      "air_simple", "air_tw", "ammo_count", "ammo_unlock", "ammo_variant_add",
-     "ammo_variant_remove", "aps", "armor", "armor_group", "armorclass_mix", "avionics",
+     "ammo_variant_remove", "aps", "armor", "armor_batch", "armor_group", "armorclass_mix", "avionics",
      "ballistic_flag", "belt_mag", "belt_remove", "bomb", "br", "bulk_power", "bullet",
      "bullet_add", "bullet_mult", "bullet_remove", "change_country", "change_country_restore",
      "cm_kit", "container_dragcx", "countermeasure", "crew_repair", "cross_nation_copy",
@@ -60,6 +60,7 @@ EXPECTED_GROUPS = {
     'ammo_variant_remove': ('ammo',),
     'aps': ('armor',),
     'armor': ('armor',),
+    'armor_batch': ('armor',),
     'armor_group': ('armor',),
     'armorclass_mix': ('armor',),
     'avionics': ('radar',),
@@ -125,7 +126,11 @@ def _fail(problems, msg):
 def collect_static():
     """静态扫描 app/kinds/*.py 的 @register_kind 装饰器（不需要游戏目录）。"""
     found = []          # [(kind, groups, 文件名)]
-    for path in sorted(KINDS_DIR.glob("*.py")):
+    # 必须递归：ammo / loadout 已从单文件拆成包（app/kinds/ammo/*.py），
+    # 只 glob("*.py") 会漏掉 38 个 kind（曾导致本自检误报"漏注册"）。
+    for path in sorted(KINDS_DIR.rglob("*.py")):
+        if path.name == "__init__.py":
+            continue
         if path.name == "__init__.py":
             continue
         tree = ast.parse(io.open(str(path), encoding="utf-8").read(), filename=str(path))
@@ -203,8 +208,8 @@ def check_dynamic(problems):
     import server                                     # noqa: F401
     from app.registry import KINDS, GROUPS, ALIAS, resolve
     print('  动态：KINDS=%d GROUPS=%d ALIAS=%d' % (len(KINDS), len(GROUPS), len(ALIAS)))
-    if len(KINDS) != 89:
-        _fail(problems, "注册数不是 89：%d" % len(KINDS))
+    if len(KINDS) != 90:
+        _fail(problems, "注册数不是 90：%d" % len(KINDS))
     if sorted(KINDS) != list(EXPECTED_KINDS):
         _fail(problems, "注册的 kind 集合与原表不一致：缺 %s / 多 %s"
               % (sorted(set(EXPECTED_KINDS) - set(KINDS)), sorted(set(KINDS) - set(EXPECTED_KINDS))))
@@ -229,10 +234,12 @@ def check_dynamic(problems):
             print("  分发文案 OK：%s" % msg)
     else:
         _fail(problems, "未知 kind 没有报错（_apply_one 静默通过了）")
-    # 89 个 kind 都必须能在 Store 上取到处理函数（setattr 适配层 / 类方法）
-    missing_attr = [k for k in EXPECTED_KINDS if not hasattr(store, '_kind_' + k)]
-    if missing_attr:
-        _fail(problems, "Store 上取不到这些 kind 的处理函数：%s" % missing_attr)
+    # A2：`_kind_*` 的 setattr 适配层已删，不再要求 Store 上有方法；
+    # 只要求 registry 能对每个 kind 解析出可调用处理函数（内部统一走 _apply_one → resolve）
+    bad_resolve = [k for k in EXPECTED_KINDS if not callable(resolve(k)[1])]
+    if bad_resolve:
+        _fail(problems, "registry 里解析不到这些 kind 的处理函数：%s" % bad_resolve)
+    print("  registry 直调：%d 个 kind 全部可 resolve（不再依赖 Store._kind_*）" % len(EXPECTED_KINDS))
     # _KIND_METHODS 若已派生，必须与 KINDS 一致
     km = getattr(server.Store, '_KIND_METHODS', None)
     if isinstance(km, dict) and km:
@@ -245,8 +252,8 @@ def check_dynamic(problems):
     from app.registry import NEEDS
     from app.services import for_kind
     print("  NEEDS：%d 个 kind 有声明" % len(NEEDS))
-    if len(NEEDS) != 89:
-        _fail(problems, "NEEDS 不是 89 个：%d" % len(NEEDS))
+    if len(NEEDS) != 90:
+        _fail(problems, "NEEDS 不是 90 个：%d" % len(NEEDS))
     bad_need = sorted({s for ns in NEEDS.values() for s in ns if s not in SERVICE_NAMES})
     if bad_need:
         _fail(problems, "NEEDS 里出现未知服务：%s" % bad_need)
@@ -282,7 +289,7 @@ def main(argv):
         print(chr(10).join('  [FAIL] ' + p for p in problems))
         print("[selftest_kinds] 失败：%d 项" % len(problems))
         return 1
-    print('[selftest_kinds] 通过：89 个 kind 注册/groups/分发文案全部正确')
+    print('[selftest_kinds] 通过：90 个 kind 注册/groups/分发文案全部正确')
     return 0
 
 

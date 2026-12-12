@@ -8,6 +8,7 @@ class Store。方法体里的 `self` 原样保留（含 staticmethod/classmethod
 由 tools/split_backend.py 生成（阶段 C），勿手改。重新生成：
     python tools/split_backend.py --phase C --domain save
 """
+from ..registry import resolve  # A2：_apply_one 直接查注册表（不再依赖 setattr 适配层）
 from ..core import (
     CROSS_MANIFEST, MESH, _cache_drop, _validate_change, json, note,
 )
@@ -94,8 +95,8 @@ class SaveMixin:
         return out
 
     def _apply_one(self, kind, ch):
-        """按 kind 分发到对应 _kind_<x> 方法（P1-1 拆分；每条分支的代码原样搬过去，语义零变化）。"""
-        name = self._KIND_METHODS.get(kind)
-        if name is None:
+        """按 kind 分发到注册表里的处理函数（A2：不再依赖 _kind_* 的 setattr 挂回）。"""
+        _name, _fn = resolve(kind)
+        if _fn is None:
             raise KeyError(f"未知改动类型 {kind}")
-        return getattr(self, name)(ch)
+        return _fn(self, ch)

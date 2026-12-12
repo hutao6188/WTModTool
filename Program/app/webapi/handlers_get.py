@@ -4,6 +4,7 @@
 由 tools/split_backend.py --phase D 生成，勿手改。
 """
 from .. import runtime as _rt
+from ..registry import resolve as _resolve_kind  # A2：kind 直调（不再经 _kind_* 适配层）
 from ..core import (
     COUNTRY_CN, COUNTRY_IDS, COUNTRY_MANIFEST, ERRLOG, MESH, REAL_COUNTRIES, ROOT, SYNC, UP, W,
     _FAVICON_SVG, _UPDATER_IMPORT_ERR, _load_catalog, find_unit_image, gameloc, gzip, json,
@@ -257,13 +258,11 @@ class GetRoutesMixin:
         return _WT_CONT
 
     # 原 do_GET L805：p == '/api/ammo-chain/repair'
+    # A3：历史缺陷修复 —— 该接口是**写操作**（补 twin/wpcost/lang/catalog），
+    # 原 GET 分支引用了只在 do_POST 存在的 payload，必然 NameError→500。
+    # 现改为：GET 明确 405（带 error），真正的修复入口在 POST /api/ammo-chain/repair。
     def _route_get_24(self, p):
-        if not _rt.STORE.ready:
-            return self._send(503, {"ok": False, "error": "正在打开归档，请稍候"})
-        return self._send(200, _rt.STORE.ammo_chain_repair(
-            str(payload.get("unit") or ""), payload.get("blk"),
-            payload.get("bulletName")))
-        return _WT_CONT
+        return self._send(405, {"error": "该方法只支持 POST /api/ammo-chain/repair（写操作不能走 GET）"})
 
     # 原 do_GET L811：p == '/api/ammo-chain'
     def _route_get_25(self, p):
@@ -436,8 +435,8 @@ class GetRoutesMixin:
             if q.get(k):
                 params[k] = q[k][0]
         try:
-            return self._send(200, _rt.STORE._kind_radar_simple(
-                {"unit": unit, "params": params, "dryRun": True}))
+            return self._send(200, _resolve_kind("radar_simple")[1](
+                _rt.STORE, {"unit": unit, "params": params, "dryRun": True}))
         except Exception as e:
             return self._send(422, {"error": str(e)})
         return _WT_CONT
@@ -453,8 +452,8 @@ class GetRoutesMixin:
             if q.get(k):
                 params[k] = q[k][0]
         try:
-            return self._send(200, _rt.STORE._kind_air_simple(
-                {"unit": unit, "params": params, "dryRun": True}))
+            return self._send(200, _resolve_kind("air_simple")[1](
+                _rt.STORE, {"unit": unit, "params": params, "dryRun": True}))
         except Exception as e:
             return self._send(422, {"error": str(e)})
         return _WT_CONT

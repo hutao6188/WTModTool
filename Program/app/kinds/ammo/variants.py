@@ -1,0 +1,293 @@
+# -*- coding: utf-8 -*-
+"""app/kinds/ammo/variants.py —— A1 机械拆分（kind 函数体逐字符未改）。"""
+
+from ...registry import register_kind
+from ...services import for_kind
+from ...core import (
+    LO_DENSITY_STANDARD, LO_D_MAX_MM, LO_D_MIN_MM, LO_LD_MAX, LO_LD_MIN, LO_MATERIAL_DENSITY,
+    LO_SPEED_MAX, LO_SPEED_MIN, LO_WL_MAX, LO_WL_MIN, Name, W, _cache_drop,
+    _normalize_ammo_mod_entry, note, re,
+)
+
+
+@register_kind('ammo_unlock', groups=('ammo',), needs=('ammo', 'catalog', 'pkg', 'unit'))
+def ammo_unlock(store, ch):
+    """把「本车没有」的弹种加进本车（on）或移除（off）。
+
+        只写 char:wpcost/<本车>/modifications/<modKey>（+ 本车 blk 的同键空块占位），
+        **绝不改炮文件**（共享炮文件被多车共用，改了会影响所有用这门炮的车）。
+
+        modKey 靠 config/modifications.blk 的 effects/additiveBulletMod 从 belt id 反查。
+        on：深拷贝母车条目（没母车就用同车已有弹种条目/空模板）→ 删 reqModification
+            + 清经济 + tier=0（方案 A：免费无前置）。
+        off：只删本工具加过的（work/_ammo_unlocks.json 记账），原厂弹种不提供移除。
+        """
+    svc = for_kind(store, ('ammo', 'catalog', 'pkg', 'unit'), 'ammo_unlock')
+    unit = ch["unit"]
+    belt_id = str(ch.get("belt") or "")
+    on = bool(ch.get("on"))
+    if not belt_id:
+        raise ValueError("缺 belt")
+    dmap = svc.ammo.ammo_def_map()
+    key2def = dmap["key2def"]
+    keys = dmap["belt2keys"].get(belt_id) or []
+    if not keys:
+        raise ValueError("这个弹种在游戏的改装体系里没有定义（只存在于炮文件），不能加入/移除")
+    wkey = svc.unit.wpcost_key(unit) or ch.get("wpcostKey")
+    if not wkey:
+        raise KeyError("wpcost 里没有这台载具")
+    wc = svc.pkg.char.load(W.WPC)
+    u = W.first(wc, wkey)
+    m = W.first(u, "modifications")
+    if not isinstance(m, dict):
+        raise KeyError(f"wpcost/{wkey} 没有 modifications 块")
+    have = [k for k in keys if W.first(m, k) is not None]
+    modKey = have[0] if have else keys[0]
+    unlocks = svc.catalog.load_ammo_unlocks()
+    mine = unlocks.get(str(unit), [])
+    if on:
+        if have:
+            return {"wpcost": wkey, "modKey": have[0], "state": "already_on"}
+        donors = svc.ammo.ammo_donor_map()
+        donor = donors.get(modKey)
+        node = None
+        if donor:
+            src = W.first(W.first(wc, donor), "modifications")
+            entry = W.first(src, modKey) if isinstance(src, dict) else None
+            if isinstance(entry, dict):
+                node = W.copy.deepcopy(entry)
+        if node is None:      # 没母车：用同车已有弹种条目当模板，再不行用空块
+            fallback = svc.ammo.ammo_fallback_max(m, key2def)
+            tmpl = None
+            for k in m.keys():
+                if str(k) in key2def:
+                    e = W.first(m, k)
+                    if isinstance(e, dict):
+                        tmpl = e
+                        break
+            node = W.copy.deepcopy(tmpl) if isinstance(tmpl, dict) else W.DictSection()
+        _normalize_ammo_mod_entry(node, svc.ammo.ammo_fallback_max(m, key2def))
+        m[Name.of(modKey)] = [node]
+        svc.pkg.char.put(W.WPC, wc)
+        # 载具 blk 的同键空块占位（真实数据里每条弹种都有一份；写失败不影响 wpcost 生效）
+        wrote_blk = False
+        try:
+            rel, t = svc.unit.tree(unit)
+            mb = W.first(t, "modifications")
+            if isinstance(mb, dict) and W.first(mb, modKey) is None:
+                mb[Name.of(modKey)] = [W.DictSection()]
+                svc.pkg.aces.put(rel, t)
+                wrote_blk = True
+        except Exception as e:
+            note(f"载具 blk 占位块写入失败（wpcost 已写，可忽略）: {e!r}")
+        if modKey not in mine:
+            mine.append(modKey)
+        unlocks[str(unit)] = mine
+        svc.catalog.save_ammo_unlocks(unlocks)
+        return {"wpcost": wkey, "modKey": modKey, "state": "on",
+                "donor": donor, "blk": wrote_blk}
+    # ---- off
+    if not have:
+        return {"wpcost": wkey, "modKey": modKey, "state": "already_off"}
+    target = have[0]
+    if target not in mine and modKey not in mine:
+        raise ValueError("这条弹种不是本工具加的，不提供移除（原厂弹种可用「备份/回滚」恢复）")
+    del m[Name.of(target)]
+    svc.pkg.char.put(W.WPC, wc)
+    try:
+        rel, t = svc.unit.tree(unit)
+        mb = W.first(t, "modifications")
+        if isinstance(mb, dict) and W.first(mb, target) is not None:
+            del mb[Name.of(target)]
+            svc.pkg.aces.put(rel, t)
+    except Exception as e:
+        note(f"载具 blk 占位块删除失败: {e!r}")
+    mine = [k for k in mine if k != target]
+    unlocks[str(unit)] = mine
+    svc.catalog.save_ammo_unlocks(unlocks)
+    return {"wpcost": wkey, "modKey": target, "state": "off"}
+
+
+@register_kind('ammo_variant_add', groups=('ammo',), needs=('ammo', 'pkg'))
+def ammo_variant_add(store, ch):
+    """全局弹药视图：给父弹药加子弹药变体。deepcopy 父弹药整棵 blk → 改
+        rocket 块 bulletName（炸弹/鱼雷无 bulletName 则只复制文件改名）→ 存成
+        同目录新成员 <同目录>/<newId>.blk。只进内存，装机才落盘；变体关系记在
+        Store._ammo_variants，目录里折叠显示在父弹药下。"""
+    svc = for_kind(store, ('ammo', 'pkg'), 'ammo_variant_add')
+    src_blk = ch["blk"]
+    new_id = str(ch.get("newId") or "").strip()
+    if not src_blk or not new_id:
+        raise KeyError("缺 blk / newId")
+    if not re.match(r"^[A-Za-z0-9_.\-]+$", new_id) or new_id.lower().endswith(".blk"):
+        raise KeyError("newId 只能含字母/数字/下划线/点/连字符，且不带 .blk")
+    src_rel = svc.pkg.aces.resolve(src_blk)
+    if not src_rel:
+        raise KeyError(f"源弹药不存在：{src_blk}")
+    src_tree = svc.pkg.aces.load(src_rel)
+    new_rel = src_rel.rsplit("/", 1)[0] + "/" + new_id + ".blk"
+    if svc.pkg.aces.resolve(new_rel):
+        # 同一种弹药加多次时自动换名（_user → _user2 → _user3…），别报错打断操作
+        _base = new_id
+        _n = 2
+        while svc.pkg.aces.resolve(src_rel.rsplit("/", 1)[0] + "/" + f"{_base}{_n}" + ".blk"):
+            _n += 1
+        new_id = f"{_base}{_n}"
+        new_rel = src_rel.rsplit("/", 1)[0] + "/" + new_id + ".blk"
+    nt = W.copy.deepcopy(src_tree)
+    rn = W.rocket_of(nt)
+    if rn is not None:
+        W.set_str(rn, "bulletName", new_id)
+    svc.pkg.aces.put_new(new_rel, nt)
+    svc.ammo.ammo_variants.setdefault(src_rel.lower(), [])
+    if new_rel.lower() not in [v.lower() for v in svc.ammo.ammo_variants[src_rel.lower()]]:
+        svc.ammo.ammo_variants[src_rel.lower()].append(new_rel)
+    svc.ammo.invalidate_ammo_cat()
+    _cache_drop("ammo_catalog")   # 变体关系在内存里变了，磁盘缓存必须失效
+    return {"blk": src_rel, "newRel": new_rel, "newId": new_id}
+
+
+@register_kind('ammo_variant_remove', groups=('ammo',), needs=('ammo', 'pkg'))
+def ammo_variant_remove(store, ch):
+    """删除子弹药变体（撤销 ammo_variant_add 新加的成员）：移除新成员 + 清变体关系。"""
+    svc = for_kind(store, ('ammo', 'pkg'), 'ammo_variant_remove')
+    blk = ch.get("blk")
+    if not blk:
+        raise KeyError("缺 blk")
+    rel = svc.pkg.aces.resolve(blk)
+    if not rel:
+        raise KeyError(f"变体不存在：{blk}")
+    svc.pkg.aces.remove_new(rel)
+    for k in list(svc.ammo.ammo_variants.keys()):
+        lst = [v for v in svc.ammo.ammo_variants.get(k, []) if v.lower() != rel.lower()]
+        if lst:
+            svc.ammo.ammo_variants[k] = lst
+        else:
+            svc.ammo.ammo_variants.pop(k, None)
+    svc.ammo.invalidate_ammo_cat()
+    _cache_drop("ammo_catalog")
+    return {"removed": rel}
+
+
+@register_kind('revert_ammo_count', groups=('ammo',), needs=('pkg', 'unit'))
+def revert_ammo_count(store, ch):
+    """还原某弹种的备弹：把 char:wpcost/<unit>/modifications/<modKey> 的 ammoCount/maxCount
+        写回「client 归档原值」（未改前的值）。只动这两个数，绝不碰别的弹种条目 / 别的字段。
+
+        与 _kind_ammo_count 同一链路：写进内存 edited → /api/pending 自动生成待改动 → 用户点
+        「保存并安装到游戏」落地。modKey 由前端 data-mod 传入（精确键，不做 belt2keys 猜测，
+        避免误写别的弹种）。
+        """
+    svc = for_kind(store, ('pkg', 'unit'), 'revert_ammo_count')
+    wkey = svc.unit.wpcost_key(ch["unit"]) or ch.get("wpcostKey")
+    if not wkey:
+        raise KeyError("wpcost 里没有这台载具")
+    mod = str(ch.get("mod") or "")
+    if not mod:
+        raise KeyError("缺 mod（wpcost 改装键）")
+    # 1) 读 client 归档原值：raw() 永远返回归档字节，不受内存 edited 污染。
+    #    raw+dec 必须在 char 包锁里做（zstd dctx 非线程安全，同 _kind_restore_vehicle 铁律）。
+    with svc.pkg.char.lock:
+        orig_wc = W.dec(svc.pkg.char.raw(W.WPC), svc.pkg.char.arch)
+    ou = W.first(orig_wc, wkey)
+    om = W.first(ou, "modifications") if isinstance(ou, dict) else None
+    oe = W.first(om, mod) if isinstance(om, dict) else None
+    if not isinstance(oe, dict):
+        raise KeyError(f"wpcost/{wkey}/modifications 里没有 {mod}（原值也读不到，无法还原）")
+    # 2) 读当前内存树，定位同一弹种条目（只改它）
+    wc = svc.pkg.char.load(W.WPC)
+    u = W.first(wc, wkey)
+    m = W.first(u, "modifications") if isinstance(u, dict) else None
+    e = W.first(m, mod) if isinstance(m, dict) else None
+    if not isinstance(e, dict):
+        raise KeyError(f"wpcost/{wkey}/modifications 里没有 {mod}")
+
+    def _norm(v):
+        return None if v is None else int(float(v))
+
+    orig_ammo = _norm(W.gv(oe, "ammoCount"))
+    orig_max = _norm(W.gv(oe, "maxCount"))
+    changed = False
+    for field, oval in (("ammoCount", orig_ammo), ("maxCount", orig_max)):
+        cur = _norm(W.gv(e, field))
+        if oval is None:
+            # 原值没有该字段 → 删掉内存里的，真正还原成「未写这个字段」的状态
+            if Name.of(field) in e:
+                del e[Name.of(field)]
+                changed = True
+        elif cur != oval:
+            W.set_int(e, field, oval)
+            changed = True
+    if changed:
+        svc.pkg.char.put(W.WPC, wc)
+    return {"wpcost": wkey, "mod": mod,
+            "ammoCount": orig_ammo, "maxCount": orig_max, "changed": changed}
+
+
+@register_kind('stowage_ammo', groups=('ammo',), needs=('catalog', 'effects', 'pkg', 'unit'))
+def stowage_ammo(store, ch):
+    """待发弹药（首发弹架）/ 弹匣容量（自动装弹机）：按新总数重分配各格 count。
+
+        定位：ammoStowages/<stow>/<group>（group = shells|charges）。
+        约束：新总数必须 **≥ 格数**（不删格、不清零，否则伤害模型/弹药架可能坏）；0~200000。
+        分配：q, r = divmod(total, slots)；前 r 格 q+1，其余 q。
+        """
+    svc = for_kind(store, ('catalog', 'effects', 'pkg', 'unit'), 'stowage_ammo')
+    unit = ch["unit"]
+    stow = str(ch.get("stow") or "").strip()
+    grp = str(ch.get("group") or "shells").strip()
+    try:
+        total = int(float(ch.get("total")))
+    except (TypeError, ValueError):
+        raise KeyError("待发弹药数/弹匣容量必须是数字")
+    rel, t = svc.unit.tree(unit)
+    st = W.first(t, "ammoStowages")
+    s = W.first(st, stow) if isinstance(st, dict) else None
+    g = W.first(s, grp) if isinstance(s, dict) else None
+    if not isinstance(g, dict):
+        raise KeyError("该车没有弹药架 %s/%s" % (stow, grp))
+    skip = ("firstStage", "index", "autoLoad", "autoloader",
+            "fireEvent", "explosionEvent", "wreckedPartId")
+    slots = [str(pk) for pk in g.keys()
+             if str(pk) not in skip and isinstance(W.first(g, str(pk)), dict)]
+    if not slots:
+        raise KeyError("该弹药架没有可写的格子")
+    n = len(slots)
+    if total < n:
+        raise KeyError("不能少于格数 %d（只能增不能减，删格会破坏伤害模型）" % n)
+    if total > 200000:
+        raise KeyError("数值过大（上限 200000）")
+    q, r = divmod(total, n)
+    for i, pk in enumerate(slots):
+        W.set_int(W.first(g, pk), "count", q + (1 if i < r else 0))
+    # P2-2 互校：待发/弹匣总数不能超过「总携弹量」（战局按 bullets 封顶）
+    warnings = []
+    trig = W.gvt(s, "weaponTrigger")
+    cw = W.first(t, "commonWeapons")
+    gunblk = ""
+    for w in (W.all_of(cw, "Weapon") if isinstance(cw, dict) else []):
+        if isinstance(w, dict) and (not trig or W.gvt(w, "trigger") == trig):
+            gunblk = str(W.gvt(w, "blk") or "")
+            break
+    bullets_eff = None
+    if gunblk:
+        try:
+            bullets_eff = svc.catalog.effective(t, unit, "commonWeapons/Weapon{blk=%s}/bullets" % gunblk)
+        except Exception:
+            bullets_eff = None
+    clamped = False
+    if isinstance(bullets_eff, (int, float)) and total > bullets_eff:
+        if ch.get("clampBullets"):
+            svc.effects.write_with_effects(t, "commonWeapons/Weapon{blk=%s}/bullets" % gunblk,
+                                    int(total))
+            clamped = True
+        else:
+            warnings.append("待发/弹匣总数 %d > 总携弹量 %d：战局仍按 bullets 封顶，"
+                                "建议同时把「总弹量」改到 ≥ %d（或传 clampBullets=true 自动同步）"
+                            % (total, int(bullets_eff), total))
+    svc.pkg.aces.put(rel, t)
+    out = {"blk": rel, "stow": stow, "group": grp, "slots": n, "total": total,
+           "bulletsEffective": bullets_eff, "clampedBullets": clamped}
+    if warnings:
+        out["warnings"] = warnings
+    return out
