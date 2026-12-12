@@ -4030,5 +4030,14 @@
  "ui.text.10938": "Note: you changed the supply/reserve ammoCount — it only affects the supply pool, not how many rounds the vehicle carries in battle. To change carried rounds, edit \"Total rounds (vehicle carries) ★\".",
  "ui.text.10940": "⚠ To change how many rounds you carry in battle, edit \"Total rounds (vehicle carries) ★\" on the weapon card. \"Supply/Reserve ammoCount\" is only the supply economy value; changing it does not change carried rounds.",
  "ui.text.10941": "-1 is a placeholder: for ground guns the weapon file does not count rounds; the actual carried amount is 'Total rounds (vehicle carries) ★' on the weapon card (vehicle blk commonWeapons/Weapon/bullets).",
- "ui.text.10942": "placeholder, not counted"
+ "ui.text.10942": "placeholder, not counted",
+ "ui.text.10943": "Ready rounds (first-stage rack)",
+ "ui.text.10944": "Magazine capacity (autoloader)",
+ "ui.text.10945": "Ready rounds = sum of first-stage rack slots; magazine capacity = sum of autoloader slots. Slot count is fixed: you can only increase (slots..200000).",
+ "ui.text.10946": "These values are still limited by \"Total rounds (vehicle carries) ★\": make sure the total is large enough first.",
+ "ui.text.10947": "Ready ammo / magazine capacity",
+ "ui.text.10948": "Effective ammo",
+ "ui.text.10949": "overridden by {t1}",
+ "ui.text.10950": "Effective ammo = top-level bullets after applying enabled modification effects. Highlighted mods override the ammo count; editing the total also syncs these overrides (or use drop-overrides).",
+ "ui.text.10951": "Drop mod override (use top-level value)"
 }

@@ -8161,6 +8161,89 @@ class Store:
                             pass
         return None
 
+    def _stowage_summary(self, tree):
+        """弹药架（ammoStowages）摘要：待发弹药（firstStage）/ 自动装弹机弹匣（autoLoad|autoloader）。
+
+        实测结构（2.61.0.11）：
+            ammoStowages/<stow>/shells|charges/<dmPart>/count = Int
+            shells/firstStage = true            → 首发弹架（待发、装填快）
+            shells/autoLoad = true 或 shells/autoloader = "xxx_dm" → 自动装弹机弹匣
+        弹量 = 各 <dmPart>/count 之和（通常每格 1，格数≈弹量）：
+            Tiger II H 首发 22 格；T-34-85 20；AMX-13 弹匣 12；T-72 弹匣 22（+22 药筒）；
+            BMP-1 40；Strv 103C 50。
+        """
+        st = W.first(tree, "ammoStowages")
+        rows = []
+        if not isinstance(st, dict):
+            return rows
+        skip = ("firstStage", "index", "autoLoad", "autoloader",
+                "fireEvent", "explosionEvent", "wreckedPartId")
+        for sk in st.keys():
+            s = W.first(st, str(sk))
+            if not isinstance(s, dict):
+                continue
+            trig = W.gvt(s, "weaponTrigger")
+            for grp in ("shells", "charges"):
+                g = W.first(s, grp)
+                if not isinstance(g, dict):
+                    continue
+                slots = []
+                for pk in g.keys():
+                    if str(pk) in skip:
+                        continue
+                    node = W.first(g, str(pk))
+                    if not isinstance(node, dict):
+                        continue
+                    cnt = W.gv(node, "count")          # gv 返回底层 int；gvt/num_plain 会变成 "Int(1)" 字符串
+                    slots.append((str(pk), int(cnt) if isinstance(cnt, (int, float)) and not isinstance(cnt, bool) else 1))
+                if not slots:
+                    continue
+                rows.append({
+                    "stow": str(sk), "group": grp, "weaponTrigger": str(trig or ""),
+                    "slots": len(slots),
+                    "total": int(sum(v for _n, v in slots)),
+                    "firstStage": bool(W.gvt(g, "firstStage")),
+                    "autoLoad": bool(W.gvt(g, "autoLoad")) or bool(W.gvt(g, "autoloader")),
+                })
+        return rows
+
+    def _kind_stowage_ammo(self, ch):
+        """待发弹药（首发弹架）/ 弹匣容量（自动装弹机）：按新总数重分配各格 count。
+
+        定位：ammoStowages/<stow>/<group>（group = shells|charges）。
+        约束：新总数必须 **≥ 格数**（不删格、不清零，否则伤害模型/弹药架可能坏）；0~200000。
+        分配：q, r = divmod(total, slots)；前 r 格 q+1，其余 q。
+        """
+        unit = ch["unit"]
+        stow = str(ch.get("stow") or "").strip()
+        grp = str(ch.get("group") or "shells").strip()
+        try:
+            total = int(float(ch.get("total")))
+        except (TypeError, ValueError):
+            raise KeyError("待发弹药数/弹匣容量必须是数字")
+        rel, t = self._unit_tree(unit)
+        st = W.first(t, "ammoStowages")
+        s = W.first(st, stow) if isinstance(st, dict) else None
+        g = W.first(s, grp) if isinstance(s, dict) else None
+        if not isinstance(g, dict):
+            raise KeyError("该车没有弹药架 %s/%s" % (stow, grp))
+        skip = ("firstStage", "index", "autoLoad", "autoloader",
+                "fireEvent", "explosionEvent", "wreckedPartId")
+        slots = [str(pk) for pk in g.keys()
+                 if str(pk) not in skip and isinstance(W.first(g, str(pk)), dict)]
+        if not slots:
+            raise KeyError("该弹药架没有可写的格子")
+        n = len(slots)
+        if total < n:
+            raise KeyError("不能少于格数 %d（只能增不能减，删格会破坏伤害模型）" % n)
+        if total > 200000:
+            raise KeyError("数值过大（上限 200000）")
+        q, r = divmod(total, n)
+        for i, pk in enumerate(slots):
+            W.set_int(W.first(g, pk), "count", q + (1 if i < r else 0))
+        self.aces.put(rel, t)
+        return {"blk": rel, "stow": stow, "group": grp, "slots": n, "total": total}
+
     def ammo_page(self, unit):
         kind, rel = self.unit_rel(unit)
         if not rel:
@@ -8184,6 +8267,8 @@ class Store:
                                 "slotIndex": w["slotIndex"], "tier": w["tier"],
                                 "external": w["external"], "separate": w["separate"],
                                 "order": w["order"], "dropSpeed": w["dropSpeed"]})
+        _ov_info = self._bullet_override_info(t)          # 改装件 effects 里的携弹量覆写清单
+        _enabled_mods = self._enabled_mods_of(unit)       # None = 读不到存档
         for g in out:
             d = self._weapon_detail(g["blk"])
             mounts = g["mounts"]
@@ -8195,6 +8280,30 @@ class Store:
             vb = [m.get("bullets") for m in mounts]
             g["vehicleBullets"] = next((x for x in vb if x is not None), None)
             g["vehicleBulletsAll"] = vb
+            # 「生效携弹量」= 顶层 bullets 再套用**已启用**改装件 effects 的覆写（虎王 smoke=70 就是这类）
+            _blk_l = str(g.get("blk") or "").replace("\\", "/").lower()
+            _ovs = []
+            for o in _ov_info:
+                if str(o["blk"] or "").replace("\\", "/").lower() != _blk_l:
+                    continue
+                _ovs.append({"mod": o["mod"],
+                             "bullets": W.num_plain(o["bullets"]),
+                             "enabled": (_enabled_mods is None or o["mod"] in _enabled_mods)})
+            g["bulletOverrides"] = _ovs
+            _eff = g["vehicleBullets"]
+            _by = None
+            for o in _ovs:
+                if o["enabled"]:
+                    _eff = o["bullets"]
+                    _by = o["mod"]
+            if len(mounts) > 1:
+                # 同一炮文件被多个挂点共用（左右机枪等，trigger 不同、bullets 可能不同）：
+                # 卡片级「生效携弹」无法唯一表示 → 只列覆写清单，不当成单个数值显示
+                g["effectiveBullets"] = None
+                g["effectiveOverriddenBy"] = None
+            else:
+                g["effectiveBullets"] = _eff
+                g["effectiveOverriddenBy"] = _by
         wkey = self.wpcost_key(unit)
         mods, wpreset = {}, {}
         custom = {}
@@ -8278,8 +8387,10 @@ class Store:
         return {"unit": unit, "name": self.unit_name(unit), "kind": kind, "blk": rel,
                 "weapons": out, "cannons": cannons, "hardpoints": hardpoints,
                 "countermeasures": countermeasures, "darts": darts,
+                "stowages": self._stowage_summary(t),
                 "dartLimits": LO_LIMITS,
                 "wpcostKey": wkey, "mods": mods, "weaponPresets": wpreset,
+                "enabledModsKnown": _enabled_mods is not None,
                 "lang": {"file": W.LANG_WEAPONRY}}
 
     # ---------------- 飞机（装甲 / 安定面舵面系数 / 蒙皮等效厚度）
@@ -9771,6 +9882,7 @@ class Store:
         "restore_vehicle": "_kind_restore_vehicle",
         "crew_repair": "_kind_crew_repair",
         "loadout_limit": "_kind_loadout_limit",
+        "stowage_ammo": "_kind_stowage_ammo",
     }
     # ---------------------------------------------------------------- 字段联动组（第二批）
     # 用途：/api/save 成功后把「本次动到哪些联动组」返回给前端（touched），
@@ -9812,7 +9924,7 @@ class Store:
         "new_bullet": ("ammo",), "new_belt": ("ammo",), "belt_remove": ("ammo",),
         "ammo_variant_add": ("ammo",), "ammo_variant_remove": ("ammo",), "ammo_unlock": ("ammo",),
         "custom_weapon": ("ammo",), "custom_weapon_remove": ("ammo",),
-        "preset_group_set_ammo": ("ammo",), "hardpoint_add_ammo": ("ammo",),
+        "preset_group_set_ammo": ("ammo",), "stowage_ammo": ("ammo",), "hardpoint_add_ammo": ("ammo",),
         "hardpoint_remove_ammo": ("ammo",), "hardpoint_replace": ("ammo",),
         "rack_set_ammo": ("ammo",), "nest_rack": ("ammo",), "payload": ("ammo",),
         "rocket": ("ammo",), "bomb": ("ammo",), "seeker": ("ammo",),
@@ -11469,6 +11581,114 @@ class Store:
         self.aces.put(rel, t)
         return {"blk": rel, "wrote": wrote}
 
+    def _iter_bullet_overrides(self, tree):
+        """遍历 unit blk 的 modifications/*/effects/commonWeapons/Weapon[*]，产出 (mod, Weapon 节点)。
+
+        实测（虎王 H）：`modifications/tank_smoke_screen_system_mod/effects/commonWeapons/Weapon[gunner0]`
+        里是一份完整 Weapon 拷贝（bullets=70）；改装件启用后游戏会应用它 → 覆盖顶层 bullets。
+        """
+        mods = W.first(tree, "modifications")
+        if not isinstance(mods, dict):
+            return
+        for mk in mods.keys():
+            m = W.first(mods, str(mk))
+            eff = W.first(m, "effects") if isinstance(m, dict) else None
+            cw = W.first(eff, "commonWeapons") if isinstance(eff, dict) else None
+            if not isinstance(cw, dict):
+                continue
+            for w in W.all_of(cw, "Weapon"):
+                if isinstance(w, dict) and W.gv(w, "bullets") is not None:
+                    yield str(mk), w
+
+    def _sync_bullet_overrides(self, tree, want_blk, want_trig, triggers, n, drop=False):
+        """把改装件 effects 里匹配的 Weapon.bullets 改成 n（或 drop=True 删除该字段）。"""
+        triggers = {str(t or "").lower() for t in (triggers or [])}
+        out = []
+        for mod, w in self._iter_bullet_overrides(tree):
+            wb = str(W.gvt(w, "blk") or "").replace("\\", "/").lower()
+            trig = str(W.gvt(w, "trigger") or "")
+            if want_blk:
+                matched = wb == want_blk
+            else:
+                matched = (not want_trig or trig == want_trig) or (trig.lower() in triggers)
+            if not matched:
+                continue
+            try:
+                if drop:
+                    w.pop(Name.of("bullets"), None)
+                    out.append("modifications/%s/effects/.../Weapon[%s]/bullets=删除覆写" % (mod, trig or wb))
+                else:
+                    W.set_int(w, "bullets", n)
+                    out.append("modifications/%s/effects/.../Weapon[%s]/bullets=%d" % (mod, trig or wb, n))
+            except Exception as e:
+                out.append("modifications/%s/... 同步失败：%r" % (mod, e))
+        return out
+
+    def _bullet_override_info(self, tree):
+        """[{mod, trigger, blk, bullets}]：改装件 effects 里对携弹量的覆写清单。"""
+        rows = []
+        for mod, w in self._iter_bullet_overrides(tree):
+            rows.append({"mod": mod, "trigger": str(W.gvt(w, "trigger") or ""),
+                         "blk": str(W.gvt(w, "blk") or ""),
+                         "bullets": W.gv(w, "bullets")})
+        return rows
+
+    def _enabled_mods_of(self, unit):
+        """存档 profile 里该车已启用（enabled）的改装件集合；读不到返回 None。"""
+        def _from_profile(prof):
+            if not isinstance(prof, dict):
+                return None
+            mods = prof.get("modifications") or {}
+            ent = None
+            for k in mods.keys():
+                if str(k).lower() == str(unit).lower():
+                    ent = mods[k]
+                    break
+            if not isinstance(ent, dict):
+                return set()
+            return {str(x) for x in (ent.get("enabled") or [])}
+
+        save = None
+        try:
+            save = self._game_save_dir()
+        except Exception:
+            save = None
+        # ① 优先 sqlite 权威数据（带 mtime/size 缓存）
+        try:
+            if save is not None:
+                db = save / "profile.sqlite3"
+                if db.is_file():
+                    st = db.stat()
+                    ck = getattr(self, "_enabled_mods_cache", None)
+                    if ck and ck.get("path") == str(db) and ck.get("mtime") == st.st_mtime \
+                            and ck.get("size") == st.st_size:
+                        prof = ck["prof"]
+                    else:
+                        import sqlite3
+                        conn = sqlite3.connect(str(db))
+                        try:
+                            row = conn.execute("SELECT value FROM profile WHERE id=1").fetchone()
+                        finally:
+                            conn.close()
+                        prof = json.loads(row[0]) if row else {}
+                        self._enabled_mods_cache = {"path": str(db), "mtime": st.st_mtime,
+                                                    "size": st.st_size, "prof": prof}
+                    got = _from_profile(prof)
+                    if got is not None:
+                        return got
+        except Exception:
+            pass
+        # ② 回退 profile.json 快照（sqlite 被游戏占用/权限不可读时）
+        try:
+            if save is not None:
+                jp = save / "profile.json"
+                if jp.is_file():
+                    doc = json.loads(jp.read_bytes().decode("utf-8-sig"))
+                    return _from_profile(doc.get("profile") or doc)
+        except Exception:
+            pass
+        return None
+
     def _kind_vehicle_bullets(self, ch):
         r"""坦克/舰船「总弹量（携弹量）」：写载具 blk 的 `commonWeapons/Weapon[...]/bullets`。
 
@@ -11513,9 +11733,17 @@ class Store:
         if not hit:
             raise KeyError("commonWeapons 里没有匹配的 Weapon 条目（blk=%s trigger=%s）"
                            % (ch.get("blk") or "-", want_trig or "-"))
+        # ★ 关键（fix146 根因）：改装件 effects 里常带一份 commonWeapons/Weapon 拷贝，
+        #   游戏在战局/属性卡应用已启用改装件后会用它的 bullets 覆盖顶层值
+        #   （虎王 H：tank_smoke_screen_system_mod/effects/.../bullets=70）。
+        #   这里把「同 blk（优先）或同 trigger」的覆写一并改成同值；dropOverrides=True 时删除该覆写。
+        drop = bool(ch.get("dropOverrides"))
+        synced = self._sync_bullet_overrides(t, want_blk, want_trig,
+                                             triggers, n, drop=drop)
         self.aces.put(rel, t)
         return {"blk": rel, "bullets": n, "mounts": hit,
-                "triggers": triggers, "wrote": wrote}
+                "triggers": triggers, "wrote": wrote,
+                "overridesSynced": synced, "dropOverrides": drop}
 
     def _kind_optics(self, ch):
         """炮镜/望远镜放大倍率（FOV 越小倍率越高）。cockpit=炮手镜，commanderView=车长镜。"""

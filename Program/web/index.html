@@ -8497,6 +8497,20 @@ function ammoBeltStats(d){
   return {shown, extra, total: shown+extra};
 }
 
+/* ---- 待发弹药（首发弹架）/ 弹匣容量（自动装弹机）：ammoStowages 各格 count 之和 ---- */
+function stowageCardHtml(d){
+  const rows=(d&&d.stowages)||[];
+  const pick=rows.filter(s=>s.firstStage||s.autoLoad);
+  if(!pick.length) return '';
+  const fld=(s,label)=>`<div><label>${esc(label)} <span class="hint">(${s.slots} 格 · ${esc(s.stow)}/${esc(s.group)})</span></label>
+      <input data-stow="${esc(s.stow)}|${esc(s.group)}" data-slots="${s.slots}" value="${num(s.total)}" data-orig="${num(s.total)}"></div>`;
+  const ready=pick.filter(s=>s.firstStage).map(s=>fld(s,I18N.t('ui.text.10943'))).join('');
+  const mag=pick.filter(s=>s.autoLoad).map(s=>fld(s,I18N.t('ui.text.10944'))).join('');
+  return `<div class="card"><h3>${esc(I18N.t('ui.text.10947'))} <span class="sub">ammoStowages（首发弹架 firstStage / 自动装弹机 autoLoad）</span></h3>
+    <div class="alert info">${esc(I18N.t('ui.text.10945'))}</div>
+    <div class="kv">${ready}${mag}</div>
+    <div class="hint">${esc(I18N.t('ui.text.10946'))}</div></div>`;
+}
 function renderAmmo(){
   if(!curUnit){ $('#tabbox').innerHTML='<div class="hint">未选载具</div>'; return; }
   // B2：M 缓存可能属于上一台车（切车时的慢响应回填）→ 先丢掉，别拿它渲染本车
@@ -8553,7 +8567,7 @@ function renderAmmo(){
         <span class="hint" id="amDirty"></span>
       </div></div>`;
 
-  $('#tabbox').innerHTML=head+dartBlockHtml(d)+ammoWeaponCards(d)+
+  $('#tabbox').innerHTML=head+stowageCardHtml(d)+dartBlockHtml(d)+ammoWeaponCards(d)+
     `<div class="card"><h3>添加弹药</h3>
       <div class="alert info">按<b>弹种分类</b>（AP 穿甲 / HE 爆破）从全局弹药库选原版弹 → 复制改名挂到本车某门炮的弹链；
         或「自定义」自由编辑字段（弹速/装药/后坐力/破片…）。裸 <code>{}</code> 拼的节点会被序列化器静默丢弃，所以只能复制。</div>
@@ -9042,6 +9056,16 @@ function ammoWeaponCards(d){
         return neg
           ? `<span class="tag warn" title="${esc(I18N.t('ui.text.10941'))}">携弹 ${num(b)} · ${esc(I18N.t('ui.text.10942'))}</span>`
           : `<span class="tag" title="weapon.bullets：这门炮的携弹量">携弹 ${num(b)}</span>`; })()}
+      ${(()=>{ /* 生效携弹量：套用已启用改装件 effects 覆写后的真值（虎王 smoke 覆写=70） */
+        const eff=w.effectiveBullets;
+        if(eff==null) return '';
+        const base=w.vehicleBullets;
+        const over=(eff!==base)||!!w.effectiveOverriddenBy;
+        return over
+          ? `<span class="tag bad" title="${esc(I18N.t('ui.text.10950'))}">${esc(I18N.t('ui.text.10948'))} ${num(eff)} · ${esc(I18N.t('ui.text.10949',{t1:(w.effectiveOverriddenBy||'?')}))}</span>`
+          : `<span class="tag" title="${esc(I18N.t('ui.text.10950'))}">${esc(I18N.t('ui.text.10948'))} ${num(eff)}</span>`; })()}
+      ${(w.bulletOverrides&&w.bulletOverrides.length)? w.bulletOverrides.map(o=>
+          `<span class="tag ${o.enabled?'warn':''}" title="${esc(I18N.t('ui.text.10950'))}">${esc(o.mod)}: ${num(o.bullets)}${o.enabled?'':'（未启用）'}</span>`).join('') : ''}
       ${w.stats.shotFreq?`<span class="tag" title="射速（shotFreq，发/秒）：装填间隔 = 1 / shotFreq">${shotFreqShort(w.stats.shotFreq)}</span>`:''}
       ${w.stats.isBulletBelt?'<span class="tag" title="isBulletBelt：这条弹链按弹链装填">弹链装填</span>':''}
       ${(w.stats.maxDeltaAngle!=null||w.stats.maxDeltaAngleVertical!=null)?`<span class="tag" title="${esc(I18N.t('ui.text.10670'))}">${esc(I18N.t('ui.text.10671',{t1:w.stats.maxDeltaAngle!=null?num(w.stats.maxDeltaAngle):'—'}))}</span>`:''}
@@ -9062,7 +9086,8 @@ function ammoWeaponCards(d){
           <input data-vb="bullets" data-blk="${esc(w.blk||'')}" value="${num(w.vehicleBullets)}" data-orig="${num(w.vehicleBullets)}"
             placeholder="commonWeapons/Weapon/bullets"
             title="总弹量（commonWeapons/Weapon/bullets）：游戏里这门炮能带多少发。改大 = 带弹更多；改小 = 更少。留空 = 不改"></div>
-        <div style="align-self:end"><button class="sm" type="button" onclick="openAmmoDistributeDialog()" title="按门设携弹量，或填该炮总弹量后均分">总备弹分配</button></div>
+        <div style="align-self:end"><button class="sm" type="button" onclick="openAmmoDistributeDialog()" title="按门设携弹量，或填该炮总弹量后均分">总备弹分配</button>
+          <label class="hint" style="display:block;margin-top:4px" title="${esc(I18N.t('ui.text.10950'))}"><input type="checkbox" data-vb-drop="${esc(w.blk||'')}"> ${esc(I18N.t('ui.text.10951'))}</label></div>
         <div style="grid-column:1/-1"><span class="hint">这一项<b>就是游戏里能带多少发</b>：载具 blk 的 <code>commonWeapons/Weapon/bullets</code>（多门炮各改各的）。炮文件里的 <code>weapon.bullets</code> 对地面炮是 <code>-1</code> 占位、不参与计数；下面每条弹链的「备弹 ammoCount/maxCount」是<b>改装/补给经济口径</b>（每次购买发数 / 补给库上限），改它不会改游戏内携弹量。</span></div>
       </div>`):`<div class="kv" style="margin:4px 0">
         <div><label title="weapon.bullets：炮文件里的携弹量。飞机真正生效的每门备弹是载具 blk 的 commonWeapons/Weapon/bullets，本工具会同步写入两处">携弹量（每门）</label>
@@ -13565,7 +13590,19 @@ function collectChanges(){
       vb[k]=vb[k]||{kind:'vehicle_bullets',unit:curUnit,blk:k};
       vb[k][inp.dataset.vb]=inp.value;
     });
+    Object.values(vb).forEach(x=>{
+      const cb=document.querySelector(`#tabbox input[data-vb-drop="${cssq(x.blk||'')}"]`);
+      if(cb && cb.checked) x.dropOverrides=true;
+    });
     Object.values(vb).forEach(x=>ch.push(x));
+    // 待发弹药 / 弹匣容量（ammoStowages 各格 count 之和）
+    $$('#tabbox input[data-stow]').forEach(inp=>{
+      if(inp.value===inp.dataset.orig) return;
+      if(String(inp.value).trim()==='') return;
+      const parts=String(inp.dataset.stow).split('|');
+      if(parts.length<2) return;
+      ch.push({kind:'stowage_ammo',unit:curUnit,stow:parts[0],group:parts[1],total:inp.value});
+    });
     // 射速 / 装填时间（炮的 shotFreq 发/秒 + 机枪的 reloadTime 秒）
     const rl={};
     $$('#tabbox input[data-rl]').forEach(inp=>{
