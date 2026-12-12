@@ -1,0 +1,358 @@
+# -*- coding: utf-8 -*-
+"""do_POST 分支（从 server.py 的 do_POST 机械提取）。
+
+由 tools/split_backend.py --phase D 生成，勿手改。
+"""
+from .. import runtime as _rt
+from ..core import (
+    Path, UP, W, _UPDATER_IMPORT_ERR, _aces_readable, _bring_window_to_front, _game_exe_path,
+    _game_running_pid, _try_fix_acl, gameloc, note, os, subprocess, threading, time,
+)
+from .routes import _WT_CONT, _WT_STOP
+
+
+class PostRoutesMixin:
+    """do_POST 的分支实现（机械搬运，语义未改）。"""
+
+    # 原 do_POST L1073：p == '/api/fix_acl'
+    def _route_post_1(self, p, payload):
+        """修复 aces/char/lang 权限；顺手尝试重开归档（P0-4 的「修权限 / 重开归档」入口）。"""
+        acl = {}
+        try:
+            acl = self._repair_aces_acl_now() if hasattr(self, "_repair_aces_acl_now") else {}
+        except Exception as e:
+            acl = {"error": repr(e)}
+        reloaded = None
+        reopen_err = None
+        if not _rt.STORE.ready:
+            try:
+                _rt.STORE._reopen_after_install()
+                reloaded = True
+            except Exception as e:
+                reloaded = False
+                reopen_err = repr(e)
+        return self._send(200, {"ok": bool(_rt.STORE.ready), "acl": acl,
+                                "reloaded": reloaded, "reopenError": reopen_err,
+                                "ready": _rt.STORE.ready,
+                                "msg": ("已修复权限并重开归档" if _rt.STORE.ready
+                                        else "权限已尝试修复，但归档仍打不开（见 reopenError）")})
+        return _WT_CONT
+
+    # 原 do_POST L1094：p == '/api/launch_game'
+    def _route_post_2(self, p, payload):
+        """一键启动游戏：已运行 → 切前台；未运行 → 检查 aces 可读性 → 启动 exe。
+                四种情况分别返回 state: already_running / launched / acl_need_fix / no_exe。
+                """
+        pid, img = _game_running_pid()
+        if pid:
+            front = _bring_window_to_front(pid)
+            return self._send(200, {"ok": True, "state": "already_running",
+                                    "pid": pid, "image": img, "front": front,
+                                    "msg": "游戏已经在运行（%s，pid %s），已尝试切到前台" % (img, pid)})
+        if not _aces_readable():
+            fix = _try_fix_acl()
+            if not _aces_readable():
+                return self._send(200, {"ok": False, "state": "acl_need_fix",
+                                        "error": "aces.vromfs.bin 当前用户读不了，游戏启动会报资源错误",
+                                        "fix": fix,
+                                        "hint": "请用管理员运行工具目录下的「修复aces权限.cmd」，再点启动游戏"})
+        exe = _game_exe_path()
+        if exe is None:
+            return self._send(200, {"ok": False, "state": "no_exe",
+                                    "error": "游戏目录里找不到 WarThunderOffline.exe / aces.exe",
+                                    "game": str(W.GAME)})
+        try:
+            proc = subprocess.Popen([str(exe)], cwd=str(Path(W.GAME)),
+                                    creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+        except OSError as e:
+            # 实测：WarThunderOffline.exe 的清单是 requireAdministrator，非管理员直接拉起会
+            # WinError 740（"请求的操作需要提升"）→ 改用 UAC 提权启动（玩家点「是」即可）。
+            if getattr(e, "winerror", None) == 740:
+                try:
+                    ps = ("Start-Process -FilePath '%s' -WorkingDirectory '%s' -Verb RunAs"
+                          % (str(exe).replace("'", "''"), str(Path(W.GAME)).replace("'", "''")))
+                    r2 = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                                         "-Command", ps], capture_output=True, timeout=60,
+                                        encoding="utf-8", errors="replace")
+                    if r2.returncode == 0:
+                        note("启动游戏（UAC 提权）：" + str(exe))
+                        return self._send(200, {"ok": True, "state": "launched",
+                                                "elevated": True, "pid": None,
+                                                "exe": str(exe), "game": str(W.GAME),
+                                                "msg": "已请求管理员权限启动游戏（请在 UAC 弹窗点「是」）"})
+                except Exception:
+                    pass
+                return self._send(200, {"ok": False, "state": "launch_failed",
+                                        "error": "游戏需要管理员权限，提权启动也被取消/失败",
+                                        "hint": "右键工具「以管理员身份运行」后，再点「启动游戏」",
+                                        "exe": str(exe)})
+            return self._send(200, {"ok": False, "state": "launch_failed",
+                                    "error": "启动失败：%s" % e, "exe": str(exe)})
+        note("启动游戏：" + str(exe) + "（pid " + str(proc.pid) + "）")
+        return self._send(200, {"ok": True, "state": "launched",
+                                "pid": proc.pid, "exe": str(exe), "game": str(W.GAME),
+                                "msg": "已启动游戏"})
+        return _WT_CONT
+
+    # 原 do_POST L1147：p == '/api/shutdown'
+    def _route_post_3(self, p, payload):
+        def _shutdown():
+            time.sleep(0.4)
+            os._exit(0)
+        threading.Thread(target=_shutdown, daemon=True).start()
+        return self._send(200, {"ok": True, "msg": "正在停止 WT 改模工具…"})
+        return _WT_CONT
+
+    # 原 do_POST L1155：p == '/api/config'
+    def _route_post_4(self, p, payload):
+        ok, msg = gameloc.set_game(payload.get("gamePath"))
+        return self._send(200, {"ok": ok, "message": msg,
+                                "restartRequired": True if ok else False})
+        return _WT_CONT
+
+    # 原 do_POST L1159：p == '/api/pending'
+    def _route_post_5(self, p, payload):
+        if not _rt.STORE.ready:
+            return self._send(503, {"ok": False, **self._not_ready_payload()})
+        if _rt.STORE.busy:
+            return self._send(409, {"error": "任务进行中：" + _rt.STORE.busy})
+        action = payload.get("action") or "revert"
+        if action == "revert":
+            rid = str(payload.get("id") or "")
+            if not rid:
+                return self._send(400, {"error": "缺少 id"})
+            try:
+                return self._send(200, _rt.STORE.revert_pending(rid))
+            except KeyError as e:
+                return self._send(404, {"error": str(e)})
+        return self._send(400, {"error": "unknown action"})
+        return _WT_CONT
+
+    # 原 do_POST L1175：p == '/api/save'
+    def _route_post_6(self, p, payload):
+        if not _rt.STORE.ready:
+            return self._send(503, {"ok": False, **self._not_ready_payload()})
+        if not _rt.STORE.integrity_ok:
+            return self._send(403, {"error": "文件已损坏：" + _rt.STORE.integrity_msg})
+        # 双保险（P0-1）：装机/回滚进行中不接受新改动——apply 会改内存树，
+        # 而装机正在用它打包，边装边改会产出「容器与清单不一致」的坏档。
+        if _rt.STORE.busy:
+            return self._send(409, {"error": "任务进行中：" + _rt.STORE.busy + "，请等它结束"})
+        rep = _rt.STORE.apply(payload)
+        try:
+            rep["touched"] = _rt.STORE.touched_groups(payload.get("changes") or [])
+        except Exception:
+            rep["touched"] = []
+        if payload.get("install") and rep["ok"]:
+            if any(pk.edited for pk in _rt.STORE.packages):
+                rep["install"] = _rt.STORE.install(payload.get("tag") or "webtool")
+            else:
+                # 只有直接改明文 JSON 的改动（如分房权重 BR）：已直接落盘，无需打包安装
+                mods = _rt.STORE.mods_pending_state()
+                if mods.get("pending"):
+                    rep["install"] = {
+                        "ok": True, "direct": True, "modsOnly": True, "mods": mods,
+                        "note": ("Mod/ 目录（跨国/自定义副本）已写入，本次没有需要打包的容器改动；"
+                                         "完全退出游戏再启动，游戏会自动 prepare_mods + 重建资源。")}
+                else:
+                    rep["install"] = {"ok": True, "direct": True,
+                                      "note": "权重等字段已直接写入 unit-catalog.json，无需打包安装"}
+        rep["mods"] = _rt.STORE.mods_pending_state()
+        return self._send(200, rep)
+        return _WT_CONT
+
+    # 原 do_POST L1205：p == '/api/install'
+    def _route_post_7(self, p, payload):
+        if not _rt.STORE.ready:
+            return self._send(503, {"ok": False, **self._not_ready_payload()})
+        if not _rt.STORE.integrity_ok:
+            return self._send(403, {"error": "文件已损坏：" + _rt.STORE.integrity_msg})
+        if _rt.STORE.busy:
+            return self._send(409, {"error": "已有任务在跑：" + _rt.STORE.busy})
+        if not any(pk.edited for pk in _rt.STORE.packages):
+            mods = _rt.STORE.mods_pending_state()
+            if mods.get("pending"):
+                # 只有 Mod/ 目录改动：不经过 aces/char，游戏启动时自己重建；不能当错误。
+                return self._send(200, {"ok": True, "modsOnly": True, "mods": mods,
+                                        "note": ("跨国/自定义副本已写进 Mod/ 目录，"
+                                                         "无需安装；完全退出游戏再启动即可自动生效。")})
+            return self._send(400, {"error": "没有待写入的改动"})
+        rep = _rt.STORE.install(payload.get("tag") or "webtool")
+        rep["mods"] = _rt.STORE.mods_pending_state()
+        return self._send(200, rep)
+        return _WT_CONT
+
+    # 原 do_POST L1223：p == '/api/restore'
+    def _route_post_8(self, p, payload):
+        if _rt.STORE.busy:
+            return self._send(409, {"error": "任务进行中"})
+        try:
+            rep = W.restore(payload.get("dir") or "")
+        except FileNotFoundError as e:
+            return self._send(404, {"error": "备份目录不存在：%s" % e})
+        except ValueError as e:
+            # 备份校验不通过（版本不符 / 摘要不符 / 缺校验信息）——拒绝回滚，别写坏客户端
+            return self._send(422, {"error": str(e)})
+        if rep.get("rolledBack"):
+            # 恢复过程/恢复后校验失败 → restore() 已自动回滚整单，客户端保持恢复前状态
+            note("恢复失败，已自动回滚整单：" + str(rep.get("error") or "")[:300]
+                 + " ← " + (payload.get("dir") or ""))
+        else:
+            note(("回滚成功 " if rep["ok"] else "回滚后完整性异常 ")
+                 + (payload.get("dir") or "")
+                 + (("（" + rep["note"] + "）") if rep.get("note") else ""))
+        for pk in _rt.STORE.packages:
+            pk.close()
+            pk.edited.clear()
+            pk._trees.clear()
+        _rt.STORE.ready = False
+        _rt.STORE.boot()
+        return self._send(200, rep)
+        return _WT_CONT
+
+    # 原 do_POST L1248：p == '/api/backups/cleanup'
+    def _route_post_9(self, p, payload):
+        if _rt.STORE.busy:
+            return self._send(409, {"error": "任务进行中"})
+        keep = payload.get("keep")
+        max_mb = payload.get("maxMb")
+        pr = W.prune_backups(keep=keep, max_mb=max_mb)
+        note("清理旧备份：删除 %d 份，释放 %.1f MB，剩余 %d 份 / %.1f MB"
+             % (len(pr["removed"]), pr["freedBytes"] / 1048576.0,
+                pr["kept"], pr["totalBytes"] / 1048576.0))
+        return self._send(200, {"ok": True, **pr})
+        return _WT_CONT
+
+    # 原 do_POST L1259：p == '/api/reload'
+    def _route_post_10(self, p, payload):
+        if _rt.STORE.busy:
+            return self._send(409, {"error": "任务进行中"})
+        for pk in _rt.STORE.packages:
+            pk.close()
+            pk.edited.clear()
+            pk._trees.clear()
+        _rt.STORE.ready = False
+        _rt.STORE.boot()
+        return self._send(200, {"ok": True})
+        return _WT_CONT
+
+    # 原 do_POST L1270：p == '/api/cross-mod'
+    def _route_post_11(self, p, payload):
+        action = payload.get("action")
+        if action == "add":
+            rep = _rt.STORE._cross_mod_add(
+                payload.get("base") or "", payload.get("country") or "",
+                payload.get("gold"), payload.get("displayName") or "")
+            return self._send(200, rep)
+        if action == "remove":
+            rep = _rt.STORE._cross_mod_remove(payload.get("id") or "")
+            return self._send(200, rep)
+        if action == "duplicate":
+            # 复制载具：在本国高级载具栏复制 N 份
+            rep = _rt.STORE._cross_mod_duplicate(
+                payload.get("unit") or "", payload.get("count"),
+                payload.get("gold"))
+            return self._send(200, rep)
+        if action == "hidden-batch":
+            # 隐藏载具（无 shopGroup）批量进高级栏；默认 dry-run
+            rep = _rt.STORE._cross_mod_add_hidden(
+                include_props=bool(payload.get("includeProps")),
+                write=bool(payload.get("write")),
+                gold=payload.get("gold"))
+            return self._send(200, rep)
+        return self._send(400, {"error": "unknown action"})
+        return _WT_CONT
+
+    # 原 do_POST L1294：p == '/api/modification-sync/unpollute'
+    def _route_post_12(self, p, payload):
+        if not _rt.STORE.ready:
+            return self._send(503, {"ok": False, "error": "正在打开归档，请稍候"})
+        _u = str(payload.get("unit") or "")
+        try:
+            _off = int(payload.get("offset") or 0)
+            _lim = int(payload.get("limit") or 0)
+        except Exception:
+            _off, _lim = 0, 0
+        if _u:
+            return self._send(200, _rt.STORE.modification_unpollute([_u]))
+        return self._send(200, _rt.STORE.modification_unpollute(None, _off, _lim))
+        return _WT_CONT
+
+    # 原 do_POST L1306：p == '/api/modification-sync/repair-all'
+    def _route_post_13(self, p, payload):
+        if not _rt.STORE.ready:
+            return self._send(503, {"ok": False, "error": "正在打开归档，请稍候"})
+        try:
+            _off = int(payload.get("offset") or 0)
+            _lim = int(payload.get("limit") or 0)
+        except Exception:
+            _off, _lim = 0, 0
+        return self._send(200, _rt.STORE.modification_repair_all(_off, _lim))
+        return _WT_CONT
+
+    # 原 do_POST L1315：p == '/api/modification-sync/catalog-repair'
+    def _route_post_14(self, p, payload):
+        if not _rt.STORE.ready:
+            return self._send(503, {"ok": False, "error": "正在打开归档，请稍候"})
+        return self._send(200, _rt.STORE.catalog_repair())
+        return _WT_CONT
+
+    # 原 do_POST L1319：p == '/api/modification-sync/repair'
+    def _route_post_15(self, p, payload):
+        if not _rt.STORE.ready:
+            return self._send(503, {"ok": False, "error": "正在打开归档，请稍候"})
+        u = str(payload.get("unit") or "")
+        if not u:
+            return self._send(400, {"ok": False, "error": "缺 unit"})
+        return self._send(200, {"ok": True, **_rt.STORE._sync_tool_modifications([u])})
+        return _WT_CONT
+
+    # 原 do_POST L1326：p == '/api/backend-catalogs/repair'
+    def _route_post_16(self, p, payload):
+        if not _rt.STORE.ready:
+            return self._send(503, {"ok": False, **self._not_ready_payload()})
+        if _rt.STORE.busy:
+            return self._send(409, {"error": "任务进行中：" + _rt.STORE.busy})
+        try:
+            return self._send(200, _rt.STORE.backend_catalogs_repair())
+        except Exception as e:
+            return self._send(500, {"ok": False, "error": str(e)})
+        return _WT_CONT
+
+    # 原 do_POST L1335：p == '/api/noloadoutbr'
+    def _route_post_17(self, p, payload):
+        if _rt.STORE.busy:
+            return self._send(409, {"error": "已有任务在跑：" + _rt.STORE.busy})
+        on = payload.get("on")
+        if type(on) is not bool:
+            return self._send(400, {"error": "缺少 on: true/false"})
+        rep = _rt.STORE.noloadoutbr_set(on)
+        return self._send(200, rep)
+        return _WT_CONT
+
+    # 原 do_POST L1344：p == '/api/aces-fix'
+    def _route_post_18(self, p, payload):
+        if _rt.STORE.busy:
+            return self._send(409, {"error": "已有任务在跑：" + _rt.STORE.busy})
+        rep = _rt.STORE.aces_fix_action(payload.get("action") or "repair")
+        return self._send(200, rep)
+        return _WT_CONT
+
+    # 原 do_POST L1350：p == '/api/update/apply'
+    def _route_post_19(self, p, payload):
+        if UP is None:
+            return self._send(200, {"ok": False,
+                                    "error": "更新模块不可用：%s" % (_UPDATER_IMPORT_ERR or "未加载")})
+        if _rt.STORE.busy:
+            return self._send(409, {"error": "任务进行中：" + _rt.STORE.busy + "，请等它结束"})
+        dry_run = bool(payload.get("dryRun"))
+        try:
+            rep = UP.apply_update(W.TOOL_VERSION, dry_run=dry_run)
+            if rep.get("ok") and not rep.get("dryRun"):
+                note("便捷更新：%s（备份 %s，替换 %d 个文件）"
+                     % (rep.get("message") or "成功", rep.get("backupDir") or "?",
+                        len(rep.get("replaced") or [])))
+            return self._send(200, rep)
+        except Exception as e:
+            return self._internal_error(e)
+        return _WT_CONT

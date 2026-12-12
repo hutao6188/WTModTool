@@ -274,19 +274,20 @@ def rebase(lines, edits, inserts):
     return out
 
 
-def dedent_block(raw, protected_rel):
-    """整体去掉 4 空格缩进；多行字符串内部的行保持原样（否则会改字符串内容）。"""
+def dedent_block(raw, protected_rel, n=4):
+    """整体去掉 n 个空格缩进；多行字符串内部的行保持原样（否则会改字符串内容）。"""
+    pad = " " * n
     out = []
     for k, ln in enumerate(raw):
         rel = k + 1
         if rel in protected_rel:
             out.append(ln)
-        elif ln.startswith("    "):
-            out.append(ln[4:])
+        elif ln.startswith(pad):
+            out.append(ln[n:])
         elif ln.strip() == "":
             out.append(ln)
         else:
-            raise SplitError("无法重排缩进（行不以下 4 空格开头）：%r" % ln)
+            raise SplitError("无法重排缩进（行不以 %d 空格开头）：%r" % (n, ln))
     return out
 
 
@@ -1231,7 +1232,216 @@ mixin；所以这里是空的入口文件，便于 `from app.store.paths import 
 '''
 
 
-# ==================================================================== CLI
+# ==================================================================== 阶段 D（Handler 路由表）
+
+WEBAPI_INIT_TEXT = ENCODING_LINE + '''
+"""Web 入口层（阶段 D）：Handler 的 GET/POST 路由表与处理函数。
+
+* routes.py         有序路由表 + 统一分发 ``_dispatch``
+* handlers_get.py   do_GET 的分支（GetRoutesMixin）
+* handlers_post.py  do_POST 的分支（PostRoutesMixin）
+
+分发语义与原 server.py 的 ``if`` 链**完全一致**：按源码顺序求值，命中即执行；
+分支体正常 ``return`` 就返回；分支体自然结束（fall through）则继续求值后面的分支；
+全都不命中时回到 server.py 里的 404 兜底。新增路由 = 表里加一行 + handlers_*.py 加一个方法。
+"""
+'''
+
+ROUTES_TEXT = ENCODING_LINE + '''
+"""Handler 路由表：按源码顺序保序的 ``(predicate, handler 方法名)`` 列表 + 分发器。
+
+**顺序即优先级**（与重构前 do_GET/do_POST 的 if 链等价；长前缀/短前缀的相对优先级
+也由这个顺序决定，例如 /api/ammo-chain/repair 排在 /api/ammo-chain 之前）。
+由 tools/split_backend.py --phase D 机械提取，勿手改。
+"""
+_WT_CONT = object()   # 分支体自然结束（fall through）→ 继续求值后续路由
+_WT_STOP = object()   # 分支体 bare return → 直接结束 do_GET/do_POST（原语义返回 None）
+
+
+def _dispatch(handler, p, table, *args):
+    """按顺序分发；返回 ``_WT_CONT`` 表示整张表都没命中（由调用方走 404 兜底）。"""
+    for _test, _name in table:
+        if not _test(handler, p):
+            continue
+        r = getattr(handler, _name)(p, *args)
+        if r is _WT_STOP:
+            return _WT_STOP
+        if r is _WT_CONT:
+            continue
+        return r
+    return _WT_CONT
+'''
+
+_WEBAPI_WRAP = "class _WTWrap:\n    def _wt_f(self, p):\n"
+
+
+def _if_body_text(if_node, lines, protected):
+    """取出 if 分支体的源码，重排到 8 空格（class 方法体），多行字符串续行不动。"""
+    first = if_node.body[0].lineno
+    last = if_node.body[-1].end_lineno
+    raw = lines[first - 1:last]
+    cur = len(raw[0]) - len(raw[0].lstrip(" "))
+    delta = cur - 8
+    if delta <= 0:
+        raise SplitError("分支体缩进异常（%d 空格）：%r" % (cur, raw[0]))
+    prot_rel = {(ln - first + 1) for ln in range(first, last + 1) if (ln - 1) in protected}
+    return "\n".join(dedent_block(raw, prot_rel, delta)).rstrip("\n")
+
+
+def _webapi_method_deps(body_text):
+    """分支体（8 空格缩进）依赖的模块级名字。"""
+    return CS.module_dependencies(_WEBAPI_WRAP + body_text, "module", filename="webapi")
+
+
+def plan_phase_d(ws):
+    """把 Handler.do_GET/do_POST 的 if 链机械提取成有序路由表 + mixin 方法。"""
+    lines = ws.read_server_lines()
+    tree = ast.parse(text_of(lines))
+    protected = protected_lines(tree)
+    handler = _find_class(tree, "Handler")
+    if handler is None:
+        raise SplitError("server.py 里没有 class Handler")
+    bases = [ast.unparse(b) for b in handler.bases]
+    if "GetRoutesMixin" in bases:
+        return {"noop": True, "stdout": ["[D] Handler 已经接上路由 mixin（已搬过）"]}
+    core_names = core_export_names(ws)
+
+    edits = []
+    files = {}
+    summary = []
+    insert_imports = []
+    for kind, method_name, mod_name, cls_name, arity in (
+            ("get", "do_GET", "handlers_get.py", "GetRoutesMixin", 1),
+            ("post", "do_POST", "handlers_post.py", "PostRoutesMixin", 2)):
+        method = next((m for m in handler.body if isinstance(m, ast.FunctionDef)
+                       and m.name == method_name), None)
+        if method is None:
+            raise SplitError("Handler 里没有 %s" % method_name)
+        try_node = None
+        for st in method.body:
+            if isinstance(st, ast.Try):
+                ifs = [x for x in st.body if isinstance(x, ast.If)]
+                if len(ifs) >= 3:
+                    try_node = st
+                    break
+        if try_node is None:
+            raise SplitError("%s 里找不到「包含 >=3 个 if 的 try」结构" % method_name)
+        ifs = [x for x in try_node.body if isinstance(x, ast.If)]
+        rest = [x for x in try_node.body if not isinstance(x, ast.If)]
+
+        blocks = []
+        table = []
+        core_imports = set()
+        need_runtime = False
+        for idx, if_node in enumerate(ifs, 1):
+            # 分支体
+            span_s, span_e = node_span(if_node, lines, protected)
+            body_text = _if_body_text(if_node, lines, protected)
+            deps = _webapi_method_deps(body_text)
+            if "STORE" in deps:
+                body_text = _unwrap_method_wrap(
+                    rename_names(_WEBAPI_WRAP + body_text, {"STORE": "_rt.STORE"}))
+                deps.pop("STORE", None)
+                need_runtime = True
+            core_imports |= {n for n in deps
+                             if n in core_names
+                             and n not in CS._LEGACY_UNDEFINED.get("server.py", {})}
+            legacy = set(CS._LEGACY_UNDEFINED.get("server.py", {}))
+            unknown = sorted(n for n in deps
+                             if n not in core_names and n not in CS._KNOWN_FREE
+                             and n not in legacy)
+            if unknown:
+                raise SplitError("%s 第 %d 个分支引用了 app/core.py 里没有的名字：%s"
+                                 % (method_name, idx, unknown))
+            fname = "_route_%s_%d" % (kind, idx)
+            test_src = ast.unparse(if_node.test)
+            # 注释（紧贴 if 上方）随方法一起搬
+            comment = "\n".join(
+                ln.rstrip() for ln in lines[span_s:if_node.lineno - 1] if ln.strip())
+            parts = []
+            if comment:
+                parts.append(comment)
+            parts.append("    # 原 %s L%d：%s" % (method_name, if_node.lineno, test_src))
+            parts.append("    def %s(self, p%s):" % (fname, ", payload" if arity == 2 else ""))
+            parts.append(body_text)
+            parts.append("        return _WT_CONT")
+            blocks.append("\n".join(parts))
+            table.append((test_src, fname, if_node.lineno))
+
+        # ---- handlers 模块
+        head = [ENCODING_LINE,
+                '"""%s 分支（从 server.py 的 %s 机械提取）。\n\n'
+                '由 tools/split_backend.py --phase D 生成，勿手改。\n'
+                '"""' % (method_name, method_name)]
+        if need_runtime:
+            head.append("from .. import runtime as _rt")
+        if core_imports:
+            head.extend(_import_block_from_core(sorted(core_imports)))
+        head.append("from .routes import _WT_CONT, _WT_STOP")
+        body = "\n\n".join(blocks)
+        files[ws.app / "webapi" / mod_name] = (
+            "\n".join(head) + "\n\n\nclass " + cls_name + ":\n"
+            + '    """%s 的分支实现（机械搬运，语义未改）。"""\n\n' % method_name
+            + body + "\n")
+        insert_imports.append("from app.webapi.%s import %s  %s"
+                              % (mod_name[:-3], cls_name, MARK + " 阶段 D 路由 mixin"))
+
+        # ---- do_GET/do_POST 里换成统一分发（trailing 的 404 兜底原样留在后面）
+        dispatch = [
+            "            _r = _dispatch(self, p, _%s_ROUTES%s)"
+            % (kind.upper(), ", payload" if arity == 2 else ""),
+            "            if _r is not _WT_CONT:",
+            "                return None if _r is _WT_STOP else _r",
+        ]
+        edits.append((ifs[0].lineno - 1, ifs[-1].end_lineno, dispatch))
+        # table 文本
+        rows = []
+        for test_src, fname, lineno in table:
+            rows.append('    (lambda h, p: %s, "%s"),  # 原 %s L%d'
+                        % (test_src, fname, method_name, lineno))
+        key = "_%s_ROUTES" % kind.upper()
+        files.setdefault(ws.app / "webapi" / "routes.py", None)
+        file_key = ws.app / "webapi" / "routes.py"
+        existing = files.get(file_key) or ROUTES_TEXT
+        files[file_key] = existing + "\n\n" + key + " = [\n" + "\n".join(rows) + "\n]\n"
+        summary.append("[D] %s：%d 个分支 → %s，剩余方法体内只留 3 行分发"
+                       % (method_name, len(ifs), mod_name))
+
+    files[ws.app / "webapi" / "__init__.py"] = WEBAPI_INIT_TEXT
+
+    # ---- 重建 server.py
+    anchor = _import_anchor(lines)
+    inserts = {anchor: []}
+    keys = _import_keys(lines)
+    lines_to_add = list(insert_imports) + [
+        "from app.webapi.routes import (_dispatch, _GET_ROUTES, _POST_ROUTES,"
+        " _WT_CONT, _WT_STOP)  " + MARK + " 阶段 D 路由表"]
+    for ln in lines_to_add:
+        if ln.split("#")[0].strip() not in keys:
+            inserts[anchor].append(ln)
+    # Handler 基类
+    cls_line = handler.lineno - 1
+    edits.append((cls_line, handler.lineno,
+                  ["class Handler(GetRoutesMixin, PostRoutesMixin, BaseHTTPRequestHandler):"]))
+    server_lines = rebase(lines, edits, inserts)
+    server_lines = tidy_blank_lines(
+        server_lines, protected_lines(ast.parse(text_of(server_lines))))
+    server_text = text_of(server_lines)
+    _validate_generated({"server.py": server_text,
+                         "routes.py": files[ws.app / "webapi" / "routes.py"]},
+                        old_tree=tree, server_text=server_text, allow_extra_legacy=True)
+    files[ws.server] = server_text
+    summary.append("[D] server.py → %d 行；Handler 基类 = GetRoutesMixin + PostRoutesMixin + "
+                   "BaseHTTPRequestHandler" % server_text.count("\n"))
+    return {"noop": False, "files": files, "stdout": summary}
+
+
+def _unwrap_method_wrap(wrapped_text):
+    """去掉 _WEBAPI_WRAP 前缀（2 行）。"""
+    return "\n".join(wrapped_text.split("\n")[2:])
+
+
+
 
 class Runner(object):
     """把「规划 → 打印 → 写盘/不写盘」串起来。"""
@@ -1274,6 +1484,10 @@ def _run_phase_b(r, domains):
 def _run_phase_c(r, domains):
     for d in domains:
         r.emit(plan_phase_c(r.ws, d), "[C/%s] 生成文件：" % d)
+
+
+def _run_phase_d(r):
+    return r.emit(plan_phase_d(r.ws), "[D] 生成文件：")
 
 
 def _run_all(r):
@@ -1323,7 +1537,7 @@ def _final_report(ws, wrote):
 def main(argv):
     ap = argparse.ArgumentParser(
         description="把 server.py 的模块级/kind/Store 方法机械搬进 app/（先 --check 再写盘）")
-    ap.add_argument("--phase", choices=["A", "B", "C"], help="只跑某一阶段")
+    ap.add_argument("--phase", choices=["A", "B", "C", "D"], help="只跑某一阶段")
     ap.add_argument("--domain", help="阶段 B/C 的域（B: %s；C: %s）"
                     % ("/".join(DOMAINS), "/".join(MIXIN_DOMAINS)))
     ap.add_argument("--all", action="store_true", help="阶段 B/C 的域全跑")
@@ -1355,6 +1569,8 @@ def main(argv):
             if not args.all and not args.domain:
                 raise SplitError("--phase C 需要 --domain <域> 或 --all")
             _run_phase_c(r, MIXIN_DOMAINS if args.all else [args.domain])
+        elif args.phase == "D":
+            _run_phase_d(r)
         if r.writing:
             return _final_report(ws, True)
         print("\n[split] 只对账模式：以上 %d 个批次均未写盘。"

@@ -1,0 +1,581 @@
+# -*- coding: utf-8 -*-
+"""do_GET 分支（从 server.py 的 do_GET 机械提取）。
+
+由 tools/split_backend.py --phase D 生成，勿手改。
+"""
+from .. import runtime as _rt
+from ..core import (
+    COUNTRY_CN, COUNTRY_IDS, COUNTRY_MANIFEST, ERRLOG, MESH, REAL_COUNTRIES, ROOT, SYNC, UP, W,
+    _FAVICON_SVG, _UPDATER_IMPORT_ERR, _load_catalog, find_unit_image, gameloc, gzip, json,
+    note, os, parse_qs, read_error_log_tail, traceback, unquote, urlparse,
+)
+from .routes import _WT_CONT, _WT_STOP
+
+
+class GetRoutesMixin:
+    """do_GET 的分支实现（机械搬运，语义未改）。"""
+
+    # 原 do_GET L612：p in ('/', '/index.html')
+    def _route_get_1(self, p):
+        return self._send(200, (ROOT / "index.html").read_bytes(),
+                          "text/html; charset=utf-8")
+        return _WT_CONT
+
+    # 原 do_GET L615：p in ('/favicon.ico', '/favicon.svg')
+    def _route_get_2(self, p):
+        return self._send(200, _FAVICON_SVG, "image/svg+xml; charset=utf-8",
+                          extra_headers={"Cache-Control": "public, max-age=86400"})
+        return _WT_CONT
+
+    # 原 do_GET L619：p.startswith('/vendor/')
+    def _route_get_3(self, p):
+        name = p[len("/vendor/"):]
+        if "/" in name or "\\" in name or name.startswith("."):
+            return self._send(404, {"error": "not found"})
+        f = ROOT / "vendor" / name
+        if not f.is_file():
+            return self._send(404, {"error": "no such asset"})
+        ctype = ("application/javascript; charset=utf-8"
+                 if f.suffix in (".js", ".mjs") else "application/octet-stream")
+        return self._send(200, f.read_bytes(), ctype, gzip_ok=True)
+        return _WT_CONT
+
+    # 原 do_GET L630：p.startswith('/i18n/')
+    def _route_get_4(self, p):
+        name = p[len("/i18n/"):]
+        if "/" in name or "\\" in name or name.startswith("."):
+            return self._send(404, {"error": "not found"})
+        f = ROOT / "i18n" / name
+        if not f.is_file():
+            return self._send(404, {"error": "no such asset"})
+        ctype = ("application/javascript; charset=utf-8"
+                 if f.suffix in (".js", ".mjs") else
+                 ("application/json; charset=utf-8" if f.suffix == ".json"
+                  else "application/octet-stream"))
+        return self._send(200, f.read_bytes(), ctype, gzip_ok=True)
+        return _WT_CONT
+
+    # 原 do_GET L643：p.startswith('/js/')
+    def _route_get_5(self, p):
+        name = p[len("/js/"):]
+        if (not name or "\\" in name or name.startswith(("/", "."))
+                or any(seg in ("", "..") for seg in name.split("/"))):
+            return self._send(404, {"error": "not found"})
+        base = (ROOT / "js").resolve()
+        try:
+            f = (ROOT / "js" / name).resolve()
+        except Exception:
+            return self._send(404, {"error": "not found"})
+        # 解析真实路径后必须仍在 web/js 之内（符号链接/../ 都挡掉）
+        if not str(f).startswith(str(base) + os.sep):
+            return self._send(404, {"error": "not found"})
+        if not f.is_file():
+            return self._send(404, {"error": "no such asset"})
+        ctype = ("application/javascript; charset=utf-8"
+                 if f.suffix in (".js", ".mjs") else
+                 ("text/css; charset=utf-8" if f.suffix == ".css" else
+                  ("application/json; charset=utf-8" if f.suffix == ".json"
+                   else "application/octet-stream")))
+        return self._send(200, f.read_bytes(), ctype, gzip_ok=True)
+        return _WT_CONT
+
+    # 原 do_GET L667：p == '/api/status'
+    def _route_get_6(self, p):
+        return self._send(200, _rt.STORE.status())
+        return _WT_CONT
+
+    # 原 do_GET L669：p == '/api/sync'
+    def _route_get_7(self, p):
+        snap = SYNC.snapshot()
+        snap["warmup"] = dict(_rt.STORE.warmup)
+        snap["ready"] = _rt.STORE.ready
+        snap["meta"] = dict(_rt.STORE.meta)
+        return self._send(200, snap)
+        return _WT_CONT
+
+    # 原 do_GET L676：p == '/api/cross-nation'
+    def _route_get_8(self, p):
+        items = _rt.STORE._cross_load()
+        shop = _rt.STORE.char.load("config/shop.blk")
+        countries = [str(k) for k in shop.keys()]
+        return self._send(200, {"items": items, "countries": countries,
+                                "branches": ["aviation", "helicopters", "army", "ships", "boats"]})
+        return _WT_CONT
+
+    # 原 do_GET L683：p == '/api/cross-mod'
+    def _route_get_9(self, p):
+        items = _rt.STORE._cross_mod_items()
+        # 可选 unit=：带出该载具在 catalog 里的本国（「复制载具」弹窗显示用）
+        unit = (parse_qs(urlparse(self.path).query).get("unit") or [""])[0].strip()
+        unit_country = ""
+        if unit:
+            unit_country = str((_load_catalog().get(unit.lower()) or {}).get("country") or "")
+            if not unit_country:
+                # 隐藏载具不在 catalog：国别从工具单位索引推
+                hit = next((u for u in (_rt.STORE.units or [])
+                            if str(u.get("id") or "").lower() == unit.lower()), None)
+                if hit:
+                    unit_country = COUNTRY_IDS.get(hit.get("country") or "", "")
+        probe = _rt.STORE._cross_mod_probe()
+        return self._send(200, {"items": items,
+                                "countries": list(REAL_COUNTRIES),
+                                "countryNames": COUNTRY_CN,
+                                "unitCountry": unit_country,
+                                "unitCountryName": COUNTRY_CN.get(unit_country, ""),
+                                # 写入格式取决于游戏 backend/mod_loader.py 的版本
+                                # 0.9.5=旧 schema(country/gold) / 0.9.5+=新 schema(换壳)
+                                "modLoader": {"version": probe["version"],
+                                              "schema": probe["schema"],
+                                              "fields": list(probe["fields"]),
+                                              "note": probe["note"],
+                                              "path": probe["path"]},
+                                "modId": _rt.STORE.CROSS_MOD_ID})
+        return _WT_CONT
+
+    # 原 do_GET L714：p == '/api/pending'
+    def _route_get_10(self, p):
+        if not _rt.STORE.ready:
+            return self._send(503, {"ok": False, **self._not_ready_payload()})
+        return self._send(200, _rt.STORE.pending())
+        return _WT_CONT
+
+    # 原 do_GET L719：p == '/api/noloadoutbr'
+    def _route_get_11(self, p):
+        return self._send(200, {"ok": True, **_rt.STORE.noloadoutbr_state()})
+        return _WT_CONT
+
+    # 原 do_GET L721：p == '/api/backend-catalogs'
+    def _route_get_12(self, p):
+        try:
+            return self._send(200, _rt.STORE.backend_catalogs_state())
+        except Exception as e:
+            return self._send(500, {"ok": False, "error": str(e)})
+        return _WT_CONT
+
+    # 原 do_GET L726：p == '/api/aces-fix'
+    def _route_get_13(self, p):
+        return self._send(200, {"ok": True, **_rt.STORE.aces_fix_state()})
+        return _WT_CONT
+
+    # 原 do_GET L728：p == '/api/country-changes'
+    def _route_get_14(self, p):
+        items = []
+        try:
+            items = json.loads(COUNTRY_MANIFEST.read_text(encoding="utf-8"))
+        except Exception:
+            items = []
+        shop = _rt.STORE.char.load("config/shop.blk")
+        countries = [str(k) for k in shop.keys()]
+        return self._send(200, {"items": items, "countries": countries})
+        return _WT_CONT
+
+    # 原 do_GET L738：p == '/api/config'
+    def _route_get_15(self, p):
+        cfg = gameloc.read_config() or {}
+        return self._send(200, {
+            "gamePath": str(W.GAME) if W.GAME else None,
+            "valid": gameloc.valid(W.GAME),
+            "configured": cfg.get("game_path"),
+        })
+        return _WT_CONT
+
+    # 原 do_GET L745：p == '/api/shutdown'
+    def _route_get_16(self, p):
+        if not self._is_same_origin():
+            return self._send(403, {"error": "跨域请求被拒绝（同源校验失败）"})
+        return self._send(405, {"error": "请用 POST /api/shutdown 停止服务（GET 不允许产生副作用）",
+                                "allow": "POST"})
+        return _WT_CONT
+
+    # 原 do_GET L752：p.startswith('/api/img/')
+    def _route_get_17(self, p):
+        uid = p[len("/api/img/"):]
+        img = find_unit_image(uid)
+        if img is None:
+            return self._send(404, {"error": "no image"})
+        return self._send_img(img.read_bytes(), "image/png")
+        return _WT_CONT
+
+    # 原 do_GET L758：p.startswith('/api/icon/')
+    def _route_get_18(self, p):
+        name = unquote(p[len("/api/icon/"):])
+        got = _rt.STORE.icon_bytes(name)
+        if got is None:
+            got = _rt.STORE.icon_placeholder()
+        data, mime = got
+        return self._send_img(data, mime)
+        return _WT_CONT
+
+    # 原 do_GET L767：p.startswith('/api/ammoicon/')
+    def _route_get_19(self, p):
+        if _rt.STORE.busy:
+            return self._send(503, {"error": "正在安装，稍等（打包中不能读归档）"})
+        _iname = unquote(p[len("/api/ammoicon/"):]).strip()
+        _iqs = parse_qs(urlparse(self.path).query)
+        _isub = (_iqs.get("sub") or [""])[0].strip()
+        _idata, _imime = _rt.STORE.ammoicon_bytes(_iname, _isub)
+        if _idata is None:
+            return self._send(404, {"error": str(_imime)})
+        return self._send_img(_idata, _imime)
+        return _WT_CONT
+
+    # 原 do_GET L779：p.startswith('/api/unitimg/')
+    def _route_get_20(self, p):
+        rest = p[len("/api/unitimg/"):].split("/", 1)
+        if len(rest) != 2:
+            return self._send(404, {"error": "bad unitimg"})
+        kind, uid = rest
+        got = _rt.STORE.unit_image_bytes(kind, uid)
+        if got is None:
+            return self._send(404, {"error": "no unit image"})
+        data, mime = got
+        return self._send_img(data, mime)
+        return _WT_CONT
+
+    # 原 do_GET L790：p == '/api/units'
+    def _route_get_21(self, p):
+        if not _rt.STORE.ready:
+            return self._send(503, {"error": "正在打开归档，请稍候", "detail": _rt.STORE.err})
+        return self._send(200, _rt.STORE.units)
+        return _WT_CONT
+
+    # 原 do_GET L794：p == '/api/techtree'
+    def _route_get_22(self, p):
+        if not _rt.STORE.ready:
+            return self._send(503, {"error": "正在打开归档，请稍候", "detail": _rt.STORE.err})
+        qs = parse_qs(urlparse(self.path).query)
+        cq = (qs.get("country") or [None])[0]
+        tq = (qs.get("type") or [None])[0]
+        return self._send(200, _rt.STORE.techtree(cq, tq))
+        return _WT_CONT
+
+    # 原 do_GET L801：p == '/api/attachables'
+    def _route_get_23(self, p):
+        if not _rt.STORE.ready:
+            return self._send(503, {"error": "正在打开归档，请稍候", "detail": _rt.STORE.err})
+        return self._send(200, _rt.STORE.attachables_list(), gzip_ok=True)
+        return _WT_CONT
+
+    # 原 do_GET L805：p == '/api/ammo-chain/repair'
+    def _route_get_24(self, p):
+        if not _rt.STORE.ready:
+            return self._send(503, {"ok": False, "error": "正在打开归档，请稍候"})
+        return self._send(200, _rt.STORE.ammo_chain_repair(
+            str(payload.get("unit") or ""), payload.get("blk"),
+            payload.get("bulletName")))
+        return _WT_CONT
+
+    # 原 do_GET L811：p == '/api/ammo-chain'
+    def _route_get_25(self, p):
+        if not _rt.STORE.ready:
+            return self._send(503, {"error": "正在打开归档，请稍候", "detail": _rt.STORE.err})
+        _qq = parse_qs(urlparse(self.path).query)
+        return self._send(200, _rt.STORE.ammo_chain_diagnose((_qq.get("unit") or [""])[0]))
+        return _WT_CONT
+
+    # 原 do_GET L816：p == '/api/modification-sync'
+    def _route_get_26(self, p):
+        if not _rt.STORE.ready:
+            return self._send(503, {"error": "正在打开归档，请稍候", "detail": _rt.STORE.err})
+        _qs2 = parse_qs(urlparse(self.path).query); u = (_qs2.get("unit") or [""])[0]
+        if not u:
+            return self._send(200, _rt.STORE.catalog_audit())
+        return self._send(200, _rt.STORE.modification_sync_state(u))
+        return _WT_CONT
+
+    # 原 do_GET L823：p == '/api/materials-detail'
+    def _route_get_27(self, p):
+        if not _rt.STORE.ready:
+            return self._send(503, {"error": "正在打开归档，请稍候", "detail": _rt.STORE.err})
+        return self._send(200, _rt.STORE.armor_materials_detail(), gzip_ok=True)
+        return _WT_CONT
+
+    # 原 do_GET L827：p == '/api/materials'
+    def _route_get_28(self, p):
+        if not _rt.STORE.ready:
+            return self._send(503, {"error": "正在打开归档，请稍候", "detail": _rt.STORE.err})
+        return self._send(200, _rt.STORE.armor_materials())
+        return _WT_CONT
+
+    # 原 do_GET L831：p == '/api/weaponnames'
+    def _route_get_29(self, p):
+        if not _rt.STORE.ready:
+            return self._send(503, {"error": "正在打开归档，请稍候", "detail": _rt.STORE.err})
+        return self._send(200, _rt.STORE.weapon_names(), gzip_ok=True)
+        return _WT_CONT
+
+    # 原 do_GET L835：p == '/api/fieldoptions'
+    def _route_get_30(self, p):
+        if not _rt.STORE.ready:
+            return self._send(503, {"error": "正在打开归档，请稍候", "detail": _rt.STORE.err})
+        return self._send(200, _rt.STORE.bullet_field_options())
+        return _WT_CONT
+
+    # 原 do_GET L839：p == '/api/explosives'
+    def _route_get_31(self, p):
+        if not _rt.STORE.ready:
+            return self._send(503, {"error": "正在打开归档，请稍候", "detail": _rt.STORE.err})
+        return self._send(200, _rt.STORE.explosives_page())
+        return _WT_CONT
+
+    # 原 do_GET L843：p == '/api/overheat'
+    def _route_get_32(self, p):
+        if not _rt.STORE.ready:
+            return self._send(503, {"error": "正在打开归档，请稍候", "detail": _rt.STORE.err})
+        return self._send(200, _rt.STORE.overheat_page())
+        return _WT_CONT
+
+    # 原 do_GET L847：p == '/api/ammo-library'
+    def _route_get_33(self, p):
+        if _rt.STORE.busy:
+            return self._send(503, {"error": "正在安装，稍等（打包中不能读归档）"})
+        return self._send(200, _rt.STORE.ammo_library(), gzip_ok=True)
+        return _WT_CONT
+
+    # 原 do_GET L851：p == '/api/ammo-catalog'
+    def _route_get_34(self, p):
+        if _rt.STORE.busy:
+            return self._send(503, {"error": "正在安装，稍等（打包中不能读归档）"})
+        return self._send(200, _rt.STORE.ammo_catalog(), gzip_ok=True)
+        return _WT_CONT
+
+    # 原 do_GET L855：p == '/api/flag/list'
+    def _route_get_35(self, p):
+        if _rt.STORE.busy:
+            return self._send(503, {"error": "正在安装，稍等（打包中不能读归档）"})
+        return self._send(200, _rt.STORE.flag_names(), gzip_ok=True)
+        return _WT_CONT
+
+    # 原 do_GET L861：p.startswith('/api/flag/')
+    def _route_get_36(self, p):
+        if _rt.STORE.busy:
+            return self._send(503, {"error": "正在安装，稍等（打包中不能读归档）"})
+        _code = p[len("/api/flag/"):].strip().lower()
+        _qs = parse_qs(urlparse(self.path).query)
+        _kind = (_qs.get("kind") or ["flag"])[0].strip().lower()
+        if _kind == "bg":
+            _data, _mime, _used = _rt.STORE.country_bg_bytes(_code)
+        else:
+            _data, _mime = _rt.STORE.flag_bytes(_code)
+        if _data is None:
+            return self._send(404, {"error": str(_mime)})
+        return self._send(200, _data, _mime)
+        return _WT_CONT
+
+    # 原 do_GET L878：p == '/api/ammo-detail'
+    def _route_get_37(self, p):
+        if _rt.STORE.busy:
+            return self._send(503, {"error": "正在安装，稍等（打包中不能读归档）"})
+        qs = parse_qs(urlparse(self.path).query)
+        _blk = (qs.get("blk") or [""])[0].strip()
+        if not _blk:
+            return self._send(400, {"error": "缺少 blk 参数"})
+        return self._send(200, _rt.STORE.ammo_detail(_blk), gzip_ok=True)
+        return _WT_CONT
+
+    # 原 do_GET L888：p == '/api/slope-effect'
+    def _route_get_38(self, p):
+        if not _rt.STORE.ready:
+            return self._send(503, {"error": "正在打开归档，请稍候", "detail": _rt.STORE.err})
+        if _rt.STORE.busy:
+            return self._send(503, {"error": "正在安装，稍等（打包中不能读归档）"})
+        return self._send(200, _rt.STORE.slope_effect(), gzip_ok=True)
+        return _WT_CONT
+
+    # 原 do_GET L895：p == '/api/rack-library'
+    def _route_get_39(self, p):
+        if _rt.STORE.busy:
+            return self._send(503, {"error": "正在安装，稍等（打包中不能读归档）"})
+        return self._send(200, _rt.STORE.rack_library(), gzip_ok=True)
+        return _WT_CONT
+
+    # 原 do_GET L899：p.startswith('/api/tank/')
+    def _route_get_40(self, p):
+        if _rt.STORE.busy:
+            return self._send(503, {"error": "正在安装，稍等（打包中不能读归档）"})
+        return self._send(200, _rt.STORE.tank_page(p[len("/api/tank/"):]))
+        return _WT_CONT
+
+    # 原 do_GET L903：p.startswith('/api/export/')
+    def _route_get_41(self, p):
+        if _rt.STORE.busy:
+            return self._send(503, {"error": "正在安装，稍等（打包中不能读归档）"})
+        uid = p[len("/api/export/"):]
+        try:
+            rep = _rt.STORE.export_page(uid)
+        except Exception as e:
+            return self._send(422, {"error": "导出失败：" + str(e)})
+        fname = f"{uid}.xlsx"
+        return self._send(200, rep["xlsx"],
+                          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                          extra_headers={"Content-Disposition": f'attachment; filename="{fname}"'})
+        return _WT_CONT
+
+    # 原 do_GET L915：p.startswith('/api/unit/')
+    def _route_get_42(self, p):
+        if _rt.STORE.busy:
+            return self._send(503, {"error": "正在安装，稍等"})
+        return self._send(200, _rt.STORE.tank_page(p[len("/api/unit/"):]))
+        return _WT_CONT
+
+    # 原 do_GET L919：p.startswith('/api/ammo/')
+    def _route_get_43(self, p):
+        if _rt.STORE.busy:
+            return self._send(503, {"error": "正在安装，稍等"})
+        return self._send(200, _rt.STORE.ammo_page(p[len("/api/ammo/"):]))
+        return _WT_CONT
+
+    # 原 do_GET L923：p.startswith('/api/radar-simple/')
+    def _route_get_44(self, p):
+        if _rt.STORE.busy:
+            return self._send(503, {"error": "正在安装，稍等"})
+        unit = p[len("/api/radar-simple/"):]
+        q = parse_qs(urlparse(self.path).query)
+        params = {}
+        for k in ("searchRange", "scanPeriod", "sector", "displayRange", "targets"):
+            if q.get(k):
+                params[k] = q[k][0]
+        try:
+            return self._send(200, _rt.STORE._kind_radar_simple(
+                {"unit": unit, "params": params, "dryRun": True}))
+        except Exception as e:
+            return self._send(422, {"error": str(e)})
+        return _WT_CONT
+
+    # 原 do_GET L937：p.startswith('/api/air-simple/')
+    def _route_get_45(self, p):
+        if _rt.STORE.busy:
+            return self._send(503, {"error": "正在安装，稍等"})
+        unit = p[len("/api/air-simple/"):]
+        q = parse_qs(urlparse(self.path).query)
+        params = {}
+        for k in ("maneuver", "stability", "speed", "strength"):
+            if q.get(k):
+                params[k] = q[k][0]
+        try:
+            return self._send(200, _rt.STORE._kind_air_simple(
+                {"unit": unit, "params": params, "dryRun": True}))
+        except Exception as e:
+            return self._send(422, {"error": str(e)})
+        return _WT_CONT
+
+    # 原 do_GET L951：p.startswith('/api/air/')
+    def _route_get_46(self, p):
+        if _rt.STORE.busy:
+            return self._send(503, {"error": "正在安装，稍等"})
+        return self._send(200, _rt.STORE.air_page(p[len("/api/air/"):]))
+        return _WT_CONT
+
+    # 原 do_GET L955：p.startswith('/api/electronics/')
+    def _route_get_47(self, p):
+        if _rt.STORE.busy:
+            return self._send(503, {"error": "正在安装，稍等"})
+        return self._send(200, _rt.STORE.electronics_page(p[len("/api/electronics/"):]))
+        return _WT_CONT
+
+    # 原 do_GET L959：p.startswith('/api/devices/')
+    def _route_get_48(self, p):
+        if _rt.STORE.busy:
+            return self._send(503, {"error": "正在安装，稍等"})
+        return self._send(200, _rt.STORE.devices_page(p[len("/api/devices/"):]))
+        return _WT_CONT
+
+    # 原 do_GET L963：p.startswith('/api/avionics/')
+    def _route_get_49(self, p):
+        if _rt.STORE.busy:
+            return self._send(503, {"error": "正在安装，稍等"})
+        return self._send(200, _rt.STORE.avionics_page(p[len("/api/avionics/"):]))
+        return _WT_CONT
+
+    # 原 do_GET L967：p.startswith('/api/aps/')
+    def _route_get_50(self, p):
+        if _rt.STORE.busy:
+            return self._send(503, {"error": "正在安装，稍等"})
+        return self._send(200, _rt.STORE.aps_page(p[len("/api/aps/"):]))
+        return _WT_CONT
+
+    # 原 do_GET L971：p.startswith('/api/airhardpoints/')
+    def _route_get_51(self, p):
+        if _rt.STORE.busy:
+            return self._send(503, {"error": "正在安装，稍等"})
+        return self._send(200, _rt.STORE.air_hardpoint_page(p[len("/api/airhardpoints/"):]))
+        return _WT_CONT
+
+    # 原 do_GET L975：p.startswith('/api/mesh/')
+    def _route_get_52(self, p):
+        if _rt.STORE.busy:
+            return self._send(503, {"error": "正在安装，稍等（打包中不能读归档）"})
+        unit = p[len("/api/mesh/"):]
+        q = parse_qs(urlparse(self.path).query)
+        use_xray = str((q.get("xray") or ["0"])[0]).lower() in ("1", "true", "yes", "on")
+        key = unit + ("|xray" if use_xray else "")
+        gz = MESH.cached_response(key)
+        if gz is None:
+            page = _rt.STORE.tank_page(unit)
+            try:
+                _origin = _rt.STORE._mesh_origin(unit, page.get("kind") if isinstance(page, dict) else "")
+                out = MESH.mesh_for(unit, page, use_xray=use_xray, origin=_origin)
+            except Exception as e:
+                return self._send(422, {"error": "模型解码失败：" + str(e),
+                                        "unit": unit,
+                                        "model": page.get("model"),
+                                        "trace": traceback.format_exc()[-1200:]})
+            try:
+                if str((page or {}).get("kind") or "") in ("air", "helicopter"):
+                    out["structure"] = MESH.air_structure(unit, page)
+                    MESH.append_structure(out, out["structure"])
+                    MESH.air_visual_categories(out)
+            except Exception as e:
+                note(f"飞机骨架结构件失败 {unit}: {e!r}")
+            st = out["stats"]
+            lay = st.get("layers") or {}
+            note("3D 网格 %s%s：%d 顶点 / %d 三角形 / %d 子块 / 命中 %d / 层 %s / 残骸 %d(藏 %d)（%s）"
+                 % (unit, " +X光" if use_xray else "", st["vertices"], st["triangles"],
+                    len(out["submeshes"]), st["matched"],
+                    "/".join("%s%d" % (k, lay.get(k, 0)) for k in ("outer", "hull", "inner", "other")),
+                    st.get("destroyed", 0), st.get("hiddenByDefault", 0),
+                    "缓存" if out["cached"] else "%d ms" % out["elapsedMs"]))
+            body = json.dumps(out, ensure_ascii=False, default=str).encode("utf-8")
+            gz = gzip.compress(body, 6)
+            MESH.cache_response(key, gz)
+        return self._send_gz(gz)
+        return _WT_CONT
+
+    # 原 do_GET L1015：p == '/api/meshinfo'
+    def _route_get_53(self, p):
+        return self._send(200, MESH.cache_info())
+        return _WT_CONT
+
+    # 原 do_GET L1017：p == '/api/backups'
+    def _route_get_54(self, p):
+        rows_all = W.backups(limit=100000)
+        total = sum(int(r.get("size") or 0) for r in rows_all)
+        return self._send(200, {"items": rows_all[:40], "count": len(rows_all),
+                                "totalBytes": total,
+                                "keep": W.BACKUP_KEEP, "maxMb": W.BACKUP_MAX_MB,
+                                "dir": str(W.GAME / "work")})
+        return _WT_CONT
+
+    # 原 do_GET L1025：p == '/api/errors'
+    def _route_get_55(self, p):
+        qs2 = parse_qs(urlparse(self.path).query)
+        lim = (qs2.get("limit") or ["120"])[0]
+        try:
+            lim = int(lim)
+        except Exception:
+            lim = 120
+        return self._send(200, {"ok": True, "file": ERRLOG.name,
+                                "exists": ERRLOG.is_file(),
+                                "lines": read_error_log_tail(lim)})
+        return _WT_CONT
+
+    # 原 do_GET L1036：p == '/api/update/check'
+    def _route_get_56(self, p):
+        if UP is None:
+            return self._send(200, {"ok": False, "current": W.TOOL_VERSION,
+                                    "latest": None, "hasUpdate": False,
+                                    "latestNewer": False, "source": None,
+                                    "verified": False, "note": None,
+                                    "error": "更新模块不可用：%s" % (_UPDATER_IMPORT_ERR or "未加载")})
+        return self._send(200, UP.check_update_cached(W.TOOL_VERSION))
+        return _WT_CONT

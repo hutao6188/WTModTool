@@ -52,6 +52,10 @@ _LEGACY_UNDEFINED = {
                    "存在的 payload（历史 bug，GET 该路径必然 NameError→500；"
                    "修不修由 lead 决定，搬家不得顺手改行为）",
     },
+    # 阶段 D 把这个分支原样搬进 webapi/handlers_get.py，历史 bug 跟着搬（行为不变）
+    "handlers_get.py": {
+        "payload": "同上：/api/ammo-chain/repair 分支的历史缺陷，原样保留（GET 必 500）",
+    },
 }
 
 
