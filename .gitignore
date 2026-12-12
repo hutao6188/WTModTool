@@ -37,3 +37,6 @@ logs/
 新载具安装包/
 # 每车原版基线快照（wtlib.BASELINE_ROOT，工具根下的运行期数据，不入库）
 original-baseline/
+
+# Python 包的 __init__.py 必须入库（_* 规则会误伤），否则 app/ 包在干净克隆里不完整
+!Program/app/**/__init__.py
