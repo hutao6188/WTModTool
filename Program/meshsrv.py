@@ -1059,8 +1059,14 @@ def air_structure(unit, tank_page):
             cn = W.part_cn(nm) or ""
         except Exception:
             cn = ""
+        if cat in ("spar", "control"):
+            kind = "line"
+        elif cat in ("armor", "fuselage", "surface", "fuel"):
+            kind = "plate"
+        else:
+            kind = "box"
         out.append({"name": nm, "cn": cn, "group": parts.get(nm, ""), "category": cat,
-                    "inParts": nm in parts, "to": None,
+                    "kind": kind, "inParts": nm in parts, "to": None,
                     "pos": [round(float(p[0]), 4), round(float(p[1]), 4), round(float(p[2]), 4)]})
     # 每个节点连到"同类最近邻"（≤3.5m），把离散点连成梁，避免 3D 里一堆孤立方块
     import math as _m
@@ -1086,6 +1092,9 @@ _CAT_HEX = {"engine": 0x3FB950, "fuel": 0xD29922, "cockpit": 0x39C5CF, "spar": 0
             "surface": 0xD0E04A, "fuselage": 0x8B949E, "other": 0x6E7681}
 _CAT_HALF = {"spar": 0.10, "control": 0.05, "engine": 0.35, "fuel": 0.30, "cockpit": 0.35,
              "gear": 0.15, "weapon": 0.12, "armor": 0.30, "surface": 0.20, "fuselage": 0.40}
+# 面（薄板）半尺寸：armor 装甲板 / fuselage 机身段 / surface 翼面 / fuel 油箱（米）
+_PLATE = {"armor": (0.45, 0.35), "fuselage": (0.70, 0.55),
+          "surface": (0.55, 0.40), "fuel": (0.35, 0.28)}
 _BOX_FACES = ((0, 1, 2), (1, 3, 2), (4, 6, 5), (5, 6, 7),
               (0, 4, 1), (1, 4, 5), (2, 3, 6), (3, 7, 6),
               (0, 2, 4), (2, 6, 4), (1, 5, 3), (3, 5, 7))
@@ -1103,12 +1112,14 @@ def append_structure(out, structs):
         p = st.get("pos") or (0.0, 0.0, 0.0)
         cat = st.get("category") or "other"
         h = _CAT_HALF.get(cat, 0.15)
+        kind = st.get("kind") or "box"
         pp = st.get("to")
-        if pp:
+        if kind == "line" and pp:
             # 骨骼链 → 画从父节点到自己的一段"梁"（轴对齐包围盒），结构件才能连成机体形状
             lo = [min(float(p[i]), float(pp[i])) for i in range(3)]
             hi = [max(float(p[i]), float(pp[i])) for i in range(3)]
-            pad = max(0.02, h * 0.35)
+            # 线：截面 0.02（翼梁/操纵索），比盒细得多
+            pad = 0.02
             lo = [lo[i] - pad for i in range(3)]
             hi = [hi[i] + pad for i in range(3)]
             base = len(verts) // 3
@@ -1116,6 +1127,15 @@ def append_structure(out, structs):
                 for dy in (lo[1], hi[1]):
                     for dz in (lo[2], hi[2]):
                         verts.extend((dx, dy, dz))
+        elif kind == "plate":
+            # 面：薄板（厚度 0.01），尺寸按类别给默认平面
+            hx, hz = _PLATE.get(cat, (0.30, 0.25))
+            th = 0.005
+            base = len(verts) // 3
+            for dx in (-hx, hx):
+                for dy in (-th, th):
+                    for dz in (-hz, hz):
+                        verts.extend((float(p[0]) + dx, float(p[1]) + dy, float(p[2]) + dz))
         else:
             base = len(verts) // 3
             for dx in (-h, h):
