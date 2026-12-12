@@ -81,12 +81,16 @@ for key in ("ecm", "ircm"):
 
 print("=== 3) 设备块回读：ircm / fire_control / auto_track / radar（ATF09 类 bug）===")
 import devices as DEV
+skipped = []
+tested = []
 for key in ("ircm", "fire_control", "auto_track", "radar"):
     r = apply_one({"kind": "devices", "unit": TANK, "key": key, "on": True})
     if not r.get("ok"):
         print("  （跳过 %s：%s）" % (key, str(r.get("error"))[:60]))
+        skipped.append(key)
         cleanup()
         continue
+    tested.append(key)
     kind, rel = S.unit_rel(TANK)
     t = S.aces.load(rel)
     check("%s 注入后 equipped 回读为 true" % key, bool(DEV.equipped(t, key)), DEV.detail(t, key))
@@ -94,6 +98,9 @@ for key in ("ircm", "fire_control", "auto_track", "radar"):
     t = S.aces.load(rel)
     check("%s 删除后 equipped 回读为 false" % key, not bool(DEV.equipped(t, key)), "")
     cleanup()
+# 防"假绿"：4 个设备 key 全被跳过（数据/接口变了）时不能报通过
+check("设备块回读：至少 1 个 key 真正测到（防全跳过假绿）",
+      len(tested) > 0, "tested=%s skipped=%s" % (tested, skipped))
 
 print()
 print("RESULT:", "ALL PASS" if not fails else "FAILED: " + " / ".join(fails))

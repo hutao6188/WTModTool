@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  WTModTool 重构回归统一入口：7 个现有自测 + i18n 六语 + 全部 .py 语法编译。
+  WTModTool 重构回归统一入口：10 项自测/检查 + i18n 六语 + 全部 .py 语法编译。
 
 .DESCRIPTION
   一条命令跑完 ARCH-CONTRACT §6 的回归门槛，汇总通过/失败/耗时，任一失败退出码非 0。
@@ -8,26 +8,40 @@
   用法：
     .\run_selftests.ps1                                  # 默认打玩家实例 8850（只读接口）
     .\run_selftests.ps1 -Base http://127.0.0.1:8851      # 打重构沙箱 8851
-    .\run_selftests.ps1 -Base http://127.0.0.1:8851 -Quiet   # 只打印失败步骤
+    .\run_selftests.ps1 -Base http://127.0.0.1:8851 -Quiet   # 只打印失败/待接线步骤
     .\run_selftests.ps1 -SkipI18n -SkipJs -FailFast
+    .\run_selftests.ps1 -AllowPending                    # 开发期：selftest_clamp 的 [待接线] 降级为 WARN
+
+  矩阵（12 步）：
+    1) selftest_api   2) selftest_tree   3) selftest_roundtrip  4) selftest_loadout
+    5) selftest_avionics  6) selftest_mesh  7) selftest_js  8) selftest_clamp
+    9) check_arch --interfaces  10) check_web_surface  11) check_i18n --strict  12) py_compile
 
   说明：
   * -Base 可指向任意本机实例；selftest_api / selftest_tree / selftest_mesh 源码里写死
     8850，由 tools/run_selftests_http.py 在进程内把 loopback 请求重定向到 -Base，
     **不改 selftest 源码**；
   * selftest_roundtrip / selftest_loadout / selftest_avionics / selftest_js 是纯本地
-    （import server / 读 web），不需要服务，但在仓库 Program 目录下跑；
+    （import server / 读 web）；selftest_clamp 走 HTTP（和 selftest_api 同风格）；
+  * 子进程"假通过"硬约束：输出里出现 ReferenceError|SyntaxError|Traceback|Error:|ERROR:
+    即使退出码 0 也判 FAIL；
+  * selftest_clamp 退出码 2 = [待接线]（schema clamp 未上线）：默认判 FAIL（零遗留），
+    -AllowPending 时降级为 WARN；
   * py_compile 设 PYTHONPYCACHEPREFIX 到临时目录，避免往仓库写 __pycache__；
   * 项目 python 只用标准库，可用环境变量 WT_PYTHON 覆盖路径。
 
 .NOTES
   退出码：0=全部通过 / 1=有失败 / 2=环境问题（找不到 python 或 Base 未就绪）
+  本机执行策略禁止直接跑 .ps1：用
+    powershell -NoProfile -ExecutionPolicy Bypass -File .\run_selftests.ps1 -Base http://127.0.0.1:8851
+  本机只有 Windows PowerShell 5.1（无 pwsh）：脚本只用 5.1 兼容语法；文件必须保存为 UTF-8 **带 BOM**。
 #>
 param(
     [string]$Base = "http://127.0.0.1:8850",
     [switch]$SkipI18n,
     [switch]$SkipJs,
     [switch]$FailFast,
+    [switch]$AllowPending,
     [switch]$Quiet
 )
 
@@ -74,7 +88,10 @@ function Show-Summary {
     Write-Host ''
     Write-Host ('=== 汇总（Base=' + $Base + '）===') -ForegroundColor Cyan
     foreach ($r in $script:Results) {
-        if ($r.Pass) {
+        if ($r.Pending) {
+            $tag = '待接线'
+            $color = 'Yellow'
+        } elseif ($r.Pass) {
             $tag = '通过'
             $color = 'Green'
         } else {
@@ -85,9 +102,12 @@ function Show-Summary {
         Write-Host $line -ForegroundColor $color
     }
     $bad = @($script:Results | Where-Object { -not $_.Pass }).Count
+    $pending = @($script:Results | Where-Object { $_.Pending }).Count
     $sum = 0.0
     foreach ($r in $script:Results) { $sum += $r.Seconds }
-    Write-Host ('总计 ' + $script:Results.Count + ' 项：通过 ' + ($script:Results.Count - $bad) + ' / 失败 ' + $bad + '，用时 ' + [math]::Round($sum, 1) + 's') `
+    $extra = ''
+    if ($pending -gt 0) { $extra = '（其中 ' + $pending + ' 项待接线）' }
+    Write-Host ('总计 ' + $script:Results.Count + ' 项：通过 ' + ($script:Results.Count - $bad) + ' / 失败 ' + $bad + $extra + '，用时 ' + [math]::Round($sum, 1) + 's') `
         -ForegroundColor $(if ($bad -eq 0) { 'Green' } else { 'Red' })
 }
 
@@ -120,6 +140,18 @@ function Invoke-Native {
     $joined = ($lines -join "`n")
     $errHit = $joined -match $errPattern
     $pass = (($code -eq 0) -and (-not $errHit))
+    # [待接线]：selftest_clamp 用退出码 2 表示"schema clamp 还没上线"。
+    # 默认按零遗留判 FAIL；-AllowPending 时才降级为 WARN（开发期用）。
+    $isPending = ($code -eq 2)
+    $pendingOk = $false
+    if ($isPending -and (-not $errHit)) {
+        if ($AllowPending) {
+            $pass = $true
+            $pendingOk = $true
+        } else {
+            Write-Host '  [待接线] 该步骤还没上线（exit 2）：零遗留终验不允许留，开发期可加 -AllowPending' -ForegroundColor Yellow
+        }
+    }
     if ($errHit -and ($code -eq 0)) {
         Write-Host '  [判红] 退出码 0，但输出里出现错误关键字（子进程可能崩了但没传出来）：' -ForegroundColor Red
         foreach ($ln in $lines) {
@@ -131,7 +163,9 @@ function Invoke-Native {
     } else {
         Write-Host ('  （-Quiet：通过，输出 ' + $lines.Count + ' 行已折叠）') -ForegroundColor DarkGray
     }
-    if (-not $pass) {
+    if ($pendingOk) {
+        Write-Host ('  [待接线] ' + $Name + '  ' + $secs + 's（-AllowPending 降级为 WARN）') -ForegroundColor Yellow
+    } elseif (-not $pass) {
         if ($Quiet) {
             Write-Host '  （失败，输出最后 25 行）' -ForegroundColor Yellow
             foreach ($ln in ($lines | Select-Object -Last 25)) { Write-Host $ln }
@@ -141,7 +175,7 @@ function Invoke-Native {
         Write-Host ('  [通过] ' + $Name + '  ' + $secs + 's') -ForegroundColor Green
     }
     [void]$script:Results.Add([pscustomobject]@{
-            Name = $Name; Pass = $pass; Code = $code; Seconds = $secs
+            Name = $Name; Pass = $pass; Code = $code; Seconds = $secs; Pending = $pendingOk
         })
     if (-not $pass -and $FailFast) {
         Show-Summary
@@ -204,6 +238,11 @@ try {
             '-B', '-X', 'utf8', (Join-Path $here 'selftest_js.py'))
     }
 
+    # ------------------------------------------------------------ 8) clamp 契约（本批有意变更）
+    # 越界写入 → 返回 clamped → 回读=夹紧值；退出码 2 = [待接线]（schema 未上线）。
+    Invoke-Native -Name 'selftest_clamp（HTTP，clamp 契约）' -Exe $py -ArgList @(
+        '-B', '-X', 'utf8', (Join-Path $here 'selftest_clamp.py'), '--base', $Base)
+
     # ------------------------------------------------------------ 8) i18n 六语
     if ($SkipI18n) {
         Write-Host ''
@@ -229,10 +268,15 @@ try {
     $compileArgs = @('-B', '-X', 'utf8', '-m', 'py_compile') + $pyFiles
     Invoke-Native -Name ('py_compile（' + $pyFiles.Count + ' 个 .py）') -Exe $py -ArgList $compileArgs
 
-    # ------------------------------------------------------------ 10) 架构守护（R4）
+    # ------------------------------------------------------------ 11) 架构守护（R4）
     # 分层/同层受控 DAG 的 6 条硬规则 + 文件预算（豁免清单在 tools/check_arch.py 里显式列出）。
     Invoke-Native -Name 'check_arch --tree --enforce（架构/预算）' -Exe $py -ArgList @(
         '-B', '-X', 'utf8', (Join-Path $here 'tools\check_arch.py'), '--tree', '--enforce')
+
+    # ------------------------------------------------------------ 12) 前端面契约（B4）
+    # 脚本加载顺序 / 跨文件引用登记 / inline onclick 全有定义 / 顶层符号唯一 / 文件大小预算。
+    Invoke-Native -Name 'check_web_surface（前端面契约）' -Exe $py -ArgList @(
+        '-B', '-X', 'utf8', (Join-Path $here 'tools\check_web_surface.py'))
 } finally {
     Pop-Location
 }

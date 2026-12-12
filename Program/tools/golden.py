@@ -60,6 +60,7 @@
         / 3=基线缺失或拒绝覆盖
 """
 import argparse
+import fnmatch
 import gzip
 import hashlib
 import json
@@ -138,6 +139,102 @@ _AUTO_STARTED = False
 _HEAD_TREE = None        # --source-head 临时目录（Program/）
 _HEAD_COMMIT = None      # --source-head 解析出的 commit sha
 _HEAD_REF = None         # --source-head 传入的 ref（默认 HEAD；基线建议钉重构前 commit）
+
+# ---------------------------------------------------------------- 预期变更登记（有意行为变更）
+# 核心原则：**不许用重采基线来掩盖行为变化**。基线永远钉 c201e6d；
+# 产品需求明确要改的行为，登记在这里 → compare 命中时打印 [预期变更] 并算通过；
+# 没登记的变化 → 照旧 FAIL。
+#
+# 匹配字段：
+#   case  ：用例名（compare 差异路径的第二段，如 "pending"、"tank_tig"）
+#   path  ：fnmatch 风格路径（可写 "*"；相对 cases.<case> 的 `rest` 也参与匹配）
+#   old   ：可选，要求**基线值**深相等（"<缺失>" 表示基线里没有这个键）
+#   new   ：可选，要求**当前值**深相等（"<缺失>"）
+#   reason / commit：人话原因 + 关联提交，compare 输出里会打印
+ENABLE_INTENDED = True
+INTENDED_CHANGES = [
+    # ---- 本批两类有意变更（backend 落地后按实际 diff 收紧 old/new）----
+    {
+        "case": "probe_repair",
+        "path": "*",
+        "reason": "GET /api/ammo-chain/repair 从历史缺陷（必 500）改为明确 4xx/405，"
+                  "或挪到 POST 并保持 GET 明确拒绝",
+        "commit": "backend: ammo-chain/repair 契约变更（批次 sha 待登记）",
+    },
+    {
+        "case": "probe_clamp",
+        "path": "*",
+        "reason": "schema 接线后：越界值从照写改为夹紧 + 返回 clamped 提示（读回=夹紧值）",
+        "commit": "backend: schema 接线批次（批次 sha 待登记）",
+    },
+    # ---- 模板（复制后改字段用）----
+    # {"case": "pending", "path": "rows[0].new", "old": "旧文本", "new": "新文本",
+    #  "reason": "……", "commit": "abc1234"},
+]
+# namespace 允许"减少"的名字白名单（name -> 原因）；空 = 一个都不许少
+NAMESPACE_REMOVAL_ALLOW = {}
+
+
+def _case_and_rest(path):
+    parts = str(path).split(".", 2)
+    if len(parts) >= 2 and parts[0] == "cases":
+        return parts[1], (parts[2] if len(parts) > 2 else "")
+    return None, str(path)
+
+
+def _deep_eq(a, b):
+    """JSON 深相等（_MISSING 与 "<缺失>" 特殊处理）。"""
+    if a is _MISSING or b is _MISSING:
+        return False
+    try:
+        return (json.loads(json.dumps(a, sort_keys=True, ensure_ascii=False, default=str))
+                == json.loads(json.dumps(b, sort_keys=True, ensure_ascii=False, default=str)))
+    except Exception:
+        return a == b
+
+
+def _raw_is(raw, expected):
+    if expected == "<缺失>":
+        return raw is _MISSING
+    return _deep_eq(raw, expected)
+
+
+def classify_intended(diffs):
+    """把差异分两类：命中 INTENDED_CHANGES 的（预期变更）与未登记的（回归）。"""
+    intended, remaining = [], []
+    for d in diffs:
+        case, rest = _case_and_rest(d[0])
+        hit = None
+        if ENABLE_INTENDED:
+            for e in INTENDED_CHANGES:
+                if e.get("case") != case:
+                    continue
+                pat = e.get("path") or "*"
+                if not (fnmatch.fnmatchcase(d[0], pat) or fnmatch.fnmatchcase(rest, pat)):
+                    continue
+                if "old" in e and not _raw_is(d[3], e["old"]):
+                    continue
+                if "new" in e and not _raw_is(d[4], e["new"]):
+                    continue
+                hit = e
+                break
+        if hit is not None:
+            intended.append((d, hit))
+        else:
+            remaining.append(d)
+    return intended, remaining
+
+
+def print_intended(intended):
+    if not intended:
+        return
+    _say("")
+    _say("[预期变更] %d 条（已登记，算通过）：" % len(intended))
+    for d, e in intended:
+        _say("  ✓ %s" % d[0])
+        _say("      基线 %s → 当前 %s" % (d[1], d[2]))
+        _say("      原因：%s（关联：%s）" % (e.get("reason") or "?", e.get("commit") or "?"))
+
 
 # ---------------------------------------------------------------- 归一化规则
 # 只抹「运行期噪声」，不抹数据：
@@ -948,13 +1045,207 @@ def collect_pathcheck(timeout=300, quiet=False):
     return data
 
 
-def collect_forward(timeout=120, quiet=False):
-    """正向断言（**不进 baseline 等价对比**）：B3 新功能 + 免费声明完整性。
+def _json_find(obj, key):
+    """在 JSON 里递归找第一个名为 key 的键的值（用于探测 clamped 标记）。"""
+    if isinstance(obj, dict):
+        if key in obj:
+            return obj[key]
+        for v in obj.values():
+            r = _json_find(v, key)
+            if r is not None:
+                return r
+    elif isinstance(obj, list):
+        for v in obj:
+            r = _json_find(v, key)
+            if r is not None:
+                return r
+    return None
 
-    返回 (数据, 失败说明列表)。这些项在 HEAD 基线上本来就不成立（那时还没有 web/js），
-    所以只能对"当前实例"断言，不能写进基线做等价对比。
+
+def _probe_schema(timeout, fails, pending, quiet=False):
+    """GET /api/schema 契约：字段数自洽、必填键、id 唯一、ids 序列稳定（由收敛采集覆盖）。"""
+    status, ctype, raw = _http_raw("/api/schema", timeout)
+    if status == 404:
+        pending.append("GET /api/schema 尚未挂路由（app/schema.py 目前只有 to_api() 纯函数）")
+        return {"available": False, "status": status}
+    if status != 200:
+        fails.append("GET /api/schema 状态码 %r ≠ 200" % (status,))
+        return {"available": True, "status": status}
+    try:
+        doc = json.loads(raw.decode("utf-8"))
+    except Exception as e:
+        fails.append("GET /api/schema 返回非 JSON：%r" % (e,))
+        return {"available": True, "status": status}
+    problems = []
+    for k in ("version", "status", "counts", "fields", "blocks"):
+        if k not in doc:
+            problems.append("缺键 %s" % k)
+    fields = doc.get("fields") or []
+    blocks = doc.get("blocks") or []
+    counts = doc.get("counts") or {}
+    if not fields:
+        problems.append("fields 为空")
+    if counts.get("total") != len(fields):
+        problems.append("counts.total=%r != len(fields)=%d" % (counts.get("total"), len(fields)))
+    if (counts.get("blocks") or {}).get("total") != len(blocks):
+        problems.append("counts.blocks.total != len(blocks)=%d" % len(blocks))
+    ids = [f.get("id") for f in fields if isinstance(f, dict)]
+    if len(ids) != len(set(ids)):
+        problems.append("fields.id 有重复")
+    required = {"id", "path", "cn", "type", "clamp", "range", "effects", "container", "op"}
+    bad = [f.get("id") for f in fields if isinstance(f, dict) and not required <= set(f.keys())]
+    if bad:
+        problems.append("字段缺必填键：%s" % bad[:5])
+    if problems:
+        fails.append("GET /api/schema 契约不符：%s" % "；".join(problems))
+    return {
+        "available": True,
+        "status": status,
+        "version": doc.get("version"),
+        "schemaStatus": doc.get("status"),
+        "fieldCount": len(fields),
+        "blockCount": len(blocks),
+        "countsTotal": counts.get("total"),
+        "idsSha256": hashlib.sha256(
+            json.dumps(ids, ensure_ascii=False).encode("utf-8")).hexdigest()[:16],
+        "problems": problems,
+    }
+
+
+def _probe_repair(timeout, fails, pending, quiet=False, unit=None):
+    """GET/POST /api/ammo-chain/repair 的行为契约（本批有意变更之一）。"""
+    unit = unit or TIG
+    gs, gct, graw = _http_raw("/api/ammo-chain/repair?unit=" + urllib.parse.quote(unit), timeout)
+    get = {"status": gs}
+    if gs == 500:
+        pending.append("GET /api/ammo-chain/repair 仍是 500（历史缺陷；待改成明确 4xx/405 或挪 POST）")
+        get["state"] = "pending-500"
+    elif 400 <= gs < 500:
+        get["state"] = "ok"
+        try:
+            body = json.loads(graw.decode("utf-8"))
+            if not isinstance(body, dict) or "error" not in body:
+                fails.append("GET /api/ammo-chain/repair %s 返回体缺 error 字段" % gs)
+        except Exception:
+            fails.append("GET /api/ammo-chain/repair %s 返回非 JSON" % gs)
+    else:
+        get["state"] = "unexpected"
+        fails.append("GET /api/ammo-chain/repair 状态码 %r 不在 4xx/405 范围" % (gs,))
+
+    ps, pct, praw = 0, "", b""
+    try:
+        import urllib.request as _u
+        body = json.dumps({"unit": unit, "blk": None, "bulletName": None}).encode("utf-8")
+        req = _u.Request(_base_url() + "/api/ammo-chain/repair", data=body, method="POST",
+                         headers={"Content-Type": "application/json"})
+        with _u.urlopen(req, timeout=timeout) as r:
+            ps, praw = r.status, r.read()
+    except urllib.error.HTTPError as e:
+        ps, praw = e.code, e.read()
+    except Exception as e:
+        fails.append("POST /api/ammo-chain/repair 请求失败：%r" % (e,))
+    post = {"status": ps}
+    if 200 <= ps < 300:
+        post["state"] = "ok"
+    elif ps in (404, 405):
+        post["state"] = "pending"
+        pending.append("POST /api/ammo-chain/repair 尚未开放（HTTP %s）——GET→POST 迁移未完成" % ps)
+    elif 400 <= ps < 500:
+        post["state"] = "ok"
+    else:
+        post["state"] = "unexpected"
+        fails.append("POST /api/ammo-chain/repair 状态码 %r（期望 2xx 或明确 4xx）" % (ps,))
+    return {"get": get, "post": post}
+
+
+def _probe_clamp(timeout, fails, pending, quiet=False):
+    """clamp 行为探测（本批有意变更之二：越界值 → 夹紧 + clamped 提示）。
+
+    当前先用已有的写接口（air_simple / radar_simple）做"越界写入 → 响应带 clamped"的探测：
+      * 若响应里**完全没有** clamped 字段 → [待接线] pending；
+      * 若有 → 断言 clamped==True，并检查 /api/pending 里能读到夹紧后的值，最后 POST /api/reload 复位。
+    schema 接线完成后（backend 通知），把字段扩到 schema 声明的 3 个 clamp 字段即可复用。
     """
-    fails = []
+    probes = [
+        {"name": "air_simple_maneuver",
+         "change": {"kind": "air_simple", "unit": "me-262a-1a",
+                    "params": {"maneuver": 999, "stability": -999,
+                               "speed": 999, "strength": 0.0001}}},
+        {"name": "radar_simple_range",
+         "change": {"kind": "radar_simple", "unit": GEP,
+                    "params": {"searchRange": 999999, "scanPeriod": -1, "sector": 99999,
+                               "displayRange": -5, "targets": 9999}}},
+        {"name": "ammo_belt_bullets",
+         "change": {"kind": "belt_mag", "unit": GEP,
+                    "blk": "gamedata/weapons/groundmodels_weapons/35mm_oerlikon_kda_user_cannon.blk",
+                    "belt": "35mm_kda_HE", "bulletCount": 999999,
+                    "bulletsCartridge": 999999}},
+    ]
+    results = []
+    wired = False
+    for spec in probes:
+        one = {"name": spec["name"], "status": "pending"}
+        try:
+            _http_raw_post = _http_post_json("/api/save", {"changes": [spec["change"]]}, timeout)
+            body = _http_raw_post
+            clamped = _json_find(body, "clamped")
+            if clamped is None:
+                one["detail"] = "响应无 clamped 字段（schema 未接线，或该接口本来就不夹紧）"
+            else:
+                wired = True
+                one["clamped"] = clamped
+                ok = clamped is True or (isinstance(clamped, list) and all(clamped))
+                pend = _http_json("/api/pending", timeout)
+                pend_text = json.dumps(pend, ensure_ascii=False)
+                has_clamp_note = ("clamp" in pend_text.lower())
+                if ok and has_clamp_note:
+                    one["status"] = "pass"
+                    one["detail"] = "越界写入 → clamped=True，且 /api/pending 可见夹紧结果"
+                elif ok:
+                    one["status"] = "pass"
+                    one["detail"] = "越界写入 → clamped=True（pending 里未见 clamp 字样，仅提示）"
+                else:
+                    one["status"] = "fail"
+                    fails.append("clamp 探测 %s：越界写入但 clamped=%r" % (spec["name"], clamped))
+        except Exception as e:
+            one["status"] = "fail"
+            one["detail"] = repr(e)[:200]
+            fails.append("clamp 探测 %s 异常：%r" % (spec["name"], e))
+        finally:
+            try:
+                _http_post_json("/api/reload", {}, timeout)
+            except Exception:
+                pass
+        results.append(one)
+    if not wired:
+        pending.append("schema clamp 未接线：3 个越界写入探测的响应里都没有 clamped 字段")
+    return {"probes": results, "wired": wired}
+
+
+def _http_post_json(path, body, timeout):
+    """POST JSON（走同源校验：脚本无 Origin 被放行）。返回解析后的 JSON。"""
+    data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(_base_url() + path, data=data, method="POST",
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            raw = r.read()
+            enc = (r.headers.get("Content-Encoding") or "").lower()
+    except urllib.error.HTTPError as e:
+        raw = e.read()
+        enc = ""
+    if enc == "gzip":
+        raw = gzip.decompress(raw)
+    return json.loads(raw.decode("utf-8", "replace"))
+
+
+def collect_forward(timeout=120, quiet=False):
+    """正向断言（**不进 baseline 等价对比**）：B3 新功能 + 免费声明 + 本批新契约。
+
+    返回 (数据, 失败说明列表)；[待接线] 项放在 data["pending"] 里，由 compare 决定
+    默认判红（零遗留）还是 --allow-pending 降级为 WARN。
+    """
+    fails, pending = [], []
     status, ctype, raw = _http_raw("/", timeout)
     home = {
         "status": status,
@@ -1009,14 +1300,22 @@ def collect_forward(timeout=120, quiet=False):
     if not integrity:
         fails.append("/api/status 的 integrity.ok != true（免费声明完整性）")
 
+    schema = _probe_schema(timeout, fails, pending, quiet=quiet)
+    repair = _probe_repair(timeout, fails, pending, quiet=quiet)
+    clamp = _probe_clamp(timeout, fails, pending, quiet=quiet)
+
     data = {"home": home,
             "js_assets": {"count": len(assets), "maxLength": max_len, "items": assets},
-            "integrity_ok": integrity}
+            "integrity_ok": integrity,
+            "schema": schema, "repair": repair, "clamp": clamp,
+            "pending": pending}
     if fails:
         _say("[forward] 正向断言失败 %d 项：%s" % (len(fails), "；".join(fails[:6])), quiet)
     else:
-        _say("[forward] 正向断言通过：首页/外置脚本(%d 个, 最大 %d 字节)/integrity"
+        _say("[forward] 正向断言通过：首页/外置脚本(%d 个, 最大 %d 字节)/integrity/schema/repair/clamp"
              % (len(assets), max_len), quiet)
+    if pending:
+        _say("[forward] 待接线 %d 项：%s" % (len(pending), "；".join(pending[:4])), quiet)
     return data, fails
 
 
@@ -1194,12 +1493,21 @@ def _source_fingerprint():
 
 
 # ---------------------------------------------------------------- 对比
+# 差异记录统一为 5 元组：(path, 期望显示, 实际显示, 期望原始值, 实际原始值)
+#   后两位给 INTENDED_CHANGES 做精确匹配用；"键不存在"用 _MISSING 表示。
+_MISSING = object()
+
+
+def _mkdiff(path, exp, act, exp_raw, act_raw):
+    return (path, _fmt(exp), _fmt(act), exp_raw, act_raw)
+
+
 def diff_values(path, exp, act, out, limit):
-    """递归对比，输出 [(路径, 期望, 实际)]，最多 limit 条。"""
+    """递归对比，输出 5 元组差异列表，最多 limit 条。"""
     if len(out) >= limit:
         return
     if type(exp) is not type(act):
-        out.append((path, _fmt(exp), _fmt(act)))
+        out.append(_mkdiff(path, exp, act, exp, act))
         return
     if isinstance(exp, dict):
         for k in sorted(exp.keys() | act.keys(), key=lambda x: str(x)):
@@ -1207,26 +1515,29 @@ def diff_values(path, exp, act, out, limit):
                 return
             sub = path + "." + str(k)
             if k not in act:
-                out.append((sub, _fmt(exp[k]), "<缺失>"))
+                out.append(_mkdiff(sub, exp[k], "<缺失>", exp[k], _MISSING))
             elif k not in exp:
-                out.append((sub, "<不存在>", _fmt(act[k])))
+                out.append(_mkdiff(sub, "<不存在>", act[k], _MISSING, act[k]))
             else:
                 diff_values(sub, exp[k], act[k], out, limit)
         return
     if isinstance(exp, list):
         if len(exp) != len(act):
-            out.append((path + ".length", str(len(exp)), str(len(act))))
+            out.append(_mkdiff(path + ".length", len(exp), len(act), len(exp), len(act)))
         for i in range(min(len(exp), len(act))):
             if len(out) >= limit:
                 return
             diff_values("%s[%d]" % (path, i), exp[i], act[i], out, limit)
         return
     if exp != act:
-        out.append((path, _fmt(exp), _fmt(act)))
+        out.append(_mkdiff(path, exp, act, exp, act))
 
 
 def compare_namespace(exp, act, diffs, limit, quiet=False):
-    """namespace：只允许新增名字，不允许减少；flags 必须保持原值。"""
+    """namespace：只允许新增名字，不允许减少；flags 必须保持原值。
+
+    允许"减少"的白名单在 NAMESPACE_REMOVAL_ALLOW（空 = 一个都不许少）。
+    """
     exp_names = set(exp.get("names") or [])
     act_names = set(act.get("names") or [])
     missing = sorted(exp_names - act_names)
@@ -1234,13 +1545,18 @@ def compare_namespace(exp, act, diffs, limit, quiet=False):
     for n in missing:
         if len(diffs) >= limit:
             break
-        diffs.append(("cases.namespace.names", "有 " + n, "<丢失>"))
+        if n in NAMESPACE_REMOVAL_ALLOW:
+            _say("[namespace] 允许移除（白名单）：%s（%s）"
+                 % (n, NAMESPACE_REMOVAL_ALLOW[n]), quiet)
+            continue
+        diffs.append(_mkdiff("cases.namespace.names", "有 " + n, "<丢失>", n, _MISSING))
     for k, v in (exp.get("flags") or {}).items():
         if len(diffs) >= limit:
             break
         got = (act.get("flags") or {}).get(k)
         if got != v:
-            diffs.append(("cases.namespace.flags." + str(k), _fmt(v), _fmt(got)))
+            diffs.append(_mkdiff("cases.namespace.flags." + str(k), v, _MISSING if got is None else got,
+                                 v, _MISSING if got is None else got))
     if added:
         _say("[namespace] 新增名字 %d 个（允许）：%s"
              % (len(added), ", ".join(added[:12]) + ("…" if len(added) > 12 else "")), quiet)
@@ -1252,7 +1568,7 @@ def compare_cases(baseline_cases, current, diffs, limit, quiet=False):
             break
         exp = baseline_cases[name]
         if name not in current:
-            diffs.append(("cases." + name, _fmt(exp, 80), "<缺失>"))
+            diffs.append(_mkdiff("cases." + name, exp, "<缺失>", exp, _MISSING))
             continue
         if name == "namespace":
             compare_namespace(exp, current[name], diffs, limit, quiet=quiet)
@@ -1265,10 +1581,74 @@ def print_diffs(diffs, limit):
         return
     _say("")
     _say("差异 %d 条（最多显示 %d）：" % (len(diffs), limit))
-    for i, (path, exp, act) in enumerate(diffs[:limit], 1):
-        _say("  %2d) %s" % (i, path))
-        _say("      期望: %s" % exp)
-        _say("      实际: %s" % act)
+    for i, d in enumerate(diffs[:limit], 1):
+        _say("  %2d) %s" % (i, d[0]))
+        _say("      期望: %s" % d[1])
+        _say("      实际: %s" % d[2])
+
+
+# ---------------------------------------------------------------- 自检（机制本身不出错）
+def cmd_selfcheck(args):
+    """快速自检：归一化路径规则 / 预期变更匹配 / diff 记录形状（不需要起服务）。
+
+    用途：防止"归一化或预期变更机制自己坏了"导致假绿/假红；终验矩阵里也跑这一步。
+    """
+    fails = []
+
+    def chk(name, cond, extra=""):
+        print(("  PASS  " if cond else "  FAIL  ") + name
+              + (("   " + str(extra)) if (extra and not cond) else ""))
+        if not cond:
+            fails.append(name)
+
+    roots = [("<GAME>", "E:/game"), ("<SANDBOX>", "E:/sbx")]
+    st_a = {"game": True, "python": 14, "port": 8852, "ready": True,
+            "work": "E:/sbx", "acesFix": {"patched": True}, "dirty": {}}
+    st_b = {"game": False, "python": 0, "port": 8850, "ready": True,
+            "work": "E:/sbx", "acesFix": {"patched": True}, "dirty": {}}
+    a = normalize(dict(st_a), roots, "cases.status")
+    b = normalize(dict(st_b), roots, "cases.status")
+    chk("status 宿主机实时字段（game/python/port）两种状态归一化后一致", a == b, (a, b))
+    chk("status.game → <VOLATILE>", a.get("game") == SENTINEL, a)
+    chk("status 业务字段保留（ready/acesFix/dirty）",
+        a.get("ready") is True and a.get("acesFix") == {"patched": True} and a.get("dirty") == {})
+    pc = normalize({"game": "E:/game", "game_dir_ok": True}, roots, "cases.pathcheck")
+    chk("pathcheck.game（业务路径字段）不被误抹", pc.get("game") == "<GAME>", pc)
+    chk("路径令牌生效", pc.get("game") == "<GAME>")
+    chk("NORM_VERSION 与规则表一致（v4）", NORM_VERSION == 4)
+
+    global INTENDED_CHANGES, ENABLE_INTENDED
+    old_int, old_en = INTENDED_CHANGES, ENABLE_INTENDED
+    try:
+        INTENDED_CHANGES = [{"case": "demo", "path": "x*", "old": 1, "new": 2,
+                             "reason": "自检", "commit": "selftest"}]
+        ENABLE_INTENDED = True
+        diffs = [
+            _mkdiff("cases.demo.x.y", 1, 2, 1, 2),      # 命中
+            _mkdiff("cases.demo.z", 1, 2, 1, 2),        # case 对但 path 不匹配
+            _mkdiff("cases.other.x", 1, 2, 1, 2),       # case 不对
+            _mkdiff("cases.demo.x.w", 9, 2, 9, 2),      # path 命中但 old 不符
+        ]
+        intended, remaining = classify_intended(diffs)
+        chk("预期变更：命中（case+path+old+new）",
+            len(intended) == 1 and intended[0][0][0] == "cases.demo.x.y", intended)
+        chk("预期变更：未登记差异保留（3 条）", len(remaining) == 3, [d[0] for d in remaining])
+        ENABLE_INTENDED = False
+        i2, r2 = classify_intended(diffs)
+        chk("--no-intended 时全部按回归处理", len(i2) == 0 and len(r2) == 4)
+    finally:
+        INTENDED_CHANGES, ENABLE_INTENDED = old_int, old_en
+
+    out = []
+    diff_values("cases.t", {"a": 1, "b": [1, 2]}, {"a": 2, "b": [1, 3]}, out, 10)
+    chk("diff_values 产出 5 元组（含期望/实际原始值）",
+        len(out) == 2 and all(len(d) == 5 for d in out), out)
+    chk("差异带原始值（可给预期变更匹配）", out and out[0][3] == 1 and out[0][4] == 2, out)
+
+    print("")
+    print("%s selfcheck：%s" % ("✅" if not fails else "❌",
+                               "全部通过" if not fails else "失败 %d 项：%s" % (len(fails), fails)))
+    return 0 if not fails else 1
 
 
 # ---------------------------------------------------------------- 基线读写
@@ -1467,8 +1847,10 @@ def cmd_compare(args):
     base_cases = {k: v for k, v in base_doc["cases"].items() if not filt or k in filt}
     diffs = []
     compare_cases(base_cases, cases, diffs, args.max_diff, quiet=args.quiet)
+    intended, diffs = classify_intended(diffs)
     _write_meta({"mode": "compare", "caseCount": len(base_cases), "timings": timings,
-                 "diffCount": len(diffs), "forwardFails": forward_fails})
+                 "diffCount": len(diffs), "intendedCount": len(intended),
+                 "forwardFails": forward_fails})
     if args.dump:
         _write_json(Path(args.dump), {"schema": SCHEMA, "base": _base_url(), "cases": cases})
 
@@ -1479,18 +1861,29 @@ def cmd_compare(args):
             (base_doc.get("source") or {}).get("headCommit") or base_doc.get("sourceMode")))
     _say("当前：%s（%d 个用例）" % (_base_url(), len(cases)))
     _say("对比用例：%d 个%s" % (len(base_cases), ("（子集：%s）" % args.case) if filt else ""))
+    # [待接线]：schema / repair / clamp 未上线时，默认按"零遗留"判红；开发期可 --allow-pending
+    pending = list((cases.get("forward") or {}).get("pending") or [])
+    if pending:
+        if getattr(args, "allow_pending", False):
+            _say("待接线（已按 --allow-pending 降级为 WARN）：%d 项" % len(pending))
+            for p in pending:
+                _say("   … %s" % p)
+        else:
+            forward_fails = list(forward_fails) + ["[待接线] " + p for p in pending]
     if not forward_fails:
-        _say("正向断言（B3 外置脚本 / 首页水印 / integrity，不进基线等价对比）：全部通过 ✅")
+        _say("正向断言（B3 外置脚本 / 首页水印 / integrity / schema / repair / clamp）：全部通过 ✅")
     else:
         _say("正向断言（不进基线等价对比）：%d 项失败 ❌" % len(forward_fails))
         for f in forward_fails:
             _say("   ✗ %s" % f)
+    print_intended(intended)
     if not diffs:
-        _say("结果：零 diff ✅（行为与基线一致）")
+        extra = ("；预期变更 %d 条已登记" % len(intended)) if intended else ""
+        _say("结果：零 diff ✅（行为与基线一致%s）" % extra)
         return 0 if not forward_fails else 1
     print_diffs(diffs, args.max_diff)
     _say("")
-    _say("结果：%d 条差异 ❌" % len(diffs))
+    _say("结果：%d 条未登记差异 ❌（另有预期变更 %d 条）" % (len(diffs), len(intended)))
     if args.update:
         _say("（--update 仅开发调试：已把本次采集写到 golden/last.json；"
              "baseline.json 不覆盖，需 lead 批准）")
@@ -1513,6 +1906,14 @@ def cmd_repeat(args):
     _write_meta({"mode": "repeat", "caseCount": len(cases), "timings": timings,
                  "forwardFails": forward_fails})
     _say("[repeat] 通过：%d 个用例连续两遍零 diff" % len(cases))
+    pending = list((cases.get("forward") or {}).get("pending") or [])
+    if pending:
+        if getattr(args, "allow_pending", False):
+            _say("[repeat] 待接线 %d 项（--allow-pending 降级为 WARN）：" % len(pending))
+            for p in pending:
+                _say("   … %s" % p)
+        else:
+            forward_fails = list(forward_fails) + ["[待接线] " + p for p in pending]
     if forward_fails:
         _say("[repeat] 但正向断言有 %d 项失败：" % len(forward_fails))
         for f in forward_fails:
@@ -1590,13 +1991,21 @@ def main(argv=None):
     p.add_argument("--max-diff", type=int, default=50)
     p.add_argument("--dump", default="", help="把本次采集另存到指定文件（排查用）")
     p.add_argument("--update", action="store_true", help="开发调试：另存 last.json（不覆盖基线）")
+    p.add_argument("--no-intended", action="store_true",
+                   help="忽略 INTENDED_CHANGES（把预期变更也按回归判失败，用于审计）")
+    p.add_argument("--allow-pending", action="store_true",
+                   help="把正向断言里的 [待接线]（schema/repair/clamp 未上线）降级为 WARN")
     p.add_argument("--clean", action="store_true", help="对比后删除专用沙箱目录")
     p.add_argument("--quiet", action="store_true")
 
     p = sub.add_parser("repeat", help="确定性自检：连续采集两遍零 diff")
     p.add_argument("--case", default="")
     p.add_argument("--max-diff", type=int, default=50)
+    p.add_argument("--allow-pending", action="store_true")
     p.add_argument("--clean", action="store_true")
+    p.add_argument("--quiet", action="store_true")
+
+    p = sub.add_parser("selfcheck", help="机制自检：归一化/预期变更/diff 记录（不需起服务）")
     p.add_argument("--quiet", action="store_true")
 
     p = sub.add_parser("namespace", help="只跑 namespace 用例")
@@ -1606,6 +2015,9 @@ def main(argv=None):
 
     args = ap.parse_args(argv)
     cmd = args.cmd or "list"
+    global ENABLE_INTENDED
+    if getattr(args, "no_intended", False):
+        ENABLE_INTENDED = False
     try:
         sys.stdout.reconfigure(errors="replace")
     except Exception:
@@ -1620,6 +2032,8 @@ def main(argv=None):
         return cmd_repeat(args)
     if cmd == "namespace":
         return cmd_namespace(args)
+    if cmd == "selfcheck":
+        return cmd_selfcheck(args)
     if cmd == "list":
         return cmd_list(args)
     ap.print_help()

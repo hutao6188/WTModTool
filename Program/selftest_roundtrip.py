@@ -34,6 +34,7 @@ def t_roundtrip(name, tree):
 print("=== 1) 真实 blk 往返无损 ===")
 pkg = W.Package("aces", W.ACES)
 pkg.open()
+loaded = 0
 for rel in ("gamedata/units/tankmodels/germ_pzkpfw_35t.blk",
             "gamedata/units/tankmodels/ussr_t_80u.blk",
             "gamedata/weapons/rocketguns/us_hydra_70_m247.blk"):
@@ -42,7 +43,10 @@ for rel in ("gamedata/units/tankmodels/germ_pzkpfw_35t.blk",
         print("  跳过（不存在）：", rel)
         continue
     tree = pkg.load(r)
+    loaded += 1
     t_roundtrip("往返无损：" + rel.rsplit("/", 1)[-1], tree)
+# 防"假绿"：3 个真实样本全跳过（归档/路径变了）时不能报通过
+check("至少载入 1 个真实 blk 样本（防全跳过假绿）", loaded > 0, "loaded=%d" % loaded)
 
 print()
 print("=== 2) 检查器能检出「打包后丢了内容」===")
