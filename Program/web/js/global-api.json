@@ -1,0 +1,4544 @@
+{
+ "version": "3.9.1",
+ "note": "F1 全局 API 面清单：谁定义 / 谁调用 / 何时可删。改 web/js 后跑 python tools/check_web_surface.py --generate 再跑校验。",
+ "loadOrder": [
+  "/js/legacy/01-boot-version-errbar.js",
+  "/js/legacy/02-i18n-switcher.js",
+  "/js/legacy/03-app-main.js",
+  "/js/shared-classic/armor-utils.js",
+  "/js/shared-classic/ammo-utils.js",
+  "/js/pages/ammo.js",
+  "/js/pages/armor.js",
+  "/js/pages/air.js",
+  "/js/pages/mesh.js",
+  "/js/pages/ship.js",
+  "/js/pages/power.js",
+  "/js/pages/smoke.js",
+  "/js/pages/electronics.js",
+  "/js/pages/weight.js",
+  "/js/pages/overview.js",
+  "/js/legacy/04-glossary-watermark.js",
+  "/js/legacy/05-syncbar-longapi.js"
+ ],
+ "layers": {
+  "legacy": [
+   "/js/legacy/01-boot-version-errbar.js",
+   "/js/legacy/02-i18n-switcher.js",
+   "/js/legacy/03-app-main.js",
+   "/js/legacy/04-glossary-watermark.js",
+   "/js/legacy/05-syncbar-longapi.js"
+  ],
+  "shared-classic": [
+   "/js/shared-classic/armor-utils.js",
+   "/js/shared-classic/ammo-utils.js"
+  ],
+  "pages": [
+   "/js/pages/ammo.js",
+   "/js/pages/armor.js",
+   "/js/pages/air.js",
+   "/js/pages/mesh.js",
+   "/js/pages/ship.js",
+   "/js/pages/power.js",
+   "/js/pages/smoke.js",
+   "/js/pages/electronics.js",
+   "/js/pages/weight.js",
+   "/js/pages/overview.js"
+  ]
+ },
+ "budgets": {
+  "pageMaxLines": 800,
+  "legacyMaxLines": 7018,
+  "sharedClassicMaxLines": 300,
+  "grandfathered": {
+   "/js/pages/ammo.js": 2037,
+   "/js/pages/air.js": 2318
+  }
+ },
+ "files": {
+  "/js/legacy/01-boot-version-errbar.js": {
+   "kind": "legacy",
+   "lines": 21,
+   "exposes": []
+  },
+  "/js/legacy/02-i18n-switcher.js": {
+   "kind": "legacy",
+   "lines": 8,
+   "exposes": []
+  },
+  "/js/legacy/03-app-main.js": {
+   "kind": "legacy",
+   "lines": 7018,
+   "exposes": [
+    "$",
+    "AE_RULES",
+    "AE_TIP",
+    "AIR_AERO_MODE",
+    "AIR_ARMOR_NOTE",
+    "AIR_LABEL",
+    "AIR_SIMPLE_PRESETS",
+    "ALERT_ARMOR",
+    "AMMO_CAT",
+    "AMMO_PAGE",
+    "AMMO_PICK_CATS",
+    "AMMO_SHOW_SHARED",
+    "AMMO_SUFFIX_CN",
+    "API_DEBUG_ON",
+    "API_TIMEOUT_MS",
+    "ARMOR_MATERIALS",
+    "ARMOR_TIPS",
+    "BATCH_ERA",
+    "BOMB_FILTER",
+    "BOMB_FLAG_CN",
+    "BR_BYM_LABEL",
+    "BUCKET_CN",
+    "BULLET_TYPES",
+    "CHANGELOG_PAGES",
+    "CHANGE_ID_KEYS",
+    "CL_DETAIL_RETURN",
+    "CL_PAGE",
+    "CMP",
+    "CMP_BIG_KEY",
+    "CMP_BRANCH_CN",
+    "CMP_CHARTS",
+    "CMP_COLORS",
+    "CMP_COUNTRIES",
+    "CMP_COUNTRY_FULL",
+    "CMP_DIFF_ON",
+    "CMP_DIST_CAP",
+    "CMP_KIND_CN",
+    "CMP_KLINE",
+    "CMP_LIB",
+    "CMP_LIB_ERR",
+    "CMP_LIB_REASON",
+    "CMP_LIB_STALE",
+    "CMP_LINEDIFFS",
+    "CMP_MAX",
+    "CMP_PICK_N",
+    "CMP_POOL",
+    "CMP_SLOPE",
+    "CMP_TREE_PICK",
+    "CMP_YAW0",
+    "CM_CAL_FACTOR",
+    "CM_TIPS",
+    "COUNTRY_ABBR",
+    "COUNTRY_CN",
+    "CROSS_UNITS",
+    "DART_C",
+    "DART_LIMITS_DEF",
+    "DART_MATERIALS",
+    "EXPLOSIVES",
+    "FILTER",
+    "FLAG_LIST",
+    "FLAG_MAIN_CODES",
+    "GUIDANCE_CONVERT_TYPES",
+    "GUIDANCE_TYPE_CN",
+    "HAS_PART3D",
+    "HAS_TURRET_GROUP",
+    "HP_FACTOR",
+    "HP_INFO",
+    "HP_META",
+    "HP_VIEWS",
+    "INTEGRITY_BROKEN",
+    "KIND2TYPE",
+    "KIND_CN",
+    "KIND_NOTE",
+    "KIND_ORDER",
+    "KIND_SHORT",
+    "KIND_TABS",
+    "LAYER_CN",
+    "LAYER_LEGEND",
+    "LAYOUTS",
+    "LAYOUTS_LOADING",
+    "LINK_PANEL_REFRESH",
+    "MODS_PENDING",
+    "MOD_ONLY",
+    "NLB_ON",
+    "NOISE_PREFIXES",
+    "OPT",
+    "PAY_TIP",
+    "PENDING",
+    "PENDING_OP_CN",
+    "RACK_LIB",
+    "RADAR_MODE",
+    "RADAR_SIMPLE_PRESETS",
+    "ROCKET_FLDS",
+    "ROMAN",
+    "SEEKER_FLDS",
+    "SHOW_PLACEHOLDER",
+    "TAB_GROUPS",
+    "TAB_GROUP_OF",
+    "TREE_COL",
+    "TREE_FLAG",
+    "TREE_FLAG_KEY",
+    "UNITS",
+    "UNIT_CACHE",
+    "V3",
+    "V3KEY",
+    "V3OPT",
+    "V3SEL",
+    "V3SHOWN",
+    "VIEW",
+    "WANTPART",
+    "WARM_LABELS",
+    "WN",
+    "W_KEY_PREFIXES",
+    "_UMAP",
+    "_ammoMore",
+    "_ammoScroll",
+    "_apiRaw",
+    "_dirtySyncTimer",
+    "_flushInFlight",
+    "_loadState",
+    "_openSeq",
+    "_pollBusy",
+    "_saveState",
+    "addCmpSel",
+    "afterSave",
+    "ammoEffect",
+    "api",
+    "appliedChanges",
+    "applyTheme",
+    "applyTreeFlagBg",
+    "applyViewUI",
+    "beltNameCn",
+    "bindAmmoCompare",
+    "bindAmmoCompareSteps",
+    "bindCmp3dHover",
+    "bindCmpChartHover",
+    "bindCmpKlineDiffHover",
+    "bindCmpKlineHover",
+    "bindCmpLineDiffHover",
+    "bindCrossStrip",
+    "bindLoadoutLimit",
+    "bindRadarFieldsPanel",
+    "bindTreeClicks",
+    "bindVehicleControls",
+    "buildFilters",
+    "bulkEditDialog",
+    "bumpDirtyNow",
+    "changeFieldCount",
+    "clDetailClose",
+    "clDetailOpen",
+    "clDetailOpen_",
+    "clGoPage",
+    "clI18nArr",
+    "clI18nText",
+    "clLang",
+    "clPageBody",
+    "clPageDetail",
+    "clearSaveError",
+    "closeCmpBig",
+    "closeDlg",
+    "cmCalShow",
+    "cmCalStore",
+    "cmp3dAttrs",
+    "cmp3dGeom",
+    "cmpAngChart",
+    "cmpAngleBar",
+    "cmpBackToVehicleTree",
+    "cmpBest",
+    "cmpBigRotate",
+    "cmpCandList",
+    "cmpChartCard",
+    "cmpCoefAt",
+    "cmpCountryCardHtml",
+    "cmpCountryCounts",
+    "cmpCountryOfBelt",
+    "cmpCountrySectionHtml",
+    "cmpCountryUnits",
+    "cmpDistBar",
+    "cmpDistChart",
+    "cmpDistMax",
+    "cmpFirstNum",
+    "cmpFocusTreeUnit",
+    "cmpGroupHasUnit",
+    "cmpHeatColor",
+    "cmpHeatText",
+    "cmpHeatmap",
+    "cmpHitpoints",
+    "cmpIcon",
+    "cmpKlineBody",
+    "cmpKlineDiffHtml",
+    "cmpKlineSection",
+    "cmpLegendHtml",
+    "cmpLineDiffHtml",
+    "cmpLineSvg",
+    "cmpLoadUnitAmmoFilter",
+    "cmpMaxDistOf",
+    "cmpN",
+    "cmpNiceMax",
+    "cmpNormSection",
+    "cmpNormalize",
+    "cmpNum",
+    "cmpNumRow",
+    "cmpOpenAmmoLibrary",
+    "cmpPen",
+    "cmpPenAt",
+    "cmpPickVehicles",
+    "cmpPrepareTreePick",
+    "cmpRAF",
+    "cmpRowHtml",
+    "cmpSelectCountry",
+    "cmpSeriesColor",
+    "cmpSlopeGroups",
+    "cmpSlopeM",
+    "cmpSlopeModel",
+    "cmpSlopePreset",
+    "cmpSurfCtx",
+    "cmpSurfSection",
+    "cmpSurface3d",
+    "cmpSurface3dOverlay",
+    "cmpSurfaceBars",
+    "cmpTakeTreeUnit",
+    "cmpTextRow",
+    "cmpTraj",
+    "cmpTrajChart",
+    "cmpTreeBar",
+    "cmpVehicleList",
+    "cnLabel",
+    "collectChanges",
+    "crossCountryName",
+    "crossKindName",
+    "crossKindOf",
+    "crossMetaLine",
+    "crossNationDialog",
+    "crossRemoveUnit",
+    "crossUnitImg",
+    "crossUnitMatches",
+    "crossUnitsStripHtml",
+    "curKind",
+    "currentKind",
+    "delCmpSel",
+    "dirtyCount",
+    "dirtyDebounce",
+    "dirtySeeded",
+    "duplicateDialog",
+    "effParts",
+    "effPreviewHtml",
+    "enhanceNumInputs",
+    "ensureCmpPool",
+    "ensureCmpSlope",
+    "enterCmpAmmoStep",
+    "esc",
+    "explosiveStrength",
+    "flagCodeOfCountry",
+    "flagGridHtml",
+    "flushPendingEdits",
+    "foldHints",
+    "groupTabs",
+    "hpShow",
+    "hpStore",
+    "installDisabledReason",
+    "isPlaceholderUnit",
+    "isTtCollapsed",
+    "layoutCountry",
+    "layoutFor",
+    "loadCrossUnits",
+    "loadExplosives",
+    "loadFieldOptions",
+    "loadFlagList",
+    "loadLayouts",
+    "loadMaterials",
+    "loadUnits",
+    "loadWeaponNames",
+    "loadoutLimitHtml",
+    "matSelect",
+    "mode",
+    "nlbState",
+    "num",
+    "numDecimals",
+    "openAmmoCompare",
+    "openCmpBig",
+    "openCrossManage",
+    "openGroupPopup",
+    "openPendingPanel",
+    "openSettingsDialog",
+    "openUnit",
+    "optSelect",
+    "pendingGroups",
+    "pendingRowHtml",
+    "phVisible",
+    "pickCmpVehicle",
+    "placeholderCount",
+    "poll",
+    "pollBody",
+    "pollTimer",
+    "post",
+    "prettyStem",
+    "rankLabel",
+    "recalcSeg",
+    "refetchData",
+    "refreshAfterPendingChange",
+    "refreshModsPending",
+    "refreshOrigAfterSave",
+    "refreshRadarFieldsPanel",
+    "renderAmmoCompare",
+    "renderChangelog",
+    "renderCmpAmmoPicker",
+    "renderCmpBody",
+    "renderCmpCands",
+    "renderCmpCountries",
+    "renderCmpPickPage",
+    "renderCmpSel",
+    "renderCmpVList",
+    "renderCmpVehicles",
+    "renderPendingPanel",
+    "renderTab",
+    "renderTabGroups",
+    "renderTabs",
+    "renderUnitList",
+    "renderUnits",
+    "restoreVehicle",
+    "revertPendingAll",
+    "revertPendingOne",
+    "saveTreeFlag",
+    "scheduleCmpBody",
+    "scheduleDirtySync",
+    "setHtml",
+    "setMode",
+    "setText",
+    "setTtCollapsed",
+    "setUnitView",
+    "setView",
+    "shotFreqShort",
+    "showChangelog",
+    "showDetail",
+    "showNotReadyBanner",
+    "showSaveError",
+    "showTree",
+    "so",
+    "syncCmpDistUI",
+    "syncDirtyFromServer",
+    "syncRail",
+    "tabGroup",
+    "tabGroupOf",
+    "tabsOfKind",
+    "techTreeCountryPicker",
+    "techTreeHtml",
+    "tipKey",
+    "toast",
+    "toastUnitChange",
+    "trText",
+    "treeFlagCode",
+    "ttColKey",
+    "unitById",
+    "unitIndex",
+    "unitListHtml",
+    "unitTag",
+    "updateCmpAngle",
+    "updateCrumbs",
+    "updateDirtyBadge",
+    "viewErrorLog",
+    "warnMountWeight",
+    "wname"
+   ]
+  },
+  "/js/legacy/04-glossary-watermark.js": {
+   "kind": "legacy",
+   "lines": 140,
+   "exposes": [
+    "GLOSSARY_TIPS",
+    "applyGlossaryTips"
+   ]
+  },
+  "/js/legacy/05-syncbar-longapi.js": {
+   "kind": "legacy",
+   "lines": 84,
+   "exposes": []
+  },
+  "/js/main.js": {
+   "kind": "shim",
+   "lines": 49,
+   "exposes": [
+    "VERSION",
+    "boot",
+    "shared"
+   ]
+  },
+  "/js/pages/air.js": {
+   "kind": "page",
+   "lines": 2318,
+   "exposes": [
+    "_aeRead",
+    "_hpChip",
+    "_hpDelBtn",
+    "airAeroDialectHtml",
+    "airAeroHtml",
+    "airAeroRow",
+    "airAutoTune",
+    "airAutoTw",
+    "airCn",
+    "airEngineAdvCollect",
+    "airEngineAdvHints",
+    "airEngineAdvHtml",
+    "airEngineHtml",
+    "airFuelHtml",
+    "airGroupsHtml",
+    "airHeadHtml",
+    "airPerfHtml",
+    "airSimpleHtml",
+    "airSkinPartsHtml",
+    "applyAirEngineAdv",
+    "bindAirEngineAdv",
+    "bindAirPerf",
+    "bindAirSimple",
+    "bindHardpoints",
+    "cmKindOf",
+    "countermeasureHtml",
+    "countermeasuresHtml",
+    "eraArmorDecorDialog",
+    "hardpointRow",
+    "hardpointsHtml",
+    "hpApplyView",
+    "hpBindView",
+    "hpBuildInfo",
+    "hpItemCardHtml",
+    "hpItemIcon",
+    "hpItemName",
+    "hpMatrixExpHtml",
+    "hpMatrixHtml",
+    "hpSmooth",
+    "hpTierMeta",
+    "loadAirThen",
+    "matEqText",
+    "modAmmoDialog",
+    "nestRackDialog",
+    "newHardpointAmmoDialog",
+    "newRackDialog",
+    "payRow",
+    "payloadHtml",
+    "presetAddAmmoDialog",
+    "rackDragEditorHtml",
+    "rackEditDialog",
+    "rackSetAmmoDialog",
+    "reloadAirPayload",
+    "renderAirAero",
+    "renderAirArmor",
+    "renderAirPayload",
+    "renderAirPower",
+    "renderHardpointMap",
+    "replaceAmmoDialog",
+    "skinMatHtml"
+   ]
+  },
+  "/js/pages/ammo.js": {
+   "kind": "page",
+   "lines": 2037,
+   "exposes": [
+    "_ammoMoreClick",
+    "addAmmoDialog",
+    "addVariantDialog",
+    "ammoBeltShared",
+    "ammoBeltStats",
+    "ammoBeltUsable",
+    "ammoGridHtml",
+    "ammoGunHasModTree",
+    "ammoItemBody",
+    "ammoItemHtml",
+    "ammoUnlockToggle",
+    "ammoVariantHtml",
+    "ammoWeaponCards",
+    "beltHtml",
+    "bindAmmoCatalog",
+    "bindDarts",
+    "bombFlagTags",
+    "bulletEditorHtml",
+    "collectDarts",
+    "customWeaponDialog",
+    "cwDel",
+    "dartBlockHtml",
+    "dartLimits",
+    "dartMaterialCn",
+    "explosivesDialog",
+    "findAmmoItem",
+    "flushAmmoEdits",
+    "guidanceNeedTags",
+    "loPenetration",
+    "mountVariantDialog",
+    "newBeltDialog",
+    "newBulletDialog",
+    "normalizeAmmoCatalog",
+    "openAmmoDistributeDialog",
+    "openAmmoEditor",
+    "propulsionHtml",
+    "reloadAmmoCatalog",
+    "renderAmmo",
+    "renderAmmoCatalog",
+    "seekerDetailHtml",
+    "seekerFieldsHtml",
+    "stowageCardHtml",
+    "torpedoReadonlyHtml"
+   ]
+  },
+  "/js/pages/armor.js": {
+   "kind": "page",
+   "lines": 382,
+   "exposes": [
+    "armorGroupRow",
+    "armorPartRow",
+    "batchDialog",
+    "cnPart",
+    "isNoisePart",
+    "partWeight",
+    "pushKinds",
+    "renderArmor",
+    "treeHtml"
+   ]
+  },
+  "/js/pages/electronics.js": {
+   "kind": "page",
+   "lines": 736,
+   "exposes": [
+    "apsHtml",
+    "avionicsHtml",
+    "bindRadarSimple",
+    "devicesHtml",
+    "electronicsHtml",
+    "radarFieldsPanelHtml",
+    "radarSimpleHtml",
+    "refreshElectronicsRow",
+    "renderElectronics",
+    "restoreSensors"
+   ]
+  },
+  "/js/pages/mesh.js": {
+   "kind": "page",
+   "lines": 636,
+   "exposes": [
+    "bindV3PanelInputs",
+    "bindV3Shell",
+    "layerTag",
+    "qColor",
+    "renderMesh",
+    "syncV3Chips",
+    "v3Legend",
+    "v3List",
+    "v3Panel",
+    "v3PushFilters",
+    "v3Select",
+    "v3Shell",
+    "wait3D"
+   ]
+  },
+  "/js/pages/overview.js": {
+   "kind": "page",
+   "lines": 80,
+   "exposes": [
+    "renderOverview"
+   ]
+  },
+  "/js/pages/power.js": {
+   "kind": "page",
+   "lines": 135,
+   "exposes": [
+    "overheatDialog",
+    "powerFieldsHtml",
+    "renderPower",
+    "zoOpt"
+   ]
+  },
+  "/js/pages/ship.js": {
+   "kind": "page",
+   "lines": 242,
+   "exposes": [
+    "bindShipInputs",
+    "oldShipArmorHtml",
+    "oldShipWeaponsHtml",
+    "renderShipArmor",
+    "renderShipWeapons",
+    "shipCn",
+    "shipGroupRow",
+    "shipGuard",
+    "shipPartRow",
+    "shipShellRowHtml",
+    "shipWeaponsHtml"
+   ]
+  },
+  "/js/pages/smoke.js": {
+   "kind": "page",
+   "lines": 71,
+   "exposes": [
+    "renderSmoke"
+   ]
+  },
+  "/js/pages/weight.js": {
+   "kind": "page",
+   "lines": 73,
+   "exposes": [
+    "brBaseTitle",
+    "brHtml",
+    "renderBR"
+   ]
+  },
+  "/js/shared/api.js": {
+   "kind": "shim",
+   "lines": 42,
+   "exposes": [
+    "legacyApi"
+   ]
+  },
+  "/js/shared/dirty.js": {
+   "kind": "shim",
+   "lines": 35,
+   "exposes": []
+  },
+  "/js/shared/dom.js": {
+   "kind": "shim",
+   "lines": 54,
+   "exposes": []
+  },
+  "/js/shared/i18n.js": {
+   "kind": "shim",
+   "lines": 40,
+   "exposes": []
+  },
+  "/js/shared/state.js": {
+   "kind": "shim",
+   "lines": 44,
+   "exposes": []
+  },
+  "/js/shared-classic/ammo-utils.js": {
+   "kind": "shared-classic",
+   "lines": 236,
+   "exposes": [
+    "ammoPickCat",
+    "bindAmmo",
+    "bombEditorHtml",
+    "missileEditorHtml",
+    "reloadAmmo"
+   ]
+  },
+  "/js/shared-classic/armor-utils.js": {
+   "kind": "shared-classic",
+   "lines": 84,
+   "exposes": [
+    "armorEff",
+    "bindAirInputs",
+    "cssq",
+    "kindOfArmorPart",
+    "kindOfSub",
+    "kindsFromLayersBuckets",
+    "part3dTag",
+    "sortParts"
+   ]
+  }
+ },
+ "symbols": {
+  "$": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/legacy/04-glossary-watermark.js",
+    "/js/legacy/05-syncbar-longapi.js",
+    "/js/main.js",
+    "/js/pages/air.js",
+    "/js/pages/ammo.js",
+    "/js/pages/armor.js",
+    "/js/pages/electronics.js",
+    "/js/pages/mesh.js",
+    "/js/pages/overview.js",
+    "/js/pages/power.js",
+    "/js/pages/ship.js",
+    "/js/pages/smoke.js",
+    "/js/pages/weight.js",
+    "/js/shared-classic/ammo-utils.js",
+    "/js/shared-classic/armor-utils.js",
+    "/js/shared/dom.js"
+   ]
+  },
+  "setHtml": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/main.js",
+    "/js/pages/air.js",
+    "/js/pages/ammo.js",
+    "/js/shared/dom.js"
+   ]
+  },
+  "setText": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/main.js",
+    "/js/pages/air.js",
+    "/js/shared/dom.js"
+   ]
+  },
+  "esc": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/main.js",
+    "/js/pages/air.js",
+    "/js/pages/ammo.js",
+    "/js/pages/armor.js",
+    "/js/pages/electronics.js",
+    "/js/pages/mesh.js",
+    "/js/pages/overview.js",
+    "/js/pages/power.js",
+    "/js/pages/ship.js",
+    "/js/pages/smoke.js",
+    "/js/pages/weight.js",
+    "/js/shared-classic/ammo-utils.js",
+    "/js/shared-classic/armor-utils.js",
+    "/js/shared/dom.js"
+   ]
+  },
+  "num": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/main.js",
+    "/js/pages/air.js",
+    "/js/pages/ammo.js",
+    "/js/pages/armor.js",
+    "/js/pages/electronics.js",
+    "/js/pages/mesh.js",
+    "/js/pages/overview.js",
+    "/js/pages/power.js",
+    "/js/pages/ship.js",
+    "/js/pages/smoke.js",
+    "/js/pages/weight.js",
+    "/js/shared-classic/ammo-utils.js",
+    "/js/shared/dom.js"
+   ]
+  },
+  "shotFreqShort": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/ammo.js",
+    "/js/pages/ship.js"
+   ]
+  },
+  "NLB_ON": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "nlbState": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "warnMountWeight": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/air.js"
+   ]
+  },
+  "applyTheme": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "toast": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/legacy/04-glossary-watermark.js",
+    "/js/main.js",
+    "/js/pages/air.js",
+    "/js/pages/ammo.js",
+    "/js/pages/armor.js",
+    "/js/pages/electronics.js",
+    "/js/pages/mesh.js",
+    "/js/pages/power.js",
+    "/js/shared-classic/ammo-utils.js",
+    "/js/shared/dom.js"
+   ]
+  },
+  "foldHints": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "API_DEBUG_ON": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "API_TIMEOUT_MS": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "_apiRaw": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "api": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/main.js",
+    "/js/pages/air.js",
+    "/js/pages/ammo.js",
+    "/js/pages/armor.js",
+    "/js/pages/electronics.js",
+    "/js/pages/mesh.js",
+    "/js/pages/power.js",
+    "/js/shared-classic/ammo-utils.js",
+    "/js/shared/api.js"
+   ]
+  },
+  "showNotReadyBanner": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "post": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/legacy/04-glossary-watermark.js",
+    "/js/main.js",
+    "/js/pages/air.js",
+    "/js/pages/ammo.js",
+    "/js/pages/armor.js",
+    "/js/pages/electronics.js",
+    "/js/pages/mesh.js",
+    "/js/pages/power.js",
+    "/js/shared-classic/ammo-utils.js",
+    "/js/shared/api.js"
+   ]
+  },
+  "LINK_PANEL_REFRESH": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "afterSave": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "ARMOR_TIPS": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/armor.js",
+    "/js/pages/mesh.js",
+    "/js/pages/ship.js",
+    "/js/shared-classic/ammo-utils.js"
+   ]
+  },
+  "ARMOR_MATERIALS": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "loadMaterials": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "matSelect": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/armor.js",
+    "/js/pages/mesh.js"
+   ]
+  },
+  "BULLET_TYPES": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/ammo.js",
+    "/js/shared-classic/ammo-utils.js"
+   ]
+  },
+  "loadFieldOptions": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "optSelect": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/ammo.js",
+    "/js/shared-classic/ammo-utils.js"
+   ]
+  },
+  "WN": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "loadWeaponNames": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "W_KEY_PREFIXES": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "prettyStem": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/ammo.js"
+   ]
+  },
+  "wname": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/air.js",
+    "/js/pages/ammo.js",
+    "/js/pages/overview.js",
+    "/js/pages/ship.js",
+    "/js/shared-classic/ammo-utils.js"
+   ]
+  },
+  "AMMO_SUFFIX_CN": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "COUNTRY_ABBR": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "beltNameCn": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/ammo.js",
+    "/js/pages/overview.js",
+    "/js/shared-classic/ammo-utils.js"
+   ]
+  },
+  "explosiveStrength": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cnLabel": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/air.js",
+    "/js/pages/ammo.js",
+    "/js/shared-classic/ammo-utils.js"
+   ]
+  },
+  "tipKey": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/ammo.js",
+    "/js/shared-classic/ammo-utils.js"
+   ]
+  },
+  "ammoEffect": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "effParts": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "effPreviewHtml": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/ammo.js"
+   ]
+  },
+  "recalcSeg": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/shared-classic/ammo-utils.js"
+   ]
+  },
+  "EXPLOSIVES": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/ammo.js"
+   ]
+  },
+  "loadExplosives": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/ammo.js"
+   ]
+  },
+  "UNITS": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/ammo.js"
+   ]
+  },
+  "COUNTRY_CN": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "KIND_CN": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "_openSeq": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/air.js",
+    "/js/pages/ammo.js"
+   ]
+  },
+  "UNIT_CACHE": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/ammo.js"
+   ]
+  },
+  "curKind": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "appliedChanges": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/air.js",
+    "/js/pages/ammo.js",
+    "/js/pages/armor.js",
+    "/js/pages/electronics.js",
+    "/js/pages/mesh.js",
+    "/js/pages/power.js"
+   ]
+  },
+  "MODS_PENDING": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "dirtySeeded": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "FILTER": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/ammo.js"
+   ]
+  },
+  "SHOW_PLACEHOLDER": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "isPlaceholderUnit": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "phVisible": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "placeholderCount": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "CMP_TREE_PICK": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "OPT": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/armor.js",
+    "/js/pages/ship.js"
+   ]
+  },
+  "BATCH_ERA": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/armor.js",
+    "/js/pages/mesh.js"
+   ]
+  },
+  "HP_FACTOR": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/mesh.js",
+    "/js/pages/power.js"
+   ]
+  },
+  "hpShow": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/mesh.js",
+    "/js/pages/power.js"
+   ]
+  },
+  "hpStore": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "KIND_TABS": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "TAB_GROUPS": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "TAB_GROUP_OF": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "tabGroup": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "tabGroupOf": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "tabsOfKind": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "groupTabs": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "renderTabGroups": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "renderTabs": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "currentKind": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/electronics.js"
+   ]
+  },
+  "CHANGE_ID_KEYS": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "changeFieldCount": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/air.js"
+   ]
+  },
+  "INTEGRITY_BROKEN": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/legacy/04-glossary-watermark.js"
+   ]
+  },
+  "dirtyCount": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/main.js",
+    "/js/shared/dirty.js"
+   ]
+  },
+  "installDisabledReason": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "updateDirtyBadge": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/legacy/04-glossary-watermark.js",
+    "/js/pages/air.js",
+    "/js/pages/ammo.js",
+    "/js/pages/electronics.js"
+   ]
+  },
+  "_dirtySyncTimer": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "syncDirtyFromServer": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/ammo.js"
+   ]
+  },
+  "scheduleDirtySync": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "refetchData": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/air.js",
+    "/js/pages/armor.js"
+   ]
+  },
+  "showSaveError": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/ammo.js"
+   ]
+  },
+  "clearSaveError": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/ammo.js"
+   ]
+  },
+  "refreshOrigAfterSave": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/ammo.js"
+   ]
+  },
+  "_flushInFlight": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "flushPendingEdits": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/air.js",
+    "/js/pages/armor.js",
+    "/js/pages/electronics.js",
+    "/js/pages/mesh.js",
+    "/js/pages/ship.js"
+   ]
+  },
+  "PENDING": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "PENDING_OP_CN": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "pendingGroups": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "pendingRowHtml": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "renderPendingPanel": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "openPendingPanel": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "revertPendingOne": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "revertPendingAll": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "refreshAfterPendingChange": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "mode": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/air.js",
+    "/js/pages/ammo.js",
+    "/js/pages/weight.js"
+   ]
+  },
+  "AMMO_CAT": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/air.js",
+    "/js/pages/ammo.js"
+   ]
+  },
+  "RACK_LIB": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/air.js",
+    "/js/pages/ammo.js"
+   ]
+  },
+  "MOD_ONLY": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/ammo.js"
+   ]
+  },
+  "BOMB_FILTER": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/ammo.js"
+   ]
+  },
+  "BOMB_FLAG_CN": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/ammo.js"
+   ]
+  },
+  "setMode": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "syncRail": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "setView": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "showTree": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "showDetail": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "AMMO_PAGE": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/ammo.js"
+   ]
+  },
+  "_ammoMore": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/ammo.js"
+   ]
+  },
+  "AMMO_PICK_CATS": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/air.js"
+   ]
+  },
+  "_ammoScroll": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/ammo.js"
+   ]
+  },
+  "CMP_LIB": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "CMP_POOL": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "CMP_CHARTS": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "CMP_LINEDIFFS": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "CMP_SLOPE": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "CMP_DIFF_ON": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "CMP_KLINE": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "CMP_MAX": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "CMP": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "CMP_DIST_CAP": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "CMP_COLORS": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpSeriesColor": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpRAF": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "scheduleCmpBody": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "CMP_COUNTRY_FULL": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpNum": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpFirstNum": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpN": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpCountryOfBelt": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpPen": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpHitpoints": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpCoefAt": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpMaxDistOf": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpDistMax": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpTraj": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "CMP_LIB_ERR": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "CMP_LIB_REASON": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "CMP_LIB_STALE": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "ensureCmpPool": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpCandList": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpIcon": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "renderCmpCands": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "renderCmpSel": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpAngleBar": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpDistBar": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "syncCmpDistUI": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpNormalize": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "addCmpSel": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "delCmpSel": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "updateCmpAngle": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpBest": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpRowHtml": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpNumRow": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpTextRow": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpNiceMax": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "ensureCmpSlope": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpSlopePreset": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpSlopeGroups": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpSlopeM": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpSlopeModel": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpPenAt": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpKlineSection": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpKlineBody": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpKlineDiffHtml": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpLineSvg": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpLegendHtml": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpChartCard": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpLineDiffHtml": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpDistChart": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpAngChart": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpNormSection": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpTrajChart": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpHeatColor": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpHeatText": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpHeatmap": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "CMP_YAW0": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmp3dGeom": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmp3dAttrs": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpSurface3d": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpSurface3dOverlay": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpSurfaceBars": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpSurfSection": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "renderCmpBody": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "bindCmp3dHover": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "bindCmpChartHover": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "bindCmpLineDiffHover": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "bindCmpKlineHover": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "bindCmpKlineDiffHover": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "CMP_BIG_KEY": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpSurfCtx": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "openCmpBig": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "closeCmpBig": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpBigRotate": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "bindAmmoCompare": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "CMP_COUNTRIES": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpCountryCounts": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "CMP_KIND_CN": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "CMP_BRANCH_CN": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpCountryUnits": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "CMP_PICK_N": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpPickVehicles": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpCountryCardHtml": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpCountrySectionHtml": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpPrepareTreePick": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpSelectCountry": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpTakeTreeUnit": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpTreeBar": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpBackToVehicleTree": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpFocusTreeUnit": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpGroupHasUnit": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpOpenAmmoLibrary": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "renderCmpCountries": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpVehicleList": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "renderCmpVList": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "bindVehicleControls": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "pickCmpVehicle": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "renderCmpVehicles": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "bindAmmoCompareSteps": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmpLoadUnitAmmoFilter": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "enterCmpAmmoStep": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "renderAmmoCompare": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "renderCmpPickPage": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "renderCmpAmmoPicker": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "openAmmoCompare": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/ammo.js"
+   ]
+  },
+  "pollTimer": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "WARM_LABELS": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "_pollBusy": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "poll": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "pollBody": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "loadUnits": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "buildFilters": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "ROMAN": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "rankLabel": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "LAYOUTS": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "LAYOUTS_LOADING": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "loadLayouts": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "KIND2TYPE": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "layoutCountry": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "layoutFor": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "CROSS_UNITS": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "loadCrossUnits": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "crossCountryName": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "crossKindName": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "crossKindOf": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "crossMetaLine": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "crossUnitMatches": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "crossUnitImg": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "crossUnitsStripHtml": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "bindCrossStrip": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "crossRemoveUnit": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "openCrossManage": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "renderUnits": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "techTreeCountryPicker": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "bindTreeClicks": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "openGroupPopup": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "TREE_COL": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "_UMAP": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "unitIndex": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "unitById": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "unitTag": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/ammo.js"
+   ]
+  },
+  "toastUnitChange": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/air.js",
+    "/js/pages/ammo.js"
+   ]
+  },
+  "ttColKey": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "isTtCollapsed": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "setTtCollapsed": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "techTreeHtml": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "so": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/air.js"
+   ]
+  },
+  "VIEW": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "applyViewUI": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "setUnitView": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "unitListHtml": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "renderUnitList": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "openUnit": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "_saveState": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "_loadState": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "updateCrumbs": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "trText": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "restoreVehicle": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "numDecimals": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "enhanceNumInputs": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "renderTab": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/air.js",
+    "/js/shared-classic/ammo-utils.js"
+   ]
+  },
+  "ALERT_ARMOR": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/armor.js"
+   ]
+  },
+  "KIND_ORDER": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/armor.js"
+   ]
+  },
+  "KIND_SHORT": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/armor.js",
+    "/js/pages/mesh.js"
+   ]
+  },
+  "KIND_NOTE": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/armor.js"
+   ]
+  },
+  "NOISE_PREFIXES": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/armor.js"
+   ]
+  },
+  "HAS_TURRET_GROUP": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/armor.js",
+    "/js/shared-classic/armor-utils.js"
+   ]
+  },
+  "HAS_PART3D": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/air.js",
+    "/js/pages/armor.js"
+   ]
+  },
+  "closeDlg": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/air.js",
+    "/js/pages/ammo.js",
+    "/js/pages/armor.js",
+    "/js/pages/power.js",
+    "/js/shared-classic/ammo-utils.js"
+   ]
+  },
+  "V3": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/mesh.js"
+   ]
+  },
+  "V3KEY": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/mesh.js"
+   ]
+  },
+  "V3SEL": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/mesh.js"
+   ]
+  },
+  "V3SHOWN": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/mesh.js"
+   ]
+  },
+  "WANTPART": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/armor.js",
+    "/js/pages/mesh.js"
+   ]
+  },
+  "V3OPT": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/armor.js",
+    "/js/pages/mesh.js",
+    "/js/shared-classic/armor-utils.js"
+   ]
+  },
+  "LAYER_CN": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/mesh.js"
+   ]
+  },
+  "BUCKET_CN": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/mesh.js"
+   ]
+  },
+  "LAYER_LEGEND": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/mesh.js"
+   ]
+  },
+  "AMMO_SHOW_SHARED": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/ammo.js",
+    "/js/shared-classic/ammo-utils.js"
+   ]
+  },
+  "ROCKET_FLDS": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/shared-classic/ammo-utils.js"
+   ]
+  },
+  "SEEKER_FLDS": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/ammo.js"
+   ]
+  },
+  "GUIDANCE_TYPE_CN": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/shared-classic/ammo-utils.js"
+   ]
+  },
+  "GUIDANCE_CONVERT_TYPES": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/shared-classic/ammo-utils.js"
+   ]
+  },
+  "DART_C": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/ammo.js"
+   ]
+  },
+  "DART_MATERIALS": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/ammo.js"
+   ]
+  },
+  "DART_LIMITS_DEF": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/ammo.js"
+   ]
+  },
+  "BR_BYM_LABEL": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/weight.js"
+   ]
+  },
+  "RADAR_MODE": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/electronics.js"
+   ]
+  },
+  "RADAR_SIMPLE_PRESETS": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/electronics.js"
+   ]
+  },
+  "bindRadarFieldsPanel": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/electronics.js"
+   ]
+  },
+  "refreshRadarFieldsPanel": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/electronics.js"
+   ]
+  },
+  "loadoutLimitHtml": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/air.js"
+   ]
+  },
+  "bindLoadoutLimit": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/air.js"
+   ]
+  },
+  "bumpDirtyNow": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/electronics.js"
+   ]
+  },
+  "AIR_LABEL": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/air.js"
+   ]
+  },
+  "PAY_TIP": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/air.js"
+   ]
+  },
+  "AIR_ARMOR_NOTE": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/air.js"
+   ]
+  },
+  "HP_META": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/air.js"
+   ]
+  },
+  "HP_INFO": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/air.js"
+   ]
+  },
+  "HP_VIEWS": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/air.js"
+   ]
+  },
+  "CM_TIPS": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/air.js"
+   ]
+  },
+  "CM_CAL_FACTOR": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "cmCalShow": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/air.js"
+   ]
+  },
+  "cmCalStore": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "AE_TIP": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/air.js"
+   ]
+  },
+  "AE_RULES": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/air.js"
+   ]
+  },
+  "AIR_AERO_MODE": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/air.js"
+   ]
+  },
+  "AIR_SIMPLE_PRESETS": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/air.js"
+   ]
+  },
+  "collectChanges": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
+    "/js/pages/ammo.js"
+   ]
+  },
+  "bulkEditDialog": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "dirtyDebounce": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "refreshModsPending": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "crossNationDialog": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "duplicateDialog": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "CHANGELOG_PAGES": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "CL_PAGE": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "clLang": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "clI18nArr": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "clI18nText": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "clPageBody": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "clPageDetail": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "CL_DETAIL_RETURN": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "clDetailOpen": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "clDetailClose": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "clDetailOpen_": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "showChangelog": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "renderChangelog": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "clGoPage": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "TREE_FLAG_KEY": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "TREE_FLAG": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "FLAG_LIST": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "FLAG_MAIN_CODES": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "saveTreeFlag": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "flagCodeOfCountry": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "treeFlagCode": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "applyTreeFlagBg": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "loadFlagList": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "flagGridHtml": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "openSettingsDialog": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "viewErrorLog": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "GLOSSARY_TIPS": {
+   "owner": "/js/legacy/04-glossary-watermark.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "applyGlossaryTips": {
+   "owner": "/js/legacy/04-glossary-watermark.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "VERSION": {
+   "owner": "/js/main.js",
+   "kind": "shim",
+   "usedBy": []
+  },
+  "shared": {
+   "owner": "/js/main.js",
+   "kind": "shim",
+   "usedBy": [
+    "/js/pages/ammo.js"
+   ]
+  },
+  "boot": {
+   "owner": "/js/main.js",
+   "kind": "shim",
+   "usedBy": []
+  },
+  "airCn": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "airAeroRow": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "airAeroHtml": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "airAeroDialectHtml": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "airFuelHtml": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "airGroupsHtml": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "payRow": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "payloadHtml": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "skinMatHtml": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "matEqText": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "airSkinPartsHtml": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "airHeadHtml": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "loadAirThen": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "renderAirArmor": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": [
+    "/js/legacy/03-app-main.js"
+   ]
+  },
+  "_hpDelBtn": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "_hpChip": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "rackDragEditorHtml": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "hpTierMeta": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "hpBuildInfo": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "hpItemName": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "hpItemIcon": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "hpItemCardHtml": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "hpMatrixExpHtml": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "hpMatrixHtml": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "hardpointRow": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "hardpointsHtml": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "hpSmooth": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "hpApplyView": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "hpBindView": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "renderHardpointMap": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "newHardpointAmmoDialog": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "presetAddAmmoDialog": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "bindHardpoints": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "replaceAmmoDialog": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "rackSetAmmoDialog": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "nestRackDialog": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "eraArmorDecorDialog": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "rackEditDialog": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "modAmmoDialog": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "newRackDialog": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "reloadAirPayload": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "cmKindOf": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "countermeasureHtml": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "countermeasuresHtml": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "renderAirPayload": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": [
+    "/js/legacy/03-app-main.js"
+   ]
+  },
+  "airEngineHtml": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "airEngineAdvHtml": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "_aeRead": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "airEngineAdvCollect": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": [
+    "/js/legacy/03-app-main.js"
+   ]
+  },
+  "applyAirEngineAdv": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "airEngineAdvHints": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "bindAirEngineAdv": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "airAutoTw": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "airAutoTune": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "airSimpleHtml": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "bindAirSimple": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "renderAirAero": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": [
+    "/js/legacy/03-app-main.js"
+   ]
+  },
+  "airPerfHtml": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "bindAirPerf": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "renderAirPower": {
+   "owner": "/js/pages/air.js",
+   "kind": "page",
+   "usedBy": [
+    "/js/legacy/03-app-main.js"
+   ]
+  },
+  "ammoGridHtml": {
+   "owner": "/js/pages/ammo.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "_ammoMoreClick": {
+   "owner": "/js/pages/ammo.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "normalizeAmmoCatalog": {
+   "owner": "/js/pages/ammo.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "renderAmmoCatalog": {
+   "owner": "/js/pages/ammo.js",
+   "kind": "page",
+   "usedBy": [
+    "/js/legacy/03-app-main.js"
+   ]
+  },
+  "bombFlagTags": {
+   "owner": "/js/pages/ammo.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "ammoItemHtml": {
+   "owner": "/js/pages/ammo.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "reloadAmmoCatalog": {
+   "owner": "/js/pages/ammo.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "cwDel": {
+   "owner": "/js/pages/ammo.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "openAmmoEditor": {
+   "owner": "/js/pages/ammo.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "ammoVariantHtml": {
+   "owner": "/js/pages/ammo.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "ammoItemBody": {
+   "owner": "/js/pages/ammo.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "torpedoReadonlyHtml": {
+   "owner": "/js/pages/ammo.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "findAmmoItem": {
+   "owner": "/js/pages/ammo.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "bindAmmoCatalog": {
+   "owner": "/js/pages/ammo.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "addVariantDialog": {
+   "owner": "/js/pages/ammo.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "mountVariantDialog": {
+   "owner": "/js/pages/ammo.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "flushAmmoEdits": {
+   "owner": "/js/pages/ammo.js",
+   "kind": "page",
+   "usedBy": [
+    "/js/legacy/03-app-main.js"
+   ]
+  },
+  "openAmmoDistributeDialog": {
+   "owner": "/js/pages/ammo.js",
+   "kind": "page",
+   "usedBy": [
+    "/js/shared-classic/ammo-utils.js"
+   ]
+  },
+  "newBeltDialog": {
+   "owner": "/js/pages/ammo.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "customWeaponDialog": {
+   "owner": "/js/pages/ammo.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "ammoBeltUsable": {
+   "owner": "/js/pages/ammo.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "ammoGunHasModTree": {
+   "owner": "/js/pages/ammo.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "ammoBeltShared": {
+   "owner": "/js/pages/ammo.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "ammoBeltStats": {
+   "owner": "/js/pages/ammo.js",
+   "kind": "page",
+   "usedBy": [
+    "/js/shared-classic/ammo-utils.js"
+   ]
+  },
+  "stowageCardHtml": {
+   "owner": "/js/pages/ammo.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "renderAmmo": {
+   "owner": "/js/pages/ammo.js",
+   "kind": "page",
+   "usedBy": [
+    "/js/legacy/03-app-main.js"
+   ]
+  },
+  "seekerDetailHtml": {
+   "owner": "/js/pages/ammo.js",
+   "kind": "page",
+   "usedBy": [
+    "/js/shared-classic/ammo-utils.js"
+   ]
+  },
+  "seekerFieldsHtml": {
+   "owner": "/js/pages/ammo.js",
+   "kind": "page",
+   "usedBy": [
+    "/js/shared-classic/ammo-utils.js"
+   ]
+  },
+  "propulsionHtml": {
+   "owner": "/js/pages/ammo.js",
+   "kind": "page",
+   "usedBy": [
+    "/js/shared-classic/ammo-utils.js"
+   ]
+  },
+  "dartLimits": {
+   "owner": "/js/pages/ammo.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "loPenetration": {
+   "owner": "/js/pages/ammo.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "dartMaterialCn": {
+   "owner": "/js/pages/ammo.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "collectDarts": {
+   "owner": "/js/pages/ammo.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "dartBlockHtml": {
+   "owner": "/js/pages/ammo.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "bindDarts": {
+   "owner": "/js/pages/ammo.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "guidanceNeedTags": {
+   "owner": "/js/pages/ammo.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "ammoWeaponCards": {
+   "owner": "/js/pages/ammo.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "beltHtml": {
+   "owner": "/js/pages/ammo.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "bulletEditorHtml": {
+   "owner": "/js/pages/ammo.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "ammoUnlockToggle": {
+   "owner": "/js/pages/ammo.js",
+   "kind": "page",
+   "usedBy": [
+    "/js/shared-classic/ammo-utils.js"
+   ]
+  },
+  "explosivesDialog": {
+   "owner": "/js/pages/ammo.js",
+   "kind": "page",
+   "usedBy": [
+    "/js/shared-classic/ammo-utils.js"
+   ]
+  },
+  "newBulletDialog": {
+   "owner": "/js/pages/ammo.js",
+   "kind": "page",
+   "usedBy": [
+    "/js/shared-classic/ammo-utils.js"
+   ]
+  },
+  "addAmmoDialog": {
+   "owner": "/js/pages/ammo.js",
+   "kind": "page",
+   "usedBy": [
+    "/js/shared-classic/ammo-utils.js"
+   ]
+  },
+  "cnPart": {
+   "owner": "/js/pages/armor.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "armorPartRow": {
+   "owner": "/js/pages/armor.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "isNoisePart": {
+   "owner": "/js/pages/armor.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "pushKinds": {
+   "owner": "/js/pages/armor.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "partWeight": {
+   "owner": "/js/pages/armor.js",
+   "kind": "page",
+   "usedBy": [
+    "/js/shared-classic/armor-utils.js"
+   ]
+  },
+  "armorGroupRow": {
+   "owner": "/js/pages/armor.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "treeHtml": {
+   "owner": "/js/pages/armor.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "renderArmor": {
+   "owner": "/js/pages/armor.js",
+   "kind": "page",
+   "usedBy": [
+    "/js/legacy/03-app-main.js"
+   ]
+  },
+  "batchDialog": {
+   "owner": "/js/pages/armor.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "electronicsHtml": {
+   "owner": "/js/pages/electronics.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "restoreSensors": {
+   "owner": "/js/pages/electronics.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "devicesHtml": {
+   "owner": "/js/pages/electronics.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "apsHtml": {
+   "owner": "/js/pages/electronics.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "refreshElectronicsRow": {
+   "owner": "/js/pages/electronics.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "renderElectronics": {
+   "owner": "/js/pages/electronics.js",
+   "kind": "page",
+   "usedBy": [
+    "/js/legacy/03-app-main.js"
+   ]
+  },
+  "avionicsHtml": {
+   "owner": "/js/pages/electronics.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "radarFieldsPanelHtml": {
+   "owner": "/js/pages/electronics.js",
+   "kind": "page",
+   "usedBy": [
+    "/js/legacy/03-app-main.js"
+   ]
+  },
+  "radarSimpleHtml": {
+   "owner": "/js/pages/electronics.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "bindRadarSimple": {
+   "owner": "/js/pages/electronics.js",
+   "kind": "page",
+   "usedBy": [
+    "/js/legacy/03-app-main.js"
+   ]
+  },
+  "wait3D": {
+   "owner": "/js/pages/mesh.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "qColor": {
+   "owner": "/js/pages/mesh.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "layerTag": {
+   "owner": "/js/pages/mesh.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "v3Legend": {
+   "owner": "/js/pages/mesh.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "v3Shell": {
+   "owner": "/js/pages/mesh.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "v3Panel": {
+   "owner": "/js/pages/mesh.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "bindV3PanelInputs": {
+   "owner": "/js/pages/mesh.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "v3List": {
+   "owner": "/js/pages/mesh.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "v3Select": {
+   "owner": "/js/pages/mesh.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "v3PushFilters": {
+   "owner": "/js/pages/mesh.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "syncV3Chips": {
+   "owner": "/js/pages/mesh.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "bindV3Shell": {
+   "owner": "/js/pages/mesh.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "renderMesh": {
+   "owner": "/js/pages/mesh.js",
+   "kind": "page",
+   "usedBy": [
+    "/js/legacy/03-app-main.js"
+   ]
+  },
+  "renderOverview": {
+   "owner": "/js/pages/overview.js",
+   "kind": "page",
+   "usedBy": [
+    "/js/legacy/03-app-main.js"
+   ]
+  },
+  "powerFieldsHtml": {
+   "owner": "/js/pages/power.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "zoOpt": {
+   "owner": "/js/pages/power.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "renderPower": {
+   "owner": "/js/pages/power.js",
+   "kind": "page",
+   "usedBy": [
+    "/js/legacy/03-app-main.js"
+   ]
+  },
+  "overheatDialog": {
+   "owner": "/js/pages/power.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "shipCn": {
+   "owner": "/js/pages/ship.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "shipPartRow": {
+   "owner": "/js/pages/ship.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "shipGroupRow": {
+   "owner": "/js/pages/ship.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "shipShellRowHtml": {
+   "owner": "/js/pages/ship.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "shipWeaponsHtml": {
+   "owner": "/js/pages/ship.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "oldShipArmorHtml": {
+   "owner": "/js/pages/ship.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "oldShipWeaponsHtml": {
+   "owner": "/js/pages/ship.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "shipGuard": {
+   "owner": "/js/pages/ship.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "bindShipInputs": {
+   "owner": "/js/pages/ship.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "renderShipArmor": {
+   "owner": "/js/pages/ship.js",
+   "kind": "page",
+   "usedBy": [
+    "/js/legacy/03-app-main.js"
+   ]
+  },
+  "renderShipWeapons": {
+   "owner": "/js/pages/ship.js",
+   "kind": "page",
+   "usedBy": [
+    "/js/legacy/03-app-main.js"
+   ]
+  },
+  "renderSmoke": {
+   "owner": "/js/pages/smoke.js",
+   "kind": "page",
+   "usedBy": [
+    "/js/legacy/03-app-main.js"
+   ]
+  },
+  "brBaseTitle": {
+   "owner": "/js/pages/weight.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "brHtml": {
+   "owner": "/js/pages/weight.js",
+   "kind": "page",
+   "usedBy": []
+  },
+  "renderBR": {
+   "owner": "/js/pages/weight.js",
+   "kind": "page",
+   "usedBy": [
+    "/js/legacy/03-app-main.js"
+   ]
+  },
+  "legacyApi": {
+   "owner": "/js/shared/api.js",
+   "kind": "shim",
+   "usedBy": []
+  },
+  "ammoPickCat": {
+   "owner": "/js/shared-classic/ammo-utils.js",
+   "kind": "shared-classic",
+   "usedBy": [
+    "/js/pages/air.js"
+   ]
+  },
+  "missileEditorHtml": {
+   "owner": "/js/shared-classic/ammo-utils.js",
+   "kind": "shared-classic",
+   "usedBy": [
+    "/js/pages/air.js",
+    "/js/pages/ammo.js"
+   ]
+  },
+  "bombEditorHtml": {
+   "owner": "/js/shared-classic/ammo-utils.js",
+   "kind": "shared-classic",
+   "usedBy": [
+    "/js/pages/air.js",
+    "/js/pages/ammo.js"
+   ]
+  },
+  "bindAmmo": {
+   "owner": "/js/shared-classic/ammo-utils.js",
+   "kind": "shared-classic",
+   "usedBy": [
+    "/js/pages/air.js",
+    "/js/pages/ammo.js"
+   ]
+  },
+  "reloadAmmo": {
+   "owner": "/js/shared-classic/ammo-utils.js",
+   "kind": "shared-classic",
+   "usedBy": [
+    "/js/legacy/03-app-main.js",
+    "/js/pages/air.js",
+    "/js/pages/ammo.js"
+   ]
+  },
+  "part3dTag": {
+   "owner": "/js/shared-classic/armor-utils.js",
+   "kind": "shared-classic",
+   "usedBy": [
+    "/js/pages/air.js",
+    "/js/pages/armor.js"
+   ]
+  },
+  "kindOfArmorPart": {
+   "owner": "/js/shared-classic/armor-utils.js",
+   "kind": "shared-classic",
+   "usedBy": [
+    "/js/pages/armor.js"
+   ]
+  },
+  "kindOfSub": {
+   "owner": "/js/shared-classic/armor-utils.js",
+   "kind": "shared-classic",
+   "usedBy": []
+  },
+  "kindsFromLayersBuckets": {
+   "owner": "/js/shared-classic/armor-utils.js",
+   "kind": "shared-classic",
+   "usedBy": [
+    "/js/pages/mesh.js"
+   ]
+  },
+  "sortParts": {
+   "owner": "/js/shared-classic/armor-utils.js",
+   "kind": "shared-classic",
+   "usedBy": [
+    "/js/pages/armor.js",
+    "/js/pages/ship.js"
+   ]
+  },
+  "armorEff": {
+   "owner": "/js/shared-classic/armor-utils.js",
+   "kind": "shared-classic",
+   "usedBy": [
+    "/js/pages/armor.js",
+    "/js/pages/mesh.js"
+   ]
+  },
+  "cssq": {
+   "owner": "/js/shared-classic/armor-utils.js",
+   "kind": "shared-classic",
+   "usedBy": [
+    "/js/legacy/03-app-main.js",
+    "/js/pages/air.js",
+    "/js/pages/ammo.js",
+    "/js/pages/armor.js",
+    "/js/pages/electronics.js",
+    "/js/shared-classic/ammo-utils.js"
+   ]
+  },
+  "bindAirInputs": {
+   "owner": "/js/shared-classic/armor-utils.js",
+   "kind": "shared-classic",
+   "usedBy": [
+    "/js/pages/air.js",
+    "/js/pages/armor.js"
+   ]
+  }
+ },
+ "crossRefs": [
+  {
+   "from": "/js/legacy/03-app-main.js",
+   "to": "/js/legacy/04-glossary-watermark.js",
+   "symbols": [
+    "$",
+    "INTEGRITY_BROKEN",
+    "post",
+    "toast",
+    "updateDirtyBadge"
+   ]
+  },
+  {
+   "from": "/js/legacy/03-app-main.js",
+   "to": "/js/legacy/05-syncbar-longapi.js",
+   "symbols": [
+    "$"
+   ]
+  },
+  {
+   "from": "/js/legacy/03-app-main.js",
+   "to": "/js/main.js",
+   "symbols": [
+    "$",
+    "api",
+    "dirtyCount",
+    "esc",
+    "num",
+    "post",
+    "setHtml",
+    "setText",
+    "toast"
+   ]
+  },
+  {
+   "from": "/js/legacy/03-app-main.js",
+   "to": "/js/pages/air.js",
+   "symbols": [
+    "$",
+    "AE_RULES",
+    "AE_TIP",
+    "AIR_AERO_MODE",
+    "AIR_ARMOR_NOTE",
+    "AIR_LABEL",
+    "AIR_SIMPLE_PRESETS",
+    "AMMO_CAT",
+    "AMMO_PICK_CATS",
+    "CM_TIPS",
+    "HAS_PART3D",
+    "HP_INFO",
+    "HP_META",
+    "HP_VIEWS",
+    "PAY_TIP",
+    "RACK_LIB",
+    "_openSeq",
+    "api",
+    "appliedChanges",
+    "bindLoadoutLimit",
+    "changeFieldCount",
+    "closeDlg",
+    "cmCalShow",
+    "cnLabel",
+    "esc",
+    "flushPendingEdits",
+    "loadoutLimitHtml",
+    "mode",
+    "num",
+    "post",
+    "refetchData",
+    "renderTab",
+    "setHtml",
+    "setText",
+    "so",
+    "toast",
+    "toastUnitChange",
+    "updateDirtyBadge",
+    "warnMountWeight",
+    "wname"
+   ]
+  },
+  {
+   "from": "/js/legacy/03-app-main.js",
+   "to": "/js/pages/ammo.js",
+   "symbols": [
+    "$",
+    "AMMO_CAT",
+    "AMMO_PAGE",
+    "AMMO_SHOW_SHARED",
+    "BOMB_FILTER",
+    "BOMB_FLAG_CN",
+    "BULLET_TYPES",
+    "DART_C",
+    "DART_LIMITS_DEF",
+    "DART_MATERIALS",
+    "EXPLOSIVES",
+    "FILTER",
+    "MOD_ONLY",
+    "RACK_LIB",
+    "SEEKER_FLDS",
+    "UNITS",
+    "UNIT_CACHE",
+    "_ammoMore",
+    "_ammoScroll",
+    "_openSeq",
+    "api",
+    "appliedChanges",
+    "beltNameCn",
+    "clearSaveError",
+    "closeDlg",
+    "cnLabel",
+    "collectChanges",
+    "effPreviewHtml",
+    "esc",
+    "loadExplosives",
+    "mode",
+    "num",
+    "openAmmoCompare",
+    "optSelect",
+    "post",
+    "prettyStem",
+    "refreshOrigAfterSave",
+    "setHtml",
+    "shotFreqShort",
+    "showSaveError",
+    "syncDirtyFromServer",
+    "tipKey",
+    "toast",
+    "toastUnitChange",
+    "unitTag",
+    "updateDirtyBadge",
+    "wname"
+   ]
+  },
+  {
+   "from": "/js/legacy/03-app-main.js",
+   "to": "/js/pages/armor.js",
+   "symbols": [
+    "$",
+    "ALERT_ARMOR",
+    "ARMOR_TIPS",
+    "BATCH_ERA",
+    "HAS_PART3D",
+    "HAS_TURRET_GROUP",
+    "KIND_NOTE",
+    "KIND_ORDER",
+    "KIND_SHORT",
+    "NOISE_PREFIXES",
+    "OPT",
+    "V3OPT",
+    "WANTPART",
+    "api",
+    "appliedChanges",
+    "closeDlg",
+    "esc",
+    "flushPendingEdits",
+    "matSelect",
+    "num",
+    "post",
+    "refetchData",
+    "toast"
+   ]
+  },
+  {
+   "from": "/js/legacy/03-app-main.js",
+   "to": "/js/pages/electronics.js",
+   "symbols": [
+    "$",
+    "RADAR_MODE",
+    "RADAR_SIMPLE_PRESETS",
+    "api",
+    "appliedChanges",
+    "bindRadarFieldsPanel",
+    "bumpDirtyNow",
+    "currentKind",
+    "esc",
+    "flushPendingEdits",
+    "num",
+    "post",
+    "refreshRadarFieldsPanel",
+    "toast",
+    "updateDirtyBadge"
+   ]
+  },
+  {
+   "from": "/js/legacy/03-app-main.js",
+   "to": "/js/pages/mesh.js",
+   "symbols": [
+    "$",
+    "ARMOR_TIPS",
+    "BATCH_ERA",
+    "BUCKET_CN",
+    "HP_FACTOR",
+    "KIND_SHORT",
+    "LAYER_CN",
+    "LAYER_LEGEND",
+    "V3",
+    "V3KEY",
+    "V3OPT",
+    "V3SEL",
+    "V3SHOWN",
+    "WANTPART",
+    "api",
+    "appliedChanges",
+    "esc",
+    "flushPendingEdits",
+    "hpShow",
+    "matSelect",
+    "num",
+    "post",
+    "toast"
+   ]
+  },
+  {
+   "from": "/js/legacy/03-app-main.js",
+   "to": "/js/pages/overview.js",
+   "symbols": [
+    "$",
+    "beltNameCn",
+    "esc",
+    "num",
+    "wname"
+   ]
+  },
+  {
+   "from": "/js/legacy/03-app-main.js",
+   "to": "/js/pages/power.js",
+   "symbols": [
+    "$",
+    "HP_FACTOR",
+    "api",
+    "appliedChanges",
+    "closeDlg",
+    "esc",
+    "hpShow",
+    "num",
+    "post",
+    "toast"
+   ]
+  },
+  {
+   "from": "/js/legacy/03-app-main.js",
+   "to": "/js/pages/ship.js",
+   "symbols": [
+    "$",
+    "ARMOR_TIPS",
+    "OPT",
+    "esc",
+    "flushPendingEdits",
+    "num",
+    "shotFreqShort",
+    "wname"
+   ]
+  },
+  {
+   "from": "/js/legacy/03-app-main.js",
+   "to": "/js/pages/smoke.js",
+   "symbols": [
+    "$",
+    "esc",
+    "num"
+   ]
+  },
+  {
+   "from": "/js/legacy/03-app-main.js",
+   "to": "/js/pages/weight.js",
+   "symbols": [
+    "$",
+    "BR_BYM_LABEL",
+    "esc",
+    "mode",
+    "num"
+   ]
+  },
+  {
+   "from": "/js/legacy/03-app-main.js",
+   "to": "/js/shared-classic/ammo-utils.js",
+   "symbols": [
+    "$",
+    "AMMO_SHOW_SHARED",
+    "ARMOR_TIPS",
+    "BULLET_TYPES",
+    "GUIDANCE_CONVERT_TYPES",
+    "GUIDANCE_TYPE_CN",
+    "ROCKET_FLDS",
+    "api",
+    "beltNameCn",
+    "closeDlg",
+    "cnLabel",
+    "esc",
+    "num",
+    "optSelect",
+    "post",
+    "recalcSeg",
+    "renderTab",
+    "tipKey",
+    "toast",
+    "wname"
+   ]
+  },
+  {
+   "from": "/js/legacy/03-app-main.js",
+   "to": "/js/shared-classic/armor-utils.js",
+   "symbols": [
+    "$",
+    "HAS_TURRET_GROUP",
+    "V3OPT",
+    "esc"
+   ]
+  },
+  {
+   "from": "/js/legacy/03-app-main.js",
+   "to": "/js/shared/api.js",
+   "symbols": [
+    "api",
+    "post"
+   ]
+  },
+  {
+   "from": "/js/legacy/03-app-main.js",
+   "to": "/js/shared/dirty.js",
+   "symbols": [
+    "dirtyCount"
+   ]
+  },
+  {
+   "from": "/js/legacy/03-app-main.js",
+   "to": "/js/shared/dom.js",
+   "symbols": [
+    "$",
+    "esc",
+    "num",
+    "setHtml",
+    "setText",
+    "toast"
+   ]
+  },
+  {
+   "from": "/js/main.js",
+   "to": "/js/pages/ammo.js",
+   "symbols": [
+    "shared"
+   ]
+  },
+  {
+   "from": "/js/pages/air.js",
+   "to": "/js/legacy/03-app-main.js",
+   "symbols": [
+    "airEngineAdvCollect",
+    "renderAirAero",
+    "renderAirArmor",
+    "renderAirPayload",
+    "renderAirPower"
+   ]
+  },
+  {
+   "from": "/js/pages/ammo.js",
+   "to": "/js/legacy/03-app-main.js",
+   "symbols": [
+    "flushAmmoEdits",
+    "renderAmmo",
+    "renderAmmoCatalog"
+   ]
+  },
+  {
+   "from": "/js/pages/ammo.js",
+   "to": "/js/shared-classic/ammo-utils.js",
+   "symbols": [
+    "addAmmoDialog",
+    "ammoBeltStats",
+    "ammoUnlockToggle",
+    "explosivesDialog",
+    "newBulletDialog",
+    "openAmmoDistributeDialog",
+    "propulsionHtml",
+    "seekerDetailHtml",
+    "seekerFieldsHtml"
+   ]
+  },
+  {
+   "from": "/js/pages/armor.js",
+   "to": "/js/legacy/03-app-main.js",
+   "symbols": [
+    "renderArmor"
+   ]
+  },
+  {
+   "from": "/js/pages/armor.js",
+   "to": "/js/shared-classic/armor-utils.js",
+   "symbols": [
+    "partWeight"
+   ]
+  },
+  {
+   "from": "/js/pages/electronics.js",
+   "to": "/js/legacy/03-app-main.js",
+   "symbols": [
+    "bindRadarSimple",
+    "radarFieldsPanelHtml",
+    "renderElectronics"
+   ]
+  },
+  {
+   "from": "/js/pages/mesh.js",
+   "to": "/js/legacy/03-app-main.js",
+   "symbols": [
+    "renderMesh"
+   ]
+  },
+  {
+   "from": "/js/pages/overview.js",
+   "to": "/js/legacy/03-app-main.js",
+   "symbols": [
+    "renderOverview"
+   ]
+  },
+  {
+   "from": "/js/pages/power.js",
+   "to": "/js/legacy/03-app-main.js",
+   "symbols": [
+    "renderPower"
+   ]
+  },
+  {
+   "from": "/js/pages/ship.js",
+   "to": "/js/legacy/03-app-main.js",
+   "symbols": [
+    "renderShipArmor",
+    "renderShipWeapons"
+   ]
+  },
+  {
+   "from": "/js/pages/smoke.js",
+   "to": "/js/legacy/03-app-main.js",
+   "symbols": [
+    "renderSmoke"
+   ]
+  },
+  {
+   "from": "/js/pages/weight.js",
+   "to": "/js/legacy/03-app-main.js",
+   "symbols": [
+    "renderBR"
+   ]
+  },
+  {
+   "from": "/js/shared-classic/ammo-utils.js",
+   "to": "/js/legacy/03-app-main.js",
+   "symbols": [
+    "reloadAmmo"
+   ]
+  },
+  {
+   "from": "/js/shared-classic/ammo-utils.js",
+   "to": "/js/pages/air.js",
+   "symbols": [
+    "ammoPickCat",
+    "bindAmmo",
+    "bombEditorHtml",
+    "missileEditorHtml",
+    "reloadAmmo"
+   ]
+  },
+  {
+   "from": "/js/shared-classic/ammo-utils.js",
+   "to": "/js/pages/ammo.js",
+   "symbols": [
+    "bindAmmo",
+    "bombEditorHtml",
+    "missileEditorHtml",
+    "reloadAmmo"
+   ]
+  },
+  {
+   "from": "/js/shared-classic/armor-utils.js",
+   "to": "/js/legacy/03-app-main.js",
+   "symbols": [
+    "cssq"
+   ]
+  },
+  {
+   "from": "/js/shared-classic/armor-utils.js",
+   "to": "/js/pages/air.js",
+   "symbols": [
+    "bindAirInputs",
+    "cssq",
+    "part3dTag"
+   ]
+  },
+  {
+   "from": "/js/shared-classic/armor-utils.js",
+   "to": "/js/pages/ammo.js",
+   "symbols": [
+    "cssq"
+   ]
+  },
+  {
+   "from": "/js/shared-classic/armor-utils.js",
+   "to": "/js/pages/armor.js",
+   "symbols": [
+    "armorEff",
+    "bindAirInputs",
+    "cssq",
+    "kindOfArmorPart",
+    "part3dTag",
+    "sortParts"
+   ]
+  },
+  {
+   "from": "/js/shared-classic/armor-utils.js",
+   "to": "/js/pages/electronics.js",
+   "symbols": [
+    "cssq"
+   ]
+  },
+  {
+   "from": "/js/shared-classic/armor-utils.js",
+   "to": "/js/pages/mesh.js",
+   "symbols": [
+    "armorEff",
+    "kindsFromLayersBuckets"
+   ]
+  },
+  {
+   "from": "/js/shared-classic/armor-utils.js",
+   "to": "/js/pages/ship.js",
+   "symbols": [
+    "sortParts"
+   ]
+  },
+  {
+   "from": "/js/shared-classic/armor-utils.js",
+   "to": "/js/shared-classic/ammo-utils.js",
+   "symbols": [
+    "cssq"
+   ]
+  }
+ ],
+ "inlineHandlers": [
+  {
+   "name": "airAutoTune",
+   "where": "/js/pages/air.js"
+  },
+  {
+   "name": "airAutoTw",
+   "where": "/js/pages/air.js"
+  },
+  {
+   "name": "applyAirEngineAdv",
+   "where": "/js/pages/air.js"
+  },
+  {
+   "name": "closeCmpBig",
+   "where": "/index.html"
+  },
+  {
+   "name": "cmpBigRotate",
+   "where": "/index.html"
+  },
+  {
+   "name": "customWeaponDialog",
+   "where": "/js/pages/air.js"
+  },
+  {
+   "name": "customWeaponDialog",
+   "where": "/js/pages/ammo.js"
+  },
+  {
+   "name": "eraArmorDecorDialog",
+   "where": "/js/pages/air.js"
+  },
+  {
+   "name": "if",
+   "where": "/index.html"
+  },
+  {
+   "name": "newBeltDialog",
+   "where": "/js/pages/ammo.js"
+  },
+  {
+   "name": "openAmmoDistributeDialog",
+   "where": "/js/pages/ammo.js"
+  },
+  {
+   "name": "rackEditDialog",
+   "where": "/js/pages/air.js"
+  },
+  {
+   "name": "rackEditDialog",
+   "where": "/js/pages/ammo.js"
+  },
+  {
+   "name": "restoreSensors",
+   "where": "/js/pages/electronics.js"
+  }
+ ],
+ "shims": {
+  "window.__WTV": {
+   "owner": "/js/legacy/01-boot-version-errbar.js",
+   "kind": "shim",
+   "usedBy": []
+  },
+  "window.__wlShowHelp": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "shim",
+   "usedBy": []
+  },
+  "window.__wlHideHelp": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "shim",
+   "usedBy": []
+  },
+  "window.__wlConvert": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "shim",
+   "usedBy": []
+  },
+  "window.__bootT0": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "shim",
+   "usedBy": []
+  },
+  "window.__verDriftShown": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "shim",
+   "usedBy": []
+  },
+  "window._metaDone": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "shim",
+   "usedBy": []
+  },
+  "window._status": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "shim",
+   "usedBy": []
+  },
+  "window.__wtSyncPaint": {
+   "owner": "/js/legacy/05-syncbar-longapi.js",
+   "kind": "shim",
+   "usedBy": []
+  },
+  "window.__wtSyncShow": {
+   "owner": "/js/legacy/05-syncbar-longapi.js",
+   "kind": "shim",
+   "usedBy": []
+  },
+  "window.__wtSyncHide": {
+   "owner": "/js/legacy/05-syncbar-longapi.js",
+   "kind": "shim",
+   "usedBy": []
+  },
+  "window.__wtSyncGet": {
+   "owner": "/js/legacy/05-syncbar-longapi.js",
+   "kind": "shim",
+   "usedBy": []
+  },
+  "window.SYNC_LONG_APIS": {
+   "owner": "/js/legacy/05-syncbar-longapi.js",
+   "kind": "shim",
+   "usedBy": []
+  },
+  "window.apiSync": {
+   "owner": "/js/legacy/05-syncbar-longapi.js",
+   "kind": "shim",
+   "usedBy": []
+  },
+  "window.__WTSHARED": {
+   "owner": "/js/main.js",
+   "kind": "shim",
+   "usedBy": []
+  },
+  "window.__WT3D_STRUCT_MODE": {
+   "owner": "/js/pages/mesh.js",
+   "kind": "shim",
+   "usedBy": []
+  },
+  "window.__WT3D_STRUCT_ON": {
+   "owner": "/js/pages/mesh.js",
+   "kind": "shim",
+   "usedBy": []
+  },
+  "window.api": {
+   "owner": "/js/shared/api.js",
+   "kind": "shim",
+   "usedBy": []
+  },
+  "window.dirtyCount": {
+   "owner": "/js/shared/dirty.js",
+   "kind": "shim",
+   "usedBy": []
+  },
+  "window.installDisabledReason": {
+   "owner": "/js/shared/dirty.js",
+   "kind": "shim",
+   "usedBy": []
+  },
+  "window.updateDirtyBadge": {
+   "owner": "/js/shared/dirty.js",
+   "kind": "shim",
+   "usedBy": []
+  },
+  "window.toast": {
+   "owner": "/js/shared/dom.js",
+   "kind": "shim",
+   "usedBy": []
+  }
+ }
+}

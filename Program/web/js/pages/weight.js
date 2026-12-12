@@ -1,0 +1,72 @@
+/* ============================================================================
+ * WT 改模工具 · 权重页（分房 BR）（从 legacy/03-app-main.js 逐字符迁出）
+ *
+ * 形态：**经典脚本**（非 ES module）—— 见 ARCH-CONTRACT §8.1 / F1 接口合理化。
+ * 加载位置：index.html 里 legacy/03 之后、已有 pages/* 之后
+ *   <script src="/js/pages/weight.js?v=3.9.1"></script>
+ * 归属：本文件里的符号都是显式登记在 web/js/global-api.json 的「全局 API 面」；
+ *       新增/删除符号必须同步改清单，否则 tools/check_web_surface.py 会 FAIL。
+ * 维护：只做逐字符搬运，**不要在这里顺手重构**；回滚 python B4-migrate.py restore weight。
+ * ========================================================================== */
+
+/* 以下符号自 legacy/03-app-main.js 原样搬入（顺序与原文一致，便于 diff）。 */
+
+/* 顶层 battleRatings 在这个载具上的含义（飞机=空战，舰船=海战，坦克=地面） */
+function brBaseTitle(kind){
+  if(kind==='air'||kind==='helicopter') return '空战权重（battleRatings）';
+  if(kind==='ship') return '海战权重（battleRatings）';
+  if(kind==='tank') return '地面权重（battleRatings）';
+  return '分模式权重（battleRatings）';
+}
+
+function brHtml(d){
+  const br=(d&&d.br)||{};
+  if(!br.found){
+    return `<div class="card"><h3>权重（分房 BR） <span class="sub">${esc(d.unit)}</span></h3>
+      <div class="alert">该载具不在 <code>data/unit-catalog.json</code> 里，无法修改分房权重。</div></div>`;
+  }
+  const b=br.battleRatings||{};
+  const brm=br.battleRatingsByMode||{};
+  const inp=(id,f,val,ph)=>`<input id="${id}" data-br="${f}" value="${num(val)}" data-orig="${num(val)}" placeholder="${esc(ph)}">`;
+  /* battleRatingsByMode：只渲染 catalog 里真实存在的键，每个子字段独立可改 */
+  const bymRows=[];
+  Object.keys(brm).forEach(mode=>{
+    const m=brm[mode];
+    if(!m||typeof m!=='object'||Array.isArray(m)) return;
+    Object.keys(m).forEach(sub=>{
+      const f=mode+'.'+sub, v=num(m[sub]);
+      bymRows.push(`<div><label>${esc(BR_BYM_LABEL[f]||f)}</label>
+        <input data-br-bym="${esc(f)}" value="${v}" data-orig="${v}"
+          placeholder="${esc('留空 = 不修改')}" title="${esc('独立字段：只写你填的值，留空表示这一项不动；不会再被 battleRatings 覆盖。')}"></div>`);
+    });
+  });
+  return `<div class="card"><h3>权重（分房 BR） <span class="sub">${esc(d.unit)}</span></h3>
+    <div class="alert info">权重会同时写两份数据：data/unit-catalog.json（分房匹配 / 收益 / 研发）和 char.vromfs.bin 的 config/wpcost.blk → economicRank*（载具卡片 / 科技树显示），按 round(economicRank / 3 + 1, 1) 互相换算，只写其中一份会出现「右上角是新值、卡片还是旧值」。battleRating 与街机 arcade 是同一个 BR，改一个会自动同步另一个。catalog 改前自动备份到 work/_before-br-*；char 随右上角「保存并安装到游戏」装机生效。</div>
+    <div style="margin-top:10px;font-weight:600;color:var(--acc)">${esc(brBaseTitle(d&&d.kind))}</div>
+    <div class="kv">
+      <div><label>等级 rank（整数）</label>${inp('br_rank','rank',br.rank,'如 4')}</div>
+      <div><label>分房权重 battleRating</label>${inp('br_br','battleRating',br.battleRating,'如 7.0')}</div>
+      <div><label>街机 arcade</label>${inp('br_arcade','arcade',b.arcade,'如 7.0')}</div>
+      <div><label>历史 realistic</label>${inp('br_realistic','realistic',b.realistic,'如 6.7')}</div>
+      <div><label>全真 simulator</label>${inp('br_simulator','simulator',b.simulator,'如 6.7')}</div>
+    </div>
+    ${bymRows.length?`<div style="margin-top:10px;font-weight:600;color:var(--acc)">陆地 / 舰队权重（battleRatingsByMode）</div>
+    <div class="kv">${bymRows.join('')}</div>`:''}
+    <div class="hint">陆历 / 陆战全真 / 海战权重和上面的 battleRatings 互相独立：只写填了的字段，留空表示这一项不改，不会再随 battleRatings 自动同步。</div>
+  </div>`;
+}
+
+function renderBR(){
+  const d=A;
+  $('#tabbox').innerHTML=brHtml(d);
+  const markChanged=inp=>inp.classList.toggle('changed',inp.value!==inp.dataset.orig);
+  $$('#tabbox input').forEach(inp=>inp.addEventListener('input',()=>markChanged(inp)));
+  /* battleRating 与 arcade 在游戏里是同一个 BR（全库 3490 台 0 例外相等），
+     分别被「分房」和「卡片显示」读取 → 界面里改一个就同步另一个，别让用户填出自相矛盾的值
+     （后端 _write_catalog_br 也会强制统一，这里只是让界面先一致）。 */
+  const brEl=$('#br_br'), acEl=$('#br_arcade');
+  if(brEl&&acEl){
+    brEl.addEventListener('input',()=>{ acEl.value=brEl.value; markChanged(acEl); });
+    acEl.addEventListener('input',()=>{ brEl.value=acEl.value; markChanged(brEl); });
+  }
+}

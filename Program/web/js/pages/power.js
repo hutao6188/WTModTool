@@ -89,3 +89,46 @@ function renderPower(){
     inp.classList.toggle('changed',inp.value!==inp.dataset.orig)));
   const ob=$('#btnOverheat'); if(ob) ob.onclick=overheatDialog;
 }
+
+/* ===== 自 /js/pages/smoke.js 迁入（F2：消除页面间直接引用）===== */
+
+/* 炮管过热（全局表，像装药能量密度）：arcade/realistic/hardcore 三模式 */
+async function overheatDialog(){
+  const j=await api('/api/overheat');
+  if(!j||j.error){ toast('读取过热表失败：'+esc(j&&j.error)); return; }
+  const modes=j.modes||{};
+  const MODE_CN={arcade:'街机',realistic:'历史',hardcore:'全真'};
+  const rows=Object.keys(MODE_CN).map(mn=>{
+    const m=modes[mn]||{};
+    const f=(key,label,tip)=>`<div><label title="${esc(tip)}">${esc(label)}</label>
+      <input data-oh="${mn}|${key}" value="${num(m[key])}" data-orig="${num(m[key])}" title="${esc(tip)}"></div>`;
+    return `<div class="hint" style="margin-top:10px;font-weight:600;color:var(--acc)">${esc(MODE_CN[mn])}（${esc(mn)}）</div>
+      <div class="kv">
+        ${f('gunOverheatTime','炮管过热时间（秒）','连续射击多久后炮管过热')}
+        ${f('gunOverheatCooldownTime','过热后冷却时间（秒）','过热后要等多久才能继续射击')}
+        ${f('gunCooldownTime','普通冷却时间（秒）','单发后炮管冷却')}
+        ${f('gunTempAfterOverheat','过热后残留温度','过热后温度降到多少（0~1）')}
+      </div>`;
+  }).join('');
+  $('#dlg').innerHTML=`<h3>炮管过热参数（全局表）</h3>
+    <div class="alert info">改的是 <code>gamedata/flightmodels/dm/overheat.blk</code>，<b>全局生效</b>（所有坦克/飞机共用）。
+      过热时间越短 = 越容易过热；冷却时间越短 = 散热越快。</div>
+    ${rows}
+    <div class="foot"><button class="ghost" data-close>取消</button>
+      <button class="primary" id="oh_go">应用</button></div>`;
+  $('#dlg').classList.add('open');$('#mask').classList.add('open');
+  $('#oh_go').onclick=async()=>{
+    const modes_payload={};
+    $$('#dlg input[data-oh]').forEach(inp=>{
+      if(inp.value===inp.dataset.orig||inp.value.trim()==='') return;
+      const [mn,key]=inp.dataset.oh.split('|');
+      modes_payload[mn]=modes_payload[mn]||{};
+      modes_payload[mn][key]=inp.value;
+    });
+    if(!Object.keys(modes_payload).length){ toast('没有改动'); return; }
+    const r=await post('/api/save',{changes:[{kind:'overheat',modes:modes_payload}]});
+    closeDlg();
+    if(r.ok){toast('已写入内存（全局过热表）');appliedChanges++}
+    else toast('失败：'+esc(r.results?.[0]?.error||r.error));
+  };
+}
