@@ -3,7 +3,7 @@ export /* ======================================================================
  *
  * 形态：**经典脚本**（非 ES module）—— 见 ARCH-CONTRACT §8.1 / F1 接口合理化。
  * 加载位置：index.html 里 legacy/03 之后、已有 pages/* 之后
- *   <script src="/js/pages/changelog.js?v=3.9.1"></script>
+ *   <script src="/js/pages/changelog.js?v=3.9.2"></script>
  * 归属：本文件里的符号都是显式登记在 web/js/global-api.json 的「全局 API 面」；
  *       新增/删除符号必须同步改清单，否则 tools/check_web_surface.py 会 FAIL。
  * 维护：只做逐字符搬运，**不要在这里顺手重构**；回滚 python B4-migrate.py restore changelog。
@@ -118,8 +118,17 @@ $('#clDlgClose').onclick=clDetailClose;     // 右上 ✕ 关
    「上一页 / 下一页」按版本翻页，翻页自动收起详情并回到顶部。
    数据按 新 → 旧 排；正文沿用原来的 .changelog h4 / h5 / ul 结构，详情里的表格用 .cld-body table。 */
 const CHANGELOG_PAGES=[
+  {v:'v3.9.2', body:`
+    <h4>v3.9.2 · 2026-12-13 <span class="tag ok">最新</span></h4>
+    <p>本版重点：<b>弹药术语统一</b>、<b>安装进度弹窗</b>、跨国复制事务化、自制武器去重。</p>
+    <ul>
+      <li><b>弹药术语统一</b>：弹巢容量→弹链装填数、备弹夹数→弹匣容量、补给→补给配置（明确标注不影响携弹）、补给旁数字→补给库存上限，全部加 tooltip，六语。</li>
+      <li><b>安装进度弹窗</b>：7 段进度（保存→校验→重打包→备份→双写→清单→完整性），spinner + 任务文字 + 第 N/7 步。</li>
+      <li><b>跨国复制事务化</b>：预检 + 失败回滚，不再留"半复制"（有车体没目录）。</li>
+      <li><b>自制武器去重</b>：/api/ammo-catalog 全局去重 + newId 唯一校验，不再重复显示/重复生成。</li>
+    </ul>`},
   {v:'v3.9.1', body:`
-    <h4>v3.9.1 · 2026-12-12 <span class="tag ok">最新</span></h4>
+    <h4>v3.9.1 · 2026-12-12</h4>
     <p>本版重点：<b>改装件 effects 覆写层</b>（"改了没生效/只改表层"的总根因）修复 + 全代码体系审计。</p>
     <ul>
       <li><b>改装件 effects 覆写层</b>：游戏在载具 blk 顶层之上还有一层改装件 <code>effects</code> 快照（烟雾弹等 66/129 台坦克都有），工具以前只改顶层 → 被盖回。现在新增通用 <code>write_with_effects</code>，改字段时同步 effects，并显示「生效值 · 被 XX 覆盖」。</li>
