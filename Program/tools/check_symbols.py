@@ -47,15 +47,8 @@ _KNOWN_FREE = _BUILTIN_NAMES | _IMPLICIT_NAMES
 # 重构前就存在的历史 bug（不是本次搬家引入的），默认放行但打 [WARN]。
 # 加 --strict 时同样判失败。新增条目必须写明原因，不许拿它掩盖搬家的漏导入。
 _LEGACY_UNDEFINED = {
-    "server.py": {
-        "payload": "Handler.do_GET 的 /api/ammo-chain/repair 分支用了只在 do_POST 里"
-                   "存在的 payload（历史 bug，GET 该路径必然 NameError→500；"
-                   "修不修由 lead 决定，搬家不得顺手改行为）",
-    },
-    # 阶段 D 把这个分支原样搬进 webapi/handlers_get.py，历史 bug 跟着搬（行为不变）
-    "handlers_get.py": {
-        "payload": "同上：/api/ammo-chain/repair 分支的历史缺陷，原样保留（GET 必 500）",
-    },
+    # A3 已修：GET /api/ammo-chain/repair 引用未定义 payload 的历史缺陷
+    #（GET 现返回 405，写操作挪到 POST；白名单已清空，新增条目必须写明原因）
 }
 
 
