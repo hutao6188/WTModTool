@@ -5,13 +5,14 @@
     python tools/split_backend.py --phase B --domain economy
 """
 from ..registry import register_kind
+from ..services import for_kind
 from ..core import (
     BRANCH_BY_CLASS, COUNTRY_MANIFEST, Name, W, _cache_drop, _write_catalog_br,
     _write_wpcost_br, json,
 )
 
 
-@register_kind('br', groups=('economy',))
+@register_kind('br', groups=('economy',), needs=('pkg', 'unit'))
 def br(store, ch):
     """分房权重：**两份数据**都要写，否则会出现「右上角分房是新值、载具卡片还是旧值」。
 
@@ -24,6 +25,7 @@ def br(store, ch):
         （陆历 army.realistic / 陆战全真 army.simulator / 海战 fleet.*），
         只写传进来的项，不会和顶层 battleRatings 联动。
         """
+    svc = for_kind(store, ('pkg', 'unit'), 'br')
     r = _write_catalog_br(ch["unit"], {
         "rank": ch.get("rank"),
         "battleRating": ch.get("battleRating"),
@@ -37,11 +39,11 @@ def br(store, ch):
         # wpcost 只在内存里改（char.edited），装机时随 char.vromfs.bin 一起落盘
         key_hint = None
         try:
-            key_hint = store.wpcost_key(ch["unit"])
+            key_hint = svc.unit.wpcost_key(ch["unit"])
         except Exception:
             key_hint = None
         try:
-            r["wpcost"] = _write_wpcost_br(store.char, ch["unit"], upd, key_hint=key_hint)
+            r["wpcost"] = _write_wpcost_br(svc.pkg.char, ch["unit"], upd, key_hint=key_hint)
         except Exception as e:
             r["wpcost"] = {"ok": False,
                            "note": "写 wpcost 失败，只写了 catalog（卡片显示未同步）：%s" % e}
@@ -52,12 +54,13 @@ def br(store, ch):
     return r
 
 
-@register_kind('vehicle_economy', groups=('economy',))
+@register_kind('vehicle_economy', groups=('economy',), needs=('pkg',))
 def vehicle_economy(store, ch):
     """改载具经济：value(银狮价) / reqExp(研发点) / trainCost / costGold(金币，
         None 或 0 = 非金币机)。传 delFields 可删字段（如 ['costGold']）。"""
+    svc = for_kind(store, ('pkg',), 'vehicle_economy')
     unit = ch["unit"]
-    wc = store.char.load(W.WPC)
+    wc = svc.pkg.char.load(W.WPC)
     ent = W.first(wc, unit)
     if not isinstance(ent, dict):
         raise KeyError(f"wpcost 里没有 {unit}")
@@ -72,37 +75,39 @@ def vehicle_economy(store, ch):
             wrote.append("-" + f)
         except Exception:
             pass
-    store.char.put(W.WPC, wc)
+    svc.pkg.char.put(W.WPC, wc)
     return {"unit": unit, "wrote": wrote}
 
 
-@register_kind('tech_tree_add', groups=())
+@register_kind('tech_tree_add', groups=(), needs=('catalog', 'pkg', 'preset'))
 def tech_tree_add(store, ch):
     """把已有载具 id 加进某国科技树的 range（不改文件、不复制载具）。"""
+    svc = for_kind(store, ('catalog', 'pkg', 'preset'), 'tech_tree_add')
     unit = ch["unit"]
     country = str(ch.get("country") or "").strip()
     if not country.startswith("country_"):
         country = "country_" + country
-    wc = store.char.load(W.WPC)
+    wc = svc.pkg.char.load(W.WPC)
     src = W.first(wc, unit)
     if not isinstance(src, dict):
         raise KeyError(f"wpcost 里没有 {unit}")
     branch = ch.get("branch") or BRANCH_BY_CLASS.get(W.gvt(src, "unitClass") or "", "aviation")
     rank = ch.get("rank")
-    shop = store.char.load("config/shop.blk")
-    _r = store._add_to_range(shop, country, branch, unit,
+    shop = svc.pkg.char.load("config/shop.blk")
+    _r = svc.catalog.add_to_range(shop, country, branch, unit,
                             rank=rank, premium=bool(ch.get("premium")))
-    store.char.put("config/shop.blk", shop)
-    store._shop_tree = None
+    svc.pkg.char.put("config/shop.blk", shop)
+    svc.preset.shop_tree = None
     _cache_drop("techtree")   # 内存里改了 shop.blk → 科技树磁盘缓存必须失效
     return {"added": unit, "country": country, "branch": branch, "block": _r["block"]}
 
 
-@register_kind('tech_tree_remove', groups=())
+@register_kind('tech_tree_remove', groups=(), needs=('pkg', 'preset'))
 def tech_tree_remove(store, ch):
     """把载具 id 从某国科技树 range 里删掉（不删载具文件）。"""
+    svc = for_kind(store, ('pkg', 'preset'), 'tech_tree_remove')
     unit = ch["unit"]
-    shop = store.char.load("config/shop.blk")
+    shop = svc.pkg.char.load("config/shop.blk")
     hit = 0
     for cname in list(shop.keys()):
         cnode = W.first(shop, cname)
@@ -116,22 +121,23 @@ def tech_tree_remove(store, ch):
                 hit += 1
     if not hit:
         raise KeyError(f"科技树里没有 {unit}")
-    store.char.put("config/shop.blk", shop)
-    store._shop_tree = None
+    svc.pkg.char.put("config/shop.blk", shop)
+    svc.preset.shop_tree = None
     _cache_drop("techtree")   # 内存里改了 shop.blk → 科技树磁盘缓存必须失效
     return {"removed": unit, "count": hit}
 
 
-@register_kind('change_country', groups=())
+@register_kind('change_country', groups=(), needs=('pkg',))
 def change_country(store, ch):
     """改国籍：只改 wpcost.country（不碰 shop.blk，载具留在原科技树位置，树不会崩）。"""
+    svc = for_kind(store, ('pkg',), 'change_country')
     unit = ch["unit"]
     country = str(ch.get("country") or "").strip()
     if not country:
         raise KeyError("缺 country")
     if not country.startswith("country_"):
         country = "country_" + country
-    wc = store.char.load(W.WPC)
+    wc = svc.pkg.char.load(W.WPC)
     ent = W.first(wc, unit)
     if not isinstance(ent, dict):
         raise KeyError(f"wpcost 里没有 {unit}")
@@ -139,7 +145,7 @@ def change_country(store, ch):
     if old == country:
         raise KeyError(f"{unit} 已经是 {country}")
     W.set_str(ent, "country", country)
-    store.char.put(W.WPC, wc)
+    svc.pkg.char.put(W.WPC, wc)
     items = []
     try:
         items = json.loads(COUNTRY_MANIFEST.read_text(encoding="utf-8"))
@@ -151,11 +157,12 @@ def change_country(store, ch):
     return {"unit": unit, "from": old, "to": country}
 
 
-@register_kind('change_country_restore', groups=())
+@register_kind('change_country_restore', groups=(), needs=('pkg',))
 def change_country_restore(store, ch):
     """把某载具的国籍恢复成改之前。"""
+    svc = for_kind(store, ('pkg',), 'change_country_restore')
     unit = ch["unit"]
-    wc = store.char.load(W.WPC)
+    wc = svc.pkg.char.load(W.WPC)
     ent = W.first(wc, unit)
     if not isinstance(ent, dict):
         raise KeyError(f"wpcost 里没有 {unit}")
@@ -169,7 +176,7 @@ def change_country_restore(store, ch):
     if not old:
         raise KeyError(f"没有 {unit} 的原国籍记录")
     W.set_str(ent, "country", old)
-    store.char.put(W.WPC, wc)
+    svc.pkg.char.put(W.WPC, wc)
     items = [x for x in items if x.get("unit") != unit]
     COUNTRY_MANIFEST.write_text(json.dumps(items, ensure_ascii=False, indent=1), encoding="utf-8")
     return {"unit": unit, "restored": old}

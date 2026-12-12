@@ -18,6 +18,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 KINDS_DIR = HERE / "app" / "kinds"
+SERVICE_NAMES = ("pkg", "unit", "effects", "ammo", "preset", "catalog", "lang", "log")
 
 # ---------------------------------------------------------------- 冻结的原表（禁止手改）
 # 89 个 kind：原 Store._KIND_METHODS 的键（= 前端/接口里用的 kind 名）
@@ -138,10 +139,19 @@ def collect_static():
                                      % (path.name, deco.lineno))
                 kind = deco.args[0].value
                 grp = ()
+                need = ()
                 for kw in deco.keywords:
                     if kw.arg == "groups":
                         grp = tuple(ast.literal_eval(kw.value))
-                found.append((kind, grp, path.name, node.name))
+                    elif kw.arg == "needs":
+                        need = tuple(ast.literal_eval(kw.value))
+                used_svc = set()
+                for n in ast.walk(node):
+                    if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Attribute) \
+                            and isinstance(n.value.value, ast.Name) \
+                            and n.value.value.id == "svc":
+                        used_svc.add(n.value.attr)
+                found.append((kind, grp, path.name, node.name, need, used_svc))
     return found
 
 
@@ -158,7 +168,7 @@ def check_static(problems):
         _fail(problems, "漏注册 %d 个：%s" % (len(missing), missing))
     if extra:
         _fail(problems, "多出未知 kind：%s" % extra)
-    for kind, grp, fname, fnname in found:
+    for kind, grp, fname, fnname, need, used_svc in found:
         if not isinstance(grp, tuple) or any(not isinstance(g, str) for g in grp):
             _fail(problems, "%s 的 groups 不是 tuple[str]：%r" % (kind, grp))
             continue
@@ -168,6 +178,20 @@ def check_static(problems):
         if fnname != kind:
             _fail(problems, "%s 的函数名不是 kind 名（%s），注册器按名字查不到会有歧义"
                   % (kind, fnname))
+        # R1：needs 双向校验（声明 ⊆ 合法服务；实际访问 ⊆ 声明；死声明 WARN）
+        if not isinstance(need, tuple) or any(not isinstance(s, str) for s in need):
+            _fail(problems, "%s 的 needs 不是 tuple[str]：%r" % (kind, need))
+            continue
+        bad_svc = [s for s in need if s not in SERVICE_NAMES]
+        if bad_svc:
+            _fail(problems, "%s 的 needs 含未知服务：%s" % (kind, bad_svc))
+        undeclared = sorted(used_svc - set(need))
+        if undeclared:
+            _fail(problems, "%s 访问了未声明的服务 %s（needs=%s）"
+                  % (kind, undeclared, list(need)))
+        dead = sorted(set(need) - used_svc)
+        if dead:
+            print("  [WARN] %s：needs 里声明但没用到：%s（清理死声明）" % (kind, dead))
     return found
 
 
@@ -215,6 +239,27 @@ def check_dynamic(problems):
             _fail(problems, "Store._KIND_METHODS 与 KINDS 不一致（派生逻辑坏了）")
         else:
             print("  _KIND_METHODS 已从注册表派生：%d 条" % len(km))
+    # R1：NEEDS 注册表 + 运行期门禁（未声明服务 → RuntimeError，含 kind 名）
+    from app.registry import NEEDS
+    from app.services import for_kind
+    print("  NEEDS：%d 个 kind 有声明" % len(NEEDS))
+    if len(NEEDS) != 89:
+        _fail(problems, "NEEDS 不是 89 个：%d" % len(NEEDS))
+    bad_need = sorted({s for ns in NEEDS.values() for s in ns if s not in SERVICE_NAMES})
+    if bad_need:
+        _fail(problems, "NEEDS 里出现未知服务：%s" % bad_need)
+    try:
+        for_kind(store, (), "selftest_kind").pkg
+    except RuntimeError as e:
+        msg = str(e)
+        if "selftest_kind" in msg and "pkg" in msg:
+            print("  服务门禁文案 OK：%s" % msg[:90])
+        else:
+            _fail(problems, "未声明服务的报错缺 kind/服务名：%s" % msg)
+    except Exception as e:
+        _fail(problems, "未声明服务应抛 RuntimeError，实际 %r" % (e,))
+    else:
+        _fail(problems, "未声明服务没有报错（门禁失效）")
 
 
 def main(argv):

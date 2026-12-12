@@ -5,12 +5,13 @@
     python tools/split_backend.py --phase B --domain aero
 """
 from ..registry import register_kind
+from ..services import for_kind
 from ..core import (
     DEV, W,
 )
 
 
-@register_kind('air_simple', groups=('aero', 'power'))
+@register_kind('air_simple', groups=('aero', 'power'), needs=('pkg', 'unit'))
 def air_simple(store, ch):
     """气动简易模式：4 个滑块（机动性/稳定性/极速/机体强度）→ 多字段联动写入。
 
@@ -18,39 +19,41 @@ def air_simple(store, ch):
                   params:{maneuver,stability,speed,strength}}
         dryRun=true 时只返回预览（不写内存）。
         """
+    svc = for_kind(store, ('pkg', 'unit'), 'air_simple')
     unit = str(ch.get("unit") or "")
-    fm_rel, tried = store.air_fm_rel(unit)
+    fm_rel, tried = svc.unit.fm_rel(unit)
     if not fm_rel:
         raise KeyError("找不到该机的气动模型（%s）：试过 %s" % (unit, "、".join(tried or [])))
-    fm = store.aces.load(fm_rel)
-    urel, ut = store._unit_tree(unit)
+    fm = svc.pkg.aces.load(fm_rel)
+    urel, ut = svc.unit.tree(unit)
     dry = bool(ch.get("dryRun"))
     r = DEV.apply_air_simple(fm, ut, ch.get("params") or {}, dry_run=dry)
     if not dry:
-        store.aces.put(fm_rel, fm)
-        store.aces.put(urel, ut)
+        svc.pkg.aces.put(fm_rel, fm)
+        svc.pkg.aces.put(urel, ut)
     return {"blk": urel, "fmBlk": fm_rel, "dryRun": dry, **r}
 
 
-@register_kind('air_aero', groups=('aero',))
+@register_kind('air_aero', groups=('aero',), needs=('pkg', 'unit'))
 def air_aero(store, ch):
     """改 fm blk 的气动字段。两套方言共用这一个变更类型（沿用前端 data-aa 通道）：
         旧格式 top/areas/focus/aerodynamics/stab/fin/fuselage；
         新格式 wing/wingAreas/wingArm/fusplane*/horstab*/verstab*/ailerons/elevator/rudder。"""
-    rel, fm_tried = store.air_fm_rel(ch["unit"])
+    svc = for_kind(store, ('pkg', 'unit'), 'air_aero')
+    rel, fm_tried = svc.unit.fm_rel(ch["unit"])
     if not rel:
         raise KeyError(f"找不到气动模型（{ch['unit']}）：试过 "
                        + "、".join(fm_tried))
-    fm = store.aces.load(rel)
+    fm = svc.pkg.aces.load(rel)
     buckets = {k: ch.get(k) for k in W.air_aero_bucket_names()}
     n = W.set_air_aero(fm, buckets)
     if not n:
         raise KeyError("气动字段没有可写项（data-aa 字段名不匹配或未传）")
-    store.aces.put(rel, fm)
+    svc.pkg.aces.put(rel, fm)
     return {"blk": rel, "wrote": n, "dialect": ch.get("dialect")}
 
 
-@register_kind('air_autotune', groups=('aero', 'power'))
+@register_kind('air_autotune', groups=('aero', 'power'), needs=('pkg', 'unit'))
 def air_autotune(store, ch):
     """按目标功率/推力自动联动调整整条动力链，并把「保护类上限」拉满。
 
@@ -59,11 +62,12 @@ def air_autotune(store, ch):
         上限类（转限、过热时间、水温/油温、结构过载、起落架/襟翼限速）推到允许上限。
         返回逐字段 {field, before, after, note}，供界面标注。
         """
-    fm_rel, fm_tried = store.air_fm_rel(ch["unit"])
+    svc = for_kind(store, ('pkg', 'unit'), 'air_autotune')
+    fm_rel, fm_tried = svc.unit.fm_rel(ch["unit"])
     if not fm_rel:
         raise KeyError(f"找不到该机的气动模型（{ch['unit']}）：试过 "
                        + "、".join(fm_tried))
-    fm = store.aces.load(fm_rel)
+    fm = svc.pkg.aces.load(fm_rel)
     target = float(ch.get("power") or 0)
     t_thrust = ch.get("thrust")
     rows = []
@@ -77,7 +81,7 @@ def air_autotune(store, ch):
     # P1-2：类型式（EngineTypeN/Main）时顶层 EngineN 只是空实例（只有 FuelSystemNum），
     # 以前这里遍历 EngineN → 除直连式以外什么都没改。改为复用 _air_engines 给出的真实 FM 键，
     # 并按 srcName 去重（同一个 EngineType0 只缩放一次）。
-    _eng_box = store._air_engines(fm, store._unit_is_heli(ch["unit"]))
+    _eng_box = svc.unit.engines(fm, svc.unit.is_heli(ch["unit"]))
     _seen = set()
     for _e in _eng_box.get("engines") or []:
         ks = str(_e.get("srcName") or _e.get("name") or "")
@@ -133,35 +137,37 @@ def air_autotune(store, ch):
                 _set(ms, f, old * 1.3, "起落架限速 +30%")
     if not rows:
         raise KeyError("没有可调整的字段")
-    store.aces.put(fm_rel, fm)
+    svc.pkg.aces.put(fm_rel, fm)
     return {"blk": fm_rel, "rows": rows}
 
 
-@register_kind('air_material', groups=('aero', 'armor'))
+@register_kind('air_material', groups=('aero', 'armor'), needs=('pkg',))
 def air_material(store, ch):
     """改 armorclasses.blk 里某个材质类（全局库！改一处影响所有用该材质的飞机）。"""
-    ac_rel = store.aces.resolve(W.AIR_ARMORCLASS)
+    svc = for_kind(store, ('pkg',), 'air_material')
+    ac_rel = svc.pkg.aces.resolve(W.AIR_ARMORCLASS)
     if not ac_rel:
         raise KeyError(f"找不到 {W.AIR_ARMORCLASS}")
-    ac = store.aces.load(ac_rel)
+    ac = svc.pkg.aces.load(ac_rel)
     fields = {f: ch.get(f) for f in W.ARMORCLASS_FIELDS if ch.get(f) not in (None, "")}
     n = W.air_material_apply(ac, ch["material"], fields)
-    store.aces.put(ac_rel, ac)
+    svc.pkg.aces.put(ac_rel, ac)
     return {"blk": ac_rel, "material": ch["material"], "wrote": n, "global": True}
 
 
-@register_kind('container_dragcx', groups=())
+@register_kind('container_dragcx', groups=(), needs=('ammo', 'effects', 'pkg'))
 def container_dragcx(store, ch):
     """挂架自己的阻力系数：containers/*.blk 顶层 dragCx（没有就新建标量叶子，安全）。
         注意：挂架阻力 = container 顶层 dragCx（若有）+ 引用武器 dragCx，两者是独立字段。"""
-    rel, gun = store._gun(ch["blk"])
+    svc = for_kind(store, ('ammo', 'effects', 'pkg'), 'container_dragcx')
+    rel, gun = svc.ammo.gun(ch["blk"])
     if not rel.lower().startswith("gamedata/weapons/containers/"):
         raise KeyError(f"{ch['blk']} 不是 containers 挂架（顶层 dragCx 只对挂架有效）")
-    twins = store._twin_weapon_rels(rel)
+    twins = svc.effects.twin_weapon_rels(rel)
     before = W.num_plain(W.gv(gun, "dragCx"))
     W.set_float(gun, "dragCx", float(ch["value"]))
-    store.aces.put(rel, gun)
-    tw = store._mirror_weapon_edit(
+    svc.pkg.aces.put(rel, gun)
+    tw = svc.effects.mirror_weapon_edit(
         twins, lambda t, v: (W.set_float(t, "dragCx", float(v)), True)[1],
         ch["value"], "container_dragcx")
     out = {"blk": rel, "before": before, "after": float(ch["value"])}

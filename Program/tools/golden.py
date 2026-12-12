@@ -122,7 +122,7 @@ SNAPSHOT_SOURCE = GOLDEN_DIR / "source-fingerprint.json"
 
 PY_DEFAULT = r"F:\warrr\WarThunderOffline_0.9.5\WarThunderOffline\WarThunderOffline\runtime\python\python.exe"
 SCHEMA = "wtmodtool-golden/1"
-NORM_VERSION = 3
+NORM_VERSION = 4
 
 # 复用 tools/sandbox.py：沙箱没起时 golden 自己拉起来（同一命令内完成，见 _ensure_server）
 _TOOLS_DIR = Path(__file__).resolve().parent
@@ -153,26 +153,35 @@ _HEAD_REF = None         # --source-head 传入的 ref（默认 HEAD；基线建
 # 真正的时间戳/耗时/日志只出现在下面这些已知键里（status.log* / at / elapsedMs / cached …），
 # 已全部覆盖；新增用例时必须复核归一化规则（见 NORMALIZATION_NOTES）。
 SENTINEL = "<VOLATILE>"
+# 按键名归一化：这些键名在任何用例里都只可能是运行期噪声（日志/耗时/缓存命中/进度）
 VOLATILE_KEYS = {
     "elapsedms", "elapsed", "cached", "cachesize", "cachehit",
     "at", "bakedat", "lastinstall", "warmup", "sync", "busy", "progress",
     "log", "logja", "loglangs",
     "ms", "duration", "took", "durationms",
-    # 端口/工作根属于"部署配置"不是行为：golden 专用实例固定 8852、前端 8851、
-    # 玩家 8850，同一份代码换端口跑不该算行为差异。
-    "port",
-    # status.python = 当前机器上跑着的 python 进程数（tasklist 采样，实时值；
-    # 本机经常有多个 agent/沙箱进程，5 / 14 来回跳）。同类"进程数/pid"都不比。
-    "python",
+}
+# 按**精确 json 路径**归一化：宿主机实时状态，不是工具行为。
+#   为什么不用键名 global：业务字段里也有同名键——`cases.pathcheck.game` 是游戏目录路径
+#   （已被路径令牌化），`cases.namespace.flags.PORT/SYNC` 是 hasattr 结果；
+#   用 global 键会误伤它们。所以这里逐个路径列。
+VOLATILE_PATHS = {
+    # 游戏本体是否在运行（tasklist 实时探测；玩家开着游戏就 true）
+    "cases.status.game",
+    # 当前机器上 python 进程数（tasklist 采样，多 agent/沙箱并行时 5/14 乱跳）
+    "cases.status.python",
+    # 端口：部署配置（8850 玩家 / 8851 dev / 8852 golden / 8853 基线采集）
+    "cases.status.port",
 }
 NORMALIZATION_NOTES = [
-    "键名在 %s 内 → 值记为 <VOLATILE>（时间戳/耗时/缓存命中/日志/进度/端口/python 进程数）"
-    % sorted(VOLATILE_KEYS),
+    "键名在 %s 内 → 值记为 <VOLATILE>（时间戳/耗时/缓存命中/日志/进度）" % sorted(VOLATILE_KEYS),
+    "按精确路径归一化 → <VOLATILE>（宿主机实时状态，不算工具行为）：%s" % sorted(VOLATILE_PATHS),
     "已知绝对路径根替换为令牌：<GAME> <SANDBOX> <APPDATA> <PROGRAM> <LOCALAPPDATA> <TEMP>；反斜杠统一成 /",
     "releaseDate / rocket.propulsion.time 等真实数据**不**归一化",
-    "同一代码连续两遍采集必须逐字节零 diff（collect 内置自检）",
+    "同一代码必须能收敛到「连续两遍逐字节零 diff」（collect 内置收敛自检）",
     "v2：port 加入易变键；旧基线读入时用当前规则重新归一化一次（无需重写基线文件）",
-    "v3：python（实时 python 进程数）加入易变键；旧基线读入时按当前规则重新归一化",
+    "v3：python（实时 python 进程数）加入易变键",
+    "v4：宿主机实时状态改为精确路径归一化（status.game / status.python / status.port），"
+    "避免误伤 pathcheck.game、namespace.flags.PORT 这类业务字段",
 ]
 
 # ---------------------------------------------------------------- 用例清单
@@ -409,12 +418,22 @@ def _read_json(path):
 
 
 def _repo_source_hashes():
-    """仓库里决定行为的源文件 sha1（用来证明"本次采集跑的是当前代码"）。"""
+    """仓库里决定行为的源文件 sha1（用来证明"本次采集跑的是当前代码"）。
+
+    阶段 A/B 之后大部分逻辑在 `app/**`（core/registry/kinds/store/...），
+    所以 app 下所有 .py 也纳入哨兵：采集中途被人改一个字都会判红。
+    """
     out = {}
     names = ("server.py", "wtlib.py", "devices.py", "meshsrv.py", "avionics.py",
              "collision_decode.py", "integrity.py", "gameloc.py", "web/index.html")
     for n in names:
         out[n] = _sha1_file(PROGRAM / n)
+    app = PROGRAM / "app"
+    if app.is_dir():
+        for p in sorted(app.rglob("*.py")):
+            if "__pycache__" in p.parts:
+                continue
+            out["app/" + p.relative_to(app).as_posix()] = _sha1_file(p)
     return out
 
 
@@ -741,18 +760,23 @@ def _norm_str(s, roots):
     return t
 
 
-def normalize(obj, roots):
-    """按 NORMALIZATION_NOTES 归一化（递归）。"""
+def normalize(obj, roots, path="cases"):
+    """按 NORMALIZATION_NOTES 归一化（递归）。
+
+    path 是"当前所在的 json 路径"（如 `cases.status`），用于**精确路径**规则
+    （VOLATILE_PATHS）；键名规则（VOLATILE_KEYS）对任何层级生效。
+    """
     if isinstance(obj, dict):
         out = {}
         for k, v in obj.items():
-            if str(k).lower() in VOLATILE_KEYS:
+            sub = path + "." + str(k)
+            if sub.lower() in VOLATILE_PATHS or str(k).lower() in VOLATILE_KEYS:
                 out[k] = SENTINEL
             else:
-                out[k] = normalize(v, roots)
+                out[k] = normalize(v, roots, sub)
         return out
     if isinstance(obj, list):
-        return [normalize(v, roots) for v in obj]
+        return [normalize(v, roots, "%s[%d]" % (path, i)) for i, v in enumerate(obj)]
     if isinstance(obj, str):
         return _norm_str(obj, roots)
     return obj
@@ -1058,7 +1082,7 @@ def collect_all(only=None, quiet=False, include_namespace=True,
             continue
         t0 = time.time()
         data = _http_json(path, timeout, quiet=quiet)
-        out[name] = normalize(data, roots)
+        out[name] = normalize(data, roots, "cases." + name)
         timings[name] = round(time.time() - t0, 2)
         _say("  %-22s %6.2fs  %s" % (name, timings[name], note), quiet)
 
@@ -1067,7 +1091,8 @@ def collect_all(only=None, quiet=False, include_namespace=True,
         if want and name not in want:
             continue
         t0 = time.time()
-        out[name] = normalize(_collect_static(path, timeout, keep_len, keep_sha, features), roots)
+        out[name] = normalize(_collect_static(path, timeout, keep_len, keep_sha, features),
+                              roots, "cases." + name)
         timings[name] = round(time.time() - t0, 2)
         _say("  %-22s %6.2fs  %s" % (name, timings[name], note), quiet)
 
@@ -1080,18 +1105,18 @@ def collect_all(only=None, quiet=False, include_namespace=True,
             if src_spec is None:
                 raise CollectionError("派生用例 %s 的源用例 %s 不存在" % (name, src))
             t0 = time.time()
-            out[src] = normalize(_http_json(src_spec[1], src_spec[2]), roots)
+            out[src] = normalize(_http_json(src_spec[1], src_spec[2]), roots, "cases." + src)
             timings[src] = round(time.time() - t0, 2)
-        out[name] = normalize(_derive_collision(out[src]), roots)
+        out[name] = normalize(_derive_collision(out[src]), roots, "cases." + name)
         _say("  %-22s （派生自 %s）%s" % (name, src, note), quiet)
 
     if not want or "pathcheck" in want:
-        out["pathcheck"] = normalize(collect_pathcheck(quiet=quiet), roots)
+        out["pathcheck"] = normalize(collect_pathcheck(quiet=quiet), roots, "cases.pathcheck")
         timings["pathcheck"] = out["pathcheck"].pop("seconds", None)
 
     if include_forward and (not want or "forward" in want):
         fwd, forward_fails = collect_forward(quiet=quiet)
-        out["forward"] = normalize(fwd, roots)
+        out["forward"] = normalize(fwd, roots, "cases.forward")
         timings["forward"] = None
 
     if include_namespace and (not want or "namespace" in want):
@@ -1261,7 +1286,7 @@ def _load_baseline(path):
     # 重新归一化一次；只重写易变键值，不重写基线文件本身（基线仍是那一份原始证据）。
     # 注意：只对 case 的"值"归一化，不能对顶层 case 名归一化（有个用例就叫 sync），
     # namespace 用例也不归一化（它的 flags 键名就是 PORT/SYNC 这种大写标识符）。
-    doc["cases"] = {k: (v if k == "namespace" else normalize(v, []))
+    doc["cases"] = {k: (v if k == "namespace" else normalize(v, [], "cases." + k))
                     for k, v in doc["cases"].items()}
     return doc
 

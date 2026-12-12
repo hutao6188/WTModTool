@@ -5,19 +5,21 @@
     python tools/split_backend.py --phase B --domain smoke
 """
 from ..registry import register_kind
+from ..services import for_kind
 from ..core import (
     Name, W,
 )
 
 
-@register_kind('smoke_grenade', groups=('cm',))
+@register_kind('smoke_grenade', groups=('cm',), needs=('catalog', 'pkg', 'unit'))
 def smoke_grenade(store, ch):
     """抛射烟雾弹：数量/齐射（车载 Weapon），范围/时长/激活延迟（发射器 blk，clone 成 _user）。
 
         找 Weapon 的顺序与 _smoke_info 一致：改装件 effects 优先，其次车载 commonWeapons
         （P1-2：M1A2 SEP 家族等 21 台车的发射器直接挂在 commonWeapons，没有改装件块）。
         """
-    rel, t = store._unit_tree(ch["unit"])
+    svc = for_kind(store, ('catalog', 'pkg', 'unit'), 'smoke_grenade')
+    rel, t = svc.unit.tree(ch["unit"])
     mods = W.first(t, "modifications")
     sm = W.first(mods, "tank_smoke_screen_system_mod") if isinstance(mods, dict) else None
     weapon = None
@@ -50,9 +52,9 @@ def smoke_grenade(store, ch):
             wrote.append(f)
     if any(ch.get(f) not in (None, "") for f in ("smokeShellRad", "smokeTime", "smokeActivateTime")):
         cur_blk = W.gvt(weapon, "blk") or ""
-        new_rel = store._clone_weapon_blk(cur_blk)
+        new_rel = svc.catalog.clone_weapon_blk(cur_blk)
         W.set_str(weapon, "blk", new_rel)
-        lt = store.aces.load(new_rel)
+        lt = svc.pkg.aces.load(new_rel)
         rk = W.first(lt, "rocket")
         if not isinstance(rk, dict):
             raise KeyError("发射器没有 rocket 块")
@@ -61,22 +63,23 @@ def smoke_grenade(store, ch):
             if ch.get(f) not in (None, ""):
                 W.set_float(rk, key, float(ch[f]))
                 wrote.append(f)
-        store.aces.put(new_rel, lt)
-    store.aces.put(rel, t)
+        svc.pkg.aces.put(new_rel, lt)
+    svc.pkg.aces.put(rel, t)
     return {"wrote": wrote, "blk": rel}
 
 
-@register_kind('smoke_cannon', groups=('cm',))
+@register_kind('smoke_cannon', groups=('cm',), needs=('catalog', 'pkg', 'unit'))
 def smoke_cannon(store, ch):
     """炮射烟雾弹：主炮 blk clone 成 _user 后改 [改装名].bullet 的范围/时长/数量。"""
-    rel, t = store._unit_tree(ch["unit"])
+    svc = for_kind(store, ('catalog', 'pkg', 'unit'), 'smoke_cannon')
+    rel, t = svc.unit.tree(ch["unit"])
     wpn = W.first(W.first(t, "commonWeapons"), "Weapon")
     if not isinstance(wpn, dict):
         raise KeyError("没有主炮")
     cur_blk = W.gvt(wpn, "blk") or ""
-    new_rel = store._clone_weapon_blk(cur_blk)
+    new_rel = svc.catalog.clone_weapon_blk(cur_blk)
     W.set_str(wpn, "blk", new_rel)
-    ct = store.aces.load(new_rel)
+    ct = svc.pkg.aces.load(new_rel)
     mod_name = ch.get("modName") or ""
     section = W.first(ct, mod_name)
     if not isinstance(section, dict):
@@ -90,15 +93,16 @@ def smoke_cannon(store, ch):
         if ch.get(f) not in (None, ""):
             (W.set_int if key == "bulletCount" else W.set_float)(b, key, float(ch[f]))
             wrote.append(f)
-    store.aces.put(new_rel, ct)
-    store.aces.put(rel, t)
+    svc.pkg.aces.put(new_rel, ct)
+    svc.pkg.aces.put(rel, t)
     return {"wrote": wrote, "blk": rel, "cannonBlk": new_rel}
 
 
-@register_kind('smoke_engine', groups=('cm',))
+@register_kind('smoke_engine', groups=('cm',), needs=('pkg', 'unit'))
 def smoke_engine(store, ch):
     """引擎烟(ESS)：开关（增删 tank_engine_smoke_screen_system 空 mod）+ 顶层 smokeScreen* 参数。"""
-    rel, t = store._unit_tree(ch["unit"])
+    svc = for_kind(store, ('pkg', 'unit'), 'smoke_engine')
+    rel, t = svc.unit.tree(ch["unit"])
     mods = W.first(t, "modifications")
     if not isinstance(mods, dict):
         mods = W.DictSection()
@@ -123,5 +127,5 @@ def smoke_engine(store, ch):
         if ch.get(f) not in (None, ""):
             W.set_float(t, key, float(ch[f]))
             wrote.append(f)
-    store.aces.put(rel, t)
+    svc.pkg.aces.put(rel, t)
     return {"wrote": wrote, "enabled": has, "blk": rel}

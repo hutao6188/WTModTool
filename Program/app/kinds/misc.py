@@ -5,12 +5,13 @@
     python tools/split_backend.py --phase B --domain misc
 """
 from ..registry import register_kind
+from ..services import for_kind
 from ..core import (
     Name, W, json,
 )
 
 
-@register_kind('crew_repair', groups=())
+@register_kind('crew_repair', groups=(), needs=('catalog',))
 def crew_repair(store, ch):
     """修复乘员经验/技能点越界（游戏后端对 earnedExperience 的硬上限是 10,000,000）。
 
@@ -20,7 +21,8 @@ def crew_repair(store, ch):
         或该字段被写成浮点/负数；下一次战斗结算就会整单失败。
         本入口把乘员数值统一「取整 + clamp」后写回 sqlite3（revision+1）与 profile.json 快照。
         """
-    save_dir = store._game_save_dir()
+    svc = for_kind(store, ('catalog',), 'crew_repair')
+    save_dir = svc.catalog.game_save_dir()
     if save_dir is None:
         raise KeyError("找不到 Save/<账号> 目录")
     db = save_dir / "profile.sqlite3"
@@ -64,7 +66,7 @@ def crew_repair(store, ch):
             "revision": new_rev, "saveDir": str(save_dir)}
 
 
-@register_kind('unset_leaf', groups=())
+@register_kind('unset_leaf', groups=(), needs=('ammo', 'effects', 'pkg'))
 def unset_leaf(store, ch):
     """删除一个标量叶子（原地 pop）。只用于「工具写进去、原厂没有」的字段。
 
@@ -72,8 +74,9 @@ def unset_leaf(store, ch):
         安全约束：路径逐段存在才删；任一段不是 dict 直接报错；只删单值标量，
         目标若是块节点或多值列表一律拒绝，避免误删整段。
         """
-    rel, gun = store._gun(ch["blk"])
-    twins = store._twin_weapon_rels(rel)
+    svc = for_kind(store, ('ammo', 'effects', 'pkg'), 'unset_leaf')
+    rel, gun = svc.ammo.gun(ch["blk"])
+    twins = svc.effects.twin_weapon_rels(rel)
     segs = [s for s in str(ch.get("path") or "").replace("\\", "/").split("/") if s]
     if not segs:
         raise KeyError("unset_leaf 缺 path（斜杠分隔的成员内相对路径）")
@@ -105,8 +108,8 @@ def unset_leaf(store, ch):
         return True
 
     removed = _unset(gun)
-    store.aces.put(rel, gun)
-    tw = store._mirror_weapon_edit(twins, _unset, None, "unset_leaf")
+    svc.pkg.aces.put(rel, gun)
+    tw = svc.effects.mirror_weapon_edit(twins, _unset, None, "unset_leaf")
     out = {"blk": rel, "unset": ch["path"]}
     if removed is None:
         out["nochange"] = True

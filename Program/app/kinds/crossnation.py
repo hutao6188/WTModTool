@@ -5,12 +5,13 @@
     python tools/split_backend.py --phase B --domain crossnation
 """
 from ..registry import register_kind
+from ..services import for_kind
 from ..core import (
     BRANCH_BY_CLASS, N, Name, W, _cache_drop, _write_catalog_copy, _write_store_pack,
 )
 
 
-@register_kind('cross_nation_copy', groups=())
+@register_kind('cross_nation_copy', groups=(), needs=('catalog', 'pkg', 'preset'))
 def cross_nation_copy(store, ch):
     """跨国复制：把载具复制成新 id 放进指定国家的科技树（改国籍/跨国编队）。
 
@@ -19,13 +20,14 @@ def cross_nation_copy(store, ch):
               ③ char shop.blk 在目标国家分支的 range 里加一条（带 rank）；
               ④ 记进 _cross_nation.json，便于一键移除。
         """
+    svc = for_kind(store, ('catalog', 'pkg', 'preset'), 'cross_nation_copy')
     unit = ch["unit"]
     country = str(ch.get("country") or "").strip()
     if not country:
         raise KeyError("缺 country")
     if not country.startswith("country_"):
         country = "country_" + country
-    wc = store.char.load(W.WPC)
+    wc = svc.pkg.char.load(W.WPC)
     src = W.first(wc, unit)
     if not isinstance(src, dict):
         raise KeyError(f"wpcost 里没有 {unit}")
@@ -38,29 +40,29 @@ def cross_nation_copy(store, ch):
     # ① aces：复制载具机体文件（飞机在 flightmodels，坦克/舰船在 units/*/）
     copied = []
     src_blk = None
-    for u in (store.units or []):
+    for u in (svc.catalog.units or []):
         if str(u.get("id") or "") == unit:
             src_blk = u.get("blk")
             break
     if not src_blk:
-        for q in store.aces.paths():
+        for q in svc.pkg.aces.paths():
             if q.endswith("/%s.blk" % unit):
                 src_blk = q
                 break
     if not src_blk:
         raise KeyError(f"找不到 {unit} 的机体文件")
-    src_blk = store.aces.resolve(src_blk) or src_blk
+    src_blk = svc.pkg.aces.resolve(src_blk) or src_blk
     dname = src_blk.rsplit("/", 1)[0]
     main_dst = dname + "/" + new_id + ".blk"
-    store.aces.put_new(main_dst, W.copy.deepcopy(store.aces.load(src_blk)))
+    svc.pkg.aces.put_new(main_dst, W.copy.deepcopy(svc.pkg.aces.load(src_blk)))
     copied.append(main_dst)
     # 飞机额外复制 fm + performance（与主 blk 同父目录下 fm/、performance/ 子目录）
     if src_blk.startswith("gamedata/flightmodels/"):
         for sub in ("fm", "performance"):
-            r2 = store.aces.resolve("gamedata/flightmodels/%s/%s.blk" % (sub, unit))
+            r2 = svc.pkg.aces.resolve("gamedata/flightmodels/%s/%s.blk" % (sub, unit))
             if r2:
                 dst2 = "gamedata/flightmodels/%s/%s.blk" % (sub, new_id)
-                store.aces.put_new(dst2, W.copy.deepcopy(store.aces.load(r2)))
+                svc.pkg.aces.put_new(dst2, W.copy.deepcopy(svc.pkg.aces.load(r2)))
                 copied.append(dst2)
     if not copied:
         raise KeyError(f"找不到 {unit} 的机体文件")
@@ -81,7 +83,7 @@ def cross_nation_copy(store, ch):
     # 高级载具标记：离线游戏看 unit-catalog 的 normalResearch/gift/gold，
     # wpcost 里不再加 gift（否则 isStandardResearchUnit 会判成非研发车而隐藏）
     wc[Name.of(new_id)] = [ent]
-    store.char.put(W.WPC, wc)
+    svc.pkg.char.put(W.WPC, wc)
     # ②.5 data/unit-catalog.json（离线游戏商店/科技树数据源）
     _cat_res = _write_catalog_copy(unit, new_id, country, rank)
     try:
@@ -92,7 +94,7 @@ def cross_nation_copy(store, ch):
     # ③ shop.blk：写进目标国该分支的「高级载具」块（range 列表最后一块）。
     #    访问方式照搬 clone_vehicle.py（Name.of 键 + cat[0]/kv[0] 解包 + deepcopy 模板），
     #    手搓 {rank,reqAir} 节点会在序列化时丢失，deepcopy 现有条目才可靠。
-    shop = store.char.load("config/shop.blk")
+    shop = svc.pkg.char.load("config/shop.blk")
     target_range = None
     for _nk, _cat in shop.items():
         if str(_nk) != country:
@@ -118,29 +120,30 @@ def cross_nation_copy(store, ch):
     _entry = W.copy.deepcopy(_tmpl) if _tmpl is not None else {}
     W.set_int(_entry, "rank", int(float(rank)) if rank not in (None, "") else 1)
     target_range[Name.of(new_id)] = [_entry]
-    store.char.put("config/shop.blk", shop)
-    store._shop_tree = None
+    svc.pkg.char.put("config/shop.blk", shop)
+    svc.preset.shop_tree = None
     _cache_drop("techtree")   # 内存里改了 shop.blk → 科技树磁盘缓存必须失效
     # ④ 清单
-    items = store._cross_load()
+    items = svc.catalog.cross_load()
     items.append({"id": new_id, "unit": unit, "country": country,
                   "branch": branch, "rank": rank, "files": copied})
-    store._cross_save(items)
+    svc.catalog.cross_save(items)
     return {"crossId": new_id, "country": country, "branch": branch,
             "files": copied}
 
 
-@register_kind('cross_nation_fix_tree', groups=())
+@register_kind('cross_nation_fix_tree', groups=(), needs=('catalog', 'pkg', 'preset'))
 def cross_nation_fix_tree(store, ch):
     """把 _cross_nation.json 里已有副本补写进目标国高级载具块（幂等）。
 
         旧版本复制只写了 wpcost、没写 shop，导致副本存在但树上/游戏里看不到。
         """
-    shop = store.char.load("config/shop.blk")
-    wc = store.char.load(W.WPC)
+    svc = for_kind(store, ('catalog', 'pkg', 'preset'), 'cross_nation_fix_tree')
+    shop = svc.pkg.char.load("config/shop.blk")
+    wc = svc.pkg.char.load(W.WPC)
 
     fixed = []
-    for it in store._cross_load():
+    for it in svc.catalog.cross_load():
         cid = it.get("id")
         if not cid:
             continue
@@ -183,36 +186,37 @@ def cross_nation_fix_tree(store, ch):
         except Exception:
             pass
         fixed.append(cid)
-    store.char.put("config/shop.blk", shop)
-    store._shop_tree = None
+    svc.pkg.char.put("config/shop.blk", shop)
+    svc.preset.shop_tree = None
     _cache_drop("techtree")   # 内存里改了 shop.blk → 科技树磁盘缓存必须失效
     return {"fixed": fixed}
 
 
-@register_kind('cross_nation_remove', groups=())
+@register_kind('cross_nation_remove', groups=(), needs=('catalog', 'pkg', 'preset'))
 def cross_nation_remove(store, ch):
     """撤销一次跨国复制（从科技树/账本/机体文件里删掉）。"""
+    svc = for_kind(store, ('catalog', 'pkg', 'preset'), 'cross_nation_remove')
     cid = str(ch.get("id") or ch.get("crossId") or "").strip().lower()
-    rec = store._cross_find(cid)
+    rec = svc.catalog.cross_find(cid)
     if not rec:
         raise KeyError(f"清单里没有 {cid}")
-    shop = store.char.load("config/shop.blk")
+    shop = svc.pkg.char.load("config/shop.blk")
     cnode = W.first(shop, rec["country"])
     bnode = W.first(cnode, rec["branch"]) if isinstance(cnode, dict) else None
     rng = W.first(bnode, "range") if isinstance(bnode, dict) else None
     if isinstance(rng, dict):
         rng.pop(Name.of(cid), None)
-        store.char.put("config/shop.blk", shop)
-        store._shop_tree = None
+        svc.pkg.char.put("config/shop.blk", shop)
+        svc.preset.shop_tree = None
         _cache_drop("techtree")   # 内存里改了 shop.blk → 科技树磁盘缓存必须失效
-    wc = store.char.load(W.WPC)
+    wc = svc.pkg.char.load(W.WPC)
     wc.pop(Name.of(cid), None)
-    store.char.put(W.WPC, wc)
+    svc.pkg.char.put(W.WPC, wc)
     for f in rec.get("files") or []:
         try:
-            store.aces.remove_new(f)
+            svc.pkg.aces.remove_new(f)
         except Exception:
             pass
-    items = [x for x in store._cross_load() if x.get("id") != cid]
-    store._cross_save(items)
+    items = [x for x in svc.catalog.cross_load() if x.get("id") != cid]
+    svc.catalog.cross_save(items)
     return {"removed": cid}

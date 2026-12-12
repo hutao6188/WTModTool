@@ -320,7 +320,7 @@ def main(argv):
 
     nodes, edges, violations, horizontal, reg = analyze()
     if args.interfaces:
-        return report_interfaces()
+        return report_interfaces(args.enforce)
     if args.gen_edges:
         gen_edges(nodes, edges)
         return 0
@@ -352,26 +352,82 @@ def main(argv):
     return 0
 
 
-def report_interfaces():
-    """R1：统计 kinds 对 `store.<attr>` 的裸访问面（先报告，R1 再收窄成服务白名单）。"""
-    attrs = defaultdict(int)
+def report_interfaces(enforce=False):
+    """R1：kind 接口面检查（双向）。
+
+    ① 运行期实际访问 ⊆ 已声明：kinds 里除 `_kind_*`（分发互调）外**不允许** `store.<attr>`；
+       `svc.<service>.<method>` 用到的服务必须 ⊆ 该 kind 的 `needs`；
+    ② 已声明但没用到 → WARN（死声明要清）。
+    报告：人数、needs 覆盖、服务成员数。
+    """
+    SIG_SVC = re.compile(r"^svc\.([a-z]+)\.[a-z0-9_]+$")
+    problems = []
+    warns = []
+    direct_attrs = defaultdict(int)
+    svc_used = defaultdict(set)
+    needs_of = {}
     n_kind = 0
     for p in sorted((PROG / "app" / "kinds").glob("*.py")):
         if p.name == "__init__.py":
             continue
-        text = io.open(str(p), encoding="utf-8").read()
-        tree = ast.parse(text)
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) \
-                    and node.value.id == "store":
-                attrs[node.attr] += 1
-            if isinstance(node, ast.FunctionDef):
-                n_kind += 1
-    print("=== kinds 对 store 的裸访问面 ===")
-    print("  kind 函数 %d 个；被裸访问的属性 %d 个；访问点 %d 处"
-          % (n_kind, len(attrs), sum(attrs.values())))
-    for a, n in sorted(attrs.items(), key=lambda kv: -kv[1]):
-        print("  %-34s %3d" % (a, n))
+        tree = ast.parse(io.open(str(p), encoding="utf-8").read())
+        for node in tree.body:
+            if not isinstance(node, ast.FunctionDef):
+                continue
+            kind = None
+            need = set()
+            for deco in node.decorator_list:
+                if isinstance(deco, ast.Call) and isinstance(deco.func, ast.Name) \
+                        and deco.func.id == "register_kind":
+                    kind = ast.literal_eval(deco.args[0])
+                    for kw in deco.keywords:
+                        if kw.arg == "needs":
+                            need = set(ast.literal_eval(kw.value))
+            if kind is None:
+                continue
+            n_kind += 1
+            needs_of[kind] = need
+            used = set()
+            for n in ast.walk(node):
+                if isinstance(n, ast.Attribute):
+                    # store.<attr>
+                    if isinstance(n.value, ast.Name) and n.value.id == "store":
+                        direct_attrs[n.attr] += 1
+                        if not n.attr.startswith("_kind_"):
+                            problems.append(
+                                ("store 裸访问", "%s → store.%s（kind=%s）" % (p.name, n.attr, kind)))
+                    # svc.<service>.<method>
+                    if isinstance(n.value, ast.Attribute) and isinstance(n.value.value, ast.Name) \
+                            and n.value.value.id == "svc":
+                        used.add(n.value.attr)
+            svc_used[kind] = used
+            undeclared = used - need
+            if undeclared:
+                problems.append(("服务未声明",
+                                 "kind %s 用了 %s，needs=%s" % (kind, sorted(undeclared), sorted(need))))
+            dead = need - used
+            if dead:
+                warns.append("kind %s：needs 里声明但没用到 %s" % (kind, sorted(dead)))
+    print("=== kinds 接口面（R1 收窄后）===")
+    print("  kind 函数 %d 个；仍直接访问的 store 属性：%d 种 %d 处（应只剩 _kind_* 互调）"
+          % (n_kind, len(direct_attrs), sum(direct_attrs.values())))
+    for a, n in sorted(direct_attrs.items(), key=lambda kv: -kv[1]):
+        print("    store.%-30s %3d  %s" % (a, n, "（分发互调，允许）" if a.startswith("_kind_") else "← 违规"))
+    print("  needs 覆盖检查：%d 个 kind 有声明" % len(needs_of))
+    if warns:
+        print("  [WARN] 死声明 %d 条（清理）：" % len(warns))
+        for w in warns[:20]:
+            print("    -", w)
+    if problems:
+        print("\n[interfaces] 违规 %d 条：" % len(problems))
+        for kind, detail in problems[:40]:
+            print("  [%s] %s" % (kind, detail))
+        if enforce:
+            print("[interfaces] FAIL（--enforce）")
+            return 1
+        print("[interfaces] report-only（--enforce 才算失败）")
+        return 0
+    print("\n[interfaces] PASS：没有任何 kind 直接访问 store；needs 双向一致")
     return 0
 
 

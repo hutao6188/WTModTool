@@ -5,6 +5,7 @@
     python tools/split_backend.py --phase B --domain ammo
 """
 from ..registry import register_kind
+from ..services import for_kind
 from ..core import (
     LO_DENSITY_STANDARD, LO_D_MAX_MM, LO_D_MIN_MM, LO_LD_MAX, LO_LD_MIN, LO_MATERIAL_DENSITY,
     LO_SPEED_MAX, LO_SPEED_MIN, LO_WL_MAX, LO_WL_MIN, Name, W, _cache_drop,
@@ -12,14 +13,15 @@ from ..core import (
 )
 
 
-@register_kind('ammo_count', groups=('ammo',))
+@register_kind('ammo_count', groups=('ammo',), needs=('ammo', 'pkg', 'unit'))
 def ammo_count(store, ch):
     """char:wpcost 的 ammoCount / maxCount —— 决定“带多少发”。"""
-    wkey = store.wpcost_key(ch["unit"]) or ch.get("wpcostKey")
+    svc = for_kind(store, ('ammo', 'pkg', 'unit'), 'ammo_count')
+    wkey = svc.unit.wpcost_key(ch["unit"]) or ch.get("wpcostKey")
     if not wkey:
         raise KeyError("wpcost 里没有这台载具")
     want = str(ch.get("mod") or "")
-    wc = store.char.load(W.WPC)
+    wc = svc.pkg.char.load(W.WPC)
     u = W.first(wc, wkey)
     m = W.first(u, "modifications")
     e, used = None, None
@@ -27,7 +29,7 @@ def ammo_count(store, ch):
         # 弹链 id ≠ 改装键名（T-34 家族 28 台 / 67 条受影响）→ 先用 belt2keys 反查真实 modKey，
         # 再按 effects.additiveBulletMod 回指兜底。
         cands = [want] + [str(x) for x in
-                          (store._ammo_def_map()["belt2keys"].get(want) or [])]
+                          (svc.ammo.ammo_def_map()["belt2keys"].get(want) or [])]
         for k in cands:
             node = W.first(m, k) if k else None
             if isinstance(node, dict):
@@ -47,11 +49,11 @@ def ammo_count(store, ch):
         W.set_int(e, "ammoCount", int(float(ch["ammoCount"])))
     if ch.get("maxCount") not in (None, ""):
         W.set_int(e, "maxCount", int(float(ch["maxCount"])))
-    store.char.put(W.WPC, wc)
+    svc.pkg.char.put(W.WPC, wc)
     return {"wpcost": wkey, "mod": used, "requested": want}
 
 
-@register_kind('ammo_unlock', groups=('ammo',))
+@register_kind('ammo_unlock', groups=('ammo',), needs=('ammo', 'catalog', 'pkg', 'unit'))
 def ammo_unlock(store, ch):
     """把「本车没有」的弹种加进本车（on）或移除（off）。
 
@@ -63,32 +65,33 @@ def ammo_unlock(store, ch):
             + 清经济 + tier=0（方案 A：免费无前置）。
         off：只删本工具加过的（work/_ammo_unlocks.json 记账），原厂弹种不提供移除。
         """
+    svc = for_kind(store, ('ammo', 'catalog', 'pkg', 'unit'), 'ammo_unlock')
     unit = ch["unit"]
     belt_id = str(ch.get("belt") or "")
     on = bool(ch.get("on"))
     if not belt_id:
         raise ValueError("缺 belt")
-    dmap = store._ammo_def_map()
+    dmap = svc.ammo.ammo_def_map()
     key2def = dmap["key2def"]
     keys = dmap["belt2keys"].get(belt_id) or []
     if not keys:
         raise ValueError("这个弹种在游戏的改装体系里没有定义（只存在于炮文件），不能加入/移除")
-    wkey = store.wpcost_key(unit) or ch.get("wpcostKey")
+    wkey = svc.unit.wpcost_key(unit) or ch.get("wpcostKey")
     if not wkey:
         raise KeyError("wpcost 里没有这台载具")
-    wc = store.char.load(W.WPC)
+    wc = svc.pkg.char.load(W.WPC)
     u = W.first(wc, wkey)
     m = W.first(u, "modifications")
     if not isinstance(m, dict):
         raise KeyError(f"wpcost/{wkey} 没有 modifications 块")
     have = [k for k in keys if W.first(m, k) is not None]
     modKey = have[0] if have else keys[0]
-    unlocks = store._load_ammo_unlocks()
+    unlocks = svc.catalog.load_ammo_unlocks()
     mine = unlocks.get(str(unit), [])
     if on:
         if have:
             return {"wpcost": wkey, "modKey": have[0], "state": "already_on"}
-        donors = store._ammo_donor_map()
+        donors = svc.ammo.ammo_donor_map()
         donor = donors.get(modKey)
         node = None
         if donor:
@@ -97,7 +100,7 @@ def ammo_unlock(store, ch):
             if isinstance(entry, dict):
                 node = W.copy.deepcopy(entry)
         if node is None:      # 没母车：用同车已有弹种条目当模板，再不行用空块
-            fallback = store._ammo_fallback_max(m, key2def)
+            fallback = svc.ammo.ammo_fallback_max(m, key2def)
             tmpl = None
             for k in m.keys():
                 if str(k) in key2def:
@@ -106,24 +109,24 @@ def ammo_unlock(store, ch):
                         tmpl = e
                         break
             node = W.copy.deepcopy(tmpl) if isinstance(tmpl, dict) else W.DictSection()
-        _normalize_ammo_mod_entry(node, store._ammo_fallback_max(m, key2def))
+        _normalize_ammo_mod_entry(node, svc.ammo.ammo_fallback_max(m, key2def))
         m[Name.of(modKey)] = [node]
-        store.char.put(W.WPC, wc)
+        svc.pkg.char.put(W.WPC, wc)
         # 载具 blk 的同键空块占位（真实数据里每条弹种都有一份；写失败不影响 wpcost 生效）
         wrote_blk = False
         try:
-            rel, t = store._unit_tree(unit)
+            rel, t = svc.unit.tree(unit)
             mb = W.first(t, "modifications")
             if isinstance(mb, dict) and W.first(mb, modKey) is None:
                 mb[Name.of(modKey)] = [W.DictSection()]
-                store.aces.put(rel, t)
+                svc.pkg.aces.put(rel, t)
                 wrote_blk = True
         except Exception as e:
             note(f"载具 blk 占位块写入失败（wpcost 已写，可忽略）: {e!r}")
         if modKey not in mine:
             mine.append(modKey)
         unlocks[str(unit)] = mine
-        store._save_ammo_unlocks(unlocks)
+        svc.catalog.save_ammo_unlocks(unlocks)
         return {"wpcost": wkey, "modKey": modKey, "state": "on",
                 "donor": donor, "blk": wrote_blk}
     # ---- off
@@ -133,43 +136,44 @@ def ammo_unlock(store, ch):
     if target not in mine and modKey not in mine:
         raise ValueError("这条弹种不是本工具加的，不提供移除（原厂弹种可用「备份/回滚」恢复）")
     del m[Name.of(target)]
-    store.char.put(W.WPC, wc)
+    svc.pkg.char.put(W.WPC, wc)
     try:
-        rel, t = store._unit_tree(unit)
+        rel, t = svc.unit.tree(unit)
         mb = W.first(t, "modifications")
         if isinstance(mb, dict) and W.first(mb, target) is not None:
             del mb[Name.of(target)]
-            store.aces.put(rel, t)
+            svc.pkg.aces.put(rel, t)
     except Exception as e:
         note(f"载具 blk 占位块删除失败: {e!r}")
     mine = [k for k in mine if k != target]
     unlocks[str(unit)] = mine
-    store._save_ammo_unlocks(unlocks)
+    svc.catalog.save_ammo_unlocks(unlocks)
     return {"wpcost": wkey, "modKey": target, "state": "off"}
 
 
-@register_kind('ammo_variant_add', groups=('ammo',))
+@register_kind('ammo_variant_add', groups=('ammo',), needs=('ammo', 'pkg'))
 def ammo_variant_add(store, ch):
     """全局弹药视图：给父弹药加子弹药变体。deepcopy 父弹药整棵 blk → 改
         rocket 块 bulletName（炸弹/鱼雷无 bulletName 则只复制文件改名）→ 存成
         同目录新成员 <同目录>/<newId>.blk。只进内存，装机才落盘；变体关系记在
         Store._ammo_variants，目录里折叠显示在父弹药下。"""
+    svc = for_kind(store, ('ammo', 'pkg'), 'ammo_variant_add')
     src_blk = ch["blk"]
     new_id = str(ch.get("newId") or "").strip()
     if not src_blk or not new_id:
         raise KeyError("缺 blk / newId")
     if not re.match(r"^[A-Za-z0-9_.\-]+$", new_id) or new_id.lower().endswith(".blk"):
         raise KeyError("newId 只能含字母/数字/下划线/点/连字符，且不带 .blk")
-    src_rel = store.aces.resolve(src_blk)
+    src_rel = svc.pkg.aces.resolve(src_blk)
     if not src_rel:
         raise KeyError(f"源弹药不存在：{src_blk}")
-    src_tree = store.aces.load(src_rel)
+    src_tree = svc.pkg.aces.load(src_rel)
     new_rel = src_rel.rsplit("/", 1)[0] + "/" + new_id + ".blk"
-    if store.aces.resolve(new_rel):
+    if svc.pkg.aces.resolve(new_rel):
         # 同一种弹药加多次时自动换名（_user → _user2 → _user3…），别报错打断操作
         _base = new_id
         _n = 2
-        while store.aces.resolve(src_rel.rsplit("/", 1)[0] + "/" + f"{_base}{_n}" + ".blk"):
+        while svc.pkg.aces.resolve(src_rel.rsplit("/", 1)[0] + "/" + f"{_base}{_n}" + ".blk"):
             _n += 1
         new_id = f"{_base}{_n}"
         new_rel = src_rel.rsplit("/", 1)[0] + "/" + new_id + ".blk"
@@ -177,37 +181,38 @@ def ammo_variant_add(store, ch):
     rn = W.rocket_of(nt)
     if rn is not None:
         W.set_str(rn, "bulletName", new_id)
-    store.aces.put_new(new_rel, nt)
-    store._ammo_variants.setdefault(src_rel.lower(), [])
-    if new_rel.lower() not in [v.lower() for v in store._ammo_variants[src_rel.lower()]]:
-        store._ammo_variants[src_rel.lower()].append(new_rel)
-    store._ammo_cat = None
+    svc.pkg.aces.put_new(new_rel, nt)
+    svc.ammo.ammo_variants.setdefault(src_rel.lower(), [])
+    if new_rel.lower() not in [v.lower() for v in svc.ammo.ammo_variants[src_rel.lower()]]:
+        svc.ammo.ammo_variants[src_rel.lower()].append(new_rel)
+    svc.ammo.ammo_cat = None
     _cache_drop("ammo_catalog")   # 变体关系在内存里变了，磁盘缓存必须失效
     return {"blk": src_rel, "newRel": new_rel, "newId": new_id}
 
 
-@register_kind('ammo_variant_remove', groups=('ammo',))
+@register_kind('ammo_variant_remove', groups=('ammo',), needs=('ammo', 'pkg'))
 def ammo_variant_remove(store, ch):
     """删除子弹药变体（撤销 ammo_variant_add 新加的成员）：移除新成员 + 清变体关系。"""
+    svc = for_kind(store, ('ammo', 'pkg'), 'ammo_variant_remove')
     blk = ch.get("blk")
     if not blk:
         raise KeyError("缺 blk")
-    rel = store.aces.resolve(blk)
+    rel = svc.pkg.aces.resolve(blk)
     if not rel:
         raise KeyError(f"变体不存在：{blk}")
-    store.aces.remove_new(rel)
-    for k in list(store._ammo_variants.keys()):
-        lst = [v for v in store._ammo_variants.get(k, []) if v.lower() != rel.lower()]
+    svc.pkg.aces.remove_new(rel)
+    for k in list(svc.ammo.ammo_variants.keys()):
+        lst = [v for v in svc.ammo.ammo_variants.get(k, []) if v.lower() != rel.lower()]
         if lst:
-            store._ammo_variants[k] = lst
+            svc.ammo.ammo_variants[k] = lst
         else:
-            store._ammo_variants.pop(k, None)
-    store._ammo_cat = None
+            svc.ammo.ammo_variants.pop(k, None)
+    svc.ammo.ammo_cat = None
     _cache_drop("ammo_catalog")
     return {"removed": rel}
 
 
-@register_kind('belt_mag', groups=('ammo',))
+@register_kind('belt_mag', groups=('ammo',), needs=('ammo', 'catalog', 'effects', 'pkg'))
 def belt_mag(store, ch):
     """弹夹长度（机枪/机炮都走这里，但**两类炮的容量字段不是同一个**）：
 
@@ -222,9 +227,10 @@ def belt_mag(store, ch):
         （`field` / `note`），前端据此提示，避免"和改总备弹量一样白改"的错觉。
         孪生武器文件一起改。
         """
-    rel, gun = store._gun(ch["blk"])
-    twins = store._twin_weapon_rels(rel)
-    belt = store._belt(gun, ch["belt"])
+    svc = for_kind(store, ('ammo', 'catalog', 'effects', 'pkg'), 'belt_mag')
+    rel, gun = svc.ammo.gun(ch["blk"])
+    twins = svc.effects.twin_weapon_rels(rel)
+    belt = svc.ammo.belt(gun, ch["belt"])
     bullets = belt["bullets"] or []
     mg_style = bool(bullets) and all(W.num_plain(W.gv(b, "bulletCount")) is None for b in bullets)
     wrote, field_written = [], None
@@ -253,7 +259,7 @@ def belt_mag(store, ch):
         # 炮/枪顶层总备弹（不传 unit 时只改文件，不动载具携弹量）
         W.set_int(gun, "bullets", int(float(ch["bullets"])))
         wrote.append(f"bullets={ch['bullets']}")
-    store.aces.put(rel, gun)
+    svc.pkg.aces.put(rel, gun)
     # ② 游戏内「这条弹链每种弹几发」读的是 wpcost 的 ammoCount/maxCount：
     #   只改炮文件的弹链弹数 → 进游戏看不到变化（用户报的"改完弹链不显示"）。
     #   前端带 unit + syncWpcost 时，把新数量同步进本车 wpcost 对应弹种条目。
@@ -263,7 +269,7 @@ def belt_mag(store, ch):
         if _cnt in (None, ""):
             _cnt = ch.get("bulletsCartridge")
         if _cnt not in (None, ""):
-            _wsync = store._sync_belt_ammo_count(ch["unit"], belt["id"], int(float(_cnt)))
+            _wsync = svc.catalog.sync_belt_ammo_count(ch["unit"], belt["id"], int(float(_cnt)))
             if isinstance(_wsync, dict) and _wsync.get("ok"):
                 wrote.append("wpcost ammoCount 已同步（%d 项）" % _wsync.get("updated", 0))
 
@@ -287,7 +293,7 @@ def belt_mag(store, ch):
             W.set_int(t, "bullets", int(float(ch["bullets"])))
         return True
 
-    tw = store._mirror_weapon_edit(twins, _mirror, None, "belt_mag")
+    tw = svc.effects.mirror_weapon_edit(twins, _mirror, None, "belt_mag")
     out = {"blk": rel, "belt": belt["id"], "wrote": wrote,
            "field": field_written, "mgStyle": mg_style}
     if mg_style and field_written == "bulletsCartridge":
@@ -298,7 +304,7 @@ def belt_mag(store, ch):
     return out
 
 
-@register_kind('belt_remove', groups=('ammo',))
+@register_kind('belt_remove', groups=('ammo',), needs=('ammo', 'effects', 'pkg'))
 def belt_remove(store, ch):
     """删除一条**具名 section 弹链**（炮文件顶层 key）。v3.8.2 之前只有 new_belt、没有删。
 
@@ -310,11 +316,12 @@ def belt_remove(store, ch):
             返回里给一句 note 提示。
         payload: {blk, belt, allowBuiltin?(bool)}
         """
-    rel, gun = store._gun(ch["blk"])
+    svc = for_kind(store, ('ammo', 'effects', 'pkg'), 'belt_remove')
+    rel, gun = svc.ammo.gun(ch["blk"])
     name = str(ch.get("belt") or "").strip()
     if not name or name == "<default>":
         raise KeyError("不能删除 <default> 弹链（它只是炮文件顶层 bullet 列表）")
-    belt = store._belt(gun, name)
+    belt = svc.ammo.belt(gun, name)
     if belt.get("kind") != "section":
         raise KeyError("只能删除具名 section 弹链：%s" % name)
     low = name.lower()
@@ -324,7 +331,7 @@ def belt_remove(store, ch):
             "「%s」看起来是原厂弹链，默认不允许删除（炮文件多车共用，删了所有同炮的车都会少这条）。"
                 "只删本工具建的 *_user 弹链；确实要删原厂弹链请显式传 allowBuiltin=true。" % name)
     gun.pop(Name.of(name), None)
-    store.aces.put(rel, gun)
+    svc.pkg.aces.put(rel, gun)
 
     def _mirror(t, _p):
         if W.first(t, name) is None:
@@ -332,7 +339,7 @@ def belt_remove(store, ch):
         t.pop(Name.of(name), None)
         return True
 
-    tw = store._mirror_weapon_edit(store._twin_weapon_rels(rel), _mirror, None, "belt_remove")
+    tw = svc.effects.mirror_weapon_edit(svc.effects.twin_weapon_rels(rel), _mirror, None, "belt_remove")
     out = {"blk": rel, "belt": name, "removed": True,
            "note": "已从炮文件删掉这条弹链；wpcost 里的登记仍在（要清掉请到弹药页用「移除此炮弹」）"}
     if tw:
@@ -340,14 +347,15 @@ def belt_remove(store, ch):
     return out
 
 
-@register_kind('new_belt', groups=('ammo',))
+@register_kind('new_belt', groups=('ammo',), needs=('ammo', 'effects', 'pkg'))
 def new_belt(store, ch):
     """新建一条弹链：复制源弹链的 section，按指定顺序重建 bullet 列表。
 
         payload: {blk, name, source?, order:[{bullet:<bulletType或bulletName>, count:N}], isBulletBelt?}
         弹链的本质就是「按顺序发射预定的单发炮弹」，所以只需复制弹种节点、改 bulletCount。
         """
-    rel, gun = store._gun(ch["blk"])
+    svc = for_kind(store, ('ammo', 'effects', 'pkg'), 'new_belt')
+    rel, gun = svc.ammo.gun(ch["blk"])
     name = str(ch.get("name") or "").strip()
     if not name:
         raise KeyError("缺弹链名")
@@ -399,7 +407,7 @@ def new_belt(store, ch):
     gun[Name.of(name)] = [newnode]
     if ch.get("isBulletBelt") is not None:
         W.set_bool(gun, "isBulletBelt", bool(ch["isBulletBelt"]))
-    store.aces.put(rel, gun)
+    svc.pkg.aces.put(rel, gun)
     # 登记进本车 wpcost：没有这条登记，游戏里这条弹链的弹种**解析不到**
     # （表现就是装完机进游戏看到「滚木」/占位图标）。前端一直传 register/label，以前后端没读。
     _wreg = None
@@ -409,7 +417,7 @@ def new_belt(store, ch):
             if not _src_mod:
                 _src_mod = next((str(W.gvt(bn, "bulletName") or "") for bn in out
                                  if W.gvt(bn, "bulletName")), "")
-            _wreg = store._register_ammo(ch["unit"], _src_mod, name,
+            _wreg = svc.ammo.register_ammo(ch["unit"], _src_mod, name,
                                         str(ch.get("label") or name), None, 0)
         except Exception as _re:
             _wreg = {"ok": False, "error": str(_re)[:200]}
@@ -453,7 +461,7 @@ def new_belt(store, ch):
             W.set_bool(t, "isBulletBelt", bool(ch["isBulletBelt"]))
         return True
 
-    tw = store._mirror_weapon_edit(store._twin_weapon_rels(rel), _mirror, None, "new_belt")
+    tw = svc.effects.mirror_weapon_edit(svc.effects.twin_weapon_rels(rel), _mirror, None, "new_belt")
     _out = {"blk": rel, "name": name, "bullets": len(out), "source": src_belt["id"],
             "autoSuffix": _auto_suffix, "twins": tw}
     if _wreg is not None:
@@ -466,7 +474,7 @@ def new_belt(store, ch):
         want_reg = bool(ch.get("unit"))
     if want_reg and ch.get("unit"):
         try:
-            reg = store._register_ammo(ch["unit"], src_belt["id"], name,
+            reg = svc.ammo.register_ammo(ch["unit"], src_belt["id"], name,
                                       ch.get("label") or name)
         except Exception as e:
             warn = ("弹链已写进炮文件，但没能登记进游戏改装表（%s）—— 游戏内可能看不到这条弹链；"
@@ -484,17 +492,18 @@ def new_belt(store, ch):
     return out
 
 
-@register_kind('weapon_mag', groups=('ammo',))
+@register_kind('weapon_mag', groups=('ammo',), needs=('ammo', 'effects', 'pkg', 'unit'))
 def weapon_mag(store, ch):
-    rel, gun = store._gun(ch["blk"])
-    twins = store._twin_weapon_rels(rel)
+    svc = for_kind(store, ('ammo', 'effects', 'pkg', 'unit'), 'weapon_mag')
+    rel, gun = svc.ammo.gun(ch["blk"])
+    twins = svc.effects.twin_weapon_rels(rel)
     for f in ("bullets", "bulletsCartridge", "bulletsCluster"):
         if ch.get(f) not in (None, ""):
             W.set_int(gun, f, int(float(ch[f])))
     # 弹夹/机炮化开关：isBulletBelt=true 表示按弹链连续供弹（88mm 也能改成"机炮弹链"）
     if ch.get("isBulletBelt") is not None:
         W.set_bool(gun, "isBulletBelt", bool(ch["isBulletBelt"]))
-    store.aces.put(rel, gun)
+    svc.pkg.aces.put(rel, gun)
 
     def _mirror(t, _p):
         for f in ("bullets", "bulletsCartridge", "bulletsCluster"):
@@ -504,14 +513,14 @@ def weapon_mag(store, ch):
             W.set_bool(t, "isBulletBelt", bool(ch["isBulletBelt"]))
         return True
 
-    tw = store._mirror_weapon_edit(twins, _mirror, None, "weapon_mag")
+    tw = svc.effects.mirror_weapon_edit(twins, _mirror, None, "weapon_mag")
     # 关键：飞机真正生效的「每门备弹」不在炮文件里，而在载具 blk 的
     # commonWeapons/Weapon/bullets（实测 bf-109z: 65/门 × 4 门 = 游戏显示 260）。
     # 只改炮文件，游戏里数字不会变。
     vin = None
     if ch.get("unit") and ch.get("bullets") not in (None, ""):
         try:
-            vrel, vt = store._unit_tree(ch["unit"])
+            vrel, vt = svc.unit.tree(ch["unit"])
             cw = W.first(vt, "commonWeapons")
             want = {str(ch["blk"]).lower(), str(rel).lower()}
             n_hit = 0
@@ -526,9 +535,9 @@ def weapon_mag(store, ch):
                 _n = int(float(ch["bullets"]))
                 _wrote = []
                 for _wb in want:
-                    _wrote += store.write_with_effects(
+                    _wrote += svc.effects.write_with_effects(
                         vt, "commonWeapons/Weapon{blk=%s}/bullets" % _wb, _n, must=False)
-                store.aces.put(vrel, vt)
+                svc.pkg.aces.put(vrel, vt)
                 vin = {"blk": vrel, "bullets": _n, "mounts": n_hit, "wrote": _wrote}
         except Exception:
             vin = None
@@ -538,10 +547,11 @@ def weapon_mag(store, ch):
     return out
 
 
-@register_kind('sum_weapons', groups=('ammo',))
+@register_kind('sum_weapons', groups=('ammo',), needs=('pkg', 'unit'))
 def sum_weapons(store, ch):
-    wkey = store.wpcost_key(ch["unit"])
-    wc = store.char.load(W.WPC)
+    svc = for_kind(store, ('pkg', 'unit'), 'sum_weapons')
+    wkey = svc.unit.wpcost_key(ch["unit"])
+    wc = svc.pkg.char.load(W.WPC)
     u = W.first(wc, wkey)
     ws = W.first(u, "weapons")
     e = W.first(ws, ch["preset"]) if isinstance(ws, dict) else None
@@ -554,17 +564,18 @@ def sum_weapons(store, ch):
         for gun_key, val in ch["sum_weapons"].items():
             if W.first(sw, gun_key) is not None:
                 W.set_int(sw, gun_key, int(float(val)))
-    store.char.put(W.WPC, wc)
+    svc.pkg.char.put(W.WPC, wc)
     return {"wpcost": wkey, "preset": ch["preset"]}
 
 
-@register_kind('bullet', groups=('ammo',))
+@register_kind('bullet', groups=('ammo',), needs=('ammo', 'effects', 'pkg'))
 def bullet(store, ch):
     """改一发弹的字段（装药/初速/质量/口径/Cx/破片/hitpower/德马尔系数）。
         字节等价的孪生武器文件（同名 _default 与异名同内容）一起写，否则「改了不生效」。"""
-    rel, gun = store._gun(ch["blk"])
-    twins = store._twin_weapon_rels(rel)
-    belt = store._belt(gun, ch["belt"])
+    svc = for_kind(store, ('ammo', 'effects', 'pkg'), 'bullet')
+    rel, gun = svc.ammo.gun(ch["blk"])
+    twins = svc.effects.twin_weapon_rels(rel)
+    belt = svc.ammo.belt(gun, ch["belt"])
     idx = int(ch["index"])
     n_bul = len(belt["bullets"])
     if idx < 0 or idx >= n_bul:
@@ -578,37 +589,38 @@ def bullet(store, ch):
     W.set_bullet(belt["bullets"][idx], fields=ch.get("fields"),
                  shatter=ch.get("shatter"), hitpower=ch.get("hitpower"),
                  kinetic=ch.get("kinetic"))
-    store.aces.put(rel, gun)
+    svc.pkg.aces.put(rel, gun)
 
     def _mirror(t, _p):
-        bl = store._belt_bullets_of(t, ch["belt"])
+        bl = svc.ammo.belt_bullets_of(t, ch["belt"])
         if bl is None or idx >= len(bl):
             return None
         return W.set_bullet(bl[idx], fields=ch.get("fields"), shatter=ch.get("shatter"),
                             hitpower=ch.get("hitpower"), kinetic=ch.get("kinetic"))
 
-    tw = store._mirror_weapon_edit(twins, _mirror, None, "bullet")
+    tw = svc.effects.mirror_weapon_edit(twins, _mirror, None, "bullet")
     out = {"blk": rel, "belt": ch["belt"], "index": idx}
     if tw:
         out["twins"] = tw
     return out
 
 
-@register_kind('bullet_add', groups=('ammo',))
+@register_kind('bullet_add', groups=('ammo',), needs=('ammo', 'effects', 'lang', 'pkg'))
 def bullet_add(store, ch):
     """按弹种分类添加弹药：把全局弹药库里的任意一发原版弹复制进当前载具的
         某门炮某条弹链（源 = sourceBlk/sourceBelt/sourceIndex，来自 /api/ammo-library；
         目标 = blk/belt）。deepcopy 源弹 → 改 bulletName →（可选）覆盖 fields →
         追加到目标弹链 → 补 lang。新块必须 deepcopy 真实节点（裸 {} 会被静默丢弃）。"""
-    target_rel, tgun = store._gun(ch["blk"])
-    tbelt = store._belt(tgun, ch["belt"])
+    svc = for_kind(store, ('ammo', 'effects', 'lang', 'pkg'), 'bullet_add')
+    target_rel, tgun = svc.ammo.gun(ch["blk"])
+    tbelt = svc.ammo.belt(tgun, ch["belt"])
     src_blk = ch.get("sourceBlk")
     if not src_blk:
         raise KeyError("缺 sourceBlk（弹药库来源炮文件）")
-    src_rel = store.aces.resolve(src_blk)
+    src_rel = svc.pkg.aces.resolve(src_blk)
     if not src_rel:
         raise KeyError(f"来源炮文件不存在：{src_blk}")
-    sgun = store.aces.load(src_rel)
+    sgun = svc.pkg.aces.load(src_rel)
     sbelts = W.gun_belts(sgun)
     want = ch.get("sourceBelt")
     sbelt = next((b for b in sbelts if b["id"] == want), None) \
@@ -629,7 +641,7 @@ def bullet_add(store, ch):
     _want_bt = str(ch.get("bulletType") or "").strip()
     if _want_bt:
         try:
-            _pt = store.aces.resolve("gamedata/damage_model/projectile_types/%s.blk" % _want_bt)
+            _pt = svc.pkg.aces.resolve("gamedata/damage_model/projectile_types/%s.blk" % _want_bt)
         except Exception:
             _pt = None
         if not _pt:
@@ -697,7 +709,7 @@ def bullet_add(store, ch):
     else:
         cur = list(tbelt["node"].get(Name.of("bullet")) or [])
         tbelt["node"][Name.of("bullet")] = cur + [nb]
-    store.aces.put(target_rel, tgun)
+    svc.pkg.aces.put(target_rel, tgun)
 
     def _mirror(t, _p):
         # 孪生炮文件里同一条弹链也要有这发弹，否则游戏挑到另一份文件时看不到
@@ -728,10 +740,10 @@ def bullet_add(store, ch):
             tb["node"][Name.of("bullet")] = cur + [node]
         return True
 
-    tw = store._mirror_weapon_edit(store._twin_weapon_rels(target_rel), _mirror, None, "bullet_add")
+    tw = svc.effects.mirror_weapon_edit(svc.effects.twin_weapon_rels(target_rel), _mirror, None, "bullet_add")
     labels = ch.get("label") or new_id
     shorts = ch.get("short") or labels
-    langr = W.lang_add_key(store.lang, base, new_id, label_cn=labels,
+    langr = W.lang_add_key(svc.lang.package, base, new_id, label_cn=labels,
                            short_cn=shorts, prefer="weaponry")
     # 一键登记到「本车」wpcost（前端弹种对话框默认勾选）：
     # bullet_add 只把弹写进**共享炮文件**；不登记 wpcost 的话本车改装/弹药页选不到，
@@ -750,7 +762,7 @@ def bullet_add(store, ch):
             _src_mod = (str(ch.get("sourceBelt") or "")
                         or str(getattr(sbelt, "get", lambda *_: "")("id") or "")
                         or str(W.gvt(srcb, "bulletName") or ""))
-            _wreg = store._register_ammo(ch["unit"], _src_mod, new_id, labels, shorts, 0)
+            _wreg = svc.ammo.register_ammo(ch["unit"], _src_mod, new_id, labels, shorts, 0)
         except Exception as _re:
             _wreg = {"ok": False, "error": str(_re)[:200]}
     out = {"blk": target_rel, "belt": (_auto_section or tbelt["id"]), "newId": new_id,
@@ -791,14 +803,15 @@ def bullet_add(store, ch):
     return out
 
 
-@register_kind('bullet_mult', groups=())
+@register_kind('bullet_mult', groups=(), needs=('ammo', 'effects', 'pkg'))
 def bullet_mult(store, ch):
     """整条弹链（或整门炮）按倍数放大：装药 / mass / 破片 countPortion。孪生文件一起改。"""
-    rel, gun = store._gun(ch["blk"])
-    twins = store._twin_weapon_rels(rel)
+    svc = for_kind(store, ('ammo', 'effects', 'pkg'), 'bullet_mult')
+    rel, gun = svc.ammo.gun(ch["blk"])
+    twins = svc.effects.twin_weapon_rels(rel)
     belts = W.gun_belts(gun)
     if ch.get("belt") and ch["belt"] != "*":
-        belts = [store._belt(gun, ch["belt"])]
+        belts = [svc.ammo.belt(gun, ch["belt"])]
     f_expl = float(ch.get("explosiveMassFactor") or 1)
     f_mass = float(ch.get("massFactor") or 1)
     f_cp = float(ch.get("countPortionFactor") or 1)
@@ -830,7 +843,7 @@ def bullet_mult(store, ch):
                         xy = W.vec2_list(v)
                         if xy and len(xy) == 2:
                             W.set_vec2(hp, str(k), xy[0] * f_hp, xy[1])
-    store.aces.put(rel, gun)
+    svc.pkg.aces.put(rel, gun)
 
     def _mirror(t, _p):
         tb = W.gun_belts(t)
@@ -864,18 +877,19 @@ def bullet_mult(store, ch):
                                 W.set_vec2(hp, str(k), xy[0] * f_hp, xy[1])
         return hit or True
 
-    tw = store._mirror_weapon_edit(twins, _mirror, None, "bullet_mult")
+    tw = svc.effects.mirror_weapon_edit(twins, _mirror, None, "bullet_mult")
     out = {"blk": rel, "belts": len(belts), "touched": n}
     if tw:
         out["twins"] = tw
     return out
 
 
-@register_kind('bullet_remove', groups=('ammo',))
+@register_kind('bullet_remove', groups=('ammo',), needs=('ammo', 'effects', 'pkg'))
 def bullet_remove(store, ch):
     """从某门炮某条弹链删除子弹药（bulletName 匹配，通常删的是 bullet_add 加的 _user 弹）。"""
-    target_rel, tgun = store._gun(ch["blk"])
-    tbelt = store._belt(tgun, ch["belt"])
+    svc = for_kind(store, ('ammo', 'effects', 'pkg'), 'bullet_remove')
+    target_rel, tgun = svc.ammo.gun(ch["blk"])
+    tbelt = svc.ammo.belt(tgun, ch["belt"])
     bullet_name = ch.get("bulletName")
     if not bullet_name:
         raise KeyError("缺 bulletName")
@@ -903,7 +917,7 @@ def bullet_remove(store, ch):
         if len(keep) == len(cur):
             raise KeyError(f"弹链里没有 {bullet_name}")
         tbelt["node"][Name.of("bullet")] = keep
-    store.aces.put(target_rel, tgun)
+    svc.pkg.aces.put(target_rel, tgun)
 
     def _mirror(t, _p):
         tb = next((b for b in W.gun_belts(t) if b["id"] == tbelt["id"]), None)
@@ -925,14 +939,14 @@ def bullet_remove(store, ch):
             tb["node"][Name.of("bullet")] = keep
         return True
 
-    tw = store._mirror_weapon_edit(store._twin_weapon_rels(target_rel), _mirror, None, "bullet_remove")
+    tw = svc.effects.mirror_weapon_edit(svc.effects.twin_weapon_rels(target_rel), _mirror, None, "bullet_remove")
     out = {"blk": target_rel, "belt": tbelt["id"], "removed": bullet_name}
     if tw:
         out["twins"] = tw
     return out
 
 
-@register_kind('new_bullet', groups=('ammo',))
+@register_kind('new_bullet', groups=('ammo',), needs=('ammo', 'effects', 'lang', 'pkg'))
 def new_bullet(store, ch):
     """新增弹种：
         A) 有具名 section 的炮（地面/舰炮）：deepcopy 一个真实 section → 改名加 _user
@@ -941,7 +955,8 @@ def new_bullet(store, ch):
            顶层 bullet 列表（blk 里就是 list）→ 补 lang 键。
         铁律：新块必须 deepcopy 真实节点（裸 {} 会被序列化器静默丢弃）。
         """
-    rel, gun = store._gun(ch["blk"])
+    svc = for_kind(store, ('ammo', 'effects', 'lang', 'pkg'), 'new_bullet')
+    rel, gun = svc.ammo.gun(ch["blk"])
     src_id = ch.get("source") or ""
     new_id = ch.get("newId") or ""
     labels = ch.get("label") or new_id
@@ -975,7 +990,7 @@ def new_bullet(store, ch):
         added_to = None
         tgt = ch.get("addToBelt")
         if tgt and tgt != "*":
-            tb = store._belt(gun, tgt)
+            tb = svc.ammo.belt(gun, tgt)
             new_bullets = [W.copy.deepcopy(b) for b in W.all_of(node, "bullet")]
             if tb["kind"] == "section":
                 cur = list(tb["node"].get(Name.of("bullet")) or [])
@@ -1053,7 +1068,7 @@ def new_bullet(store, ch):
         lang_src = base or src_id or "bullet"
         lang_pairs_kind = "bullet"
 
-    store.aces.put(rel, gun)
+    svc.pkg.aces.put(rel, gun)
 
     # 孪生镜像：同一份新弹种/新弹链也要写进字节等价的孪生炮文件
     def _mirror_new(t, _p):
@@ -1098,7 +1113,7 @@ def new_bullet(store, ch):
             return True
         if not src_belt_id:
             return None
-        tbl = store._belt_bullets_of(t, src_belt_id)
+        tbl = svc.ammo.belt_bullets_of(t, src_belt_id)
         if tbl is None or src_index >= len(tbl):
             return None
         nb2 = W.copy.deepcopy(tbl[src_index])
@@ -1116,14 +1131,14 @@ def new_bullet(store, ch):
             tb["node"][Name.of("bullet")] = cur + [nb2]
         return True
 
-    _tw2 = store._mirror_weapon_edit(store._twin_weapon_rels(rel), _mirror_new, None, "new_bullet")
+    _tw2 = svc.effects.mirror_weapon_edit(svc.effects.twin_weapon_rels(rel), _mirror_new, None, "new_bullet")
     # lang：复制一条真实条目 → 改 ID 与中文译文（rule：新增键必须复制真实行）
     if lang_pairs_kind == "section":
-        langr = W.lang_add_key(store.lang, lang_src, new_id,
+        langr = W.lang_add_key(svc.lang.package, lang_src, new_id,
                                label_cn=labels, short_cn=shorts,
                                prefer="modification/")
     else:
-        langr = W.lang_add_key(store.lang, lang_src, new_id,
+        langr = W.lang_add_key(svc.lang.package, lang_src, new_id,
                                label_cn=labels, short_cn=shorts,
                                prefer="weaponry")
     # 注册到弹药列表（wpcost + modifications.blk + lang + 记账），否则游戏里不会出现新弹。
@@ -1133,7 +1148,7 @@ def new_bullet(store, ch):
     if do_register:
         try:
             reg_src = sec_src_id if created_section else (src_id or "")
-            reg = store._register_ammo(ch["unit"], reg_src, new_id, labels, short=shorts)
+            reg = svc.ammo.register_ammo(ch["unit"], reg_src, new_id, labels, short=shorts)
         except Exception as e:
             warn = ("新弹种已写进炮文件，但没能登记进游戏改装表（%s）—— 游戏内可能看不到这发弹；"
                         "可到「弹药」页用「弹种解锁」手动加入。" % (e,))
@@ -1149,7 +1164,7 @@ def new_bullet(store, ch):
     return out
 
 
-@register_kind('vehicle_bullets', groups=('ammo',))
+@register_kind('vehicle_bullets', groups=('ammo',), needs=('effects', 'pkg', 'unit'))
 def vehicle_bullets(store, ch):
     r"""坦克/舰船「总弹量（携弹量）」：写载具 blk `commonWeapons/Weapon[*]/bullets`。
 
@@ -1157,6 +1172,7 @@ def vehicle_bullets(store, ch):
         （如虎王 tank_smoke_screen_system_mod=70）会在改装件启用时覆盖它。
         这里走通用引擎：写顶层 + 同步所有命中的 effects 覆写（dropOverrides=True 时删除覆写）。
         """
+    svc = for_kind(store, ('effects', 'pkg', 'unit'), 'vehicle_bullets')
     if ch.get("bullets") in (None, ""):
         raise KeyError("缺 bullets（总弹量）")
     n = int(float(ch["bullets"]))
@@ -1164,7 +1180,7 @@ def vehicle_bullets(store, ch):
         raise KeyError("总弹量不合法（1~100000）：%s" % (ch["bullets"],))
     want_blk = str(ch.get("blk") or "").replace("\\", "/").lower()
     want_trig = str(ch.get("trigger") or "")
-    rel, t = store._unit_tree(ch["unit"])
+    rel, t = svc.unit.tree(ch["unit"])
     cw = W.first(t, "commonWeapons")
     if not isinstance(cw, dict):
         raise KeyError("该载具没有 commonWeapons（不是坦克/舰船？飞机请用「武器挂载」页的携弹量）")
@@ -1187,9 +1203,9 @@ def vehicle_bullets(store, ch):
     wrote, triggers = [], []
     for wb, trig in targets:
         path = "commonWeapons/Weapon{blk=%s}/bullets" % wb
-        wrote += store.write_with_effects(t, path, n, drop=drop)
+        wrote += svc.effects.write_with_effects(t, path, n, drop=drop)
         triggers.append(trig or wb)
-    store.aces.put(rel, t)
+    svc.pkg.aces.put(rel, t)
     # P2-2 反向互校：总携弹 < 首发弹架总数 → 战局会按 bullets 截断
     warnings = []
     st = W.first(t, "ammoStowages")
@@ -1219,7 +1235,7 @@ def vehicle_bullets(store, ch):
     return out
 
 
-@register_kind('revert_ammo_count', groups=('ammo',))
+@register_kind('revert_ammo_count', groups=('ammo',), needs=('pkg', 'unit'))
 def revert_ammo_count(store, ch):
     """还原某弹种的备弹：把 char:wpcost/<unit>/modifications/<modKey> 的 ammoCount/maxCount
         写回「client 归档原值」（未改前的值）。只动这两个数，绝不碰别的弹种条目 / 别的字段。
@@ -1228,7 +1244,8 @@ def revert_ammo_count(store, ch):
         「保存并安装到游戏」落地。modKey 由前端 data-mod 传入（精确键，不做 belt2keys 猜测，
         避免误写别的弹种）。
         """
-    wkey = store.wpcost_key(ch["unit"]) or ch.get("wpcostKey")
+    svc = for_kind(store, ('pkg', 'unit'), 'revert_ammo_count')
+    wkey = svc.unit.wpcost_key(ch["unit"]) or ch.get("wpcostKey")
     if not wkey:
         raise KeyError("wpcost 里没有这台载具")
     mod = str(ch.get("mod") or "")
@@ -1236,15 +1253,15 @@ def revert_ammo_count(store, ch):
         raise KeyError("缺 mod（wpcost 改装键）")
     # 1) 读 client 归档原值：raw() 永远返回归档字节，不受内存 edited 污染。
     #    raw+dec 必须在 char 包锁里做（zstd dctx 非线程安全，同 _kind_restore_vehicle 铁律）。
-    with store.char.lock:
-        orig_wc = W.dec(store.char.raw(W.WPC), store.char.arch)
+    with svc.pkg.char.lock:
+        orig_wc = W.dec(svc.pkg.char.raw(W.WPC), svc.pkg.char.arch)
     ou = W.first(orig_wc, wkey)
     om = W.first(ou, "modifications") if isinstance(ou, dict) else None
     oe = W.first(om, mod) if isinstance(om, dict) else None
     if not isinstance(oe, dict):
         raise KeyError(f"wpcost/{wkey}/modifications 里没有 {mod}（原值也读不到，无法还原）")
     # 2) 读当前内存树，定位同一弹种条目（只改它）
-    wc = store.char.load(W.WPC)
+    wc = svc.pkg.char.load(W.WPC)
     u = W.first(wc, wkey)
     m = W.first(u, "modifications") if isinstance(u, dict) else None
     e = W.first(m, mod) if isinstance(m, dict) else None
@@ -1268,12 +1285,12 @@ def revert_ammo_count(store, ch):
             W.set_int(e, field, oval)
             changed = True
     if changed:
-        store.char.put(W.WPC, wc)
+        svc.pkg.char.put(W.WPC, wc)
     return {"wpcost": wkey, "mod": mod,
             "ammoCount": orig_ammo, "maxCount": orig_max, "changed": changed}
 
 
-@register_kind('stowage_ammo', groups=('ammo',))
+@register_kind('stowage_ammo', groups=('ammo',), needs=('catalog', 'effects', 'pkg', 'unit'))
 def stowage_ammo(store, ch):
     """待发弹药（首发弹架）/ 弹匣容量（自动装弹机）：按新总数重分配各格 count。
 
@@ -1281,6 +1298,7 @@ def stowage_ammo(store, ch):
         约束：新总数必须 **≥ 格数**（不删格、不清零，否则伤害模型/弹药架可能坏）；0~200000。
         分配：q, r = divmod(total, slots)；前 r 格 q+1，其余 q。
         """
+    svc = for_kind(store, ('catalog', 'effects', 'pkg', 'unit'), 'stowage_ammo')
     unit = ch["unit"]
     stow = str(ch.get("stow") or "").strip()
     grp = str(ch.get("group") or "shells").strip()
@@ -1288,7 +1306,7 @@ def stowage_ammo(store, ch):
         total = int(float(ch.get("total")))
     except (TypeError, ValueError):
         raise KeyError("待发弹药数/弹匣容量必须是数字")
-    rel, t = store._unit_tree(unit)
+    rel, t = svc.unit.tree(unit)
     st = W.first(t, "ammoStowages")
     s = W.first(st, stow) if isinstance(st, dict) else None
     g = W.first(s, grp) if isinstance(s, dict) else None
@@ -1320,20 +1338,20 @@ def stowage_ammo(store, ch):
     bullets_eff = None
     if gunblk:
         try:
-            bullets_eff = store.effective(t, unit, "commonWeapons/Weapon{blk=%s}/bullets" % gunblk)
+            bullets_eff = svc.catalog.effective(t, unit, "commonWeapons/Weapon{blk=%s}/bullets" % gunblk)
         except Exception:
             bullets_eff = None
     clamped = False
     if isinstance(bullets_eff, (int, float)) and total > bullets_eff:
         if ch.get("clampBullets"):
-            store.write_with_effects(t, "commonWeapons/Weapon{blk=%s}/bullets" % gunblk,
+            svc.effects.write_with_effects(t, "commonWeapons/Weapon{blk=%s}/bullets" % gunblk,
                                     int(total))
             clamped = True
         else:
             warnings.append("待发/弹匣总数 %d > 总携弹量 %d：战局仍按 bullets 封顶，"
                                 "建议同时把「总弹量」改到 ≥ %d（或传 clampBullets=true 自动同步）"
                             % (total, int(bullets_eff), total))
-    store.aces.put(rel, t)
+    svc.pkg.aces.put(rel, t)
     out = {"blk": rel, "stow": stow, "group": grp, "slots": n, "total": total,
            "bulletsEffective": bullets_eff, "clampedBullets": clamped}
     if warnings:
@@ -1341,20 +1359,21 @@ def stowage_ammo(store, ch):
     return out
 
 
-@register_kind('countermeasure', groups=('cm',))
+@register_kind('countermeasure', groups=('cm',), needs=('ammo', 'effects', 'pkg'))
 def countermeasure(store, ch):
     """干扰物发射器：改 countermeasure_*.blk 标量。
         顶层：bullets = 热焰弹+箔条总数（Int）；bulletsCluster 每簇数量（Int）；
         shotFreq/dragCx/mass/reloadTime 是 Float。
         bullet[0]/rocket 子块：caliber 口径（Float，m）、length 长度（Float，m）。
         改的是整份发射器文件，同型号共享。"""
-    rel, gun = store._gun(ch["blk"])
+    svc = for_kind(store, ('ammo', 'effects', 'pkg'), 'countermeasure')
+    rel, gun = svc.ammo.gun(ch["blk"])
     if not W.is_countermeasure_blk(ch["blk"]):
         raise KeyError(f"{ch['blk']} 不是 countermeasure_*.blk 干扰物发射器")
-    twins = store._twin_weapon_rels(rel)
+    twins = svc.effects.twin_weapon_rels(rel)
     wrote = W.set_countermeasure(gun, ch.get("fields") or {})
-    store.aces.put(rel, gun)
-    tw = store._mirror_weapon_edit(
+    svc.pkg.aces.put(rel, gun)
+    tw = svc.effects.mirror_weapon_edit(
         twins, lambda t, f: (W.set_countermeasure(t, f) and True) or None,
         ch.get("fields") or {}, "countermeasure")
     out = {"blk": rel, "wrote": wrote, "global": True}
@@ -1363,40 +1382,42 @@ def countermeasure(store, ch):
     return out
 
 
-@register_kind('cm_kit', groups=('cm',))
+@register_kind('cm_kit', groups=('cm',), needs=('pkg',))
 def cm_kit(store, ch):
     """改 ECM/IRCM kit 内部参数（gamedata/counterMeasures/<kit>.blk，全局共享文件）。
         fields = {field_id: value}，只改叶子（set_float/set_bool），不整段覆盖。"""
+    svc = for_kind(store, ('pkg',), 'cm_kit')
     kit = str(ch.get("kit") or "").strip()
     fields = ch.get("fields") or {}
     if not kit:
         raise KeyError("需要指定 kit")
     if not fields:
         raise KeyError("没有可写的 kit 参数")
-    kit_rel = store.aces.resolve(W.AIR_CM_DIR + kit + ".blk")
+    kit_rel = svc.pkg.aces.resolve(W.AIR_CM_DIR + kit + ".blk")
     if not kit_rel:
         raise KeyError(f"kit 文件不存在：{kit}")
-    kt = store.aces.load(kit_rel)
+    kt = svc.pkg.aces.load(kit_rel)
     wrote = W.set_cm_kit_fields(kt, fields)
-    store.aces.put(kit_rel, kt)
+    svc.pkg.aces.put(kit_rel, kt)
     return {"blk": kit_rel, "kit": kit, "wrote": wrote, "global": True}
 
 
-@register_kind('rocket', groups=('ammo',))
+@register_kind('rocket', groups=('ammo',), needs=('ammo', 'effects', 'pkg'))
 def rocket(store, ch):
     """导弹/火箭专属参数：loadFactorMax(可承受过载) / timeFire(动力段时长) /
         dragCx / CxK(阻力系数) / force(推力) / mass / massEnd / endSpeed / machMax 等。
         只改 rocket 块的可编辑标量叶子（白名单 ROCKET_EDIT_FIELDS）。
         **同一份弹的 <name>_default.blk 副本（与母体字节相同）一起改**：
         游戏按挂载各挑一个用，只改一个正好是「改了不生效」的经典原因。"""
-    rel, gun = store._gun(ch["blk"])
-    twins = store._twin_weapon_rels(rel)
+    svc = for_kind(store, ('ammo', 'effects', 'pkg'), 'rocket')
+    rel, gun = svc.ammo.gun(ch["blk"])
+    twins = svc.effects.twin_weapon_rels(rel)
     rnode = W.rocket_of(gun)
     if rnode is None:
         raise KeyError(f"{ch['blk']} 没有 rocket 块（不是导弹/火箭）")
     wrote = W.set_rocket(rnode, ch.get("fields"))
-    store.aces.put(rel, gun)
-    tw = store._mirror_weapon_edit(
+    svc.pkg.aces.put(rel, gun)
+    tw = svc.effects.mirror_weapon_edit(
         twins,
         lambda t, f: W.set_rocket(W.rocket_of(t), f) if W.rocket_of(t) is not None else None,
         ch.get("fields"), "rocket")
@@ -1406,19 +1427,20 @@ def rocket(store, ch):
     return out
 
 
-@register_kind('bomb', groups=('ammo',))
+@register_kind('bomb', groups=('ammo',), needs=('ammo', 'effects', 'pkg'))
 def bomb(store, ch):
     """炸弹装药/弹型：explosiveType / explosiveMass / mass / caliber / dragCx /
         bulletType 等（bomb 块，不是炮的 bullet 列表）。改的是整份炸弹文件，同型号共享。
         同样带上字节相同的 _default 副本（见 _twin_weapon_rels）。"""
-    rel, gun = store._gun(ch["blk"])
-    twins = store._twin_weapon_rels(rel)
+    svc = for_kind(store, ('ammo', 'effects', 'pkg'), 'bomb')
+    rel, gun = svc.ammo.gun(ch["blk"])
+    twins = svc.effects.twin_weapon_rels(rel)
     bnode = W.bomb_of(gun)
     if bnode is None:
         raise KeyError(f"{ch['blk']} 没有 bomb 块（不是炸弹）")
     wrote = W.set_bomb(bnode, ch.get("fields"))
-    store.aces.put(rel, gun)
-    tw = store._mirror_weapon_edit(
+    svc.pkg.aces.put(rel, gun)
+    tw = svc.effects.mirror_weapon_edit(
         twins,
         lambda t, f: W.set_bomb(W.bomb_of(t), f) if W.bomb_of(t) is not None else None,
         ch.get("fields"), "bomb")
@@ -1428,18 +1450,19 @@ def bomb(store, ch):
     return out
 
 
-@register_kind('seeker', groups=('ammo',))
+@register_kind('seeker', groups=('ammo',), needs=('ammo', 'effects', 'pkg'))
 def seeker(store, ch):
     """导引头参数：guidance 块里的 radarSeeker/opticalSeeker/laserSeeker 标量 +
         guidance 顶层 breakLockMaxTime/warmUpTime/workTime/lockTimeOut。"""
-    rel, gun = store._gun(ch["blk"])
-    twins = store._twin_weapon_rels(rel)
+    svc = for_kind(store, ('ammo', 'effects', 'pkg'), 'seeker')
+    rel, gun = svc.ammo.gun(ch["blk"])
+    twins = svc.effects.twin_weapon_rels(rel)
     rnode = W.rocket_of(gun) or W.bomb_of(gun)
     if rnode is None:
         raise KeyError(f"{ch['blk']} 没有 rocket/bomb 块，无法改导引头")
     wrote = W.set_seeker(rnode, ch.get("fields"))
-    store.aces.put(rel, gun)
-    tw = store._mirror_weapon_edit(
+    svc.pkg.aces.put(rel, gun)
+    tw = svc.effects.mirror_weapon_edit(
         twins,
         lambda t, f: W.set_seeker(W.rocket_of(t) or W.bomb_of(t), f)
         if (W.rocket_of(t) or W.bomb_of(t)) is not None else None,
@@ -1450,18 +1473,19 @@ def seeker(store, ch):
     return out
 
 
-@register_kind('seeker_detail', groups=())
+@register_kind('seeker_detail', groups=(), needs=('ammo', 'effects', 'pkg'))
 def seeker_detail(store, ch):
     """导引头细化：按 seeker 类型（雷达/红外/电视/激光/惯导）编辑 guidance 块里的
         具体字段（点分路径，只改叶子，不换 seeker 块）。带 <name>_default 副本镜像。"""
-    rel, gun = store._gun(ch["blk"])
-    twins = store._twin_weapon_rels(rel)
+    svc = for_kind(store, ('ammo', 'effects', 'pkg'), 'seeker_detail')
+    rel, gun = svc.ammo.gun(ch["blk"])
+    twins = svc.effects.twin_weapon_rels(rel)
     rnode = W.rocket_of(gun)
     if rnode is None:
         raise KeyError(f"{ch['blk']} 没有 rocket 块（不是导弹/火箭）")
     wrote = W.set_seeker_detail(rnode, ch.get("fields"))
-    store.aces.put(rel, gun)
-    tw = store._mirror_weapon_edit(
+    svc.pkg.aces.put(rel, gun)
+    tw = svc.effects.mirror_weapon_edit(
         twins,
         lambda t, f: (W.set_seeker_detail(W.rocket_of(t), f)
                       if W.rocket_of(t) is not None else None),
@@ -1472,7 +1496,7 @@ def seeker_detail(store, ch):
     return out
 
 
-@register_kind('dart_pen', groups=())
+@register_kind('dart_pen', groups=(), needs=('ammo', 'effects', 'pkg'))
 def dart_pen(store, ch):
     """钢针（APFSDS）穿深写回：只写 Lanz-Odermatt 分支的弹，绝不补写 demarre*。
 
@@ -1489,11 +1513,12 @@ def dart_pen(store, ch):
         所有字段先解析、硬校验（范围 + L/D 组合）通过后才写；越界直接报错，绝不半写。
         只允许改「游戏里真的会出现」的弹链（默认弹链或 wpcost 已登记），否则改了不生效。
         """
-    rel, gun = store._gun(ch["blk"])
+    svc = for_kind(store, ('ammo', 'effects', 'pkg'), 'dart_pen')
+    rel, gun = svc.ammo.gun(ch["blk"])
     # ── 0) 定位目标 bullet + 弹链 id
     if ch.get("belt"):
         belt_id = str(ch["belt"])
-        belt = store._belt(gun, belt_id)
+        belt = svc.ammo.belt(gun, belt_id)
         idx = int(ch.get("index") or 0)
         n_bul = len(belt["bullets"])
         if idx < 0 or idx >= n_bul:
@@ -1519,9 +1544,9 @@ def dart_pen(store, ch):
     if not isinstance(kin, dict) or W.first(kin, "lanzOdermattWorkingLength") is None:
         raise KeyError("这一发没有 lanzOdermatt* 字段（不是钢针 / 引擎走德马尔分支），拒绝写入")
     # ── 1) 「游戏里会不会用这发弹」——改死弹链是玩家反馈「不生效」的根因
-    active = store._dart_active(ch.get("unit"), belt_id)
+    active = svc.ammo.dart_active(ch.get("unit"), belt_id)
     if active is False and not ch.get("allowInactive"):
-        raise ValueError(store._dart_inactive_msg(ch.get("unit"), gun, belt_id, bn))
+        raise ValueError(svc.ammo.dart_inactive_msg(ch.get("unit"), gun, belt_id, bn))
     # ── 2) 解析 + 硬校验（全部通过才写，任何一项越界就整体拒绝）
     def _num(key, cn):
         raw = ch.get(key)
@@ -1612,7 +1637,7 @@ def dart_pen(store, ch):
     #      否则游戏挑到另一份文件时「改了不生效」（同 rocket/bomb 的处理）。
     def _mirror(t, _p):
         if ch.get("belt"):
-            tbl = store._belt_bullets_of(t, belt_id)
+            tbl = svc.ammo.belt_bullets_of(t, belt_id)
             if tbl is None or idx >= len(tbl):
                 return None
             tbn = tbl[idx]
@@ -1656,55 +1681,57 @@ def dart_pen(store, ch):
             return None
         return hit or None
 
-    _tw = store._mirror_weapon_edit(store._twin_weapon_rels(rel), _mirror, None, "dart_pen")
+    _tw = svc.effects.mirror_weapon_edit(svc.effects.twin_weapon_rels(rel), _mirror, None, "dart_pen")
     if not wrote:
         # 幂等：数值与当前完全一致 → 不算失败，前端提示「没有变化」即可
         return {"blk": rel, "belt": belt_id, "wrote": [], "nochange": True,
-                "active": active, "dart": store._dart_info(bn)}
-    store.aces.put(rel, gun)
+                "active": active, "dart": svc.ammo.dart_info(bn)}
+    svc.pkg.aces.put(rel, gun)
     _out = {"blk": rel, "belt": belt_id, "wrote": wrote, "active": active,
-            "dart": store._dart_info(bn)}
+            "dart": svc.ammo.dart_info(bn)}
     if _tw:
         _out["twins"] = _tw
     return _out
 
 
-@register_kind('explosive_type', groups=())
+@register_kind('explosive_type', groups=(), needs=('pkg',))
 def explosive_type(store, ch):
     """装药类型能量密度（相对 TNT）：gamedata/damage_model/explosive.blk →
         explosiveTypes/<name>/strengthEquivalent + brisanceEquivalent（+水下 strengthEquivalentUnderwater）。
         全局表，改一处影响所有用该装药类型的弹药。"""
-    rel = store.aces.resolve(W.EXPLOSIVE_BLK)
+    svc = for_kind(store, ('pkg',), 'explosive_type')
+    rel = svc.pkg.aces.resolve(W.EXPLOSIVE_BLK)
     if not rel:
         raise KeyError(f"找不到 {W.EXPLOSIVE_BLK}")
-    tree = store.aces.load(rel)
+    tree = svc.pkg.aces.load(rel)
     wrote = W.set_explosive_type(tree, ch["name"], ch.get("fields") or {})
-    store.aces.put(rel, tree)
+    svc.pkg.aces.put(rel, tree)
     return {"blk": rel, "name": ch["name"], "wrote": wrote, "global": True}
 
 
-@register_kind('guidance_convert', groups=())
+@register_kind('guidance_convert', groups=(), needs=('ammo', 'catalog', 'effects', 'pkg'))
 def guidance_convert(store, ch):
     """改制导方式（整体结构转换）：线控(saclos)↔激光(laser)/光学(optical)/雷达(radar)。
         玩家实测教训：只改 guidanceType 字符串、不动 guidance 结构 → 游戏拿不到对应 seeker
         → 无法锁定 → 拒绝发射。所以这里保留 guidance 顶层标量、删旧结构块、从母体深拷贝
         新结构块、改 guidanceType。带 <name>_default 副本镜像。"""
-    rel, gun = store._gun(ch["blk"])
-    twins = store._twin_weapon_rels(rel)
+    svc = for_kind(store, ('ammo', 'catalog', 'effects', 'pkg'), 'guidance_convert')
+    rel, gun = svc.ammo.gun(ch["blk"])
+    twins = svc.effects.twin_weapon_rels(rel)
     rnode = W.rocket_of(gun)
     if rnode is None:
         raise KeyError(f"{ch['blk']} 没有 rocket 块（不是导弹/火箭）")
     target = str(ch.get("to") or ch.get("guidanceType") or "").strip()
     if not target:
         raise KeyError("缺少目标制导方式 to（saclos/laser/optical/radar）")
-    store._ensure_guidance_donors()
-    d = store._guidance_donors.get(target) or {}
+    svc.catalog.ensure_guidance_donors()
+    d = svc.catalog.guidance_donors.get(target) or {}
     donor_gd = d.get("guidance")
     if not isinstance(donor_gd, dict):
         raise KeyError(f"制导类型 {target} 缺母体结构：{d.get('error') or '未知'}（只支持 saclos/laser/optical/radar）")
     wrote = W.guidance_convert(rnode, target, donor_gd)
-    store.aces.put(rel, gun)
-    tw = store._mirror_weapon_edit(
+    svc.pkg.aces.put(rel, gun)
+    tw = svc.effects.mirror_weapon_edit(
         twins,
         lambda t, _p: (W.guidance_convert(W.rocket_of(t), target, donor_gd)
                        if W.rocket_of(t) is not None else None),

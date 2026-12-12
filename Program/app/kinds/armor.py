@@ -5,14 +5,16 @@
     python tools/split_backend.py --phase B --domain armor
 """
 from ..registry import register_kind
+from ..services import for_kind
 from ..core import (
     Name, W,
 )
 
 
-@register_kind('armor', groups=('armor',))
+@register_kind('armor', groups=('armor',), needs=('pkg', 'unit'))
 def armor(store, ch):
-    rel, t = store._unit_tree(ch["unit"])
+    svc = for_kind(store, ('pkg', 'unit'), 'armor')
+    rel, t = svc.unit.tree(ch["unit"])
     dmg = W.first(t, "DamageParts")
     n = 0
     for it in ch.get("items") or []:
@@ -27,13 +29,14 @@ def armor(store, ch):
         if it.get("class"):
             W.set_str(p, "armorClass", it["class"])
         n += 1
-    store.aces.put(rel, t)
+    svc.pkg.aces.put(rel, t)
     return {"wrote": n, "blk": rel}
 
 
-@register_kind('armor_group', groups=('armor',))
+@register_kind('armor_group', groups=('armor',), needs=('pkg', 'unit'))
 def armor_group(store, ch):
-    rel, t = store._unit_tree(ch["unit"])
+    svc = for_kind(store, ('pkg', 'unit'), 'armor_group')
+    rel, t = svc.unit.tree(ch["unit"])
     dmg = W.first(t, "DamageParts")
     g = W.first(dmg, ch["group"])
     if not isinstance(g, dict):
@@ -46,11 +49,11 @@ def armor_group(store, ch):
             W.set_float(g, key, float(ch[f]))
     if ch.get("class"):
         W.set_str(g, "armorClass", ch["class"])
-    store.aces.put(rel, t)
+    svc.pkg.aces.put(rel, t)
     return {"blk": rel}
 
 
-@register_kind('armorclass_mix', groups=('armor',))
+@register_kind('armorclass_mix', groups=('armor',), needs=('pkg',))
 def armorclass_mix(store, ch):
     """复合材质（armorclasses.blk 里没有 armorThickness/armorThrough、只有成分比例的类，
         如 `c_dural3 = {dural:0.9, dural3:0.1}`）的成分比例可调。
@@ -59,13 +62,14 @@ def armorclass_mix(store, ch):
         ⚠ 等效厚度是**按这些比例合成的**：改比例会直接改变抗穿/等效换算（不是改显示值）。
         **全局生效**：所有用该复合材质的飞机/载具一起变。只写真实存在的成分键（不新建）。
         """
+    svc = for_kind(store, ('pkg',), 'armorclass_mix')
     name = str(ch.get("name") or "").strip()
     if not name:
         raise KeyError("缺复合材质名")
-    rel = store.aces.resolve(W.AIR_ARMORCLASS)
+    rel = svc.pkg.aces.resolve(W.AIR_ARMORCLASS)
     if not rel:
         raise KeyError(f"找不到 {W.AIR_ARMORCLASS}")
-    ac = store.aces.load(rel)
+    ac = svc.pkg.aces.load(rel)
     node = W.first(ac, name)
     if not isinstance(node, dict):
         raise KeyError(f"材质库没有 {name}")
@@ -86,11 +90,11 @@ def armorclass_mix(store, ch):
         wrote.append("%s=%s" % (comp, v))
     if not wrote:
         raise KeyError("没有可写的成分（成分键必须已存在：%s）" % ("、".join(skipped) or "mix 为空"))
-    store.aces.put(rel, ac)
+    svc.pkg.aces.put(rel, ac)
     return {"blk": rel, "name": name, "wrote": wrote, "skipped": skipped, "global": True}
 
 
-@register_kind('era_batch', groups=('armor',))
+@register_kind('era_batch', groups=('armor',), needs=('pkg', 'unit'))
 def era_batch(store, ch):
     """批量调整 ERA 爆反：**只写 `armorThickness`（实际防护来源）**。
 
@@ -99,7 +103,8 @@ def era_batch(store, ch):
         用户明确不要显示值 ⇒ **不再写、也不换算 KE/CE**（旧 ke/ce 参数忽略并在返回里标注废弃）。
         参数：{unit, groups[], thickness}（hp/stopChance/shatters 仍保留为可选的高级字段）。
         """
-    rel, t = store._unit_tree(ch["unit"])
+    svc = for_kind(store, ('pkg', 'unit'), 'era_batch')
+    rel, t = svc.unit.tree(ch["unit"])
     dmg = W.first(t, "DamageParts")
     wrote = []
     thickness = {}
@@ -133,7 +138,7 @@ def era_batch(store, ch):
             wrote.append(f"{gname}/createSecondaryShatters")
     if not wrote:
         raise KeyError("没有可写的 ERA 组（厚度/hp/停止概率/二次破片 至少填一项）")
-    store.aces.put(rel, t)
+    svc.pkg.aces.put(rel, t)
     out = {"blk": rel, "wrote": wrote, "thickness": thickness,
            "note": "实际防护由 armorThickness（厚度）决定；KE/CE 显示值已废弃，不再写入。"}
     if ch.get("ke") not in (None, "") or ch.get("ce") not in (None, ""):
@@ -143,7 +148,7 @@ def era_batch(store, ch):
     return out
 
 
-@register_kind('era_armor_decor', groups=('armor',))
+@register_kind('era_armor_decor', groups=('armor',), needs=('lang', 'pkg'))
 def era_armor_decor(store, ch):
     """装饰品爆反装甲化（路 A）：复制一个装饰品 blk，把它的 DamageParts 换成**真 ERA 字段**
         （armorClass=ERA_K_V + KE/CE + 等效厚度上限 + genericDamageMult + hp + stopChance），
@@ -159,6 +164,7 @@ def era_armor_decor(store, ch):
         本 kind 用 `multi` 提供替代：**一次贴 = N 块爆反**（同一 attachable 里复制 N 份
         DamageParts 部件），8 槽 × N 即可等效突破。
         """
+    svc = for_kind(store, ('lang', 'pkg'), 'era_armor_decor')
     unit = str(ch.get("unit") or "")  # 仅用于日志，attachable 是全局的
     src_id = str(ch.get("srcId") or "decor_era_kontakt_1").strip()
     new_id = str(ch.get("newId") or "decor_era_kontakt_1_armor").strip().lower()
@@ -178,10 +184,10 @@ def era_armor_decor(store, ch):
     label = str(ch.get("label") or "ERA Kontakt-1 (armored)")
 
     # ---- ① aces：复制装饰品 blk，换 DamageParts 为 ERA 规格 ----
-    src_rel = store.aces.resolve("gamedata/attachables/%s.blk" % src_id)
+    src_rel = svc.pkg.aces.resolve("gamedata/attachables/%s.blk" % src_id)
     if not src_rel:
         raise KeyError("母体装饰品不存在：%s" % src_id)
-    tree = W.copy.deepcopy(store.aces.load(src_rel))
+    tree = W.copy.deepcopy(svc.pkg.aces.load(src_rel))
     dp = W.first(tree, "DamageParts")
     if not isinstance(dp, dict):
         raise KeyError("母体没有 DamageParts：%s" % src_id)
@@ -222,10 +228,10 @@ def era_armor_decor(store, ch):
                     except Exception:
                         pass
     new_rel = "gamedata/attachables/%s.blk" % new_id
-    store.aces.put_new(new_rel, tree)
+    svc.pkg.aces.put_new(new_rel, tree)
 
     # ---- ② char：登记进 attachable.blk（可买可贴：costGold=0、去掉 hideUntilUnlocked） ----
-    ab = store.char.load("config/attachable.blk")
+    ab = svc.pkg.char.load("config/attachable.blk")
     entry = W.first(ab, src_id)
     node = W.copy.deepcopy(entry) if isinstance(entry, dict) else W.DictSection()
     W.set_str(node, "category", "other")
@@ -241,7 +247,7 @@ def era_armor_decor(store, ch):
     except Exception:
         pass
     ab[Name.of(new_id)] = [node]
-    store.char.put("config/attachable.blk", ab)
+    svc.pkg.char.put("config/attachable.blk", ab)
 
     # ---- ③ lang：显示名（否则界面显示 key） ----
     # 装饰品名字在 lang/unlocks_attachables.csv，键是 `attachables/<id>`（**裸键，不带
@@ -249,7 +255,7 @@ def era_armor_decor(store, ch):
     # 所以直接克隆母体那行、换键名和中文列。
     langr = None
     try:
-        rows, bom = W.lang_rows(store.lang, "lang/unlocks_attachables.csv")
+        rows, bom = W.lang_rows(svc.lang.package, "lang/unlocks_attachables.csv")
         src_key = "attachables/" + src_id
         new_key = "attachables/" + new_id
         import csv as _csv
@@ -280,7 +286,7 @@ def era_armor_decor(store, ch):
                 data = ("\r\n".join(rows) + "\r\n").encode("utf-8")
                 if bom:
                     data = b"\xef\xbb\xbf" + data
-                store.lang.put("lang/unlocks_attachables.csv", data)
+                svc.lang.package.put("lang/unlocks_attachables.csv", data)
                 langr = {"file": "lang/unlocks_attachables.csv", "keys": [new_key]}
             else:
                 langr = {"error": "母体名字行格式异常（列太少）"}
@@ -299,11 +305,12 @@ def era_armor_decor(store, ch):
                         "lang": (langr or {}).get("file") if isinstance(langr, dict) else "lang/unlocks_attachables.csv"}}
 
 
-@register_kind('air_part', groups=('armor',))
+@register_kind('air_part', groups=('armor',), needs=('pkg', 'unit'))
 def air_part(store, ch):
     """飞机 DamageParts 部件级：hp / genericDamageMult / fireProtectionHp。
         只改该机自己的 blk（gamedata/flightmodels/<unit>.blk）。"""
-    rel, t = store._unit_tree(ch["unit"])
+    svc = for_kind(store, ('pkg', 'unit'), 'air_part')
+    rel, t = svc.unit.tree(ch["unit"])
     dmg = W.first(t, "DamageParts")
     g = W.first(dmg, ch["group"])
     if not isinstance(g, dict):
@@ -320,11 +327,11 @@ def air_part(store, ch):
     if ch.get("armorClass") not in (None, ""):
         W.set_str(p, "armorClass", str(ch["armorClass"]))
         wrote.append("armorClass")
-    store.aces.put(rel, t)
+    svc.pkg.aces.put(rel, t)
     return {"blk": rel, "wrote": wrote}
 
 
-@register_kind('aps', groups=('armor',))
+@register_kind('aps', groups=('armor',), needs=('catalog', 'pkg', 'unit'))
 def aps(store, ch):
     """坦克主动防御系统（APS）：
         on=true 且目标车无 ActiveProtectionSystem 块 → 从母体（arena/trophy）深拷贝整套
@@ -332,14 +339,15 @@ def aps(store, ch):
         已有则只改 fields（顶层标量 + 各 module 标量）；on=false 删除整个块。
         边界：dmPart/launcherDmPart/mountNode/emitter 指向目标车 .grp 骨架骨骼，
         本工具只改 blk，不动 3D 模型，所以给没骨骼的车加 APS 视觉/命中未必完整。"""
-    rel, t = store._unit_tree(ch["unit"])
+    svc = for_kind(store, ('catalog', 'pkg', 'unit'), 'aps')
+    rel, t = svc.unit.tree(ch["unit"])
     on = bool(ch.get("on"))
     donor = str(ch.get("donor") or "arena")
     if on:
         if not isinstance(W.first(t, "ActiveProtectionSystem"), dict):
             if donor not in ("arena", "trophy"):
                 raise KeyError("需要指定 donor=arena 或 trophy（从哪个母体复制）")
-            wrote = store._aps_copy(t, donor)
+            wrote = svc.catalog.aps_copy(t, donor)
         else:
             wrote = []
         fields = ch.get("fields") or {}
@@ -347,7 +355,7 @@ def aps(store, ch):
             wrote += W.set_aps(t, fields)
         if not wrote and W.first(t, "ActiveProtectionSystem") is None:
             raise KeyError("没有可写的 APS 字段")
-        store.aces.put(rel, t)
+        svc.pkg.aces.put(rel, t)
         return {"blk": rel, "wrote": wrote}
     removed = False
     if Name.of("ActiveProtectionSystem") in t:
@@ -360,5 +368,5 @@ def aps(store, ch):
                 del dmg[Name.of(k)]
                 removed = True
     if removed:
-        store.aces.put(rel, t)
+        svc.pkg.aces.put(rel, t)
     return {"blk": rel, "state": "off"}

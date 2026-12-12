@@ -5,12 +5,13 @@
     python tools/split_backend.py --phase B --domain custom
 """
 from ..registry import register_kind
+from ..services import for_kind
 from ..core import (
     Name, PROGRAM_DIR, Path, W, _ammo_key_from_blk, _cache_drop, json, note,
 )
 
 
-@register_kind('custom_weapon', groups=('ammo',))
+@register_kind('custom_weapon', groups=('ammo',), needs=('ammo', 'catalog', 'effects', 'lang', 'pkg', 'unit'))
 def custom_weapon(store, ch):
     """自制武器：以现有武器为母体，复制出一件新武器并可改装药 / 核弹参数。
 
@@ -21,7 +22,8 @@ def custom_weapon(store, ch):
         pressureDamage、巨大的 nearHitPower/armorPower…），再按母体外形参数覆盖。
         阻力系数 dragCx 两种模式共用，都能改。
         """
-    src_rel = store.aces.resolve(ch["blk"])
+    svc = for_kind(store, ('ammo', 'catalog', 'effects', 'lang', 'pkg', 'unit'), 'custom_weapon')
+    src_rel = svc.pkg.aces.resolve(ch["blk"])
     if not src_rel:
         raise KeyError(f"母体武器不存在：{ch.get('blk')}")
     # 热焰弹/干扰弹/烟幕不能当母体（做成核弹不合理）
@@ -29,7 +31,7 @@ def custom_weapon(store, ch):
     if any(b in src_rel.lower() for b in _bad):
         raise KeyError("热焰弹/干扰弹/烟幕类不能作为自制武器母体")
     # 必须整棵树深拷贝：aces.load 返回的是缓存对象，直接改会把母体武器也改掉
-    tree = W.copy.deepcopy(store.aces.load(src_rel))
+    tree = W.copy.deepcopy(svc.pkg.aces.load(src_rel))
     new_id = str(ch.get("newId") or "").strip()
     if not new_id:
         raise KeyError("缺 newId")
@@ -54,7 +56,7 @@ def custom_weapon(store, ch):
             raise KeyError("复合挂架母体不能做成原子弹：挂架本身没有装药，核爆参数要套在弹上")
         _ref = str(ch.get("refBlk") or "").strip()
         if _ref:
-            _rrel = store.aces.resolve(_ref)
+            _rrel = svc.pkg.aces.resolve(_ref)
             if not _rrel:
                 raise KeyError("要引用的弹药不存在：%s" % _ref)
             W.set_str(tree, "blk", _rrel)
@@ -84,10 +86,10 @@ def custom_weapon(store, ch):
             raise KeyError("母体武器没有 bomb/rocket 块，不能改装药参数")
 
     if mode == "nuke":
-        nrel = store.aces.resolve("gamedata/weapons/bombguns/us_b28_ang45.blk")
+        nrel = svc.pkg.aces.resolve("gamedata/weapons/bombguns/us_b28_ang45.blk")
         if not nrel:
             raise KeyError("找不到核弹模板 us_b28_ang45.blk")
-        nnode = W.first(store.aces.load(nrel), "bomb")
+        nnode = W.first(svc.pkg.aces.load(nrel), "bomb")
         if not isinstance(nnode, dict):
             raise KeyError("核弹模板缺少 bomb 块")
         nnode = W.copy.deepcopy(nnode)
@@ -134,11 +136,11 @@ def custom_weapon(store, ch):
     # 写前校验武器链：弹体节点 / mesh / bulletName 必须能对上（核弹也要过这一关）
     # 容器母体只改了 blk / bullets / dragCx，武器链还是母体原样 → 不再跑弹体校验器。
     if not is_container:
-        store._validate_weapon_chain(str(ch.get("unit") or ""), tree, new_rel, [], None)
-    store.aces.put_new(new_rel, tree)
+        svc.catalog.validate_weapon_chain(str(ch.get("unit") or ""), tree, new_rel, [], None)
+    svc.pkg.aces.put_new(new_rel, tree)
     # 归类标记只存在工具侧清单里，绝不写进武器文件（避免影响游戏导入）
     try:
-        store._mark_custom_weapon(new_rel, {"rel": new_rel, "id": new_id,
+        svc.catalog.mark_custom_weapon(new_rel, {"rel": new_rel, "id": new_id,
                                            "parent": src_rel, "mode": mode,
                                            "label": str(ch.get("label") or ch.get("displayName") or "").strip()[:60],
                                            "fields": fields,
@@ -151,9 +153,9 @@ def custom_weapon(store, ch):
     # ---- P2：把新武器登记进 wpcost（否则「＋」/预设编组找不到它，游戏里也挂不上）。
     # 只在给了 unit 时登记（前端会传当前载具）；失败不影响生成。
     try:
-        wkey = store.wpcost_key(str(ch.get("unit") or ""))
+        wkey = svc.unit.wpcost_key(str(ch.get("unit") or ""))
         if wkey:
-            wc = store.char.load(W.WPC)
+            wc = svc.pkg.char.load(W.WPC)
             u = W.first(wc, wkey)
             ws2 = W.first(u, "weapons") if isinstance(u, dict) else None
             if isinstance(ws2, dict):
@@ -175,8 +177,8 @@ def custom_weapon(store, ch):
                         ent = W.copy.deepcopy(src_entry)
                         W.set_bool(ent, "isWeaponForCustomSlot", True)
                         try:
-                            node2, _ = store._mount_ammo_node(new_rel)
-                            mask, bt = store._weapon_kind_of(node2)
+                            node2, _ = svc.ammo.mount_ammo_node(new_rel)
+                            mask, bt = svc.ammo.weapon_kind_of(node2)
                             if mask:
                                 W.set_int(ent, "weaponmask", int(mask))
                             if "aam" in bt and W.gvt(ent, "aamGuidanceType") is None:
@@ -184,7 +186,7 @@ def custom_weapon(store, ch):
                         except Exception:
                             pass
                         ws2[Name.of(new_key)] = [ent]
-                        store.char.put(W.WPC, wc)
+                        svc.pkg.char.put(W.WPC, wc)
     except Exception as _e:
         note("自制武器登记 wpcost 失败（不影响生成）：%r" % (_e,))
     # ---- 显示名（用户要求：文件名/内部 id 与「游戏内显示名」分离）----
@@ -207,7 +209,7 @@ def custom_weapon(store, ch):
             for _c in _cand:
                 try:
                     for _rel, _pat in W.LANG_PATTERNS:
-                        _rows, _bom = W.lang_rows(store.lang, _rel)
+                        _rows, _bom = W.lang_rows(svc.lang.package, _rel)
                         _k = _pat.format(id=_c)
                         if W.lang_find(_rows, _k) >= 0 or W.lang_find(_rows, _k + "/short") >= 0:
                             _tpl_src = _c
@@ -217,7 +219,7 @@ def custom_weapon(store, ch):
                 if _tpl_src:
                     break
             _lang_info = W.lang_add_key(
-                store.lang, _tpl_src or _src_lang_id or _new_lang_id, _new_lang_id,
+                svc.lang.package, _tpl_src or _src_lang_id or _new_lang_id, _new_lang_id,
                 label_cn=_disp, prefer="weaponry")
         except Exception as _le:
             note("自制武器登记显示名失败（不影响生成）：%r" % (_le,))
@@ -225,11 +227,11 @@ def custom_weapon(store, ch):
         _cache_drop("ammo_library", "ammo_catalog")   # 新建后列表要能立刻出现
     except Exception:
         pass
-    store._ammo_cat = None      # 内存目录视图也必须重算（否则仍返回旧列表，看不到新武器）
-    store._ammo_lib = None
+    svc.ammo.ammo_cat = None      # 内存目录视图也必须重算（否则仍返回旧列表，看不到新武器）
+    svc.ammo.ammo_lib = None
     _mounted = 0
     try:
-        _mounted = int(store._mod_weapon_mounts().get(new_rel.lower(), 0) or 0)
+        _mounted = int(svc.effects.mod_weapon_mounts().get(new_rel.lower(), 0) or 0)
     except Exception:
         _mounted = 0
     _out = {"newRel": new_rel, "newId": new_id, "mode": mode,
@@ -251,17 +253,18 @@ def custom_weapon(store, ch):
     return _out
 
 
-@register_kind('custom_weapon_remove', groups=('ammo',))
+@register_kind('custom_weapon_remove', groups=('ammo',), needs=('ammo', 'effects', 'pkg'))
 def custom_weapon_remove(store, ch):
     """删除一件自制武器：清配方 + aces 文件 + 挂载账本（已挂载的挂点会一并卸掉）。
 
         与 `_kind_custom_weapon` 反向：生成写了 aces 文件 + `_custom_weapons.json` 配方，
         删除就把这两处清掉；若它还挂在挂点上，再走一次卸挂载（wpcost + 机体预设）。
         """
+    svc = for_kind(store, ('ammo', 'effects', 'pkg'), 'custom_weapon_remove')
     raw = str(ch.get("rel") or ch.get("blk") or "").strip()
     if not raw:
         raise KeyError("缺 rel（自制武器的 blk 路径）")
-    recipes = store._mod_weapon_recipes()
+    recipes = svc.effects.mod_weapon_recipes()
     # rel 归一：前端可能传 ① 归档成员路径 ② wpcost 键（bombguns_xxx）③ 裸文件名。
     # 以前只按「小写成员路径」精确匹配配方 → 传键/文件名时**配方删不掉**，
     # 重启后 _restore_custom_weapons 又照着配方把武器建回来 = 「删了还在 / 多冒一个」。
@@ -270,7 +273,7 @@ def custom_weapon_remove(store, ch):
     if rel not in recipes:
         cands = []
         try:
-            r2 = store.aces.resolve(raw)
+            r2 = svc.pkg.aces.resolve(raw)
             if r2:
                 cands.append(str(r2).replace("\\", "/").lstrip("/").lower())
         except Exception:
@@ -304,20 +307,20 @@ def custom_weapon_remove(store, ch):
     except Exception:
         pass
     try:
-        store._mod_weapon_set().discard(rel)
+        svc.effects.mod_weapon_set().discard(rel)
     except Exception:
         pass
-    store._mod_mounts = None
+    svc.effects.mod_mounts = None
     removed_blk = False
     try:
-        if store.aces.find(rel):
-            store.aces.remove_new(rel)      # put_new 登记的新成员才能 remove_new
+        if svc.pkg.aces.find(rel):
+            svc.pkg.aces.remove_new(rel)      # put_new 登记的新成员才能 remove_new
             removed_blk = True
     except Exception:
         pass
     mounts = 0
     try:
-        mounts = int(store._mod_weapon_mounts().get(rel, 0) or 0)
+        mounts = int(svc.effects.mod_weapon_mounts().get(rel, 0) or 0)
     except Exception:
         mounts = 0
     # 删除后必须让弹药库/弹药目录的磁盘缓存失效：改动只在内存（归档指纹没变），
@@ -329,8 +332,8 @@ def custom_weapon_remove(store, ch):
     # 内存缓存也要显式作废：删除后 aces.edited 可能已经空了，
     # apply() 末尾的 `if self.aces.edited:` 不再成立 → _ammo_cat 不清就会继续返回旧目录
     # （用户看到的「删了还在显示」）。
-    store._ammo_cat = None
-    store._ammo_lib = None
+    svc.ammo.ammo_cat = None
+    svc.ammo.ammo_lib = None
     return {"rel": rel, "matchedBy": matched_by,
             "hadRecipe": had_recipe, "blkRemoved": removed_blk,
             "mounts": mounts,
@@ -339,7 +342,7 @@ def custom_weapon_remove(store, ch):
                          "请到「挂载」页卸掉这些挂载后再「保存并安装」。" % mounts)}
 
 
-@register_kind('restore_vehicle', groups=())
+@register_kind('restore_vehicle', groups=(), needs=('catalog', 'pkg', 'unit'))
 def restore_vehicle(store, ch):
     """一键还原：把该载具「本体数据」（单位 blk）还原成**原版**初始值。
 
@@ -361,28 +364,29 @@ def restore_vehicle(store, ch):
         实现 = 直接写回 self.aces.edited[rel]；逐字段 diff 由 /api/pending 自动生成，落地仍走 /api/install。
         mod 新增载具（两个源里都没有对应 blk）→ 报「无原版可还原」，前端据此把按钮置灰。
         """
+    svc = for_kind(store, ('catalog', 'pkg', 'unit'), 'restore_vehicle')
     unit = str(ch.get("unit") or "").strip()
     if not unit:
         raise KeyError("缺少 unit")
-    _kind, rel = store.unit_rel(unit)
+    _kind, rel = svc.unit.rel(unit)
     if not rel:
         raise KeyError(f"找不到载具 {unit}（tankmodels / ships / flightmodels / humans 都没有）")
     # 与「当前 client 归档」比，而不是与内存里的 edited 比：还原要覆盖掉所有未安装改动。
-    with store.aces.lock:
-        cur = W.dec(store.aces.raw(rel), store.aces.arch)
+    with svc.pkg.aces.lock:
+        cur = W.dec(svc.pkg.aces.raw(rel), svc.pkg.aces.arch)
     target, source, cross, added = None, None, False, 0
     # ① 每车原版快照（同版本、逐字节原样）——最可靠，优先
     snap_raw = W.baseline_load(unit)
     if snap_raw:
         try:
-            target = W.dec(snap_raw, store.aces.arch)
+            target = W.dec(snap_raw, svc.pkg.aces.arch)
             source = "每车原版快照"
         except Exception as e:
             note("原版快照解不开（%s）：%r —— 改用下一级数据源" % (W.baseline_path(unit), e))
             target = None
     if target is None:
         # ② 原版备份（aces-original，通常旧版本 → 逐字段合并）/ ③ client-base（同版本但含工具改动）
-        src = store._unit_original_src(unit, rel)
+        src = svc.unit.original_src(unit, rel)
         if src is None:
             raise KeyError(
                 "该载具无原版可还原：①每车快照 %s 不存在；②原版备份 %s 里没有 %s；"
@@ -403,18 +407,18 @@ def restore_vehicle(store, ch):
     if source == "client-base":
         note_txt = ("注意：这份 client-base 是「原厂 + 工具改动」的资源包，可能不含真正的原版值"
                         "（DEF-102）——建议先给该车补一份原版快照（编辑任意字段即可自动生成）")
-    n = store._tree_diff_count(cur, target)
+    n = svc.catalog.tree_diff_count(cur, target)
     if n == 0:
         # 游戏归档里的本体已是原版：没有「待改动」可生成，但仍要清掉内存里可能残留的
         # 未安装本体改动（用户点还原 = 丢弃该车本体的全部改动，含尚未安装的）。
-        store.aces.edited.pop(rel, None)
-        store.aces._trees.pop(rel, None)
+        svc.pkg.aces.edited.pop(rel, None)
+        svc.pkg.aces._trees.pop(rel, None)
         out = {"restored": False, "count": 0, "blk": rel, "source": source,
                "crossVersion": cross, "note": "该载具已是原版，无需还原"}
         if note_txt:
             out["warnings"] = [note_txt]
         return out
-    store.aces.put(rel, target)
+    svc.pkg.aces.put(rel, target)
     out = {"restored": True, "count": n, "blk": rel, "source": source,
            "crossVersion": cross, "added": added}
     if note_txt:
