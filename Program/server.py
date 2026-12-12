@@ -9762,6 +9762,78 @@ class Store:
         "radar_simple": "_kind_radar_simple",
         "restore_vehicle": "_kind_restore_vehicle",
     }
+    # ---------------------------------------------------------------- 字段联动组（第二批）
+    # 用途：/api/save 成功后把「本次动到哪些联动组」返回给前端（touched），
+    # 前端 afterSave() 据此重取/重渲染对应面板，避免"改了 A，B 处显示还是旧值"。
+    # 组内 fields 是给人看的字段名；stores 说明同一数据分布在哪些存储，
+    # 供第二批 C 步（双存储语义提示）与后续"同步写"使用。
+    FIELD_LINKS = {
+        "ammo": {"cn": "弹药/携弹量",
+                 "fields": ["bullets", "ammoCount", "maxCount", "bulletCount", "belts", "bulletType"],
+                 "stores": ["unit blk commonWeapons/Weapon/bullets（游戏内实际携弹）",
+                            "weapon blk bullet（弹种参数）",
+                            "char wpcost modifications/*/ammoCount|maxCount（补给口径）"]},
+        "cm": {"cn": "干扰弹/反制",
+               "fields": ["bullets", "bulletsCluster", "shotFreq", "mass", "dragCx", "reloadTime"],
+               "stores": ["gamedata/counterMeasures/<kit>.blk（全局共享）",
+                          "unit blk WeaponSlots/WeaponPreset/bullets（挂载配额，只读）"]},
+        "armor": {"cn": "装甲/结构件",
+                  "fields": ["armorThickness", "armorQuality", "armorEffectiveThicknessMax",
+                             "hp", "armorClass", "genericDamageMult", "fireProtectionHp"],
+                  "stores": ["unit blk DamageParts（装甲页）", "3D 侧栏同字段", "有效抗穿显示"]},
+        "radar": {"cn": "雷达",
+                  "fields": ["range", "rangeMax", "period", "azimuthLimits", "elevationLimits",
+                             "weaponTargetsMax", "scopeRangeSets", "power", "rcs"],
+                  "stores": ["gamedata/sensors/<radar>.blk（全局共享）", "航电雷达面板/简易模式"]},
+        "aero": {"cn": "气动",
+                 "fields": ["Cl0", "CdMin", "Oswalds", "alphaCrit", "Areas", "Focus",
+                            "EffectiveSpeed", "Angles"],
+                 "stores": ["flightmodels/<unit>.blk", "气动详细页/简易滑块"]},
+        "power": {"cn": "动力",
+                  "fields": ["Thrust", "ThrustMax", "ThrustMax0", "Power", "Mass", "MaxRPM"],
+                  "stores": ["unit blk commonWeapons(推力) + VehiclePhys(质量)",
+                             "flightmodels fm EngineTypeN/Main", "动力页/推重比卡"]},
+    }
+    # kind → 联动组：哪些 change kind 会影响哪个组
+    CHANGE_GROUPS = {
+        "vehicle_bullets": ("ammo",), "ammo_count": ("ammo",), "revert_ammo_count": ("ammo",),
+        "belt_mag": ("ammo",), "weapon_mag": ("ammo",), "sum_weapons": ("ammo",),
+        "bullet": ("ammo",), "bullet_add": ("ammo",), "bullet_remove": ("ammo",),
+        "new_bullet": ("ammo",), "new_belt": ("ammo",), "belt_remove": ("ammo",),
+        "ammo_variant_add": ("ammo",), "ammo_variant_remove": ("ammo",), "ammo_unlock": ("ammo",),
+        "custom_weapon": ("ammo",), "custom_weapon_remove": ("ammo",),
+        "preset_group_set_ammo": ("ammo",), "hardpoint_add_ammo": ("ammo",),
+        "hardpoint_remove_ammo": ("ammo",), "hardpoint_replace": ("ammo",),
+        "rack_set_ammo": ("ammo",), "nest_rack": ("ammo",), "payload": ("ammo",),
+        "rocket": ("ammo",), "bomb": ("ammo",), "seeker": ("ammo",),
+        "countermeasure": ("cm",), "cm_kit": ("cm",),
+        "armor": ("armor",), "armor_group": ("armor",), "armorclass_mix": ("armor",),
+        "era_batch": ("armor",), "era_armor_decor": ("armor",), "air_part": ("armor",),
+        "aps": ("armor",), "devices": ("armor",),
+        "radar_field": ("radar",), "radar_simple": ("radar",), "avionics": ("radar",),
+        "air_simple": ("aero", "power"), "air_aero": ("aero",), "air_autotune": ("aero", "power"),
+        "air_engine": ("power",), "air_tw": ("power",), "engine": ("power",),
+        "bulk_power": ("power",), "transmission": ("power",),
+    }
+
+    def touched_groups(self, changes):
+        """changes → [{group, label, fields, stores, kinds}]（只列联动组，去重保序）。"""
+        out = {}
+        for ch in changes or []:
+            if not isinstance(ch, dict):
+                continue
+            kind = str(ch.get("kind") or "")
+            for g in self.CHANGE_GROUPS.get(kind, ()):
+                meta = self.FIELD_LINKS.get(g) or {"cn": g, "fields": [], "stores": []}
+                e = out.get(g)
+                if e is None:
+                    e = out[g] = {"group": g, "label": meta["cn"],
+                                  "fields": list(meta["fields"]),
+                                  "stores": list(meta["stores"]), "kinds": []}
+                e["kinds"].append(kind)
+        for e in out.values():
+            e["kinds"] = sorted(set(e["kinds"]))
+        return list(out.values())
 
     def _kind_radar_simple(self, ch):
         """雷达简易模式：5 个倍率 → 传感器 blk 多字段联动。
@@ -18656,6 +18728,10 @@ class Handler(BaseHTTPRequestHandler):
                 if STORE.busy:
                     return self._send(409, {"error": "任务进行中：" + STORE.busy + "，请等它结束"})
                 rep = STORE.apply(payload)
+                try:
+                    rep["touched"] = STORE.touched_groups(payload.get("changes") or [])
+                except Exception:
+                    rep["touched"] = []
                 if payload.get("install") and rep["ok"]:
                     if any(pk.edited for pk in STORE.packages):
                         rep["install"] = STORE.install(payload.get("tag") or "webtool")

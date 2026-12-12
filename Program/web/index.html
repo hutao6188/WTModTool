@@ -1433,7 +1433,7 @@ html.dark .ammo-card:hover{background:var(--color-bg-surface)}
 </head>
 <body>
 <script>
-window.__WTV='v3.8.8';
+window.__WTV='v3.8.9';
 /* 把 JS 报错直接显示在页面上（排查用，不影响正常使用） */
 (function(){
   function show(msg){
@@ -1458,7 +1458,7 @@ window.__WTV='v3.8.8';
   <!-- ===== 第一行：浏览区（品牌 | 浏览 | 工具 | 声明）===== -->
   <div class="hdr-row hdr-main" role="group" aria-label="顶栏浏览区">
     <div class="hdr-grp">
-      <h1>WT 改模工具 <span class="badge">v3.8.8</span></h1>
+      <h1>WT 改模工具 <span class="badge">v3.8.9</span></h1>
       <span id="st" class="badge warn">连接中…</span>
       <span id="cnt" class="badge"></span>
     </div>
@@ -1778,6 +1778,8 @@ async function _apiRaw(url,opt,_retried){
         document.getElementById('notReadyBanner').hidden = true;   // 已就绪 → 收起横幅
       }
     }catch(e){}
+    // 联动（第二批）：/api/save 成功 → 按 touched 重渲染受影响面板
+    try{ if(j && j.ok && Array.isArray(j.touched) && String(url).indexOf('/api/save')===0) afterSave(j.touched); }catch(e){}
     // P1-8：字段级区间提醒（后端只 warn 不拒绝）→ toast + 把对应输入框标黄
     try{
       if(j && Array.isArray(j.warnings) && j.warnings.length){
@@ -1844,6 +1846,40 @@ function showNotReadyBanner(j){
   };
 })();
 const post=(url,body)=>api(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})});
+/* ===== 系统联动（第二批）：/api/save 返回 touched → afterSave 重取/重渲染受影响面板 =====
+   后端 server.py 的 FIELD_LINKS/CHANGE_GROUPS 声明联动组；这里按组刷新对应面板。
+   当前覆盖 5 组：ammo（弹药/携弹量）、cm（干扰弹）、armor（装甲）、radar（雷达）、
+   aero（气动）、power（动力）。 */
+const LINK_PANEL_REFRESH={
+  ammo(){ if(tab==='ammo') renderAmmo(); },
+  cm(){ if(tab==='air_payload') renderAirPayload(); },
+  armor(){ if(tab==='armor'||tab==='ship_armor') renderArmor(); },
+  radar(){ try{ if(typeof refreshRadarFieldsPanel==='function') refreshRadarFieldsPanel(); }catch(e){} },
+  aero(){ if(tab==='air_aero') renderAirAero(); },
+  power(){ if(tab==='air_power') renderAirPower(); },
+};
+function afterSave(touched){
+  try{
+    (touched||[]).forEach(t=>{
+      const g=t&&t.group, f=LINK_PANEL_REFRESH[g];
+      if(f){ try{ f(); }catch(e){ try{ console.warn('afterSave',g,e); }catch(_){} } }
+    });
+  }catch(e){}
+}
+/* data-link="<group>|<key>|<field>"：同组输入框实时镜像（同页；跨页由 afterSave 重渲染保证） */
+try{
+  document.addEventListener('input',(ev)=>{
+    const el=ev.target;
+    if(!el||!el.dataset||!el.dataset.link) return;
+    const key=el.dataset.link;
+    document.querySelectorAll('#tabbox [data-link]').forEach(o=>{
+      if(o===el||o.dataset.link!==key) return;
+      if(o.value!==el.value) o.value=el.value;
+      o.classList.toggle('changed', String(el.value)!==String(o.dataset.orig||''));
+    });
+  }, true);
+}catch(e){}
+
 /* 页签内容重渲染后自动折叠长说明（异步渲染也覆盖到） */
 (function(){
   const tb=$('#tabbox');
@@ -6825,12 +6861,12 @@ function armorPartRow(p){
       ${p.container?'<span class="tag" title="在容器组里（如 chassis/submodule），按完整路径写回">容器件</span>':''}
       ${p.nonArmor?'<span class="tag bad">非装甲</span>':''}
       ${p.internal?'<span class="tag bad">内部件</span>':''}</td>
-    <td><input data-g="${esc(p.group)}" data-n="${esc(p.name)}" data-f="thickness"
+    <td><input data-g="${esc(p.group)}" data-n="${esc(p.name)}" data-f="thickness" data-link="armor|${esc(p.group)}|${esc(p.name)}|thickness"
         value="${num(p.thickness)}" data-orig="${num(p.thickness)}" title="${esc(ARMOR_TIPS.armorThickness)}"></td>
-    <td><input style="width:78px;border-color:var(--color-status-warning-bg)" data-g="${esc(p.group)}" data-n="${esc(p.name)}" data-f="quality"
+    <td><input style="width:78px;border-color:var(--color-status-warning-bg)" data-g="${esc(p.group)}" data-n="${esc(p.name)}" data-f="quality" data-link="armor|${esc(p.group)}|${esc(p.name)}|quality"
         value="${num(p.quality)}" data-orig="${num(p.quality)}" title="${esc(ARMOR_TIPS.armorQuality)}"></td>
     <td>${matSelect(`data-g="${esc(p.group)}" data-n="${esc(p.name)}" data-f="class" data-orig="${esc(p.class==null?'':p.class)}" title="${esc(ARMOR_TIPS.armorClass)}"`, p.class)}</td>
-    <td><input data-g="${esc(p.group)}" data-n="${esc(p.name)}" data-f="hp"
+    <td><input data-g="${esc(p.group)}" data-n="${esc(p.name)}" data-f="hp" data-link="armor|${esc(p.group)}|${esc(p.name)}|hp"
         value="${num(p.hp)}" data-orig="${num(p.hp)}" title="${esc(ARMOR_TIPS.hp)}"></td>
     <td class="hint" title="${esc(ARMOR_TIPS.armorEffectiveThicknessMax)}">${esc(num(p.max))}</td>
     <td class="hint">${esc(p.zoneLabel)}</td>
@@ -7500,7 +7536,7 @@ function v3Panel(){
     return;
   }
   const g=s.group||'', n=s.part||s.name;
-  const inp=(f,v,ph,tip)=>`<input data-g="${esc(g)}" data-n="${esc(n)}" data-f="${f}"
+  const inp=(f,v,ph,tip)=>`<input data-g="${esc(g)}" data-n="${esc(n)}" data-f="${f}" data-link="armor|${esc(g)}|${esc(n)}|${f}"
       value="${num(v)}" data-orig="${num(v)}" placeholder="${ph}" ${tip?`title="${esc(tip)}"`:''}>`;
   const eff=armorEff({thickness:a.thickness,quality:a.quality});
   p.innerHTML=head+layerRow+
@@ -9056,7 +9092,7 @@ function beltHtml(w,b){
       <input data-bm="bulletsCartridge" data-blk="${esc(w.path||'')}" data-belt="${esc(b.id)}"
         value="${num(b.bulletsCartridge)}" data-orig="${num(b.bulletsCartridge)}" placeholder="备弹夹数" title="备弹夹数（bulletsCartridge）：改大 = 备弹夹更多">
       ${b.registered?`<span title="${esc(amTip)}">${ground?'补给':'备弹'}</span>
-      <input data-am="ammoCount" data-mod="${esc(b.modKey)}" data-belt="${esc(b.id)}" value="${num(b.mod.ammoCount)}"
+      <input data-am="ammoCount" data-mod="${esc(b.modKey)}" data-belt="${esc(b.id)}" data-link="supply|${esc(b.modKey)}|ammoCount" value="${num(b.mod.ammoCount)}"
         data-orig="${num(b.mod.ammoCount)}" placeholder="${ground?'每次购买发数':'备弹总数'}" title="ammoCount（wpcost）：${esc(amTip)}">
       <input data-am="maxCount" data-mod="${esc(b.modKey)}" data-belt="${esc(b.id)}" value="${num(b.mod.maxCount)}"
         data-orig="${num(b.mod.maxCount)}" placeholder="${ground?'补给库存上限':'备弹上限'}" title="maxCount（wpcost）：${esc(amTip)}">
@@ -9937,7 +9973,7 @@ function devicesHtml(d){
           <div class="hint" style="margin:2px 0 6px">雷达参数来自 <code>${esc(it.fields[0].sensor||'')}.blk</code>（<b>全局共享</b>：所有用这台雷达的载具一起变）。改完点下面「写入雷达参数」。</div>
           <div class="kv">
             ${it.fields.map(f=>`<div><label>${esc(f.label)}</label>
-              <input data-rf="${esc(f.id)}" data-kind="${esc(f.kind)}" value="${num(f.value)}" data-orig="${num(f.value)}" placeholder="${esc(f.id)}"></div>`).join('')}
+              <input data-rf="${esc(f.id)}" data-kind="${esc(f.kind)}" data-link="radar|${esc(f.id)}" value="${num(f.value)}" data-orig="${num(f.value)}" placeholder="${esc(f.id)}"></div>`).join('')}
           </div>
           <div style="margin:6px 0 2px"><button type="button" class="sm primary" data-rf-apply="1">写入雷达参数</button>
             <span class="hint" style="margin-left:6px">写的是传感器文件本身（不进 aces 载具 blk）；保存并安装后生效。</span></div>
@@ -10313,6 +10349,7 @@ function avionicsHtml(d){
         <select data-avsel="radar">${radarSel}</select>
         <span class="ee-detail">${radarDetail}</span>
       </label>
+      <div class="hint" style="grid-column:1/-1;margin:-2px 0 4px 30px">${esc(I18N.t('ui.text.10918'))}</div>
       ${radarFieldsHtml}
       ${eotRow}
       ${cmItems}
@@ -10327,6 +10364,14 @@ function apsHtml(d){
   const topFld=(k,label,unit)=> a[k]!==undefined&&a[k]!==null
     ?`<div><label>${esc(label)}${unit?` <span class="hint">(${unit})</span>`:''}</label>
        <input data-aps-f="${k}" value="${num(a[k])}" data-orig="${num(a[k])}"></div>`:'';
+  /* 向量字段（Float2）：拦截弹速上下限 / 垂直视场 / 水平视场。
+     blk 里是 [min, max]，W.set_aps 已支持按 [min,max] 写回。 */
+  const vecFld=(k,label,unit)=> Array.isArray(a[k])&&a[k].length>=2
+    ?`<div><label>${esc(label)}${unit?` <span class="hint">(${unit})</span>`:''}</label>
+       <span class="aps-vec"><input type="number" step="1" data-aps-vec="${k}" data-aps-idx="0"
+          value="${num(a[k][0])}" data-orig="${num(a[k][0])}" title="${esc(label)} 下限">~
+        <input type="number" step="1" data-aps-vec="${k}" data-aps-idx="1"
+          value="${num(a[k][1])}" data-orig="${num(a[k][1])}" title="${esc(label)} 上限"></span></div>`:'';
   const mods=(a.modules||[]).map(m=>`
     <div class="belt aps-mod" data-aps-mod="${esc(m.name)}">
       <div class="bh"><span class="id">${esc(m.name)}</span>
@@ -10357,9 +10402,13 @@ function apsHtml(d){
       ${topFld('reloadTime','再装填 reloadTime','s')}
       ${topFld('rearmTime','整备 rearmTime','s')}
       ${topFld('shotCount','总拦截弹 shotCount')}
+      ${vecFld('targetSpeed', I18N.t('ui.text.10915'), 'm/s')}
+      ${vecFld('verAngles',    I18N.t('ui.text.10916'), '°')}
+      ${vecFld('horAngles',    I18N.t('ui.text.10917'), '°')}
     </div>
     <div style="margin:6px 0"><button class="sm primary" data-aps-apply>写入以上 APS 参数</button>
-      <span class="hint" style="margin-left:6px">改的是各 module 的标量叶子（拦截弹数/距离/时间），不新增块。</span></div>
+      <span class="hint" style="margin-left:6px">改的是顶层标量 / 向量（拦截弹速范围、视场角）与各 module 的标量叶子（拦截弹数/距离/时间），不新增块。
+      提示：拦截弹速范围是「能拦截的目标速度」，不是拦截弹自身速度。</span></div>
     ${mods}`:''}
   </div>`;
 }
@@ -10560,7 +10609,9 @@ async function renderElectronics(){
       }
       const params=isCm?{kit:sel.value}:{stem:sel.value};
       const j=await post('/api/save',{changes:[{kind:'avionics',unit:curUnit,key,on:true,params}]});
-      if(j.ok){ bumpDirtyNow(); toast('型号已更新'); await refreshElectronicsRow('av', key);
+      if(j.ok){ bumpDirtyNow();
+        toast(key==='radar'?I18N.t('ui.text.10919'):'型号已更新');
+        await refreshElectronicsRow('av', key);
         if(key==='radar') await refreshRadarFieldsPanel(); }   // 换雷达后字段面板要跟着换（否则改到别的雷达上）
       else{ const bad=(j.results||[]).filter(r=>!r.ok); toast('更新失败：'+bad.map(b=>esc(b.error)).join('；'),6000); }
       updateDirtyBadge();
@@ -10645,11 +10696,24 @@ async function renderElectronics(){
       });
       if(Object.keys(m).length) mods[row.dataset.apsMod]=m;
     });
+    // 向量字段：拦截弹速范围 targetSpeed / 垂直视场 verAngles / 水平视场 horAngles（[min,max]）
+    $$('#tabbox input[data-aps-vec]').forEach(inp=>{
+      if(inp.value.trim()===''||inp.value===inp.dataset.orig) return;
+      const k=inp.dataset.apsVec, i=+inp.dataset.apsIdx;
+      (f[k]=f[k]||[null,null])[i]=parseFloat(inp.value);
+    });
+    for(const k in f){
+      if(!Array.isArray(f[k])) continue;
+      if(f[k][0]==null||f[k][1]==null){ toast('APS '+k+'：下限/上限都要填'); return; }
+      if(f[k][0]>f[k][1]){ toast('APS '+k+'：下限不能大于上限'); return; }
+    }
     const fields=Object.assign({},f,{modules:mods});
     const j=await post('/api/save',{changes:[{kind:'aps',unit:curUnit,on:true,fields}]});
     if(j.ok){
       bumpDirtyNow();
       toast('APS 参数已写入内存');
+      // 写后刷新整个「电子设备/APS」页：把 data-orig 更新成服务端真值，避免重复提交同一项
+      try{ await renderElectronics(); }catch(e){}
     }else{
       const bad=(j.results||[]).filter(r=>!r.ok);
       toast('写入失败：'+bad.map(b=>esc(b.error)).join('；'),8000);
@@ -10724,7 +10788,7 @@ function shipGroupRow(g, parts){
 }
 function shipShellRowHtml(g,s){
   const reg=s.registered;
-  const ammo=reg?`<input data-am="ammoCount" data-mod="${esc(s.id)}" data-belt="${esc(s.id)}" value="${num(s.mod.ammoCount)}"
+  const ammo=reg?`<input data-am="ammoCount" data-mod="${esc(s.id)}" data-belt="${esc(s.id)}" data-link="supply|${esc(s.id)}|ammoCount" value="${num(s.mod.ammoCount)}"
       data-orig="${num(s.mod.ammoCount)}" placeholder="wpcost ammoCount" title="备弹 ammoCount">
     <input data-am="maxCount" data-mod="${esc(s.id)}" data-belt="${esc(s.id)}" value="${num(s.mod.maxCount)}"
       data-orig="${num(s.mod.maxCount)}" placeholder="wpcost maxCount" title="备弹 maxCount">
@@ -12636,7 +12700,7 @@ function countermeasureHtml(c){
   const fld=(key,label,int,unit)=>{
     const v=num(s[key]);
     return `<div><label title="${esc(CM_TIPS[key]||label)}">${esc(label)}${unit?` <span class="hint">(${unit})</span>`:''}</label>
-      <input data-cm="${key}" data-cm-blk="${esc(c.blk)}" ${int?'data-int="1"':''} value="${v}" data-orig="${v}" placeholder="无"></div>`;
+      <input data-cm="${key}" data-cm-blk="${esc(c.blk)}" data-link="cm|${esc(c.blk)}|${key}" ${int?'data-int="1"':''} value="${v}" data-orig="${v}" placeholder="无"></div>`;
   };
   const mounts=(c.mounts||[]).map(mt=>
     `<span class="tag">挂点 ${mt.slotIndex!=null?mt.slotIndex:'—'}${mt.tier!=null?` tier ${mt.tier}`:''}${mt.preset?` · ${esc(mt.preset)}`:''}${mt.external?' · 外挂':''} 配额 ${num(mt.bullets)}</span>`).join('');
@@ -12684,6 +12748,7 @@ function renderAirPayload(){
       `<div class="card"><h3>干扰物发射器 · 热焰弹/箔条 <span class="sub">countermeasure_*.blk（发射器文件，同型号共享）</span></h3>
       <div class="alert info"><b class="tag bad">改发射器文件 = 全局生效</b>（同型号共享）。
         各字段含义<b>悬停在输入框上</b>看 tooltip；<b>普通</b> ↔ <b>大口径</b>（发射器名含 <code>large</code>）已自动标注排序。</div>
+      <div class="alert warn">${esc(I18N.t('ui.text.10921'))}</div>
       ${countermeasuresHtml(M)}</div>`+
       `<div class="card"><h3>挂载预设 · 挂点分组 / 质量 <span class="sub">来源 char/config/wpcost.blk → units/${esc(d.unit)}/weapons</span></h3>
       <div class="alert info">只列<b>实际生效</b>字段：<code>weaponmask</code>（挂点分组，决定预设能挂哪些挂点）、挂载质量（影响飞行性能）。
@@ -13731,6 +13796,38 @@ function collectChanges(){
     }
   }
 
+  // ---- APS 主动防御（坦克）：顶层标量 + 向量(targetSpeed/verAngles/horAngles) + 各 module 标量 ----
+  // 说明：APS 面板另有「写入以上 APS 参数」按钮；这里补一条，保证点全局「保存并安装」时
+  // 也不会把面板里改过的 APS 数值丢掉（此前这些 input 根本不在 collectChanges 里）。
+  {
+    const f={}, mods={};
+    $$('#tabbox input[data-aps-f]').forEach(inp=>{
+      if(inp.value.trim()===''||inp.value===inp.dataset.orig) return;
+      f[inp.dataset.apsF]=parseFloat(inp.value);
+    });
+    $$('#tabbox .aps-mod').forEach(row=>{
+      const m={};
+      row.querySelectorAll('input[data-aps-mf]').forEach(inp=>{
+        if(inp.value.trim()===''||inp.value===inp.dataset.orig) return;
+        m[inp.dataset.apsMf]=parseFloat(inp.value);
+      });
+      if(Object.keys(m).length) mods[row.dataset.apsMod]=m;
+    });
+    const vec={};
+    $$('#tabbox input[data-aps-vec]').forEach(inp=>{
+      const k=inp.dataset.apsVec, i=+inp.dataset.apsIdx;
+      if(inp.value.trim()===''||inp.value===inp.dataset.orig) return;
+      (vec[k]=vec[k]||[null,null])[i]=parseFloat(inp.value);
+    });
+    for(const k in vec){
+      if(vec[k][0]==null||vec[k][1]==null){ toast('APS '+k+'：下限/上限都要填'); continue; }
+      if(vec[k][0]>vec[k][1]){ toast('APS '+k+'：下限不能大于上限'); continue; }
+      f[k]=vec[k];
+    }
+    if(Object.keys(f).length||Object.keys(mods).length)
+      ch.push({kind:'aps',unit:curUnit,on:true,fields:Object.assign({},f,{modules:mods})});
+  }
+
   return ch;
 }
 
@@ -14033,8 +14130,17 @@ $('#btnBackups').onclick=async()=>{
    「上一页 / 下一页」按版本翻页，翻页自动收起详情并回到顶部。
    数据按 新 → 旧 排；正文沿用原来的 .changelog h4 / h5 / ul 结构，详情里的表格用 .cld-body table。 */
 const CHANGELOG_PAGES=[
+  {v:'v3.8.9', body:`
+    <h4>v3.8.9 · 2026-12-12 <span class="tag ok">最新</span></h4>
+    <p>本版重点：<b>系统联动</b>（改一处、相关面板同步刷新）、<b>APS 弹速可调</b>、<b>飞机雷达换型</b>。</p>
+    <ul>
+      <li><b>系统联动</b>：新增字段联动机制（后端 FIELD_LINKS + save 返回 touched + 前端 afterSave 重渲染 + data-link 镜像），改弹药/干扰弹/装甲/雷达/气动/动力后，其它页面/本页联动数据自动刷新。</li>
+      <li><b>APS 可调拦截弹速</b>：主动防御系统加"拦截目标弹速范围 + 垂直/水平视场角"；并修了 APS 参数面板之前"改了不提交"的 bug。</li>
+      <li><b>飞机雷达换型</b>：雷达页支持换不同型号雷达（本机 sensor 引用），带来源校验 + 全局共享提示。</li>
+      <li><b>跨国复制无炮弹/动力装载修复</b>：改用 base=母体+country，改装件/弹药/动力从母体克隆，不再和宿主车错配。</li>
+    </ul>`},
   {v:'v3.8.8', body:`
-    <h4>v3.8.8 · 2026-12-12 <span class="tag ok">最新</span></h4>
+    <h4>v3.8.8 · 2026-12-12</h4>
     <p>本版重点：<b>飞机 3D 内部结构件</b>、<b>气动/雷达「简易模式」</b>、以及一批 P0/P1 修复。</p>
     <ul>
       <li><b>飞机 3D 内部结构件（游戏同款内构）</b>：翼梁/操纵钢索/发动机/装甲板/油箱的真实几何其实在 <code>&lt;model&gt;_collision</code>（<code>aircrafts/*_aircraft_logic.grp</code>），之前一直找错地方。现在 3D 显示真实内构 + 平滑视觉模型主体，hover/点选才实体高亮，可联动「内部件」列表改 hp/强度。</li>

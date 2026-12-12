@@ -601,6 +601,11 @@ def _inj_radar(tree, src, params, meta, aces=None):
         raise KeyError(f"不是雷达传感器：{stem}")
     if src.get("radar_entry") is None:
         raise KeyError("没有雷达 sensor 源条目可 deepcopy")
+    # 换型前确认目标雷达文件真的在归档里（避免换成一个不存在的 sensor 引用 → 游戏里雷达全废）
+    if aces is not None:
+        want = SENSOR_DIR + m["stem"] + ".blk"
+        if not aces.resolve(want):
+            raise KeyError("目标雷达文件不存在：%s（该型号不在 client 归档里）" % want)
     entry = copy.deepcopy(src["radar_entry"])
     W.set_str(entry, "blk", SENSOR_DIR + m["stem"] + ".blk")
     _remove_sensors_of_type(tree, meta, "radar")   # 同类替换：先删旧 radar sensor
