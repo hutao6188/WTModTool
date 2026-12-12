@@ -383,7 +383,7 @@ def restore_values_from(cur, base, stats=None):
 
 # 工具自身版本号：**必须跟发行号一致**（/api/status 的 toolVersion 直接透出它，
 # 玩家反馈问题时靠它定位构建；历史上停在 1.1.2 导致"发行 v3.1.0、接口报 1.1.2"）
-TOOL_VERSION = "3.8.9"
+TOOL_VERSION = "3.9.0"
 
 
 def work_dir(tag="tool", keep=2):

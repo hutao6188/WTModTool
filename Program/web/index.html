@@ -103,6 +103,10 @@ html.font-yahei body,html.font-yahei .pname,html.font-yahei #tree .ti,html.font-
    否则「直/骨/角/図/今/令/点/海」等中日字形不同的汉字会被渲染成简体中文字形。 */
 html.ja body{font-family:"Yu Mincho","Hiragino Mincho ProN","Noto Serif JP","MS Mincho","Yu Gothic UI","Yu Gothic","Meiryo","Noto Sans JP","Hiragino Kaku Gothic ProN","Microsoft YaHei",serif}
 html.ja .pname,html.ja #tree .ti,html.ja .dname,html.ja [class*="-name"]{font-family:"HG教科書体","Yu Kyokasho","BIZ UDMincho","Noto Serif JP","Yu Mincho","Hiragino Mincho ProN",serif}
+/* zh-TW（繁體中文〈臺灣〉）：台湾常用字体优先（微軟正黑體 → 蘋方 → Noto Sans TC → 新細明體） */
+html.zh-tw body{font-family:"Microsoft JhengHei","微軟正黑體","PingFang TC","PingFang TC TC","Noto Sans TC","Noto Sans CJK TC","PMingLiU","新細明體","Microsoft YaHei",sans-serif}
+html.zh-tw .pname,html.zh-tw #tree .ti,html.zh-tw .dname,html.zh-tw [class*="-name"]{font-family:"PMingLiU","新細明體","Microsoft JhengHei","PingFang TC","Noto Sans TC",serif}
+html.zh-tw code,html.zh-tw .mono{font-family:Consolas,"Microsoft JhengHei","PingFang TC",monospace}
 html.ru body{font-family:"Segoe UI","Noto Sans","Arial",sans-serif}
 html.ko body{font-family:"Malgun Gothic","Noto Sans KR","Noto Sans",sans-serif}
 header{flex:none;z-index:10;background:var(--color-bg-surface);border-bottom:1px solid var(--line);
@@ -1408,6 +1412,7 @@ html.dark .ammo-card:hover{background:var(--color-bg-surface)}
 <script src="/i18n/data-en.js"></script>
 <script src="/i18n/data-ru.js"></script>
 <script src="/i18n/data-ko.js"></script>
+<script src="/i18n/data-zh-TW.js"></script>
 <script src="/i18n/data-wordmap-en.js"></script>
 <script src="/i18n/data-wordmap-ru.js"></script>
 <script src="/i18n/data-wordmap-ko.js"></script>
@@ -1423,7 +1428,11 @@ html.dark .ammo-card:hover{background:var(--color-bg-surface)}
   var L='';
   try{ L=new URLSearchParams(location.search).get('lang')||localStorage.getItem('wt_lang')||''; }catch(e){}
   if(!L){ try{ L=(navigator.language||'').toLowerCase().slice(0,2); }catch(e){} }
-  if(L==='ja'){ document.write('<script src="/i18n/data-official.js"><\/script>'); }
+  var LL=String(L||'').toLowerCase();
+  if(LL==='zh-tw'||LL==='zh-hant'||LL.indexOf('zh-hant')===0){
+    document.write('<script src="/i18n/data-official-zh-TW.js"><\/script>');
+  }
+  else if(L==='ja'){ document.write('<script src="/i18n/data-official.js"><\/script>'); }
   else if(L==='en'||L==='ru'||L==='ko'){ document.write('<script src="/i18n/data-official-'+L+'.js"><\/script>'); }
 })();
 </script>
@@ -1433,7 +1442,7 @@ html.dark .ammo-card:hover{background:var(--color-bg-surface)}
 </head>
 <body>
 <script>
-window.__WTV='v3.8.9';
+window.__WTV='v3.9.0';
 /* 把 JS 报错直接显示在页面上（排查用，不影响正常使用） */
 (function(){
   function show(msg){
@@ -1458,7 +1467,7 @@ window.__WTV='v3.8.9';
   <!-- ===== 第一行：浏览区（品牌 | 浏览 | 工具 | 声明）===== -->
   <div class="hdr-row hdr-main" role="group" aria-label="顶栏浏览区">
     <div class="hdr-grp">
-      <h1>WT 改模工具 <span class="badge">v3.8.9</span></h1>
+      <h1>WT 改模工具 <span class="badge">v3.9.0</span></h1>
       <span id="st" class="badge warn">连接中…</span>
       <span id="cnt" class="badge"></span>
     </div>
@@ -14131,8 +14140,15 @@ $('#btnBackups').onclick=async()=>{
    「上一页 / 下一页」按版本翻页，翻页自动收起详情并回到顶部。
    数据按 新 → 旧 排；正文沿用原来的 .changelog h4 / h5 / ul 结构，详情里的表格用 .cld-body table。 */
 const CHANGELOG_PAGES=[
+  {v:'v3.9.0', body:`
+    <h4>v3.9.0 · 2026-12-12 <span class="tag ok">最新</span></h4>
+    <p>本版重点：<b>繁體中文（臺灣）语种</b>、乘员经验溢出修复。</p>
+    <ul>
+      <li><b>繁體中文（臺灣）</b>：新增第六语种 zh-TW，繁体字 + 台湾军事术语（飞弹/战车/潜舰/雷射/火砲/車組/掛載/彈鏈…），载具名一并繁体化，台湾常用字体（微軟正黑體/新細明體）。</li>
+      <li><b>乘员经验溢出修复</b>：乘员研发经验累计超 1000 万导致结算报错，新增「修复乘员经验溢出」按钮 + 后端补丁根治。</li>
+    </ul>`},
   {v:'v3.8.9', body:`
-    <h4>v3.8.9 · 2026-12-12 <span class="tag ok">最新</span></h4>
+    <h4>v3.8.9 · 2026-12-12</h4>
     <p>本版重点：<b>系统联动</b>（改一处、相关面板同步刷新）、<b>APS 弹速可调</b>、<b>飞机雷达换型</b>。</p>
     <ul>
       <li><b>系统联动</b>：新增字段联动机制（后端 FIELD_LINKS + save 返回 touched + 前端 afterSave 重渲染 + data-link 镜像），改弹药/干扰弹/装甲/雷达/气动/动力后，其它页面/本页联动数据自动刷新。</li>

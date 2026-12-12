@@ -20,8 +20,8 @@
  */
 (function (global) {
   'use strict';
-  var DATA = global.__I18N_DATA || { zh: {}, ja: {}, en: {}, ru: {}, ko: {} };
-  var SUPPORTED = ['zh', 'ja', 'en', 'ru', 'ko'];
+  var DATA = global.__I18N_DATA || { zh: {}, 'zh-TW': {}, ja: {}, en: {}, ru: {}, ko: {} };
+  var SUPPORTED = ['zh', 'zh-TW', 'ja', 'en', 'ru', 'ko'];
   var ATTRS = ['title', 'placeholder', 'aria-label', 'alt', 'value',
                'data-tip', 'data-title', 'data-hint', 'data-label', 'data-tooltip', 'data-notice',
                'data-wl-tip'];
@@ -35,6 +35,7 @@
       var s = global.localStorage.getItem('wt_lang');
       if (s && SUPPORTED.indexOf(s) >= 0) return s;
       var nav = (global.navigator.language || '').toLowerCase();
+      if (nav.indexOf('zh-tw') === 0 || nav.indexOf('zh-hant') === 0) return 'zh-TW';
       if (nav.indexOf('ja') === 0) return 'ja';
       if (nav.indexOf('en') === 0) return 'en';
       if (nav.indexOf('ru') === 0) return 'ru';
@@ -47,9 +48,11 @@
   /* 日文字形：<html lang> + class="ja"。CSS 用 html.ja body 覆盖 font-family（日文字体前置）；
      中文模式保持原来 lang="zh-CN"、无 ja class → 字体与未接入前完全一致。 */
   try {
-    var langAttr = { zh: 'zh-CN', ja: 'ja', en: 'en', ru: 'ru', ko: 'ko' };
+    var langAttr = { zh: 'zh-CN', 'zh-TW': 'zh-Hant-TW', ja: 'ja', en: 'en', ru: 'ru', ko: 'ko' };
     document.documentElement.lang = langAttr[lang] || 'zh-CN';
-    ['ja', 'en', 'ru', 'ko'].forEach(function (l) { document.documentElement.classList.toggle(l, lang === l); });
+    ['ja', 'en', 'ru', 'ko', 'zh-TW'].forEach(function (l) {
+      document.documentElement.classList.toggle(l === 'zh-TW' ? 'zh-tw' : l, lang === l);
+    });
   } catch (e) { }
   /* 日语双表记：漢字表記 / カタカナ表記（设置里切，默认漢字表記） */
   var notation = 'kanji';
@@ -114,7 +117,7 @@
   var NAMES = global.__I18N_NAMES || {};
   var WORDS = global.__I18N_WORDS || {};
   var OFFICIAL = (function () {
-    var t = { ja: global.__I18N_OFFICIAL, en: global.__I18N_OFFICIAL_EN, ru: global.__I18N_OFFICIAL_RU, ko: global.__I18N_OFFICIAL_KO };
+    var t = { ja: global.__I18N_OFFICIAL, en: global.__I18N_OFFICIAL_EN, ru: global.__I18N_OFFICIAL_RU, ko: global.__I18N_OFFICIAL_KO, 'zh-TW': global.__I18N_OFFICIAL_ZH_TW };
     return t[lang] || {};
   })();
   var WORDMAP = global.__I18N_WORDMAP || {};
@@ -444,7 +447,7 @@
       var sel2 = document.createElement('select');
       sel2.setAttribute('aria-label', '语言 / 言語');
       var jaCur = lang === 'ja' ? (notation === 'katakana' ? 'ja-katakana' : 'ja-kanji') : '';
-      [['zh', '中文'], ['ja-kanji', '日本語（伝統用語表記）'], ['ja-katakana', '日本語（現代用語表記）'], ['en', 'English'], ['ru', 'Русский'], ['ko', '한국어']].forEach(function (p) {
+      [['zh', '中文'], ['zh-TW', '繁體中文（臺灣）'], ['ja-kanji', '日本語（伝統用語表記）'], ['ja-katakana', '日本語（現代用語表記）'], ['en', 'English'], ['ru', 'Русский'], ['ko', '한국어']].forEach(function (p) {
         var o = document.createElement('option');
         o.value = p[0]; o.textContent = p[1];
         if (p[0] === (jaCur || lang)) o.selected = true;
