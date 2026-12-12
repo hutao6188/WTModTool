@@ -9715,8 +9715,25 @@ class Store:
         "avionics": "_kind_avionics",
         "cm_kit": "_kind_cm_kit",
         "radar_field": "_kind_radar_field",
+        "radar_simple": "_kind_radar_simple",
         "restore_vehicle": "_kind_restore_vehicle",
     }
+
+    def _kind_radar_simple(self, ch):
+        """雷达简易模式：5 个倍率 → 传感器 blk 多字段联动。
+
+        ⚠ 雷达 blk 全局共享：改的是 gamedata/sensors/<雷达>.blk，所有装同一雷达的载具一起变。
+        payload: {kind:"radar_simple", unit, dryRun?:bool,
+                  params:{searchRange,scanPeriod,sector,displayRange,targets}}
+        """
+        unit = str(ch.get("unit") or "")
+        _, ut = self._unit_tree(unit)
+        dry = bool(ch.get("dryRun"))
+        r = DEV.apply_radar_simple(ut, self.aces, ch.get("params") or {}, dry_run=dry)
+        tree = r.pop("tree", None)
+        if not dry and tree is not None:
+            self.aces.put(r["blk"], tree)
+        return {"unit": unit, "dryRun": dry, **r}
 
     def _kind_radar_field(self, ch):
         """雷达参数：改的是**全局共享**的 gamedata/sensors/<雷达>.blk（不是载具 blk）。
@@ -18333,6 +18350,20 @@ class Handler(BaseHTTPRequestHandler):
                 if STORE.busy:
                     return self._send(503, {"error": "正在安装，稍等"})
                 return self._send(200, STORE.ammo_page(p[len("/api/ammo/"):]))
+            if p.startswith("/api/radar-simple/"):
+                if STORE.busy:
+                    return self._send(503, {"error": "正在安装，稍等"})
+                unit = p[len("/api/radar-simple/"):]
+                q = parse_qs(urlparse(self.path).query)
+                params = {}
+                for k in ("searchRange", "scanPeriod", "sector", "displayRange", "targets"):
+                    if q.get(k):
+                        params[k] = q[k][0]
+                try:
+                    return self._send(200, STORE._kind_radar_simple(
+                        {"unit": unit, "params": params, "dryRun": True}))
+                except Exception as e:
+                    return self._send(422, {"error": str(e)})
             if p.startswith("/api/air-simple/"):
                 if STORE.busy:
                     return self._send(503, {"error": "正在安装，稍等"})

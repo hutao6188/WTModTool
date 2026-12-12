@@ -1433,7 +1433,7 @@ html.dark .ammo-card:hover{background:var(--color-bg-surface)}
 </head>
 <body>
 <script>
-window.__WTV='v3.8.7';
+window.__WTV='v3.8.8';
 /* 把 JS 报错直接显示在页面上（排查用，不影响正常使用） */
 (function(){
   function show(msg){
@@ -1458,7 +1458,7 @@ window.__WTV='v3.8.7';
   <!-- ===== 第一行：浏览区（品牌 | 浏览 | 工具 | 声明）===== -->
   <div class="hdr-row hdr-main" role="group" aria-label="顶栏浏览区">
     <div class="hdr-grp">
-      <h1>WT 改模工具 <span class="badge">v3.8.7</span></h1>
+      <h1>WT 改模工具 <span class="badge">v3.8.8</span></h1>
       <span id="st" class="badge warn">连接中…</span>
       <span id="cnt" class="badge"></span>
     </div>
@@ -9965,6 +9965,104 @@ function devicesHtml(d){
    改的是 gamedata/sensors/<雷达>.blk 本身（全局共享，所有用这台雷达的载具一起变）。
    字段可达 300+ 项 → 折叠 + 关键字过滤（纯前端按字段 id 匹配），逐项输入框 + 一键批量写入。
    写入走 kind='radar_field'（后端 DEV.set_radar_field 按叶子原类型写）。 */
+let RADAR_MODE = localStorage.getItem('wt_radar_mode') || 'detail';
+const RADAR_SIMPLE_PRESETS = {
+  safe:   {searchRange:0.85, scanPeriod:1.15, sector:0.9, displayRange:0.85, targets:''},
+  normal: {searchRange:1.0,  scanPeriod:1.0,  sector:1.0, displayRange:1.0,  targets:''},
+ 激进:   {searchRange:1.6,  scanPeriod:0.7,  sector:1.3, displayRange:1.6,  targets:''}
+};
+function radarSimpleHtml(radar){
+  const rel=String(radar.blk||'').replace(/^gamedata\//,'');
+  const sim=RADAR_MODE==='simple';
+  return `<div data-rs-wrap style="grid-column:1/-1">
+    <div style="display:flex;gap:8px;align-items:center;margin:4px 0 8px">
+      <b>${esc(I18N.t('ui.text.10900'))}</b>
+      <button type="button" class="sm ${sim?'':'primary'}" data-rs-mode="detail">${esc(I18N.t('ui.text.10901'))}</button>
+      <button type="button" class="sm ${sim?'primary':''}" data-rs-mode="simple">${esc(I18N.t('ui.text.10902'))}</button>
+      <span class="hint">${esc(I18N.t('ui.text.10914'))} <code>${esc(rel)}</code></span>
+    </div>
+    <div data-rs-simple style="display:${sim?'':'none'}">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;margin:4px 0 8px">
+        <div><label>${esc(I18N.t('ui.text.10903'))}</label><input type="number" step="0.05" min="0.2" max="5" value="1" data-rs="searchRange" style="width:100%"></div>
+        <div><label>${esc(I18N.t('ui.text.10904'))}</label><input type="number" step="0.05" min="0.2" max="5" value="1" data-rs="scanPeriod" style="width:100%"></div>
+        <div><label>${esc(I18N.t('ui.text.10905'))}</label><input type="number" step="0.05" min="0.3" max="3" value="1" data-rs="sector" style="width:100%"></div>
+        <div><label>${esc(I18N.t('ui.text.10906'))}</label><input type="number" step="0.05" min="0.2" max="5" value="1" data-rs="displayRange" style="width:100%"></div>
+        <div><label>${esc(I18N.t('ui.text.10907'))}</label><input type="number" step="1" min="1" max="64" value="" placeholder="原值" data-rs="targets" style="width:100%"></div>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin:4px 0">
+        <button type="button" class="sm" data-rs-preset="safe">${esc(I18N.t('ui.text.10911'))}</button>
+        <button type="button" class="sm" data-rs-preset="normal">${esc(I18N.t('ui.text.10912'))}</button>
+        <button type="button" class="sm" data-rs-preset="激进">${esc(I18N.t('ui.text.10913'))}</button>
+        <button type="button" class="sm primary" data-rs-apply="1">${esc(I18N.t('ui.text.10909'))}</button>
+        <button type="button" class="sm ghost" data-rs-reset="1">${esc(I18N.t('ui.text.10910'))}</button>
+      </div>
+      <div class="hint" data-rs-preview>${esc(I18N.t('ui.text.10908'))}</div>
+      <table><thead><tr><th>${esc(I18N.t('ui.text.10908'))}</th><th>old</th><th>new</th><th>clamp</th></tr></thead>
+        <tbody data-rs-rows></tbody></table>
+    </div>`;
+}
+function bindRadarSimple(box){
+  const wrap=box&&box.querySelector('[data-rs-wrap]');
+  if(!wrap || wrap.dataset.rsBound) return;
+  wrap.dataset.rsBound='1';
+  const $r=sel=>wrap.querySelector(sel);
+  const modeBtns=[...wrap.querySelectorAll('[data-rs-mode]')];
+  const simBox=$r('[data-rs-simple]');
+  const applyMode=()=>{
+    const sim=RADAR_MODE==='simple';
+    modeBtns.forEach(b=>b.classList.toggle('primary', (b.dataset.rsMode==='simple')===sim));
+    if(simBox) simBox.style.display=sim?'':'none';
+    const det=box.querySelector('details[data-avrf]');
+    if(det) det.style.display=sim?'none':'';
+  };
+  modeBtns.forEach(b=>b.onclick=()=>{ RADAR_MODE=b.dataset.rsMode; localStorage.setItem('wt_radar_mode',RADAR_MODE); applyMode(); if(RADAR_MODE==='simple') preview(); });
+  const read=()=>{
+    const o={};
+    wrap.querySelectorAll('input[data-rs]').forEach(inp=>{ o[inp.dataset.rs]=String(inp.value||'').trim(); });
+    return o;
+  };
+  let tmr=null;
+  const preview=async()=>{
+    const p=read(); const q=new URLSearchParams();
+    Object.entries(p).forEach(([k,v])=>{ if(v!=='') q.set(k,v); });
+    try{
+      const j=await api('/api/radar-simple/'+encodeURIComponent(curUnit)+'?'+q.toString());
+      const rows=(j.wrote||[]).slice(0,80).map(x=>`<tr><td class="mono">${esc(x.field)}</td><td>${esc(String(x.old))}</td><td>${esc(String(x.new))}</td><td>${x.clamped?'✔':''}</td></tr>`).join('');
+      const rb=wrap.querySelector('[data-rs-rows]'); if(rb) rb.innerHTML=rows;
+      const pv=wrap.querySelector('[data-rs-preview]');
+      if(pv) pv.textContent=I18N.t('ui.text.10908')+' · '+(j.counts?j.counts.wrote:0)+' · '+(j.sensor||'');
+    }catch(e){
+      const pv=wrap.querySelector('[data-rs-preview]'); if(pv) pv.textContent=String(e.message||e);
+    }
+  };
+  wrap.addEventListener('input',ev=>{
+    if(ev.target&&ev.target.matches&&ev.target.matches('input[data-rs]')){ clearTimeout(tmr); tmr=setTimeout(preview,260); }
+  });
+  wrap.addEventListener('click',async ev=>{
+    const t=ev.target; if(!t||!t.closest) return;
+    const pb=t.closest('[data-rs-preset]');
+    if(pb){ const p=RADAR_SIMPLE_PRESETS[pb.dataset.rsPreset]; if(p){
+      wrap.querySelectorAll('input[data-rs]').forEach(inp=>{ const v=p[inp.dataset.rs]; if(v!==undefined) inp.value=v; });
+      preview(); } return; }
+    if(t.closest('[data-rs-reset]')){
+      wrap.querySelectorAll('input[data-rs]').forEach(inp=>{ inp.value=''; }); preview(); return; }
+    const ab=t.closest('[data-rs-apply]');
+    if(!ab) return;
+    ab.disabled=true;
+    try{
+      const p=read(); const params={};
+      Object.entries(p).forEach(([k,v])=>{ if(v!=='') params[k]=v; });
+      const j=await api('/api/save',{method:'POST',body:{changes:[{kind:'radar_simple',unit:curUnit,params}]}});
+      if(j&&j.ok){ const n=((j.results&&j.results[0]&&j.results[0].counts&&j.results[0].counts.wrote)||0);
+        toast(I18N.t('ui.text.10909')+' ✓ '+n); appliedChanges++; updateDirtyBadge(); await flushPendingEdits(); }
+      else toast((j&&j.error)||'失败');
+    }catch(e){ toast(String(e.message||e)); }
+    ab.disabled=false;
+  });
+  applyMode();
+  if(RADAR_MODE==='simple') preview();
+}
+
 function radarFieldsPanelHtml(radar){
   if(!radar || !radar.fields || !radar.fields.length) return '';
   const fs=radar.fields;
@@ -9987,7 +10085,8 @@ function radarFieldsPanelHtml(radar){
         <label title="${esc(f.id)}"><span class="rf-lbl">${esc(l10n(f))}</span>${f.curated?' <span class="tag ok">'+esc(I18N.t('ui.text.9970'))+'</span>':''}
           <code class="rf-raw">${esc(f.id)}</code></label>
         <input data-rf="${esc(f.id)}" data-kind="${esc(f.kind)}" value="${num(f.value)}" data-orig="${num(f.value)}" placeholder="${esc(f.id)}" inputmode="decimal"></div>`;
-  return `<details class="fold" style="grid-column:1/-1" data-avrf>
+  return `<div data-rs-host style="grid-column:1/-1">${radarSimpleHtml(radar||{})}</div>` +
+  `<details class="fold" style="grid-column:1/-1" data-avrf>
     <summary>${esc(I18N.t('ui.text.9966'))}（${fs.length}）</summary>
     <div class="alert warn" style="margin:6px 0 8px">${esc(I18N.t('ui.text.9967',{t1:relBlk}))}</div>
     <div class="alert info" style="margin:0 0 8px">${esc(I18N.t('ui.text.9968',{t1:(radar.categoryCn||radar.category||'—'),t2:groups.size,t3:known,t4:dl}))}</div>
@@ -10009,6 +10108,7 @@ function radarFieldsPanelHtml(radar){
 function bindRadarFieldsPanel(box){
   if(!box || box.dataset.avrfBound) return;
   box.dataset.avrfBound='1';
+  bindRadarSimple(box);
   const countEl=box.querySelector('[data-avrf-count]');
   const emptyEl=box.querySelector('[data-avrf-empty]');
   const items=[...box.querySelectorAll('[data-avrf-item]')];
@@ -13933,8 +14033,20 @@ $('#btnBackups').onclick=async()=>{
    「上一页 / 下一页」按版本翻页，翻页自动收起详情并回到顶部。
    数据按 新 → 旧 排；正文沿用原来的 .changelog h4 / h5 / ul 结构，详情里的表格用 .cld-body table。 */
 const CHANGELOG_PAGES=[
+  {v:'v3.8.8', body:`
+    <h4>v3.8.8 · 2026-12-12 <span class="tag ok">最新</span></h4>
+    <p>本版重点：<b>飞机 3D 内部结构件</b>、<b>气动/雷达「简易模式」</b>、以及一批 P0/P1 修复。</p>
+    <ul>
+      <li><b>飞机 3D 内部结构件（游戏同款内构）</b>：翼梁/操纵钢索/发动机/装甲板/油箱的真实几何其实在 <code>&lt;model&gt;_collision</code>（<code>aircrafts/*_aircraft_logic.grp</code>），之前一直找错地方。现在 3D 显示真实内构 + 平滑视觉模型主体，hover/点选才实体高亮，可联动「内部件」列表改 hp/强度。</li>
+      <li><b>气动「简易●详细」模式</b>：机动性 / 稳定性 / 极速 / 机体强度 4 个滑块，一键联动几十个底层气动字段（机体强度联动部件 HP），带实时预览 + 预设，不用懂专业术语。</li>
+      <li><b>雷达「原版●倍率」模式</b>：搜索距离 / 扫描周期 / 扇区宽度 / 显示量程 / 可跟踪目标数 5 个倍率，一键缩放雷达参数。</li>
+      <li><b>坦歼稳定器修复</b>：稳定器注入补 turret 驱动引用（verDriveDm/horDriveDm/shootingDmPart），坦克歼击车也能装双稳。</li>
+      <li><b>俯仰角单边修改</b>：只改俯角下限或上限之一即可，留空那边自动用原值。</li>
+      <li><b>纯删除不写盘修复</b>：删除自制武器/预设/子弹药变体后点「保存并安装」，现在会真把文件从容器剔除（之前"删了又回来"）。</li>
+      <li><b>一键套娃</b>：修弹药库为空（遍历漏递归顶层 groups）；挂架下拉显示中文名。</li>
+    </ul>`},
   {v:'v3.8.7', body:`
-    <h4>v3.8.7 · 2026-12-11 <span class="tag ok">最新</span></h4>
+    <h4>v3.8.7 · 2026-12-11</h4>
     <p>本版为 <b>P0 稳定版</b>：重点修登录服务崩溃、改装件装不上/不生效、自制弹药误判原版等。</p>
     <ul>
       <li><b>登录服务崩溃修复</b>：导入新载具后 catalog 缺 <code>fullModsIncluded</code> 字段，导致后端登录时 KeyError、报「本地登录服务响应失败」。现在工具启动自检自动补齐 catalog 必需字段，并有 <code>catalog-repair</code> 一键修复接口。</li>

@@ -663,6 +663,111 @@ def _scale_signed(wrote, tree, pred, factor, limit, dry_run, scope="fm"):
             W.set_float(node, key, new)
 
 
+
+def _radar_ent(unit_tree, aces):
+    """找这台车实际装的雷达（blk + tree）。"""
+    ent = _radar_entry_with_fields(unit_tree, aces)
+    if ent is None:
+        for e in _radar_entries(unit_tree, aces):
+            if e.get("tree") is not None:
+                ent = e
+                break
+    return ent
+
+
+def _blk_walk(node, path="", depth=0, out=None):
+    out = [] if out is None else out
+    if not isinstance(node, dict) or depth > 8:
+        return out
+    for k in node.keys():
+        key = str(k)
+        sub = W.first(node, key)
+        p = path + key
+        if isinstance(sub, dict):
+            _blk_walk(sub, p + "/", depth + 1, out)
+        else:
+            out.append((p, node, key))
+    return out
+
+
+def apply_radar_simple(unit_tree, aces, params, dry_run=False):
+    """雷达简易模式：5 个倍率 → 传感器 blk 多字段联动（字段存在才写，逐字段 clamp）。"""
+    ent = _radar_ent(unit_tree, aces)
+    if ent is None or ent.get("tree") is None:
+        raise KeyError("该载具没有可读的雷达传感器 blk（没装雷达或数据缺失）")
+    tree = ent["tree"]
+    blk = ent["blk"]
+    p = {"searchRange": 1.0, "scanPeriod": 1.0, "sector": 1.0, "displayRange": 1.0}
+    raw = dict(params or {})
+    for k in ("searchRange", "scanPeriod", "sector", "displayRange"):
+        if raw.get(k) not in (None, ""):
+            p[k] = float(raw[k])
+    p["searchRange"] = _clamp(p["searchRange"], 0.2, 5.0)
+    p["scanPeriod"] = _clamp(p["scanPeriod"], 0.2, 5.0)
+    p["sector"] = _clamp(p["sector"], 0.3, 3.0)
+    p["displayRange"] = _clamp(p["displayRange"], 0.2, 5.0)
+    targets = raw.get("targets")
+    wrote, skipped = [], []
+
+    def is_search_mode(path):
+        low = path.lower()
+        return ("scanpatterns/" in low) and ("search" in low or "bvrlocksearch" in low)
+
+    for path, node, key in _blk_walk(tree):
+        low = path.lower()
+        kl = key.lower()
+        cur = _leaf_get(node, key)
+        if cur is None and not isinstance(W.first(node, key), tuple):
+            continue
+        new = None
+        how = ""
+        if low.startswith("transivers/") and kl in ("range", "rangemax"):
+            if isinstance(cur, tuple):
+                continue
+            lo, hi = (3000.0, 500000.0) if kl == "rangemax" else (100.0, 500000.0)
+            new = _clamp(cur * p["searchRange"], lo, hi); how = "×%.2f" % p["searchRange"]
+        elif is_search_mode(path) and kl == "period":
+            if isinstance(cur, tuple):
+                continue
+            new = _clamp(cur * p["scanPeriod"], 0.1, 15.0); how = "×%.2f" % p["scanPeriod"]
+        elif is_search_mode(path) and kl == "azimuthlimits" and isinstance(W.first(node, key), tuple):
+            a, b = W.first(node, key)
+            c = (float(a) + float(b)) / 2.0
+            half = (float(b) - float(a)) / 2.0 * p["sector"]
+            half = _clamp(abs(half), 1.0, 90.0)
+            new = [c - half, c + half]; how = "半宽×%.2f" % p["sector"]
+        elif low.startswith("scoperangesets/") and kl.startswith("range"):
+            if isinstance(cur, tuple):
+                continue
+            new = _clamp(cur * p["displayRange"], 1000.0, 500000.0); how = "×%.2f" % p["displayRange"]
+        elif kl == "weapontargetsmax" and "/" not in path:
+            if isinstance(cur, tuple):
+                continue
+            if targets in (None, ""):
+                continue
+            new = float(_clamp(round(float(targets)), 1, 64)); how = "=%.0f" % new
+        else:
+            continue
+        if new is None:
+            continue
+        if isinstance(new, list):
+            wrote.append({"field": path, "old": [round(float(a), 3), round(float(b), 3)],
+                          "new": [round(v, 3) for v in new], "clamped": False, "how": how})
+            if not dry_run:
+                W.set_vec2(node, key, new[0], new[1])
+        else:
+            old_v = round(float(cur), 4)
+            entry = {"field": path, "old": old_v, "new": round(float(new), 4),
+                     "clamped": abs(float(new) - float(cur)) < 1e-9, "how": how}
+            wrote.append(entry)
+            if not dry_run:
+                W.set_float(node, key, float(new))
+    return {"ok": True, "blk": blk, "sensor": blk.rsplit("/", 1)[-1][:-4],
+            "shared": True, "params": p, "targets": (None if targets in (None, "") else int(_clamp(round(float(targets)), 1, 64))),
+            "tree": tree, "wrote": wrote, "skipped": skipped,
+            "counts": {"wrote": len(wrote), "skipped": len(skipped)}}
+
+
 def apply_air_simple(fm, unit_tree, params, dry_run=False):
     """气动简易模式：机动性/稳定性/极速/机体强度 → 多字段联动（存在才写，逐字段 clamp）。
 
