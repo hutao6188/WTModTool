@@ -8538,6 +8538,7 @@ function renderAmmo(){
     <button class="sm" id="btnAmmoDist" title="按门设定携弹量，或填该枪炮的总备弹量后均分（不能整除时自动上调到最近的整除值并提示）">总备弹分配</button>
     <button class="sm" onclick="customWeaponDialog()" title="玩家自制武器：选母体武器，常规/原子弹模式，改装药与弹道参数">自制武器</button>
     <button class="sm" id="btnExplosives" title="gamedata/damage_model/explosive.blk → explosiveTypes/<装药>/strengthEquivalent（相对 TNT 强度，全局表，改一处影响所有用该装药的弹药）">装药能量密度（全局）</button></h3>
+    <div class="alert warn" style="font-weight:600">${esc(I18N.t('ui.text.10940'))}</div>
     <div class="alert info">弹链 = 炮文件里的一个顶层 section（地面/舰炮）或顶层 <code>bullet</code> 列表（飞机机炮）；
       导弹/炸弹走 <code>rocket</code>/<code>bomb</code> 块。<b>弹巢容量</b> = 各发 <code>bulletCount</code> 之和。
       <b>坦克/舰船「总弹量」（游戏里能带多少发）= 载具 blk 的 <code>commonWeapons/Weapon/bullets</code></b>，
@@ -9101,7 +9102,7 @@ function beltHtml(w,b){
       <span title="备弹夹数（bulletsCartridge）：这门炮一次能压几个弹夹。改大 = 备弹夹更多">备弹夹</span>
       <input data-bm="bulletsCartridge" data-blk="${esc(w.path||'')}" data-belt="${esc(b.id)}"
         value="${num(b.bulletsCartridge)}" data-orig="${num(b.bulletsCartridge)}" placeholder="备弹夹数" title="备弹夹数（bulletsCartridge）：改大 = 备弹夹更多">
-      ${b.registered?`<span title="${esc(amTip)}">${ground?'补给':'备弹'}</span>
+      ${b.registered?`<span title="${esc(amTip)}">${esc(I18N.t(ground?'ui.text.10936':'ui.text.10937'))}</span>
       <input data-am="ammoCount" data-mod="${esc(b.modKey)}" data-belt="${esc(b.id)}" data-link="supply|${esc(b.modKey)}|ammoCount" value="${num(b.mod.ammoCount)}"
         data-orig="${num(b.mod.ammoCount)}" placeholder="${ground?'每次购买发数':'备弹总数'}" title="ammoCount（wpcost）：${esc(amTip)}">
       <input data-am="maxCount" data-mod="${esc(b.modKey)}" data-belt="${esc(b.id)}" value="${num(b.mod.maxCount)}"
@@ -13540,6 +13541,7 @@ function collectChanges(){
       am[mod][inp.dataset.am]=inp.value;
     });
     Object.values(am).forEach(x=>ch.push(x));
+    if(Object.keys(am).length) toast(I18N.t('ui.text.10938'), 9000);
     // 载具携弹量
     const wm={};
     $$('#tabbox input[data-wm]').forEach(inp=>{
