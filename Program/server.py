@@ -7024,7 +7024,9 @@ class Store:
             "turret": {"speedYaw": W.num_plain(W.gv(wpn, "speedYaw")),
                        "speedPitch": W.num_plain(W.gv(wpn, "speedPitch")),
                        "bullets": W.num_plain(W.gv(wpn, "bullets")),
-                       "pitch": W.weapon_pitch(wpn)},
+                       "pitch": W.weapon_pitch(wpn),
+                       "effective": self._weapon_effect_values(t, unit, wpn),
+                       "overrides": self._weapon_effect_overrides(t, unit, wpn)},
             "optics": self._optics_info(t),
             "transmission": self._transmission_info(t),
             "tree": top, "groups": gsum, "parts": parts,
@@ -9985,6 +9987,22 @@ class Store:
                   "fields": ["Thrust", "ThrustMax", "ThrustMax0", "Power", "Mass", "MaxRPM"],
                   "stores": ["unit blk commonWeapons(推力) + VehiclePhys(质量)",
                              "flightmodels fm EngineTypeN/Main", "动力页/推重比卡"]},
+        "firecontrol": {"cn": "火控/炮塔",
+                        "fields": ["speedYaw", "speedPitch", "limits", "limitsTable",
+                                   "recoilOffset", "recoilTimes", "ballistic_flag"],
+                        "stores": ["unit blk commonWeapons/Weapon",
+                                   "modifications/*/effects（改装件覆写，已同步）"]},
+        "optics": {"cn": "炮镜/热成像",
+                   "fields": ["zoomOutFov", "zoomInFov", "resolution", "noiseFactor", "lightMult"],
+                   "stores": ["unit blk cockpit/commanderView", "nightVision/*（effects 覆写已同步）"]},
+        "economy": {"cn": "经济/BR",
+                    "fields": ["battleRating", "economicRank", "silver", "research", "reqExp"],
+                    "stores": ["data/unit-catalog.json", "char wpcost economicRank/reqExp"]},
+        "devices": {"cn": "电子设备块",
+                    "fields": ["sensors", "rangefinderMounted", "isLaser", "nightVision",
+                               "sensors/sensor/blk"],
+                    "stores": ["unit blk modifications/*/effects（设备块）",
+                               "gamedata/sensors/<radar>.blk（全局共享）"]},
     }
     # kind → 联动组：哪些 change kind 会影响哪个组
     CHANGE_GROUPS = {
@@ -10006,6 +10024,20 @@ class Store:
         "air_simple": ("aero", "power"), "air_aero": ("aero",), "air_autotune": ("aero", "power"),
         "air_engine": ("power",), "air_tw": ("power",), "engine": ("power",),
         "bulk_power": ("power",), "transmission": ("power",),
+        # P1-6 联动补漏（audit §4.2）
+        "turret": ("firecontrol", "ammo"),
+        "weapon_pitch": ("firecontrol",),
+        "weapon_reload": ("ammo", "firecontrol"),
+        "gun_dispersion": ("ammo", "firecontrol"),
+        "ballistic_flag": ("firecontrol",),
+        "optics": ("optics",),
+        "br": ("economy",), "vehicle_economy": ("economy",),
+        "air_fuel": ("aero",), "air_material": ("aero", "armor"),
+        "smoke_grenade": ("cm",), "smoke_cannon": ("cm",), "smoke_engine": ("cm",),
+        "electronics": ("devices",), "device_restore": ("devices",),
+        "loadout_limit": ("ammo",),
+        "hardpoint_set_emitter": ("ammo",), "preset_group_new": ("ammo",),
+        "preset_group_remove": ("ammo",), "preset_group_link": ("ammo",),
     }
 
     def touched_groups(self, changes):
@@ -10027,6 +10059,29 @@ class Store:
             e["kinds"] = sorted(set(e["kinds"]))
         return list(out.values())
 
+    def _unit_effective_sensors(self, unit, ut):
+        """按 effects 覆写解析「生效的 sensors/sensor/blk」；返回 (树副本, 重指向清单)。"""
+        import copy as _copy
+        changes = []
+        tree = _copy.deepcopy(ut)
+        sens = W.first(tree, "sensors")
+        if not isinstance(sens, dict):
+            return tree, changes
+        for sn in W.all_of(sens, "sensor"):
+            if not isinstance(sn, dict):
+                continue
+            b = str(W.gvt(sn, "blk") or "")
+            if not b:
+                continue
+            eff = b
+            for o in self.overrides_of(ut, unit, "sensors/sensor{blk=%s}/blk" % b):
+                if o["enabled"] and isinstance(o["value"], str):
+                    eff = o["value"]
+            if eff and eff != b:
+                W.set_str(sn, "blk", eff)
+                changes.append({"from": b, "to": eff})
+        return tree, changes
+
     def _kind_radar_simple(self, ch):
         """雷达简易模式：5 个倍率 → 传感器 blk 多字段联动。
 
@@ -10036,8 +10091,11 @@ class Store:
         """
         unit = str(ch.get("unit") or "")
         _, ut = self._unit_tree(unit)
+        ut, redirected = self._unit_effective_sensors(unit, ut)
         dry = bool(ch.get("dryRun"))
         r = DEV.apply_radar_simple(ut, self.aces, ch.get("params") or {}, dry_run=dry)
+        if redirected:
+            r["sensorRedirected"] = redirected
         tree = r.pop("tree", None)
         if not dry and tree is not None:
             self.aces.put(r["blk"], tree)
@@ -10054,7 +10112,10 @@ class Store:
         if not field:
             raise KeyError("缺少 field（雷达参数 id）")
         _, t = self._unit_tree(ch["unit"])
+        t, redirected = self._unit_effective_sensors(str(ch.get("unit") or ""), t)
         r = DEV.set_radar_field(t, self.aces, field, ch.get("value"))
+        if redirected:
+            r["sensorRedirected"] = redirected
         rel_s = r["blk"]
         self.aces.put(rel_s, self.aces.load(rel_s))
         return r
@@ -10290,7 +10351,14 @@ class Store:
             W.set_weapon_pitch(wpn, _emin, _emax, ch.get("table"),
                                None if ymin in (None, "") else float(ymin),
                                None if ymax in (None, "") else float(ymax))
-            written.append({"index": _i, "blk": str(W.gvt(wpn, "blk") or ""),
+            # 同步 effects 覆写（smoke 等改装件把 limits/limitsTable 整段复制过）
+            _wb = str(W.gvt(wpn, "blk") or "")
+            for _f in ("limits", "limitsTable"):
+                _node = W.first(wpn, _f)
+                if _node is not None:
+                    self.write_with_effects(t, "commonWeapons/Weapon{blk=%s}/%s" % (_wb, _f),
+                                            _node, must=False)
+            written.append({"index": _i, "blk": _wb,
                             "trigger": str(W.gvt(wpn, "trigger") or "")})
             if _report_pitch is None:
                 _report_pitch = [_emin, _emax]
@@ -11625,31 +11693,64 @@ class Store:
                            "飞机没有这个块，它的发动机在 gamedata/flightmodels/fm/<unit>.blk 的 "
                            "Engine0 / Engine1 里（飞机/直升机请到「动力」页签改推力与质量）")
         before = W.num_plain(W.gv(eng, "horsePowers"))
+        wrote = []
         if ch.get("horsePowers") not in (None, ""):
             W.set_float(eng, "horsePowers", float(ch["horsePowers"]))
+            wrote.append("horsePowers")
         if ch.get("maxRPM") not in (None, ""):
             W.set_float(eng, "maxRPM", float(ch["maxRPM"]))
+            wrote.append("maxRPM")
+        if not wrote:
+            raise KeyError("发动机参数没有可写字段（horsePowers/maxRPM 都没传）")
         self.aces.put(rel, t)
-        return {"blk": rel, "before": before}
+        return {"blk": rel, "before": before, "wrote": wrote}
 
     def _kind_turret(self, ch):
+        """炮塔转速 + 总弹量：写载具 blk `commonWeapons/Weapon.speedYaw/speedPitch/bullets`，
+        并同步 effects 覆写（smoke 等 66 台车都覆写了这些字段）。
+
+        主炮选择：传 `blk`/`trigger`/`index` 指定；默认选第一门**非辅助炮**（旧实现取 Weapon[0]，
+        多武器车常是 dummy/机枪 → 改了没效果）。
+        """
         rel, t = self._unit_tree(ch["unit"])
-        w = W.first(W.first(t, "commonWeapons"), "Weapon")
-        if not isinstance(w, dict):
+        cw = W.first(t, "commonWeapons")
+        if not isinstance(cw, dict):
             raise KeyError("该载具没有 commonWeapons/Weapon")
+        wpns = [x for x in W.all_of(cw, "Weapon") if isinstance(x, dict)]
+        if not wpns:
+            raise KeyError("该载具没有 commonWeapons/Weapon")
+        want_blk = str(ch.get("blk") or "").replace("\\", "/").lower()
+        want_trig = str(ch.get("trigger") or "")
+        idx = ch.get("index")
+        target = None
+        if idx not in (None, ""):
+            try:
+                target = wpns[int(idx)]
+            except Exception:
+                raise KeyError("index 越界（共 %d 门）" % len(wpns))
+        elif want_blk:
+            target = next((w for w in wpns
+                           if str(W.gvt(w, "blk") or "").replace("\\", "/").lower() == want_blk), None)
+        elif want_trig:
+            target = next((w for w in wpns if str(W.gvt(w, "trigger") or "") == want_trig), None)
+        if target is None:
+            target = next((w for w in wpns
+                           if not __import__("re").search(self._AUX_WEAPON_RE,
+                                                          str(W.gvt(w, "blk") or "").lower())), wpns[0])
+        blk = str(W.gvt(target, "blk") or "")
         wrote = []
         for f in ("speedYaw", "speedPitch"):
             if ch.get(f) not in (None, ""):
-                W.set_float(w, f, float(ch[f]))
-                wrote.append(f)
-        # 「总弹量」= commonWeapons/Weapon/bullets，**必须写 Int**（原字段就是 Int(38)）：
-        # 旧代码走 set_float 会写成 38.0，虽然游戏多半仍能读，但字段类型被改掉，待改动预览/
-        # 归档 diff 会显示成「类型变了」，也不利于「还原原值」逐字段比对。
+                wrote += self.write_with_effects(t, "commonWeapons/Weapon{blk=%s}/%s" % (blk, f),
+                                                 float(ch[f]))
         if ch.get("bullets") not in (None, ""):
-            W.set_int(w, "bullets", int(float(ch["bullets"])))
-            wrote.append("commonWeapons/Weapon/bullets")
+            wrote += self.write_with_effects(t, "commonWeapons/Weapon{blk=%s}/bullets" % blk,
+                                             int(float(ch["bullets"])))
+        if not wrote:
+            raise KeyError("炮塔参数没有可写字段（speedYaw/speedPitch/bullets 都没传）")
         self.aces.put(rel, t)
-        return {"blk": rel, "wrote": wrote}
+        return {"blk": rel, "wrote": wrote, "weapon": {"blk": blk,
+                "trigger": str(W.gvt(target, "trigger") or "")}}
 
     def _iter_bullet_overrides(self, tree):
         """遍历 unit blk 的 modifications/*/effects/commonWeapons/Weapon[*]，产出 (mod, Weapon 节点)。
@@ -11828,14 +11929,18 @@ class Store:
         return results
 
     def _set_field(self, parent, field, value):
+        import copy as _copy
         if isinstance(value, bool):
             W.set_bool(parent, field, value)
         elif isinstance(value, int):
             W.set_int(parent, field, value)
         elif isinstance(value, float):
             W.set_float(parent, field, value)
+        elif isinstance(value, str):
+            W.set_str(parent, field, value)
         else:
-            W.set_str(parent, field, str(value))
+            # blk 子树/Float2/Float4 等：按值对象整体写（limits / limitsTable / turret 骨头）
+            parent[Name.of(field)] = [_copy.deepcopy(value)]
 
     def _entry_matches(self, entry_path, target_segs):
         """entry 路径是否命中目标路径（目标的选择器必须是 entry 的子集）。"""
@@ -11856,7 +11961,7 @@ class Store:
                     return False
         return True
 
-    def write_with_effects(self, tree, path, value, drop=False, only_mods=None):
+    def write_with_effects(self, tree, path, value, drop=False, only_mods=None, must=True):
         """写载具 blk 顶层字段，并同步/删除 effects 里同路径的覆写。
 
         path 支持选择器：commonWeapons/Weapon{blk=...}/shotFreq、sensors/sensor{blk=...}/blk。
@@ -11864,7 +11969,11 @@ class Store:
         """
         segs = self._path_segments(path)
         out = []
-        for parent, field in self._walk_targets(tree, segs):
+        top_hits = self._walk_targets(tree, segs)
+        if not top_hits and must:
+            raise KeyError("写 %s 失败：载具 blk 里找不到该字段（字段名/选择器不匹配，"
+                           "拒绝静默只写炮文件）" % path)
+        for parent, field in top_hits:
             if drop:
                 parent.pop(Name.of(field), None)
                 out.append("top/%s=删除" % path)
@@ -11907,6 +12016,36 @@ class Store:
                 continue
             out.append({"mod": e["mod"], "value": W.num_plain(e["value"]),
                         "enabled": (enabled is None or e["mod"] in enabled)})
+        return out
+
+    def _weapon_effect_values(self, tree, unit, wpn):
+        """读侧：炮的「生效值」（顶层值套已启用 effects 覆写后）。"""
+        if not isinstance(wpn, dict):
+            return {}
+        blk = str(W.gvt(wpn, "blk") or "")
+        out = {}
+        for f in ("speedYaw", "speedPitch", "bullets", "shotFreq", "fireConeAngle",
+                  "accuracyGnd", "accuracyAir", "errTargetting"):
+            try:
+                out[f] = self.effective(tree, unit, "commonWeapons/Weapon{blk=%s}/%s" % (blk, f))
+            except Exception:
+                out[f] = None
+        return out
+
+    def _weapon_effect_overrides(self, tree, unit, wpn):
+        """读侧：炮的 effects 覆写来源（按字段）。"""
+        if not isinstance(wpn, dict):
+            return {}
+        blk = str(W.gvt(wpn, "blk") or "")
+        out = {}
+        for f in ("speedYaw", "speedPitch", "bullets", "shotFreq", "fireConeAngle",
+                  "accuracyGnd", "accuracyAir", "errTargetting"):
+            try:
+                ov = self.overrides_of(tree, unit, "commonWeapons/Weapon{blk=%s}/%s" % (blk, f))
+            except Exception:
+                ov = []
+            if ov:
+                out[f] = ov
         return out
 
     def _enabled_mods_of(self, unit):

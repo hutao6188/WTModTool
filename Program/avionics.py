@@ -442,16 +442,29 @@ def _append_sensor(tree, src, entry):
     sens[Name.of("sensor")] = cur + [entry]
 
 
-def _remove_sensors_of_type(tree, meta, want):
+def _remove_sensors_of_type(tree, meta, want, only_blk=None, max_count=None):
+    """删掉 type==want 的传感器；**不再无脑全删**。
+
+    * only_blk 给定：只删 blk 完全相同的（换型时精确替换旧雷达）；
+    * max_count 给定：最多删前 N 个（一架机有两部雷达时只换其中一部，保留另一部）；
+    * 都不给：兼容旧行为（删全部同类型）。
+    """
     sens = W.first(tree, "sensors")
     if not isinstance(sens, dict):
         return 0
     cur = list(sens.get(Name.of("sensor")) or [])
     keep = []
     removed = 0
+    want_blk = str(only_blk or "").replace("\\", "/").lower()
     for s in cur:
-        stem = _stem_of(W.gvt(s, "blk") if isinstance(s, dict) else "").lower()
-        if isinstance(s, dict) and meta.get(stem, {}).get("type") == want:
+        blk = str(W.gvt(s, "blk") if isinstance(s, dict) else "").replace("\\", "/")
+        stem = _stem_of(blk).lower()
+        hit = isinstance(s, dict) and meta.get(stem, {}).get("type") == want
+        if hit and want_blk:
+            hit = blk.lower() == want_blk
+        if hit and max_count is not None and removed >= int(max_count):
+            hit = False
+        if hit:
             removed += 1
         else:
             keep.append(s)
@@ -493,16 +506,27 @@ def _ensure_radar_dm(tree, src):
 
 
 def _rm_radar_dm(tree):
+    """只删**已无传感器引用**的雷达部件（避免删掉另一部雷达还引用的 radar_dm）。"""
     dmg = W.first(tree, "DamageParts")
     if not isinstance(dmg, dict):
         return 0
+    used = set()
+    sens = W.first(tree, "sensors")
+    for s in (W.all_of(sens, "sensor") or []):
+        if isinstance(s, dict):
+            for d in (W.all_of(s, "dmPart") or []):
+                used.add(str(W.gv(s, "dmPart")))
+            dv = W.gv(s, "dmPart")
+            if isinstance(dv, str):
+                used.add(dv)
     removed = 0
     for gk in dmg.keys():
         g = W.first(dmg, gk)
         if not isinstance(g, dict):
             continue
         for pk in list(g.keys()):
-            if str(pk).lower() in ("radar_dm", "radar1_dm", "radar2_dm"):
+            name = str(pk).lower()
+            if name in ("radar_dm", "radar1_dm", "radar2_dm") and str(pk) not in used:
                 del g[Name.of(pk)]
                 removed += 1
     return removed
@@ -608,7 +632,8 @@ def _inj_radar(tree, src, params, meta, aces=None):
             raise KeyError("目标雷达文件不存在：%s（该型号不在 client 归档里）" % want)
     entry = copy.deepcopy(src["radar_entry"])
     W.set_str(entry, "blk", SENSOR_DIR + m["stem"] + ".blk")
-    _remove_sensors_of_type(tree, meta, "radar")   # 同类替换：先删旧 radar sensor
+    # 一架机可能有两部雷达（搜索+跟踪）：只替换第一部，别吞掉另一部（P1-5）
+    _remove_sensors_of_type(tree, meta, "radar", max_count=1)
     dm_part, dm_added = _ensure_radar_dm(tree, src)
     if dm_part:
         W.set_str(entry, "dmPart", dm_part)
@@ -619,8 +644,10 @@ def _inj_radar(tree, src, params, meta, aces=None):
     return {"added": added, "dmPart": dm_part}
 
 
-def _rm_radar(tree, meta):
-    n = _remove_sensors_of_type(tree, meta, "radar")
+def _rm_radar(tree, meta, params=None):
+    stem = (params or {}).get("stem")
+    want_blk = (SENSOR_DIR + str(stem) + ".blk") if stem else None
+    n = _remove_sensors_of_type(tree, meta, "radar", only_blk=want_blk)
     m = _rm_radar_dm(tree)
     return {"removed": ([f"sensor×{n}"] if n else []) + ([f"DamageParts radar_dm×{m}"] if m else [])}
 
@@ -646,6 +673,9 @@ def apply_one(tree, key, on, params, meta, src, aces=None):
         r = fn(tree, src, params or {}, meta, aces)
         r["state"] = "on"
         return r
-    r = _REMOVE[key](tree, meta)
+    try:
+        r = _REMOVE[key](tree, meta, params or {})
+    except TypeError:
+        r = _REMOVE[key](tree, meta)
     r["state"] = "off"
     return r
