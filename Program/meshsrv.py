@@ -1089,6 +1089,75 @@ def collision_geometry(model):
 _STRUCT_RE = re.compile(r"(spar|control|cable|longeron|stringer)", re.I)
 
 
+_XRAY_CACHE = {}
+
+
+def _grp_find(res_name, patterns, root_dir):
+    """在 root_dir 下匹配 patterns 的 grp 里找 res_name，返回 (path, res)。"""
+    try:
+        for pat in patterns:
+            for p in sorted(root_dir.glob(pat)):
+                try:
+                    g = GRP.TankGrp(p)
+                except Exception:
+                    continue
+                if res_name in g.names:
+                    return p, res_name
+    except Exception:
+        pass
+    return None
+
+
+def xray_geometry(model):
+    """现代机 X 光专用平滑模型：<model>_xray（aircraft_xray.grp）+ <model>_xray_skeleton（*_aircraft_logic.grp）。"""
+    key = str(model or "").lower()
+    if not key:
+        return []
+    if key in _XRAY_CACHE:
+        return _XRAY_CACHE[key]
+    out = []
+    try:
+        res_root = W.GAME / "client/content/base/res"
+        res_air = res_root / "aircrafts"
+        want = key + "_xray"
+        hit = (_grp_find(want, ("aircraft_xray.grp", "*_aircraft_xray.grp"), res_root)
+               or _grp_find(want, ("aircraft_xray.grp", "*_aircraft_xray.grp"), res_air))
+        if not hit:
+            _XRAY_CACHE[key] = out
+            return out
+        p, res = hit
+        g = GRP.TankGrp(p)
+        dm = dynmodel.parse(bytes(g.resource(res)))
+        skel = None
+        sk_hit = _grp_find(want + "_skeleton", ("*_aircraft_logic.grp",), res_air)
+        if sk_hit:
+            gs = GRP.TankGrp(sk_hit[0])
+            skel = dynmodel.parse_skeleton(bytes(gs.resource(sk_hit[1])))
+        lod = 1 if len(dm.get("lods") or []) > 1 else 0
+        merged = dynmodel.build_mesh(dm, lod=lod, node_tm=skel)
+        verts_all = merged["vertices"]
+        for sm in merged.get("submeshes") or []:
+            st, cnt = sm.get("start") or 0, sm.get("count") or 0
+            if cnt <= 0:
+                continue
+            idx = merged["indices"][st:st + cnt]
+            used = sorted(set(idx))
+            remap = {v: i for i, v in enumerate(used)}
+            flat = []
+            for v in used:
+                flat.extend((round(float(verts_all[v * 3]), 4),
+                             round(float(verts_all[v * 3 + 1]), 4),
+                             round(float(verts_all[v * 3 + 2]), 4)))
+            nm = str(sm.get("name") or sm.get("base") or "")
+            out.append({"name": nm, "category": _cat_of(nm),
+                        "verts": flat, "indices": [remap[i] for i in idx],
+                        "tris": len(idx) // 3})
+    except Exception:
+        out = []
+    _XRAY_CACHE[key] = out
+    return out
+
+
 def air_structure(unit, tank_page):
     """飞机骨架（<model>_skeleton）里的结构件节点 → 3D 示意盒用的位置列表。
 
@@ -1153,8 +1222,10 @@ def air_structure(unit, tank_page):
         (r"fuse|frame|beam|body|hull|bulkhead", "fuselage"),
     )
     _SKIP = re.compile(r"^(emtr_|flare|prop_side|fire|fx_|smoke|tracer|blister|antenna)", re.I)
-    # 优先用真实碰撞几何（游戏 X 光同款实体）；失败/没有则回退到骨架近似
-    geo = collision_geometry(model) if model else []
+    # 优先级：①现代机 <model>_xray 平滑模型 ②碰撞几何（游戏 X 光同款实体）③骨架近似
+    geo = xray_geometry(model) if model else []
+    if not geo:
+        geo = collision_geometry(model) if model else []
     if geo:
         part_group = parts
         for it in geo:

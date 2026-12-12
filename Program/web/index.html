@@ -7870,7 +7870,7 @@ async function renderMesh(){
       if(_k==='air'||_k==='helicopter'){
         T.setFilter({layers:{outer:true,hull:true,inner:true,other:true},onlyArmor:false});
         T.setBodyVisible(true);
-        if(window.__WT3D_STRUCT_ON!==false && T.setAirStructureMode) T.setAirStructureMode(true);
+        if(window.__WT3D_STRUCT_ON!==false && T.setStructureMode) T.setStructureMode(window.__WT3D_STRUCT_MODE||'wire');
       }
     }catch(e){}
     try{
@@ -7878,10 +7878,16 @@ async function renderMesh(){
       if(bar && !document.getElementById('v3StructChk')){
         const lab=document.createElement('label');
         lab.style.cssText='display:flex;gap:4px;align-items:center;font-size:12px;color:var(--color-text-secondary)';
-        lab.innerHTML='<input type="checkbox" id="v3StructChk" checked> <span>'+esc(I18N.t('ui.text.10880'))+'</span>';
+        lab.innerHTML='<span style="margin-right:2px">'+esc(I18N.t('ui.text.10882'))+'</span>'+
+          '<select id="v3StructMode" style="font-size:12px">'+
+          '<option value="off">'+esc(I18N.t('ui.text.10883'))+'</option>'+
+          '<option value="wire" selected>'+esc(I18N.t('ui.text.10884'))+'</option>'+
+          '<option value="solid">'+esc(I18N.t('ui.text.10885'))+'</option></select>';
         bar.appendChild(lab);
-        const chk=lab.querySelector('input');
-        chk.onchange=()=>{ window.__WT3D_STRUCT_ON=chk.checked; try{ (T.setAirStructureMode||T.setStructureVisible).call(T, chk.checked); }catch(e){} };
+        const selMode=lab.querySelector('select');
+        const applyMode=()=>{ const v=selMode.value; window.__WT3D_STRUCT_MODE=v; window.__WT3D_STRUCT_ON=(v!=='off');
+          try{ (T.setStructureMode||T.setAirStructureMode).call(T, T.setStructureMode? v : (v!=='off')); }catch(e){} };
+        selMode.onchange=applyMode;
       }
     }catch(e){}
       V3SHOWN=key;

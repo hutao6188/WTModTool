@@ -422,9 +422,32 @@ export function setView(name) {
   focusView(new THREE.Vector3(d[0], d[1], d[2]));
 }
 
+export function setStructureMode(mode) {
+  state.structureMode = (mode === 'solid' || mode === 'off') ? mode : 'wire';
+  applyStructureMode();
+  applyVisibility();
+  return state.structureMode;
+}
+
+function applyStructureMode() {
+  const mode = state.structureMode || 'wire';
+  state.submeshes.forEach((sub, i) => {
+    if (!sub || !sub.structure) return;
+    const m = state.materials[i];
+    if (!m) return;
+    const interesting = (i === state.selected || i === state.hovered);
+    const solid = (mode === 'solid') || interesting;
+    m.wireframe = !solid;
+    m.opacity = solid ? 1.0 : 0.85;
+    m.transparent = !solid;
+    m.depthWrite = solid;
+  });
+}
+
 export function setAirStructureMode(on) {
-  // 飞机 X 光模拟：模型表面半透明，内部结构件（骨架线/面/盒）可见
+  // 兼容旧接口：true→线框模式，false→隐藏
   state.airStructOn = !!on;
+  setStructureMode(on ? 'wire' : 'off');
   state.submeshes.forEach((sub, i) => {
     if (!sub) return;
     const m = state.materials[i];
@@ -437,7 +460,7 @@ export function setAirStructureMode(on) {
       if (state.airStructOn) {
         // 有类别（平滑翼面/机身/装甲）→ 用它自己的类别色；其余外壳用偏深蓝灰保证在浅背景上可见
         m.color.setHex(sub.hex !== undefined && sub.hex !== null ? sub.hex : 0x7f93ad);
-        m.opacity = sub.hex !== undefined && sub.hex !== null ? 0.78 : 0.62;
+        m.opacity = 0.85;
         m.transparent = true; m.depthWrite = false;
       } else {
         const base = state.baseColors[i];
@@ -490,6 +513,15 @@ export function dispose() {
 function paint(i) {
   const m = state.materials[i];
   if (!m) return;
+  const _sub = state.submeshes[i];
+  if (_sub && _sub.structure) {
+    const interesting = (i === state.selected || i === state.hovered);
+    const solid = (state.structureMode === 'solid') || interesting;
+    m.wireframe = !solid;
+    m.opacity = solid ? 1.0 : 0.85;
+    m.transparent = !solid;
+    m.depthWrite = solid;
+  }
   const sel = i === state.selected;
   const hov = i === state.hovered && !sel;
   const transparent = state.baseOpacity[i] < 0.995 || isGhost(state.submeshes[i] || {});
