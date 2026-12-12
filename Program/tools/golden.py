@@ -153,19 +153,75 @@ _HEAD_REF = None         # --source-head 传入的 ref（默认 HEAD；基线建
 #   reason / commit：人话原因 + 关联提交，compare 输出里会打印
 ENABLE_INTENDED = True
 INTENDED_CHANGES = [
-    # ---- 本批两类有意变更（backend 落地后按实际 diff 收紧 old/new）----
+    # ---- 本批有意变更 1：GET /api/ammo-chain/repair 必 500 → 405 + 明确 error（A3 已完成）----
+    # 说明：probe_repair 是"正向断言用例"，本身不在基线里；这条登记的价值是
+    #   (a) 记录实际契约值，将来若重采基线/换基线可直接复用；
+    #   (b) 若该 case 的其它字段进入基线对比，只放行下列精确路径，不掩盖别的回归。
     {
         "case": "probe_repair",
-        "path": "*",
-        "reason": "GET /api/ammo-chain/repair 从历史缺陷（必 500）改为明确 4xx/405，"
-                  "或挪到 POST 并保持 GET 明确拒绝",
-        "commit": "backend: ammo-chain/repair 契约变更（批次 sha 待登记）",
+        "path": "get.status",
+        "new": 405,
+        "reason": "A3：GET /api/ammo-chain/repair 从历史缺陷（必 500）改为 405 + error",
+        "commit": "b5aedf0 fix(A3): 修 GET /api/ammo-chain/repair 的 payload 历史缺陷（改为 POST + GET 405）",
+    },
+    {
+        "case": "probe_repair",
+        "path": "get.state",
+        "new": "ok",
+        "reason": "A3：GET 明确拒绝（405）视为契约成立",
+        "commit": "b5aedf0",
+    },
+    {
+        "case": "probe_repair",
+        "path": "post.status",
+        "new": 200,
+        "reason": "A3：修链入口改为 POST /api/ammo-chain/repair（200；单位无待补链时 ok:false 属业务语义）",
+        "commit": "b5aedf0",
+    },
+    {
+        "case": "probe_repair",
+        "path": "post.state",
+        "new": "ok",
+        "reason": "A3：POST 200 视为契约成立",
+        "commit": "b5aedf0",
+    },
+    # ---- 本批有意变更 2：schema 接线（第一版已落地：/api/schema 已挂；clamp 结构定型）----
+    # 说明：probe_* 是正向断言用例，不在基线里；这里登记的是**实际契约值**，
+    # 将来若重采基线可直接复用，且只放行下列精确路径，不掩盖别的回归。
+    {
+        "case": "probe_schema",
+        "path": "available",
+        "new": True,
+        "reason": "task-16：GET /api/schema 已挂路由（200，含 fields/blocks/params/wiring）",
+        "commit": "HEAD（task-16 第一版；等 lead 提交后换实际 sha）",
+    },
+    {
+        "case": "probe_schema",
+        "path": "status",
+        "new": 200,
+        "reason": "task-16：GET /api/schema 返回 200",
+        "commit": "HEAD（task-16 第一版）",
+    },
+    {
+        "case": "probe_schema",
+        "path": "problems",
+        "new": [],
+        "reason": "task-16：schema 契约自洽（counts.total==len(fields)、params/wiring 齐全）",
+        "commit": "HEAD（task-16 第一版）",
     },
     {
         "case": "probe_clamp",
-        "path": "*",
-        "reason": "schema 接线后：越界值从照写改为夹紧 + 返回 clamped 提示（读回=夹紧值）",
-        "commit": "backend: schema 接线批次（批次 sha 待登记）",
+        "path": "wired",
+        "new": True,
+        "reason": "task-16：越界写入返回 clamped=[{param|field, from, to}]，回读=夹紧值",
+        "commit": "HEAD（task-16 第一版）",
+    },
+    {
+        "case": "probe_clamp",
+        "path": "probes[*].status",
+        "new": "pass",
+        "reason": "task-16：3 个越界写入探测全部 clamped 结构合法 + 回读一致",
+        "commit": "HEAD（task-16 第一版）",
     },
     # ---- 模板（复制后改字段用）----
     # {"case": "pending", "path": "rows[0].new", "old": "旧文本", "new": "新文本",
@@ -1063,10 +1119,14 @@ def _json_find(obj, key):
 
 
 def _probe_schema(timeout, fails, pending, quiet=False):
-    """GET /api/schema 契约：字段数自洽、必填键、id 唯一、ids 序列稳定（由收敛采集覆盖）。"""
+    """GET /api/schema 契约（task-16 第一版已挂路由，实际结构）：
+    200 + 键 version/status/counts/fields/blocks/**params**/**wiring** 齐全；
+    counts.total == len(fields)、counts.blocks.total == len(blocks)；fields.id 唯一且必填键齐全；
+    params 为非空列表（kind 入参契约）；wiring 为 dict（接线报告）。ids 序列稳定性由收敛采集保证。
+    """
     status, ctype, raw = _http_raw("/api/schema", timeout)
     if status == 404:
-        pending.append("GET /api/schema 尚未挂路由（app/schema.py 目前只有 to_api() 纯函数）")
+        pending.append("GET /api/schema 尚未挂路由（task-16 未上线）")
         return {"available": False, "status": status}
     if status != 200:
         fails.append("GET /api/schema 状态码 %r ≠ 200" % (status,))
@@ -1077,11 +1137,13 @@ def _probe_schema(timeout, fails, pending, quiet=False):
         fails.append("GET /api/schema 返回非 JSON：%r" % (e,))
         return {"available": True, "status": status}
     problems = []
-    for k in ("version", "status", "counts", "fields", "blocks"):
+    for k in ("version", "status", "counts", "fields", "blocks", "params", "wiring"):
         if k not in doc:
             problems.append("缺键 %s" % k)
     fields = doc.get("fields") or []
     blocks = doc.get("blocks") or []
+    params = doc.get("params") or []
+    wiring = doc.get("wiring")
     counts = doc.get("counts") or {}
     if not fields:
         problems.append("fields 为空")
@@ -1096,6 +1158,16 @@ def _probe_schema(timeout, fails, pending, quiet=False):
     bad = [f.get("id") for f in fields if isinstance(f, dict) and not required <= set(f.keys())]
     if bad:
         problems.append("字段缺必填键：%s" % bad[:5])
+    if not params:
+        problems.append("params 为空（kind 入参契约缺失）")
+    else:
+        pkeys = {"kind", "name", "cn", "type", "range", "clamp"}
+        pbad = [str(p.get("kind")) + "." + str(p.get("name"))
+                for p in params if isinstance(p, dict) and not pkeys <= set(p.keys())]
+        if pbad:
+            problems.append("params 缺必填键：%s" % pbad[:5])
+    if not isinstance(wiring, dict):
+        problems.append("wiring 不是对象（接线报告缺失）")
     if problems:
         fails.append("GET /api/schema 契约不符：%s" % "；".join(problems))
     return {
@@ -1105,6 +1177,8 @@ def _probe_schema(timeout, fails, pending, quiet=False):
         "schemaStatus": doc.get("status"),
         "fieldCount": len(fields),
         "blockCount": len(blocks),
+        "paramCount": len(params),
+        "wiringKeys": sorted(wiring.keys())[:12] if isinstance(wiring, dict) else None,
         "countsTotal": counts.get("total"),
         "idsSha256": hashlib.sha256(
             json.dumps(ids, ensure_ascii=False).encode("utf-8")).hexdigest()[:16],
@@ -1113,100 +1187,230 @@ def _probe_schema(timeout, fails, pending, quiet=False):
 
 
 def _probe_repair(timeout, fails, pending, quiet=False, unit=None):
-    """GET/POST /api/ammo-chain/repair 的行为契约（本批有意变更之一）。"""
+    """GET/POST /api/ammo-chain/repair 的行为契约（本批有意变更之一，A3 已落地）。
+
+    收紧后的实际契约（commit b5aedf0）：
+      GET  → **405** + JSON {"error": "...只支持 POST..."}（历史缺陷"必 500"已修）
+      POST → **200**（单位无待补链时 ok:false + 说明，属业务语义，不算失败）
+    任何 5xx / 非 405 的 GET / 非 2xx 的 POST 都算回归（不再宽容为[待接线]）。
+    """
     unit = unit or TIG
     gs, gct, graw = _http_raw("/api/ammo-chain/repair?unit=" + urllib.parse.quote(unit), timeout)
     get = {"status": gs}
-    if gs == 500:
-        pending.append("GET /api/ammo-chain/repair 仍是 500（历史缺陷；待改成明确 4xx/405 或挪 POST）")
-        get["state"] = "pending-500"
-    elif 400 <= gs < 500:
+    try:
+        gbody = json.loads(graw.decode("utf-8")) if graw else {}
+    except Exception:
+        gbody = None
+    get["error"] = (gbody or {}).get("error") if isinstance(gbody, dict) else None
+    if gs == 405:
         get["state"] = "ok"
-        try:
-            body = json.loads(graw.decode("utf-8"))
-            if not isinstance(body, dict) or "error" not in body:
-                fails.append("GET /api/ammo-chain/repair %s 返回体缺 error 字段" % gs)
-        except Exception:
-            fails.append("GET /api/ammo-chain/repair %s 返回非 JSON" % gs)
+        if not isinstance(gbody, dict) or not gbody.get("error"):
+            fails.append("GET /api/ammo-chain/repair 405 但返回体缺 error 字段")
+        elif "POST" not in str(gbody.get("error")):
+            fails.append("GET /api/ammo-chain/repair 405 的 error 文案应指引 POST：%r"
+                         % str(gbody.get("error"))[:120])
     else:
         get["state"] = "unexpected"
-        fails.append("GET /api/ammo-chain/repair 状态码 %r 不在 4xx/405 范围" % (gs,))
+        fails.append("GET /api/ammo-chain/repair 状态码 %r（期望 405；500 表示 A3 修复未生效）" % (gs,))
 
-    ps, pct, praw = 0, "", b""
+    ps, praw = 0, b""
     try:
-        import urllib.request as _u
         body = json.dumps({"unit": unit, "blk": None, "bulletName": None}).encode("utf-8")
-        req = _u.Request(_base_url() + "/api/ammo-chain/repair", data=body, method="POST",
-                         headers={"Content-Type": "application/json"})
-        with _u.urlopen(req, timeout=timeout) as r:
+        req = urllib.request.Request(_base_url() + "/api/ammo-chain/repair", data=body,
+                                     method="POST",
+                                     headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
             ps, praw = r.status, r.read()
     except urllib.error.HTTPError as e:
         ps, praw = e.code, e.read()
     except Exception as e:
         fails.append("POST /api/ammo-chain/repair 请求失败：%r" % (e,))
     post = {"status": ps}
+    try:
+        pbody = json.loads(praw.decode("utf-8")) if praw else {}
+    except Exception:
+        pbody = None
+    post["ok"] = pbody.get("ok") if isinstance(pbody, dict) else None
     if 200 <= ps < 300:
-        post["state"] = "ok"
-    elif ps in (404, 405):
-        post["state"] = "pending"
-        pending.append("POST /api/ammo-chain/repair 尚未开放（HTTP %s）——GET→POST 迁移未完成" % ps)
-    elif 400 <= ps < 500:
         post["state"] = "ok"
     else:
         post["state"] = "unexpected"
-        fails.append("POST /api/ammo-chain/repair 状态码 %r（期望 2xx 或明确 4xx）" % (ps,))
+        fails.append("POST /api/ammo-chain/repair 状态码 %r（期望 2xx；404/405 表示迁移未完成）"
+                     % (ps,))
     return {"get": get, "post": post}
 
 
-def _probe_clamp(timeout, fails, pending, quiet=False):
-    """clamp 行为探测（本批有意变更之二：越界值 → 夹紧 + clamped 提示）。
+def _schema_ranges(timeout):
+    """从 /api/schema 取声明的 clamp 范围：返回 (param_rng, field_rng)。
 
-    当前先用已有的写接口（air_simple / radar_simple）做"越界写入 → 响应带 clamped"的探测：
-      * 若响应里**完全没有** clamped 字段 → [待接线] pending；
-      * 若有 → 断言 clamped==True，并检查 /api/pending 里能读到夹紧后的值，最后 POST /api/reload 复位。
-    schema 接线完成后（backend 通知），把字段扩到 schema 声明的 3 个 clamp 字段即可复用。
+    param_rng[(kind, name)] = (lo, hi)；field_rng[id] = (lo, hi)（仅 clamp=True 的）。
+    """
+    doc = _http_json("/api/schema", timeout)
+    prng, frng = {}, {}
+    for p in (doc.get("params") or []):
+        r = p.get("range")
+        if p.get("clamp") and isinstance(r, (list, tuple)) and len(r) == 2:
+            try:
+                prng[(str(p.get("kind")), str(p.get("name")))] = (float(r[0]), float(r[1]))
+            except Exception:
+                pass
+    for f in (doc.get("fields") or []):
+        r = f.get("range")
+        if f.get("clamp") and isinstance(r, (list, tuple)) and len(r) == 2:
+            try:
+                frng[str(f.get("id"))] = (float(r[0]), float(r[1]))
+            except Exception:
+                pass
+    return prng, frng
+
+
+def _clamp_expected(value, lohi):
+    lo, hi = lohi
+    v = float(value)
+    return min(max(v, lo), hi)
+
+
+def _num(v):
+    """把 pending/new 里的值统一成 float 便于比较（夹紧值可能是 1000 / 1000.0）。"""
+    try:
+        return float(v)
+    except Exception:
+        return v
+
+
+def _probe_clamp(timeout, fails, pending, quiet=False, schema_available=False):
+    """clamp 行为探测（本批有意变更之二，task-16 第一版已落地）。
+
+    3 个越界写入（参数都在 schema PARAM_SPECS 声明 clamp）：
+      1) 响应 row["clamped"] 必须是列表，每项 {"param"|"field", "from", "to"}；
+      2) from == 发送的越界值；to == 按 /api/schema 声明 range 夹紧后的值（回读=夹紧值）；
+      3) 对 param 型：用夹紧后的 to 再写一次 → 应不再出现 clamped（证明 to 是生效值）；
+         对 field 型：/api/pending 回读里必须有 new == to；
+      4) 每个探测后 POST /api/reload 复位。
+    schema 未挂路由时 → [待接线] pending；接线后任何不满足 → FAIL。
     """
     probes = [
-        {"name": "air_simple_maneuver",
+        {"name": "air_simple_maneuver", "kind": "air_simple",
          "change": {"kind": "air_simple", "unit": "me-262a-1a",
-                    "params": {"maneuver": 999, "stability": -999,
-                               "speed": 999, "strength": 0.0001}}},
-        {"name": "radar_simple_range",
+                    "params": {"maneuver": 5000, "stability": -5,
+                               "speed": 5000, "strength": 0.0001}}},
+        {"name": "radar_simple_range", "kind": "radar_simple",
          "change": {"kind": "radar_simple", "unit": GEP,
-                    "params": {"searchRange": 999999, "scanPeriod": -1, "sector": 99999,
-                               "displayRange": -5, "targets": 9999}}},
-        {"name": "ammo_belt_bullets",
+                    "params": {"searchRange": 999999, "scanPeriod": -1,
+                               "sector": 99999, "displayRange": -5, "targets": 9999}}},
+        {"name": "ammo_belt_bullets", "kind": "belt_mag",
          "change": {"kind": "belt_mag", "unit": GEP,
                     "blk": "gamedata/weapons/groundmodels_weapons/35mm_oerlikon_kda_user_cannon.blk",
                     "belt": "35mm_kda_HE", "bulletCount": 999999,
                     "bulletsCartridge": 999999}},
     ]
+    if not schema_available:
+        pending.append("GET /api/schema 未挂路由：clamp 契约无从校验（task-16 未上线）")
+        return {"probes": [{"name": p["name"], "status": "pending"} for p in probes],
+                "wired": False}
+    try:
+        prng, frng = _schema_ranges(timeout)
+    except Exception as e:
+        fails.append("clamp 探测：读 /api/schema 参数范围失败：%r" % (e,))
+        return {"probes": [], "wired": False}
+
     results = []
     wired = False
     for spec in probes:
         one = {"name": spec["name"], "status": "pending"}
         try:
-            _http_raw_post = _http_post_json("/api/save", {"changes": [spec["change"]]}, timeout)
-            body = _http_raw_post
-            clamped = _json_find(body, "clamped")
-            if clamped is None:
-                one["detail"] = "响应无 clamped 字段（schema 未接线，或该接口本来就不夹紧）"
+            ch = spec["change"]
+            body = _http_post_json("/api/save", {"changes": [ch]}, timeout)
+            row = ((body.get("results") or [{}])[0] or {})
+            clamped = row.get("clamped")
+            if clamped is None or (isinstance(clamped, list) and not clamped):
+                one["status"] = "fail"
+                fails.append("clamp 探测 %s：schema 已接线但越界写入没有 clamped（row.ok=%r error=%r）"
+                             % (spec["name"], row.get("ok"), row.get("error")))
+                results.append(one)
+                continue
+            items = clamped if isinstance(clamped, list) else []
+            one["clamped"] = items
+            problems = []
+            if not all(isinstance(it, dict) for it in items):
+                problems.append("clamped 不是对象列表：%r" % (clamped,))
             else:
+                sent_params = dict(ch.get("params") or {})
+                for it in items:
+                    src = None
+                    where = None
+                    if "param" in it:
+                        key, rng = str(it["param"]), prng.get((spec["kind"], str(it["param"])))
+                        if key in sent_params:
+                            src, where = sent_params.get(key), "params"
+                        elif key in ch:
+                            src, where = ch.get(key), "top"
+                    elif "field" in it:
+                        key, rng = str(it["field"]), frng.get(str(it["field"]))
+                        src = ch.get(key)
+                        where = "top"
+                        if src is None:
+                            src, where = sent_params.get(key), "params"
+                    else:
+                        problems.append("clamped 项既无 param 也无 field：%r" % (it,))
+                        continue
+                    if rng is None:
+                        problems.append("%s 没有 schema range 声明（无法核对夹紧值）" % key)
+                        continue
+                    if src is None:
+                        problems.append("%s 找不到发送值（无法核对 from）" % key)
+                        continue
+                    it["_where"] = where
+                    want_to = _clamp_expected(src, rng)
+                    if _num(it.get("from")) != _num(src):
+                        problems.append("%s from=%r != 发送值 %r" % (key, it.get("from"), src))
+                    if _num(it.get("to")) != _num(want_to):
+                        problems.append("%s to=%r != 按 range %r 夹紧值 %r"
+                                        % (key, it.get("to"), rng, want_to))
+                # 回读：param 型用夹紧值再写一次（不应再 clamped）；field 型在 pending 里找 new==to
+                param_items = [it for it in items if "param" in it]
+                field_items = [it for it in items if "field" in it]
+                if param_items:
+                    fixed = dict(ch)
+                    fp = dict(fixed.get("params") or {})
+                    for it in param_items:
+                        key = str(it["param"])
+                        if it.get("_where") == "params":
+                            fp[key] = it["to"]
+                        else:
+                            fixed[key] = it["to"]
+                    if fp:
+                        fixed["params"] = fp
+                    body2 = _http_post_json("/api/save", {"changes": [fixed]}, timeout)
+                    row2 = ((body2.get("results") or [{}])[0] or {})
+                    if row2.get("clamped"):
+                        problems.append("用夹紧值再写仍被 clamped=%r（to 不是生效值）"
+                                        % (row2.get("clamped"),))
+                    if row2.get("ok") is not True:
+                        problems.append("用夹紧值再写失败：%r" % (row2.get("error"),))
+                if field_items:
+                    pend = _http_json("/api/pending", timeout)
+                    news = {_num(r0.get("new")) for r0 in (pend.get("rows") or [])
+                            if isinstance(r0, dict) and "new" in r0}
+                    for it in field_items:
+                        if _num(it.get("to")) not in news:
+                            problems.append("pending 回读里没有 %s 的夹紧值 %r"
+                                            % (it.get("field"), it.get("to")))
+            if problems:
+                for it in items:
+                    if isinstance(it, dict):
+                        it.pop("_where", None)
+                one["status"] = "fail"
+                fails.append("clamp 探测 %s：%s" % (spec["name"], "；".join(problems)))
+            else:
+                for it in items:
+                    if isinstance(it, dict):
+                        it.pop("_where", None)
                 wired = True
-                one["clamped"] = clamped
-                ok = clamped is True or (isinstance(clamped, list) and all(clamped))
-                pend = _http_json("/api/pending", timeout)
-                pend_text = json.dumps(pend, ensure_ascii=False)
-                has_clamp_note = ("clamp" in pend_text.lower())
-                if ok and has_clamp_note:
-                    one["status"] = "pass"
-                    one["detail"] = "越界写入 → clamped=True，且 /api/pending 可见夹紧结果"
-                elif ok:
-                    one["status"] = "pass"
-                    one["detail"] = "越界写入 → clamped=True（pending 里未见 clamp 字样，仅提示）"
-                else:
-                    one["status"] = "fail"
-                    fails.append("clamp 探测 %s：越界写入但 clamped=%r" % (spec["name"], clamped))
+                one["status"] = "pass"
+                one["detail"] = ("clamped %d 项：from=发送值、to=schema 夹紧值；"
+                                 "回读（param 再写不夹紧 / field pending new=to）通过"
+                                 % len(items))
         except Exception as e:
             one["status"] = "fail"
             one["detail"] = repr(e)[:200]
@@ -1217,8 +1421,8 @@ def _probe_clamp(timeout, fails, pending, quiet=False):
             except Exception:
                 pass
         results.append(one)
-    if not wired:
-        pending.append("schema clamp 未接线：3 个越界写入探测的响应里都没有 clamped 字段")
+    if not wired and any(r["status"] == "pending" for r in results):
+        pending.append("schema clamp 未生效：越界写入未返回合法的 clamped=[{param|field,from,to}]")
     return {"probes": results, "wired": wired}
 
 
@@ -1302,7 +1506,8 @@ def collect_forward(timeout=120, quiet=False):
 
     schema = _probe_schema(timeout, fails, pending, quiet=quiet)
     repair = _probe_repair(timeout, fails, pending, quiet=quiet)
-    clamp = _probe_clamp(timeout, fails, pending, quiet=quiet)
+    clamp = _probe_clamp(timeout, fails, pending, quiet=quiet,
+                         schema_available=bool(schema.get("available")))
 
     data = {"home": home,
             "js_assets": {"count": len(assets), "maxLength": max_len, "items": assets},

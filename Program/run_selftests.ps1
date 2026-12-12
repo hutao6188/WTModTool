@@ -12,10 +12,11 @@
     .\run_selftests.ps1 -SkipI18n -SkipJs -FailFast
     .\run_selftests.ps1 -AllowPending                    # 开发期：selftest_clamp 的 [待接线] 降级为 WARN
 
-  矩阵（12 步）：
+  矩阵（13 步）：
     1) selftest_api   2) selftest_tree   3) selftest_roundtrip  4) selftest_loadout
-    5) selftest_avionics  6) selftest_mesh  7) selftest_js  8) selftest_clamp
-    9) check_arch --interfaces  10) check_web_surface  11) check_i18n --strict  12) py_compile
+    5) selftest_avionics  6) selftest_mesh  7) selftest_js  8) selftest_schema
+    9) selftest_clamp  10) check_arch --tree --enforce  11) check_web_surface
+   12) check_i18n --strict  13) py_compile
 
   说明：
   * -Base 可指向任意本机实例；selftest_api / selftest_tree / selftest_mesh 源码里写死
@@ -238,10 +239,15 @@ try {
             '-B', '-X', 'utf8', (Join-Path $here 'selftest_js.py'))
     }
 
-    # ------------------------------------------------------------ 8) clamp 契约（本批有意变更）
-    # 越界写入 → 返回 clamped → 回读=夹紧值；退出码 2 = [待接线]（schema 未上线）。
+    # ------------------------------------------------------------ 8) schema 契约（task-16）
+    # 字段 schema 自检：语法/类型/range/clamp/page/container + to_api 契约；--api-base 顺带验 /api/schema。
+    Invoke-Native -Name 'selftest_schema（本地+HTTP）' -Exe $py -ArgList @(
+        '-B', '-X', 'utf8', (Join-Path $here 'selftest_schema.py'), '--api-base', $Base)
+
+    # ------------------------------------------------------------ 9) clamp 契约（task-16）
+    # 越界写入 → 返回 clamped=[{param|field,from,to}] → 回读=夹紧值；失败判红（exit 2 已不再使用）。
     Invoke-Native -Name 'selftest_clamp（HTTP，clamp 契约）' -Exe $py -ArgList @(
-        '-B', '-X', 'utf8', (Join-Path $here 'selftest_clamp.py'), '--base', $Base)
+        '-B', '-X', 'utf8', (Join-Path $here 'selftest_clamp.py'), '--api-base', $Base)
 
     # ------------------------------------------------------------ 8) i18n 六语
     if ($SkipI18n) {
