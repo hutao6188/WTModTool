@@ -1,4 +1,4 @@
-/* ============================================================================
+export /* ============================================================================
  * WT 改模工具 · 3D 装甲视图页（B4 逐页迁移，从 legacy/03-app-main.js 逐字符迁出）
  *
  * 形态：**经典脚本**（非 ES module）—— 见 ARCH-CONTRACT §8.1：
@@ -24,19 +24,19 @@ function wait3D(timeout=9000){
   });
 }
 
-function qColor(q){
+export function qColor(q){
   const T=window.WT3D;
   const v=(q===null||q===undefined||q==='')?1:q;   // 没写 armorQuality 时按游戏缺省 1.0
   if(T&&T.qualityColor) return '#'+T.qualityColor(v).toString(16).padStart(6,'0');
   return '#d7dee8';
 }
 
-function layerTag(layer,text){
+export function layerTag(layer,text){
   const cls={outer:'lg-outer',hull:'lg-hull',inner:'lg-inner',other:'lg-other'}[layer]||'lg-other';
   return `<span class="lg-tag ${cls}">${esc(text||LAYER_CN[layer]||layer)}</span>`;
 }
 
-function v3Legend(){
+export function v3Legend(){
   return `<div class="v3d-legend" id="v3-legend">
     ${LAYER_LEGEND.map(([k,solid,fill,txt])=>`<div class="row">
       <i style="background:${fill}"></i><b>${LAYER_CN[k]}</b><span>${esc(txt.split('·')[1]||txt)}</span></div>`).join('')}
@@ -46,7 +46,7 @@ function v3Legend(){
   </div>`;
 }
 
-function v3Shell(){
+export function v3Shell(){
   const d=A, s=(V3&&V3.stats)||{};
   const o=V3OPT;
   const chip=(kind,k,cn,tip)=>`<button class="chip ${o[kind][k]?'on':'off'}" data-${kind}="${k}"
@@ -143,7 +143,7 @@ function v3Shell(){
   </div>`;
 }
 
-/* 面板：选中部件的层 / 部位 / 状态 / 装甲；选到发动机时给马力输入框 */
+export /* 面板：选中部件的层 / 部位 / 状态 / 装甲；选到发动机时给马力输入框 */
 function v3Panel(){
   const p=$('#v3d-panel'); if(!p) return;
   const s=V3SEL, d=A, st=(V3&&V3.stats)||{};
@@ -234,7 +234,7 @@ function v3Panel(){
   bindV3PanelInputs();            // 同上：先落 DOM 再挂监听
 }
 
-function bindV3PanelInputs(){
+export function bindV3PanelInputs(){
   $$('#v3d-panel input,#v3d-panel select').forEach(el=>{
     el.addEventListener('input',()=>{
       el.classList.toggle('changed',el.value!==el.dataset.orig);
@@ -259,7 +259,7 @@ function bindV3PanelInputs(){
   return '';
 }
 
-/* 列表：按「部位」聚合，每个部位下面才是具体的层/板（复杂复合装甲一个部位可能有 5~10 层，
+export /* 列表：按「部位」聚合，每个部位下面才是具体的层/板（复杂复合装甲一个部位可能有 5~10 层，
    默认折叠 >8 层的部位，避免一上来把几十层平铺给玩家）。行的单击/双击由 bindV3Shell 的事件委托接管。 */
 function v3List(){
   const box=$('#v3d-list'); if(!box||!V3) return;
@@ -339,7 +339,7 @@ function v3List(){
   }).join('')||'<div class="empty" style="padding:8px">当前筛选下一个可点选部件都没有 —— 点「重置筛选」，或放宽部位 / 搜索 / 两个勾选项再看看</div>';
 }
 
-async function v3Select(idx){
+export async function v3Select(idx){
   await flushPendingEdits();          // 先落盘 3D 面板里未写入的马力/装甲改动，避免 v3Panel 重渲染冲掉
   const T=window.WT3D, list=$('#v3d-list');
   V3SEL=(idx===null||idx===undefined||idx<0)?null:V3.submeshes[idx];
@@ -365,7 +365,7 @@ async function v3Select(idx){
   const sel=$('#v3d-list .it.on'); if(sel&&sel.scrollIntoView) sel.scrollIntoView({block:'nearest'});
 }
 
-/* 把页面的筛选状态灌给 3D 视图 */
+export /* 把页面的筛选状态灌给 3D 视图 */
 function v3PushFilters(T){
   if(!T) return;
   T.setFilter({layers:V3OPT.layers,buckets:V3OPT.buckets,kinds:V3OPT.kinds,
@@ -375,7 +375,7 @@ function v3PushFilters(T){
   T.setOpacity(V3OPT.opacity);
 }
 
-/* 同步 6 部位 / 渲染层 / 车体位置 三排 chip 的选中外观（只改外观，不动数据） */
+export /* 同步 6 部位 / 渲染层 / 车体位置 三排 chip 的选中外观（只改外观，不动数据） */
 function syncV3Chips(){
   const set=(sel,obj)=>$$(sel).forEach(b=>{
     const k=b.dataset.kinds||b.dataset.layers||b.dataset.buckets;
@@ -388,7 +388,7 @@ function syncV3Chips(){
   set('#tabbox .chip[data-buckets]', V3OPT.buckets);
 }
 
-function bindV3Shell(){
+export function bindV3Shell(){
   // 绑定时 viewer3d.js 可能还没加载完，所以不能把 window.WT3D 存成常量：每个回调现取一次。
   const T=()=>window.WT3D;
   /* ===== 视图控制（高亮/镜头）===== */
@@ -523,7 +523,7 @@ function bindV3Shell(){
   const bn=$('#btnV3EraNone'); if(bn) bn.onclick=()=>{BATCH_ERA.clear();updEraCnt()};
 }
 
-async function renderMesh(){
+export async function renderMesh(){
   const d=A;
   const wantXray=!!V3OPT.xray;
   const key=d.unit+(wantXray?'|xray':'');
@@ -633,3 +633,19 @@ async function renderMesh(){
   if(V3.warnings&&V3.warnings.length) toast('模型提示：'+V3.warnings.map(esc).join('；'),6000);
   if((st.engine||{}).inXray&&!V3.xray) toast(esc(st.engine.note),6000);
 }
+
+
+/* ===== 过渡期：window 别名（inline onclick / legacy 经典脚本按全局名调用）===== */
+window.wait3D = wait3D;
+window.qColor = qColor;
+window.layerTag = layerTag;
+window.v3Legend = v3Legend;
+window.v3Shell = v3Shell;
+window.v3Panel = v3Panel;
+window.bindV3PanelInputs = bindV3PanelInputs;
+window.v3List = v3List;
+window.v3Select = v3Select;
+window.v3PushFilters = v3PushFilters;
+window.syncV3Chips = syncV3Chips;
+window.bindV3Shell = bindV3Shell;
+window.renderMesh = renderMesh;

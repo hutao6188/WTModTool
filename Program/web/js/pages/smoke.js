@@ -1,4 +1,4 @@
-/* ============================================================================
+export /* ============================================================================
  * WT 改模工具 · 烟雾页（B4 逐页迁移，从 legacy/03-app-main.js 逐字符迁出）
  *
  * 形态：**经典脚本**（非 ES module）—— 见 ARCH-CONTRACT §8.1：
@@ -68,3 +68,6 @@ function renderSmoke(){
   $$('#tabbox select[data-se-enable]').forEach(sel=>sel.addEventListener('change',()=>changed(sel)));
 }
 
+
+/* ===== 过渡期：window 别名（inline onclick / legacy 经典脚本按全局名调用）===== */
+window.renderSmoke = renderSmoke;

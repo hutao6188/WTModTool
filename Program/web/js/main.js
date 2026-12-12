@@ -15,6 +15,36 @@ import { t, apply as applyI18n, lang, setLang } from '/js/shared/i18n.js?v=3.9.1
 import { readGlobal, valueOf, unit, kind, tab, units, filter, opt } from '/js/shared/state.js?v=3.9.1';
 import { dirtyCount, hasDirty, installBlockedReason, refreshBadge } from '/js/shared/dirty.js?v=3.9.1';
 
+/* ==== ESM pages（由 B4-esm.py 生成；顺序 = 旧 <script> 顺序）==== */
+import '/js/pages/ammo.js?v=3.9.1';
+import '/js/pages/ammo-catalog.js?v=3.9.1';
+import '/js/pages/ammo-editors.js?v=3.9.1';
+import '/js/pages/ammo-dialogs.js?v=3.9.1';
+import '/js/pages/ammo-create.js?v=3.9.1';
+import '/js/pages/armor.js?v=3.9.1';
+import '/js/pages/air.js?v=3.9.1';
+import '/js/pages/air-hardpoints.js?v=3.9.1';
+import '/js/pages/air-dialogs.js?v=3.9.1';
+import '/js/pages/air-engine.js?v=3.9.1';
+import '/js/pages/mesh.js?v=3.9.1';
+import '/js/pages/ship.js?v=3.9.1';
+import '/js/pages/power.js?v=3.9.1';
+import '/js/pages/smoke.js?v=3.9.1';
+import '/js/pages/electronics.js?v=3.9.1';
+import '/js/pages/electronics-radar.js?v=3.9.1';
+import '/js/pages/weight.js?v=3.9.1';
+import '/js/pages/overview.js?v=3.9.1';
+import '/js/pages/settings.js?v=3.9.1';
+import '/js/pages/backup.js?v=3.9.1';
+import '/js/pages/changelog.js?v=3.9.1';
+import '/js/pages/tech.js?v=3.9.1';
+import '/js/pages/compare-data.js?v=3.9.1';
+import '/js/pages/compare-charts.js?v=3.9.1';
+import '/js/pages/compare-3d.js?v=3.9.1';
+import '/js/pages/compare-hover.js?v=3.9.1';
+import '/js/pages/compare-picker.js?v=3.9.1';
+/* ==== ESM pages end ==== */
+
 const VERSION = '3.9.1';
 
 /** 共享底座：新代码唯一入口（过渡期旧代码不读它） */
@@ -28,6 +58,13 @@ const shared = {
   dirty: { dirtyCount, hasDirty, installBlockedReason, refreshBadge },
 };
 
+/* ready-gate（task-18 C1）：页面已改成 ES module（defer 求值），legacy/03 的启动 IIFE 必须等这里
+ * 全部 import 完成后再跑，否则 renderAmmoCatalog()/openUnit() 等页面函数还不存在。
+ * 经典脚本不能顶层 await，所以 03 里用的是 `await window.__WTSHARED.whenReady`（在 async IIFE 内）。 */
+let readyResolve = null;
+const readyPromise = new Promise(function (res) { readyResolve = res; });
+shared.whenReady = readyPromise;
+
 try {
   window.__WTSHARED = shared;
 } catch (e) { /* 极端情况下 window 不可写也不该拖垮页面 */ }
@@ -35,6 +72,7 @@ try {
 /** DOM 就绪后再标记 ready：此时 legacy 全部执行完，底座才对外承诺「可用」 */
 function boot() {
   shared.ready = true;
+  try { if (readyResolve) readyResolve(VERSION); } catch (e) { /* ignore */ }
   try {
     document.documentElement.dataset.wtshared = VERSION;
   } catch (e) { /* ignore */ }

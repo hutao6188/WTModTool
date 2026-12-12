@@ -1,4 +1,4 @@
-/* ============================================================================
+export /* ============================================================================
  * WT 改模工具 · 舰船页（B4 逐页迁移，从 legacy/03-app-main.js 逐字符迁出）
  *
  * 形态：**经典脚本**（非 ES module）—— 见 ARCH-CONTRACT §8.1：
@@ -40,7 +40,7 @@ function shipCn(n){
   return '';
 }
 
-function shipPartRow(p){
+export function shipPartRow(p){
   const cn=shipCn(p.name);
   return `<tr data-row="${esc(p.group)}|${esc(p.name)}" data-part="${esc(p.name)}">
     <td class="pname"><span class="g">${esc(p.group)}/</span>${esc(p.name)}
@@ -55,7 +55,7 @@ function shipPartRow(p){
     <td class="hint">${esc(p.zoneLabel)}</td></tr>`;
 }
 
-function shipGroupRow(g, parts){
+export function shipGroupRow(g, parts){
   const gd=g.defaults||{};
   const gsum=[`厚度 ${gd.armorThickness!=null?num(gd.armorThickness)+' mm':'—'}`,
               `生命值 ${gd.hp!=null?num(gd.hp):'—'}`,
@@ -80,7 +80,7 @@ function shipGroupRow(g, parts){
   </div>`;
 }
 
-function shipShellRowHtml(g,s){
+export function shipShellRowHtml(g,s){
   const reg=s.registered;
   const ammo=reg?`<input data-am="ammoCount" data-mod="${esc(s.id)}" data-belt="${esc(s.id)}" data-link="supply|${esc(s.id)}|ammoCount" value="${num(s.mod.ammoCount)}"
       data-orig="${num(s.mod.ammoCount)}" placeholder="wpcost ammoCount" title="备弹 ammoCount">
@@ -114,7 +114,7 @@ function shipShellRowHtml(g,s){
       <tbody>${rows}</tbody></table></div></div></div>`;
 }
 
-function shipWeaponsHtml(d){
+export function shipWeaponsHtml(d){
   const sw=d.shipWeapons;
   if(!sw||!sw.weapons||!sw.weapons.length) return '<div class="hint">该舰没有 commonWeapons（旧格式，见下）。</div>';
   const byGroup={};
@@ -139,7 +139,7 @@ function shipWeaponsHtml(d){
   }).join('');
 }
 
-function oldShipArmorHtml(d){
+export function oldShipArmorHtml(d){
   const matCards=(d.oldMaterials||[]).map(m=>{
     const mat=m.material;
     let body='';
@@ -162,7 +162,7 @@ function oldShipArmorHtml(d){
   </div>`;
 }
 
-function oldShipWeaponsHtml(d){
+export function oldShipWeaponsHtml(d){
   const wrows=(d.oldWeapons||[]).map((w,i)=>
     `<tr><td>${i}</td><td class="pname">${esc(w.blk)}</td><td>${num(w.speedYaw)}</td><td>${num(w.speedPitch)}</td></tr>`).join('');
   return `<div class="card"><h3>旧格式舰船 · 武器（只读） <span class="sub">${esc(d.unit)}</span></h3>
@@ -173,7 +173,7 @@ function oldShipWeaponsHtml(d){
   </div>`;
 }
 
-function shipGuard(){
+export function shipGuard(){
   const d=A;
   if(d.kind!=='ship'){
     $('#tabbox').innerHTML=`<div class="alert">当前载具是 <b>${esc(d.kind)}</b>（${esc(d.unit)}），
@@ -183,13 +183,13 @@ function shipGuard(){
   return d;
 }
 
-function bindShipInputs(){
+export function bindShipInputs(){
   $$('#tabbox input').forEach(inp=>inp.addEventListener('input',()=>{
     inp.classList.toggle('changed',inp.value!==inp.dataset.orig);
   }));
 }
 
-function renderShipArmor(){
+export function renderShipArmor(){
   const d=shipGuard(); if(!d) return;
   if(d.oldFormat){ $('#tabbox').innerHTML=oldShipArmorHtml(d); bindShipInputs(); return; }
   const gmap={}; (d.groups||[]).forEach(g=>{gmap[g.group]=g});
@@ -226,7 +226,7 @@ function renderShipArmor(){
   bindShipInputs();
 }
 
-function renderShipWeapons(){
+export function renderShipWeapons(){
   const d=shipGuard(); if(!d) return;
   if(d.oldFormat){ $('#tabbox').innerHTML=oldShipWeaponsHtml(d); bindShipInputs(); return; }
   $('#tabbox').innerHTML=`
@@ -239,3 +239,17 @@ function renderShipWeapons(){
   </div>`;
   bindShipInputs();
 }
+
+
+/* ===== 过渡期：window 别名（inline onclick / legacy 经典脚本按全局名调用）===== */
+window.shipCn = shipCn;
+window.shipPartRow = shipPartRow;
+window.shipGroupRow = shipGroupRow;
+window.shipShellRowHtml = shipShellRowHtml;
+window.shipWeaponsHtml = shipWeaponsHtml;
+window.oldShipArmorHtml = oldShipArmorHtml;
+window.oldShipWeaponsHtml = oldShipWeaponsHtml;
+window.shipGuard = shipGuard;
+window.bindShipInputs = bindShipInputs;
+window.renderShipArmor = renderShipArmor;
+window.renderShipWeapons = renderShipWeapons;

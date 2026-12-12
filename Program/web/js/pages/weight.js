@@ -1,4 +1,4 @@
-/* ============================================================================
+export /* ============================================================================
  * WT 改模工具 · 权重页（分房 BR）（从 legacy/03-app-main.js 逐字符迁出）
  *
  * 形态：**经典脚本**（非 ES module）—— 见 ARCH-CONTRACT §8.1 / F1 接口合理化。
@@ -19,7 +19,7 @@ function brBaseTitle(kind){
   return '分模式权重（battleRatings）';
 }
 
-function brHtml(d){
+export function brHtml(d){
   const br=(d&&d.br)||{};
   if(!br.found){
     return `<div class="card"><h3>权重（分房 BR） <span class="sub">${esc(d.unit)}</span></h3>
@@ -56,7 +56,7 @@ function brHtml(d){
   </div>`;
 }
 
-function renderBR(){
+export function renderBR(){
   const d=A;
   $('#tabbox').innerHTML=brHtml(d);
   const markChanged=inp=>inp.classList.toggle('changed',inp.value!==inp.dataset.orig);
@@ -70,3 +70,9 @@ function renderBR(){
     acEl.addEventListener('input',()=>{ brEl.value=acEl.value; markChanged(brEl); });
   }
 }
+
+
+/* ===== 过渡期：window 别名（inline onclick / legacy 经典脚本按全局名调用）===== */
+window.brBaseTitle = brBaseTitle;
+window.brHtml = brHtml;
+window.renderBR = renderBR;

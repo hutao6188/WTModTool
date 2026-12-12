@@ -1,4 +1,4 @@
-/* ============================================================================
+export /* ============================================================================
  * WT 改模工具 · 动力页（B4 逐页迁移，从 legacy/03-app-main.js 逐字符迁出）
  *
  * 形态：**经典脚本**（非 ES module）—— 见 ARCH-CONTRACT §8.1：
@@ -75,14 +75,14 @@ function powerFieldsHtml(d){
   </div>`;
 }
 
-function zoOpt(slot,key,label,tip){
+export function zoOpt(slot,key,label,tip){
   const o=(A&&A.optics&&A.optics[slot])||{};
   const v=o[key];
   return `<div><label title="${esc(tip)}">${esc(label)}</label>
     <input data-opt="${slot}|${key}" value="${num(v)}" data-orig="${num(v)}" placeholder="无" title="${esc(tip)}（倍率 ≈ ${v?Math.round(600/v)/10:'—'}x）"></div>`;
 }
 
-function renderPower(){
+export function renderPower(){
   const d=A;
   $('#tabbox').innerHTML=powerFieldsHtml(d);
   $$('#tabbox input').forEach(inp=>inp.addEventListener('input',()=>
@@ -90,7 +90,7 @@ function renderPower(){
   const ob=$('#btnOverheat'); if(ob) ob.onclick=overheatDialog;
 }
 
-/* ===== 自 /js/pages/smoke.js 迁入（F2：消除页面间直接引用）===== */
+export /* ===== 自 /js/pages/smoke.js 迁入（F2：消除页面间直接引用）===== */
 
 /* 炮管过热（全局表，像装药能量密度）：arcade/realistic/hardcore 三模式 */
 async function overheatDialog(){
@@ -132,3 +132,10 @@ async function overheatDialog(){
     else toast('失败：'+esc(r.results?.[0]?.error||r.error));
   };
 }
+
+
+/* ===== 过渡期：window 别名（inline onclick / legacy 经典脚本按全局名调用）===== */
+window.powerFieldsHtml = powerFieldsHtml;
+window.zoOpt = zoOpt;
+window.renderPower = renderPower;
+window.overheatDialog = overheatDialog;

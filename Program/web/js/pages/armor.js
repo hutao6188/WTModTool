@@ -1,4 +1,4 @@
-/* ============================================================================
+export /* ============================================================================
  * WT 改模工具 · 装甲页（B4 逐页迁移，从 legacy/03-app-main.js 逐字符迁出）
  *
  * 形态：**经典脚本**（非 ES module）—— 见 ARCH-CONTRACT §8.1：
@@ -40,7 +40,7 @@ function cnPart(n){
   return '';
 }
 
-function armorPartRow(p){
+export function armorPartRow(p){
   const inh=p.inherited||{};
   // 中文名优先用服务端给的（wtlib.part_cn，和 3D 面板同一张表），老数据退回本地 cnPart。
   // 容器里的部件 name 带前缀（submodule/ex_armor_01_dm）→ 用叶子名查中文名。
@@ -78,18 +78,18 @@ function armorPartRow(p){
     <td class="hint eff" data-eff="${esc(p.group)}|${esc(p.name)}" title="有效抗穿 ≈ 标称厚度 × 装甲质量（未含角度修正）">${eff}</td></tr>`;
 }
 
-function isNoisePart(name){
+export function isNoisePart(name){
   const n=String(name||'').toLowerCase();
   return NOISE_PREFIXES.some(p=>n.startsWith(p));
 }
 
-/* 把 6 部位状态推给 3D 视图（3D 还没加载好就静默跳过） */
+export /* 把 6 部位状态推给 3D 视图（3D 还没加载好就静默跳过） */
 function pushKinds(){
   const t=window.WT3D;
   if(t&&t.setFilter) t.setFilter({kinds:V3OPT.kinds});
 }
 
-/* 部件「权重」= 装甲质量(无则 1) × 厚度(无则 0)。列表按权重降序：主装甲带/正面板/炮盾排前，
+export /* 部件「权重」= 装甲质量(无则 1) × 厚度(无则 0)。列表按权重降序：主装甲带/正面板/炮盾排前，
  * 内部小件排后。坦克/舰船共用。 */
 function partWeight(p){
   const th=p.thickness==null?0:p.thickness;
@@ -97,7 +97,7 @@ function partWeight(p){
   return q*th;
 }
 
-/* 一个 DamageParts 组 = 一个可折叠小节。
+export /* 一个 DamageParts 组 = 一个可折叠小节。
  * g.defaults = 组默认（组自身 > DamageParts 顶层，P1-1 三级继承）；
  * g.own      = 组节点**自己的**字段（编辑框只认它，避免把继承值写进组节点）；
  * g.topDefaults = DamageParts 顶层默认，用来标注「这个值是继承来的」。 */
@@ -147,7 +147,7 @@ function armorGroupRow(g, kind, parts){
   </div>`;
 }
 
-/* 按部位的目录（给「部件树」跳转用） */
+export /* 按部位的目录（给「部件树」跳转用） */
 function treeHtml(sec, gorder, kindCount){
   const out=[];
   KIND_ORDER.forEach(k=>{
@@ -162,7 +162,7 @@ function treeHtml(sec, gorder, kindCount){
   return out.join('')||'<div class="hint">没有部件</div>';
 }
 
-function renderArmor(){
+export function renderArmor(){
   const d=A, K=V3OPT.kinds;
   HAS_TURRET_GROUP=(d.groups||[]).some(g=>String(g.group||'').toLowerCase().startsWith('turret'));
   // 问题 8：只有服务端给了 in3d 字段才显示「位置 / 3D」两列（旧服务端 = 整列不显示）
@@ -348,7 +348,7 @@ function renderArmor(){
   });
 }
 
-/* ---- 批量对话框 */
+export /* ---- 批量对话框 */
 function batchDialog(){
   const zones={front:'正面组',side:'侧面组',top:'顶部组',bottom:'底部组'};
   const isQ=OPT.field==='装甲质量';
@@ -379,3 +379,15 @@ function batchDialog(){
     closeDlg(); toast(`已填入 ${n} 个部件（点「保存并安装到游戏」落盘）`);
   };
 }
+
+
+/* ===== 过渡期：window 别名（inline onclick / legacy 经典脚本按全局名调用）===== */
+window.cnPart = cnPart;
+window.armorPartRow = armorPartRow;
+window.isNoisePart = isNoisePart;
+window.pushKinds = pushKinds;
+window.partWeight = partWeight;
+window.armorGroupRow = armorGroupRow;
+window.treeHtml = treeHtml;
+window.renderArmor = renderArmor;
+window.batchDialog = batchDialog;

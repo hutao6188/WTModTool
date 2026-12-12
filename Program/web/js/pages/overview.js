@@ -1,4 +1,4 @@
-/* ============================================================================
+export /* ============================================================================
  * WT 改模工具 · 总览页（从 legacy/03-app-main.js 逐字符迁出）
  *
  * 形态：**经典脚本**（非 ES module）—— 见 ARCH-CONTRACT §8.1 / F1 接口合理化。
@@ -77,3 +77,7 @@ function renderOverview(){
     <div class="card"><h3>装甲数据</h3>${armor}</div>
     <div class="card"><h3>弹药数据</h3>${ammo}</div>`;
 }
+
+
+/* ===== 过渡期：window 别名（inline onclick / legacy 经典脚本按全局名调用）===== */
+window.renderOverview = renderOverview;
