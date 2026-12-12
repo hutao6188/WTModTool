@@ -282,6 +282,21 @@ def analyze():
             continue
         if info["lines"] > MAX_LINES:
             violations.append(("文件超预算", "%s（%d 行 > %d）" % (info["path"], info["lines"], MAX_LINES)))
+    # 7) 路径深度：app/** 里除 app/core/paths.py 外不得直接用 __file__ 拼 Program 级路径
+    #    （历史 P0：阶段 A / R3a 各踩过一次"拆包后 parents[N] 深度错位"，只在运行时暴露）
+    for mod, info in sorted(nodes.items()):
+        if mod == "app.core.paths" or not mod.startswith("app."):
+            continue                      # 仅约束 app/**；server.py 在 Program 根，用它自己的 __file__ 是对的
+        try:
+            t = ast.parse(io.open(str(PROG / info["path"]), encoding="utf-8").read())
+        except SyntaxError:
+            continue
+        for x in ast.walk(t):
+            if isinstance(x, ast.Name) and x.id == "__file__":
+                violations.append((
+                    "路径深度",
+                    "%s:%d 直接用 __file__ 拼路径；请改用 app/core/paths.py 的 PROGRAM_DIR"
+                    "（app/** 内禁止自行推导 Program 级路径）" % (info["path"], x.lineno)))
     return nodes, edges, violations, horizontal, reg
 
 

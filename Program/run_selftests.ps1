@@ -228,6 +228,11 @@ try {
     }
     $compileArgs = @('-B', '-X', 'utf8', '-m', 'py_compile') + $pyFiles
     Invoke-Native -Name ('py_compile（' + $pyFiles.Count + ' 个 .py）') -Exe $py -ArgList $compileArgs
+
+    # ------------------------------------------------------------ 10) 架构守护（R4）
+    # 分层/同层受控 DAG 的 6 条硬规则 + 文件预算（豁免清单在 tools/check_arch.py 里显式列出）。
+    Invoke-Native -Name 'check_arch --tree --enforce（架构/预算）' -Exe $py -ArgList @(
+        '-B', '-X', 'utf8', (Join-Path $here 'tools\check_arch.py'), '--tree', '--enforce')
 } finally {
     Pop-Location
 }
