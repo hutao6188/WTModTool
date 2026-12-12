@@ -422,6 +422,27 @@ export function setView(name) {
   focusView(new THREE.Vector3(d[0], d[1], d[2]));
 }
 
+export function setAirStructureMode(on) {
+  // 飞机 X 光模拟：模型表面半透明，内部结构件（骨架线/面/盒）可见
+  state.airStructOn = !!on;
+  state.submeshes.forEach((sub, i) => {
+    if (!sub) return;
+    const m = state.materials[i];
+    if (!m) return;
+    if (sub.structure) {
+      m.opacity = 0.95; m.transparent = true; m.depthWrite = true;
+    } else if (sub.role === 'part') {
+      m.opacity = state.airStructOn ? 0.30 : 1.0;
+      m.transparent = state.airStructOn;
+      m.depthWrite = !state.airStructOn;
+    }
+  });
+  state.vis.forEach((v, i) => { const sub = state.submeshes[i]; if (sub && sub.structure) state.vis[i] = !!on; });
+  if (state.materials) state.materials.forEach((m, i) => { if (m && state.vis[i] === false) m.visible = false; else if (m) m.visible = true; });
+  applyVisibility();
+  return true;
+}
+
 export function setStructureVisible(on) {
   state.structureOn = !!on;
   state.submeshes.forEach((s, i) => {

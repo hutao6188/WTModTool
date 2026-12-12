@@ -7866,6 +7866,14 @@ async function renderMesh(){
     if(V3SHOWN!==key){
       T.show(V3);
     try{
+      const _k=String((A&&A.kind)||''); 
+      if(_k==='air'||_k==='helicopter'){
+        T.setFilter({layers:{outer:true,hull:true,inner:true,other:true},onlyArmor:false});
+        T.setBodyVisible(true);
+        if(window.__WT3D_STRUCT_ON!==false && T.setAirStructureMode) T.setAirStructureMode(true);
+      }
+    }catch(e){}
+    try{
       const bar=document.querySelector('#v3 .v3d-viewbar')||document.querySelector('.v3d-viewbar');
       if(bar && !document.getElementById('v3StructChk')){
         const lab=document.createElement('label');
@@ -7873,7 +7881,7 @@ async function renderMesh(){
         lab.innerHTML='<input type="checkbox" id="v3StructChk" checked> <span>'+esc(I18N.t('ui.text.10880'))+'</span>';
         bar.appendChild(lab);
         const chk=lab.querySelector('input');
-        chk.onchange=()=>{ window.__WT3D_STRUCT_ON=chk.checked; try{ T.setStructureVisible&&T.setStructureVisible(chk.checked); }catch(e){} };
+        chk.onchange=()=>{ window.__WT3D_STRUCT_ON=chk.checked; try{ (T.setAirStructureMode||T.setStructureVisible).call(T, chk.checked); }catch(e){} };
       }
     }catch(e){}
       V3SHOWN=key;
