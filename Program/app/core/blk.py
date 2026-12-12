@@ -8,6 +8,7 @@ import sys, os, re, json, time, threading, traceback, subprocess, gzip, shutil, 
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, unquote, parse_qs
 from pathlib import Path
+from .. import schema as _schema  # task-16 字段校验
 from .paths import (Bool, W, note)
 
 def _ammo_key_from_blk(path):
@@ -256,3 +257,36 @@ def _blk_text(value):
 def _same_blk(a, b):
     return str(a or "").replace("\\", "/").rstrip("/").lower() == \
            str(b or "").replace("\\", "/").rstrip("/").lower()
+
+# ---------------------------------------------------------------- task-16：带 schema 校验的字段写入
+def _schema_fid(name):
+    """blk 字段名 → schema FIELD.id（按 path 末段唯一匹配；找不到返回 None）。"""
+    return _schema.field_id_for_name(str(name))
+
+
+def _schema_check(value, name):
+    fid = _schema_fid(name)
+    if not fid:
+        return value                      # 未声明：放行（不能给现有调用加隐形白名单）
+    v, err, cl = _schema.check_field(fid, value)
+    if err:
+        raise ValueError(err)
+    if cl:
+        _schema.RECORD.append(cl)
+    return v
+
+
+def _set_float_checked(parent, name, value):
+    return W.set_float(parent, name, _schema_check(value, name))
+
+
+def _set_int_checked(parent, name, value):
+    return W.set_int(parent, name, _schema_check(value, name))
+
+
+def _set_str_checked(parent, name, value):
+    return W.set_str(parent, name, _schema_check(value, name))
+
+
+def _set_bool_checked(parent, name, value):
+    return W.set_bool(parent, name, _schema_check(value, name))

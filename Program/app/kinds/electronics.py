@@ -6,6 +6,7 @@
 """
 from ..registry import register_kind
 from ..services import for_kind
+from ..core import (_set_float_checked)  # task-16：字段写入过 schema 校验
 from ..core import (
     AV, DEV, Name, W, _ELEC_KEYS, _normalize_elec_entry, note,
 )
@@ -206,7 +207,7 @@ def optics(store, ch):
             continue
         for f, key in (("zoomOutFov", "zoomOutFov"), ("zoomInFov", "zoomInFov")):
             if zo.get(f) not in (None, ""):
-                W.set_float(b, key, float(zo[f]))
+                _set_float_checked(b, key, float(zo[f]))
                 wrote.append(f"{block_name}/{key}")
     if not wrote:
         raise KeyError("没有可写的炮镜倍率字段")

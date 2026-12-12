@@ -6,6 +6,7 @@
 """
 from ..registry import register_kind
 from ..services import for_kind
+from ..core import (_set_float_checked)  # task-16：字段写入过 schema 校验
 from ..core import (
     DEV, W,
 )
@@ -74,7 +75,7 @@ def air_autotune(store, ch):
 
     def _set(node, field, val, note):
         old = W.num_plain(W.gv(node, field))
-        W.set_float(node, field, float(val))
+        _set_float_checked(node, field, float(val))
         rows.append({"field": field, "before": old, "after": float(val), "note": note})
 
     # —— 每台发动机：功率曲线 + 推力 + 转限
@@ -165,10 +166,10 @@ def container_dragcx(store, ch):
         raise KeyError(f"{ch['blk']} 不是 containers 挂架（顶层 dragCx 只对挂架有效）")
     twins = svc.effects.twin_weapon_rels(rel)
     before = W.num_plain(W.gv(gun, "dragCx"))
-    W.set_float(gun, "dragCx", float(ch["value"]))
+    _set_float_checked(gun, "dragCx", float(ch["value"]))
     svc.pkg.aces.put(rel, gun)
     tw = svc.effects.mirror_weapon_edit(
-        twins, lambda t, v: (W.set_float(t, "dragCx", float(v)), True)[1],
+        twins, lambda t, v: (_set_float_checked(t, "dragCx", float(v)), True)[1],
         ch["value"], "container_dragcx")
     out = {"blk": rel, "before": before, "after": float(ch["value"])}
     if tw:

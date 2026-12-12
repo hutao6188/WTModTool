@@ -6,6 +6,7 @@
 """
 from ..registry import register_kind
 from ..services import for_kind
+from ..core import (_set_float_checked, _set_str_checked)  # task-16：字段写入过 schema 校验
 from ..core import (
     Float, Name, W,
 )
@@ -23,10 +24,10 @@ def engine(store, ch):
     before = W.num_plain(W.gv(eng, "horsePowers"))
     wrote = []
     if ch.get("horsePowers") not in (None, ""):
-        W.set_float(eng, "horsePowers", float(ch["horsePowers"]))
+        _set_float_checked(eng, "horsePowers", float(ch["horsePowers"]))
         wrote.append("horsePowers")
     if ch.get("maxRPM") not in (None, ""):
-        W.set_float(eng, "maxRPM", float(ch["maxRPM"]))
+        _set_float_checked(eng, "maxRPM", float(ch["maxRPM"]))
         wrote.append("maxRPM")
     if not wrote:
         raise KeyError("发动机参数没有可写字段（horsePowers/maxRPM 都没传）")
@@ -62,7 +63,7 @@ def air_engine(store, ch):
                     raise KeyError(f"{nm}/{key} 必须是正数（当前 {e[f]}）")
                 if key == "Power" and _v > 20000:
                     raise KeyError(f"{nm}/Power={e[f]} 过大（正常螺旋桨机 300~3000）")
-                W.set_float(m, key, _v)
+                _set_float_checked(m, key, _v)
                 wrote.append(f"{src}/{key}")
         _tm = e.get("tableThrustMult")
         if _tm not in (None, ""):
@@ -110,14 +111,14 @@ def air_engine(store, ch):
                 if _nz is not None:
                     _cur = W.num_plain(W.gv(_nz, "ThrustMax"))
                     if _cur:
-                        W.set_float(_nz, "ThrustMax", _cur * _m)
+                        _set_float_checked(_nz, "ThrustMax", _cur * _m)
                         wrote.append("%s/Nozzle0/ThrustMax x%s" % (nm, _m))
             except Exception:
                 pass
         if e.get("thrustMax0") not in (None, ""):
             thr = svc.pkg.unwrap_blk(W.first(m, "ThrustMax"))
             if thr is not None:
-                W.set_float(thr, "ThrustMax0", float(e["thrustMax0"]))
+                _set_float_checked(thr, "ThrustMax0", float(e["thrustMax0"]))
                 wrote.append(f"{src}/ThrustMax0")
         # 真正决定「最大功率/起飞功率」的是 Compressor 的功率-高度曲线，
         # 只改 Main/Power 游戏里几乎没变化。
@@ -126,7 +127,7 @@ def air_engine(store, ch):
         if cp is not None:
             for ck in ("Power0", "PowerConstRPM0", "PowerAtCeiling0"):
                 if comp.get(ck) not in (None, ""):
-                    W.set_float(cp, ck, float(comp[ck]))
+                    _set_float_checked(cp, ck, float(comp[ck]))
                     wrote.append(f"{nm}/Compressor/{ck}")
     # 油耗：FuelConsumptionOn* 在 EngineTypeN/Main 里。同一个 EngineType 会被
     # Engine0/Engine1… 多处引用（前端也是每台发动机各发一条），必须按 srcName 去重，
@@ -161,10 +162,10 @@ def air_engine(store, ch):
                     _cur = svc.pkg.blk_leaf_num(W.first(_m, _f))
                     if _cur is None:
                         continue
-                    W.set_float(_m, _f, float(_cur) * _fk)
+                    _set_float_checked(_m, _f, float(_cur) * _fk)
                     _cnt_mul += 1
                 if _fv is not None:           # 绝对值后写，覆盖倍率结果
-                    W.set_float(_m, _f, _fv)
+                    _set_float_checked(_m, _f, _fv)
                     _cnt_abs += 1
         if _cnt_mul:
             wrote.append("发动机油耗 FuelConsumptionOn* x%s (%d 项)" % (_fk, _cnt_mul))
@@ -181,7 +182,7 @@ def air_engine(store, ch):
         if _gs <= 0:
             raise KeyError("起落架限速必须 > 0（km/h）")
         if ms is not None and W.first(ms, "GearDestructionIndSpeed") is not None:
-            W.set_float(ms, "GearDestructionIndSpeed", _gs)
+            _set_float_checked(ms, "GearDestructionIndSpeed", _gs)
             wrote.append("Mass/GearDestructionIndSpeed=%.0f km/h" % _gs)
         else:
             wrote.append("Mass/GearDestructionIndSpeed(该机型无此字段，已跳过)")
@@ -201,7 +202,7 @@ def air_engine(store, ch):
         if _vv <= 0:
             raise KeyError("%s 必须 > 0" % _k)
         if W.first(fm, _k) is not None:
-            W.set_float(fm, _k, _vv)
+            _set_float_checked(fm, _k, _vv)
             wrote.append("%s=%.3f %s（超速解体限速）" % (_k, _vv, _unit))
         else:
             wrote.append("%s(该机型无此字段，已跳过)" % _k)
@@ -219,7 +220,7 @@ def air_engine(store, ch):
             for _f in ("MaxFuelMass0", "FuelAccumulatorCapacity0"):
                 _cur = svc.pkg.blk_leaf_num(W.first(ms, _f))
                 if _cur:
-                    W.set_float(ms, _f, float(_cur) * _fk)
+                    _set_float_checked(ms, _f, float(_cur) * _fk)
                     _cnt_mf += 1
             _parts = svc.pkg.unwrap_blk(W.first(ms, "Parts"))
             _cnt_tank = 0
@@ -239,7 +240,7 @@ def air_engine(store, ch):
                 wrote.append("Mass/Parts 油箱容量 x%s (%d 个)" % (_fk, _cnt_tank))
         for f in ("EmptyMass", "Takeoff", "MaxFuelMass0", "OilMass"):
             if mm.get(f) not in (None, ""):
-                W.set_float(ms, f, float(mm[f]))
+                _set_float_checked(ms, f, float(mm[f]))
                 wrote.append(f"Mass/{f}")
     if not wrote:
         raise KeyError("没有可写的发动机/质量字段")
@@ -307,7 +308,7 @@ def air_tw(store, ch):
 
     def _set(node, field, val, note):
         old = W.num_plain(W.gv(node, field))
-        W.set_float(node, field, float(val))
+        _set_float_checked(node, field, float(val))
         rows.append({"field": field, "before": old,
                      "after": round(float(val), 3), "note": note})
 
@@ -441,7 +442,7 @@ def bulk_power(store, ch):
             if not (1 <= new <= 100000):
                 skipped += 1
                 continue
-            W.set_float(eng, "horsePowers", round(new, 1))
+            _set_float_checked(eng, "horsePowers", round(new, 1))
             wrote.append("horsePowers")
         else:
             for k in list(t.keys()):
@@ -460,7 +461,7 @@ def bulk_power(store, ch):
                 new = val if mode == "abs" else float(pw) * val
                 if not (1 <= new <= 50000):
                     continue
-                W.set_float(m, "Power", round(new, 1))
+                _set_float_checked(m, "Power", round(new, 1))
                 wrote.append(ks + "/Power")
         if wrote:
             svc.pkg.aces.put(rel, t)
@@ -500,7 +501,7 @@ def transmission(store, ch):
     wrote = []
     for f in ("maxFwdSpeed", "maxRevSpeed", "maxAngSpeed"):
         if ch.get(f) not in (None, ""):
-            W.set_float(t, f, float(ch[f]))
+            _set_float_checked(t, f, float(ch[f]))
             wrote.append(f)
     for f in ("driveGearRadius", "mainGearRatio", "sideGearRatio", "maxBrakeForce"):
         if ch.get(f) not in (None, ""):
@@ -509,12 +510,12 @@ def transmission(store, ch):
             v = float(ch[f])
             if f in ("driveGearRadius", "mainGearRatio", "sideGearRatio") and v <= 0:
                 raise KeyError(f"{f} 必须是正数（当前 {ch[f]}）")
-            W.set_float(mech, f, v)
+            _set_float_checked(mech, f, v)
             wrote.append(f)
     if ch.get("steerType") not in (None, ""):
         if not isinstance(mech, dict):
             raise KeyError("该载具没有 VehiclePhys/mechanics 块")
-        W.set_str(mech, "steerType", str(ch["steerType"]))
+        _set_str_checked(mech, "steerType", str(ch["steerType"]))
         wrote.append("steerType")
     ratios = ch.get("gearRatios")
     if ratios:

@@ -6,6 +6,7 @@
 """
 from ..registry import register_kind
 from ..services import for_kind
+from ..core import (_set_int_checked, _set_str_checked)  # task-16：字段写入过 schema 校验
 from ..core import (
     BRANCH_BY_CLASS, COUNTRY_MANIFEST, Name, W, _cache_drop, _write_catalog_br,
     _write_wpcost_br, json,
@@ -67,7 +68,7 @@ def vehicle_economy(store, ch):
     wrote = []
     for f in ("value", "reqExp", "trainCost", "train2Cost", "train3Cost_exp", "costGold"):
         if ch.get(f) not in (None, ""):
-            W.set_int(ent, f, int(float(ch[f])))
+            _set_int_checked(ent, f, int(float(ch[f])))
             wrote.append(f)
     for f in (ch.get("delFields") or []):
         try:
@@ -144,7 +145,7 @@ def change_country(store, ch):
     old = W.gvt(ent, "country") or ""
     if old == country:
         raise KeyError(f"{unit} 已经是 {country}")
-    W.set_str(ent, "country", country)
+    _set_str_checked(ent, "country", country)
     svc.pkg.char.put(W.WPC, wc)
     items = []
     try:
@@ -175,7 +176,7 @@ def change_country_restore(store, ch):
     old = rec["from"] if rec else (ch.get("from") or "")
     if not old:
         raise KeyError(f"没有 {unit} 的原国籍记录")
-    W.set_str(ent, "country", old)
+    _set_str_checked(ent, "country", old)
     svc.pkg.char.put(W.WPC, wc)
     items = [x for x in items if x.get("unit") != unit]
     COUNTRY_MANIFEST.write_text(json.dumps(items, ensure_ascii=False, indent=1), encoding="utf-8")

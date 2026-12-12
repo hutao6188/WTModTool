@@ -6,6 +6,7 @@
 """
 from ..registry import register_kind
 from ..services import for_kind
+from ..core import (_set_float_checked, _set_int_checked, _set_str_checked)  # task-16：字段写入过 schema 校验
 from ..core import (
     Name, W,
 )
@@ -48,12 +49,12 @@ def smoke_grenade(store, ch):
     for f in ("count", "salvo", "salvoDelay"):
         key = "bullets" if f == "count" else f
         if ch.get(f) not in (None, ""):
-            W.set_int(weapon, key, int(float(ch[f])))
+            _set_int_checked(weapon, key, int(float(ch[f])))
             wrote.append(f)
     if any(ch.get(f) not in (None, "") for f in ("smokeShellRad", "smokeTime", "smokeActivateTime")):
         cur_blk = W.gvt(weapon, "blk") or ""
         new_rel = svc.catalog.clone_weapon_blk(cur_blk)
-        W.set_str(weapon, "blk", new_rel)
+        _set_str_checked(weapon, "blk", new_rel)
         lt = svc.pkg.aces.load(new_rel)
         rk = W.first(lt, "rocket")
         if not isinstance(rk, dict):
@@ -61,7 +62,7 @@ def smoke_grenade(store, ch):
         for f, key in (("smokeShellRad", "smokeShellRad"), ("smokeTime", "smokeTime"),
                        ("smokeActivateTime", "smokeActivateTime")):
             if ch.get(f) not in (None, ""):
-                W.set_float(rk, key, float(ch[f]))
+                _set_float_checked(rk, key, float(ch[f]))
                 wrote.append(f)
         svc.pkg.aces.put(new_rel, lt)
     svc.pkg.aces.put(rel, t)
@@ -78,7 +79,7 @@ def smoke_cannon(store, ch):
         raise KeyError("没有主炮")
     cur_blk = W.gvt(wpn, "blk") or ""
     new_rel = svc.catalog.clone_weapon_blk(cur_blk)
-    W.set_str(wpn, "blk", new_rel)
+    _set_str_checked(wpn, "blk", new_rel)
     ct = svc.pkg.aces.load(new_rel)
     mod_name = ch.get("modName") or ""
     section = W.first(ct, mod_name)
@@ -113,19 +114,19 @@ def smoke_engine(store, ch):
         has = True
         # 首次启用：若顶层 smokeScreen* 缺失，补一套可用的默认值（对齐 t-72a 的 ESS）
         if W.gv(t, "smokeScreenRad") is None:
-            W.set_float(t, "smokeScreenRad", 12.0)
-            W.set_float(t, "smokeScreenEffectTime", 7.0)
-            W.set_float(t, "smokeScreenActivateTime", 5.0)
-            W.set_str(t, "smokeScreenDmPart", "engine_dm")
-            W.set_str(t, "smokeScreenFxType", "tank_smokescreen")
-            W.set_str(t, "smokeScreenFx", "smokescreen_no_therm_small")
+            _set_float_checked(t, "smokeScreenRad", 12.0)
+            _set_float_checked(t, "smokeScreenEffectTime", 7.0)
+            _set_float_checked(t, "smokeScreenActivateTime", 5.0)
+            _set_str_checked(t, "smokeScreenDmPart", "engine_dm")
+            _set_str_checked(t, "smokeScreenFxType", "tank_smokescreen")
+            _set_str_checked(t, "smokeScreenFx", "smokescreen_no_therm_small")
     elif ch.get("enable") is False and has:
         mods.pop(Name.of("tank_engine_smoke_screen_system"), None)
     wrote = []
     for f, key in (("rad", "smokeScreenRad"), ("effectTime", "smokeScreenEffectTime"),
                    ("activateTime", "smokeScreenActivateTime")):
         if ch.get(f) not in (None, ""):
-            W.set_float(t, key, float(ch[f]))
+            _set_float_checked(t, key, float(ch[f]))
             wrote.append(f)
     svc.pkg.aces.put(rel, t)
     return {"wrote": wrote, "enabled": has, "blk": rel}

@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """app/store/effects/write.py —— A1 机械拆分（方法体逐字符未改）。"""
 
+from ... import schema as _schema  # task-16：字段契约校验
 from ...core import (
     CATALOG_FILE, COUNTRY_CN, EXP_CLASS_CN, N, Name, PROGRAM_DIR, Path, REAL_COUNTRIES, W,
     _cache_drop, _catalog_invalidate, _catalog_original, _common_prefix_len, _load_catalog,
@@ -28,6 +29,14 @@ class WriteMixin:
                 parent.pop(Name.of(field), None)
                 out.append("top/%s=删除" % path)
             else:
+                _fld = _schema.field_for_path(path)
+                if _fld is not None:
+                    _v, _err, _cl = _schema.check_field(_fld.id, value)
+                    if _err:
+                        raise ValueError(_err)
+                    value = _v
+                    if _cl:
+                        self._schema_clamped_extra = list(getattr(self, "_schema_clamped_extra", ()) or []) + [_cl]
                 self._set_field(parent, field, value)
                 out.append("top/%s=%r" % (path, value))
         for e in self._effects_entries(tree):

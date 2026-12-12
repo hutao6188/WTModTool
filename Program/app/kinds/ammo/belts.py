@@ -3,6 +3,7 @@
 
 from ...registry import register_kind
 from ...services import for_kind
+from ...core import (_set_int_checked, _set_bool_checked)  # task-16：字段写入过 schema 校验
 from ...core import (
     LO_DENSITY_STANDARD, LO_D_MAX_MM, LO_D_MIN_MM, LO_LD_MAX, LO_LD_MIN, LO_MATERIAL_DENSITY,
     LO_SPEED_MAX, LO_SPEED_MIN, LO_WL_MAX, LO_WL_MIN, Name, W, _cache_drop,
@@ -34,7 +35,7 @@ def belt_mag(store, ch):
     wrote, field_written = [], None
 
     def _write_cartridge(node, val):
-        W.set_int(node, "bulletsCartridge", int(float(val)))
+        _set_int_checked(node, "bulletsCartridge", int(float(val)))
 
     if ch.get("bulletCount") not in (None, ""):
         cnt = int(float(ch["bulletCount"]))
@@ -45,7 +46,7 @@ def belt_mag(store, ch):
             wrote.append("bulletsCartridge=%d（机枪：弹匣/弹链长度）" % cnt)
         else:
             for bn in bullets:
-                W.set_int(bn, "bulletCount", cnt)
+                _set_int_checked(bn, "bulletCount", cnt)
             field_written = "bulletCount"
             wrote.append(f"bulletCount={ch['bulletCount']}×{len(bullets)}")
     if ch.get("bulletsCartridge") not in (None, ""):
@@ -55,7 +56,7 @@ def belt_mag(store, ch):
         wrote.append(f"bulletsCartridge={ch['bulletsCartridge']}")
     if ch.get("bullets") not in (None, "") and ch.get("unit") is None:
         # 炮/枪顶层总备弹（不传 unit 时只改文件，不动载具携弹量）
-        W.set_int(gun, "bullets", int(float(ch["bullets"])))
+        _set_int_checked(gun, "bullets", int(float(ch["bullets"])))
         wrote.append(f"bullets={ch['bullets']}")
     svc.pkg.aces.put(rel, gun)
     # ② 游戏内「这条弹链每种弹几发」读的是 wpcost 的 ammoCount/maxCount：
@@ -79,16 +80,16 @@ def belt_mag(store, ch):
         tmg = bool(tbl) and all(W.num_plain(W.gv(b, "bulletCount")) is None for b in tbl)
         if ch.get("bulletCount") not in (None, ""):
             if tmg:
-                W.set_int(tb["node"] if tb["kind"] == "section" else t,
+                _set_int_checked(tb["node"] if tb["kind"] == "section" else t,
                           "bulletsCartridge", int(float(ch["bulletCount"])))
             else:
                 for bn in tbl:
-                    W.set_int(bn, "bulletCount", int(float(ch["bulletCount"])))
+                    _set_int_checked(bn, "bulletCount", int(float(ch["bulletCount"])))
         if ch.get("bulletsCartridge") not in (None, ""):
-            W.set_int(tb["node"] if tb["kind"] == "section" else t,
+            _set_int_checked(tb["node"] if tb["kind"] == "section" else t,
                       "bulletsCartridge", int(float(ch["bulletsCartridge"])))
         if ch.get("bullets") not in (None, "") and ch.get("unit") is None:
-            W.set_int(t, "bullets", int(float(ch["bullets"])))
+            _set_int_checked(t, "bullets", int(float(ch["bullets"])))
         return True
 
     tw = svc.effects.mirror_weapon_edit(twins, _mirror, None, "belt_mag")
@@ -192,7 +193,7 @@ def new_belt(store, ch):
         if src_bullet is None:
             continue
         bn = W.copy.deepcopy(src_bullet)
-        W.set_int(bn, "bulletCount", max(1, cnt))
+        _set_int_checked(bn, "bulletCount", max(1, cnt))
         out.append(bn)
     if not out:
         raise KeyError("没有可用的弹种（order 里的 bullet 必须匹配已有弹种）")
@@ -204,7 +205,7 @@ def new_belt(store, ch):
         raise KeyError(f"弹链结构异常（{snode_keys}）")
     gun[Name.of(name)] = [newnode]
     if ch.get("isBulletBelt") is not None:
-        W.set_bool(gun, "isBulletBelt", bool(ch["isBulletBelt"]))
+        _set_bool_checked(gun, "isBulletBelt", bool(ch["isBulletBelt"]))
     svc.pkg.aces.put(rel, gun)
     # 登记进本车 wpcost：没有这条登记，游戏里这条弹链的弹种**解析不到**
     # （表现就是装完机进游戏看到「滚木」/占位图标）。前端一直传 register/label，以前后端没读。
@@ -248,7 +249,7 @@ def new_belt(store, ch):
             if sb is None:
                 continue
             nb2 = W.copy.deepcopy(sb)
-            W.set_int(nb2, "bulletCount", max(1, int(item.get("count") or 1)))
+            _set_int_checked(nb2, "bulletCount", max(1, int(item.get("count") or 1)))
             tput.append(nb2)
         if not tput:
             return None
@@ -256,7 +257,7 @@ def new_belt(store, ch):
         tnode[Name.of("bullet")] = tput
         t[Name.of(name)] = [tnode]
         if ch.get("isBulletBelt") is not None:
-            W.set_bool(t, "isBulletBelt", bool(ch["isBulletBelt"]))
+            _set_bool_checked(t, "isBulletBelt", bool(ch["isBulletBelt"]))
         return True
 
     tw = svc.effects.mirror_weapon_edit(svc.effects.twin_weapon_rels(rel), _mirror, None, "new_belt")
@@ -394,8 +395,8 @@ def ammo_count(store, ch):
     if not isinstance(e, dict):
         raise KeyError(f"wpcost/{wkey}/modifications 里没有 {want}")
     if ch.get("ammoCount") not in (None, ""):
-        W.set_int(e, "ammoCount", int(float(ch["ammoCount"])))
+        _set_int_checked(e, "ammoCount", int(float(ch["ammoCount"])))
     if ch.get("maxCount") not in (None, ""):
-        W.set_int(e, "maxCount", int(float(ch["maxCount"])))
+        _set_int_checked(e, "maxCount", int(float(ch["maxCount"])))
     svc.pkg.char.put(W.WPC, wc)
     return {"wpcost": wkey, "mod": used, "requested": want}

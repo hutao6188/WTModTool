@@ -264,6 +264,12 @@ class GetRoutesMixin:
     def _route_get_24(self, p):
         return self._send(405, {"error": "该方法只支持 POST /api/ammo-chain/repair（写操作不能走 GET）"})
 
+    # task-16：GET /api/schema —— 字段 + 参数 + wiring 契约
+    def _route_get_schema(self, p):
+        from .. import schema as _schema
+        return self._send(200, _schema.to_api(), gzip_ok=True)
+        return _WT_CONT
+
     # 原 do_GET L811：p == '/api/ammo-chain'
     def _route_get_25(self, p):
         if not _rt.STORE.ready:

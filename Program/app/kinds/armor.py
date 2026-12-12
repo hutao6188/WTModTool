@@ -6,6 +6,7 @@
 """
 from ..registry import register_kind
 from ..services import for_kind
+from ..core import (_set_float_checked, _set_int_checked, _set_str_checked, _set_bool_checked)  # task-16：字段写入过 schema 校验
 from ..core import (
     Name, W,
 )
@@ -25,9 +26,9 @@ def armor(store, ch):
                        ("ke", "genericArmorQuality"), ("ce", "cumulativeArmorQuality"),
                        ("keEra", "kineticProtectionEquivalent"), ("ceEra", "cumulativeProtectionEquivalent")):
             if it.get(f) not in (None, ""):
-                W.set_float(p, key, float(it[f]))
+                _set_float_checked(p, key, float(it[f]))
         if it.get("class"):
-            W.set_str(p, "armorClass", it["class"])
+            _set_str_checked(p, "armorClass", it["class"])
         n += 1
     svc.pkg.aces.put(rel, t)
     return {"wrote": n, "blk": rel}
@@ -46,9 +47,9 @@ def armor_group(store, ch):
                    ("ke", "genericArmorQuality"), ("ce", "cumulativeArmorQuality"),
                    ("keEra", "kineticProtectionEquivalent"), ("ceEra", "cumulativeProtectionEquivalent")):
         if ch.get(f) not in (None, ""):
-            W.set_float(g, key, float(ch[f]))
+            _set_float_checked(g, key, float(ch[f]))
     if ch.get("class"):
-        W.set_str(g, "armorClass", ch["class"])
+        _set_str_checked(g, "armorClass", ch["class"])
     svc.pkg.aces.put(rel, t)
     return {"blk": rel}
 
@@ -113,7 +114,7 @@ def armorclass_mix(store, ch):
         if W.first(node, comp) is None:
             skipped.append(str(comp))      # 不新建成分键（会破坏等效合成）
             continue
-        W.set_float(node, comp, v)
+        _set_float_checked(node, comp, v)
         wrote.append("%s=%s" % (comp, v))
     if not wrote:
         raise KeyError("没有可写的成分（成分键必须已存在：%s）" % ("、".join(skipped) or "mix 为空"))
@@ -146,7 +147,7 @@ def era_batch(store, ch):
                 raise KeyError("thickness 不是有效数字：%s" % ch.get("thickness"))
             if v < 0:
                 raise KeyError("thickness 不能为负")
-            W.set_float(g, "armorThickness", v)
+            _set_float_checked(g, "armorThickness", v)
             wrote.append(f"{gname}/armorThickness")
             thickness[gname] = v
         for f, key in (("hp", "hp"), ("stopChance", "stopChanceOnDeadPart")):
@@ -158,10 +159,10 @@ def era_batch(store, ch):
                 if hv < 0:
                     raise KeyError("%s 不能为负" % key)
                 if W.first(g, key) is not None:
-                    W.set_float(g, key, hv)
+                    _set_float_checked(g, key, hv)
                     wrote.append(f"{gname}/{key}")
         if ch.get("shatters") is not None and W.first(g, "createSecondaryShatters") is not None:
-            W.set_bool(g, "createSecondaryShatters", bool(ch["shatters"]))
+            _set_bool_checked(g, "createSecondaryShatters", bool(ch["shatters"]))
             wrote.append(f"{gname}/createSecondaryShatters")
     if not wrote:
         raise KeyError("没有可写的 ERA 组（厚度/hp/停止概率/二次破片 至少填一项）")
@@ -223,17 +224,17 @@ def era_armor_decor(store, ch):
         # 没有 body 就借一个（deepcopy 真实节点，绝不能裸 {}）
         raise KeyError("母体 DamageParts 没有 body 节点")
     # ERA 规格（数值与真爆反 T-90A era_hull_front 对齐：armorClass/KE/CE/厚度/hp/倍率/停止概率）
-    W.set_str(body, "armorClass", "ERA_K_V")
-    W.set_float(body, "kineticProtectionEquivalent", ke)
-    W.set_float(body, "cumulativeProtectionEquivalent", ce)
-    W.set_float(body, "genericEffectiveThicknessMax", max(ke * 1.08, 130.0))
-    W.set_float(body, "cumulativeEffectiveThicknessMax", max(ce, 450.0))
-    W.set_float(body, "armorThickness", 20.0)
-    W.set_float(body, "genericDamageMult", 3.0)
-    W.set_float(body, "hp", hp)
-    W.set_float(body, "stopChanceOnDeadPart", 0.0)
-    W.set_bool(body, "createSecondaryShatters", False)
-    W.set_float(tree, "mass", mass)
+    _set_str_checked(body, "armorClass", "ERA_K_V")
+    _set_float_checked(body, "kineticProtectionEquivalent", ke)
+    _set_float_checked(body, "cumulativeProtectionEquivalent", ce)
+    _set_float_checked(body, "genericEffectiveThicknessMax", max(ke * 1.08, 130.0))
+    _set_float_checked(body, "cumulativeEffectiveThicknessMax", max(ce, 450.0))
+    _set_float_checked(body, "armorThickness", 20.0)
+    _set_float_checked(body, "genericDamageMult", 3.0)
+    _set_float_checked(body, "hp", hp)
+    _set_float_checked(body, "stopChanceOnDeadPart", 0.0)
+    _set_bool_checked(body, "createSecondaryShatters", False)
+    _set_float_checked(tree, "mass", mass)
     # multi：一次贴 = N 块（复制 body 部件，绕开 8 槽上限）
     if multi > 1:
         base_parts = [str(k) for k in dp.keys()]
@@ -251,7 +252,7 @@ def era_armor_decor(store, ch):
                     try:
                         de[Name.of("part_%d" % n)] = [W.copy.deepcopy(tmpl)]
                         nd = W.first(de, "part_%d" % n)
-                        W.set_str(nd, "name", "body_%d" % n)
+                        _set_str_checked(nd, "name", "body_%d" % n)
                     except Exception:
                         pass
     new_rel = "gamedata/attachables/%s.blk" % new_id
@@ -261,10 +262,10 @@ def era_armor_decor(store, ch):
     ab = svc.pkg.char.load("config/attachable.blk")
     entry = W.first(ab, src_id)
     node = W.copy.deepcopy(entry) if isinstance(entry, dict) else W.DictSection()
-    W.set_str(node, "category", "other")
-    W.set_int(node, "costGold", 0)
-    W.set_int(node, "limit", max(1, limit))
-    W.set_str(node, "unitType", "tank")
+    _set_str_checked(node, "category", "other")
+    _set_int_checked(node, "costGold", 0)
+    _set_int_checked(node, "limit", max(1, limit))
+    _set_str_checked(node, "unitType", "tank")
     try:
         node.pop(Name.of("hideUntilUnlocked"), None)
     except Exception:
@@ -348,11 +349,11 @@ def air_part(store, ch):
     wrote = []
     for f in W.AIR_PART_FIELDS:
         if ch.get(f) not in (None, ""):
-            W.set_float(p, f, float(ch[f]))
+            _set_float_checked(p, f, float(ch[f]))
             wrote.append(f)
     # 装甲类（字符串）：翼梁/钢索等结构件在某些机型上带 armorClass 覆盖
     if ch.get("armorClass") not in (None, ""):
-        W.set_str(p, "armorClass", str(ch["armorClass"]))
+        _set_str_checked(p, "armorClass", str(ch["armorClass"]))
         wrote.append("armorClass")
     svc.pkg.aces.put(rel, t)
     return {"blk": rel, "wrote": wrote}

@@ -3,6 +3,7 @@
 
 from ...registry import register_kind
 from ...services import for_kind
+from ...core import (_set_float_checked, _set_int_checked, _set_str_checked, _set_bool_checked)  # task-16：字段写入过 schema 校验
 from ...core import (
     LO_DENSITY_STANDARD, LO_D_MAX_MM, LO_D_MIN_MM, LO_LD_MAX, LO_LD_MIN, LO_MATERIAL_DENSITY,
     LO_SPEED_MAX, LO_SPEED_MIN, LO_WL_MAX, LO_WL_MIN, Name, W, _cache_drop,
@@ -76,7 +77,7 @@ def bullet_add(store, ch):
     base = W.gvt(srcb, "bulletName") or W.gvt(srcb, "bulletType") or "shell"
     new_id = ch.get("newId") or f"{base}_user"
     nb = W.copy.deepcopy(srcb)
-    W.set_str(nb, "bulletName", new_id)
+    _set_str_checked(nb, "bulletName", new_id)
     _bt_warn = None
     # 弹种类型必须真实存在于 damage_model/projectile_types/（含炮射导弹 atgm_*_tank）。
     # 以前允许随便覆盖 bulletType → 写成不存在的类型，游戏里这发弹直接无效/看不见（写坏）。
@@ -92,7 +93,7 @@ def bullet_add(store, ch):
                     "写进去这发弹在游戏里会失效。炮射导弹要用 atgm_he_tank / atgm_ke_tank / "
                     "atgm_tandem_tank / atgm_vt_fuze_tank（写之前先在弹药库挑一发已有的炮射导弹，"
                     "整节点复制会连制导参数一起带过来）。" % _want_bt)
-        W.set_str(nb, "bulletType", _want_bt)
+        _set_str_checked(nb, "bulletType", _want_bt)
     # 引导类弹药提示：炮射导弹/导弹的制导在 bullet 节点里（guidance/seeker/…），
     # 复制整节点就够；但**坦克炮**只能用 atgm_*_tank 系列，飞机挂的 AAM/AGM 不能塞进炮膛。
     _src_bt = str(W.gvt(srcb, "bulletType") or "").lower()
@@ -113,16 +114,16 @@ def bullet_add(store, ch):
     if fields:
         W.set_bullet(nb, fields=fields)
     if ch.get("bulletCount") not in (None, ""):
-        W.set_int(nb, "bulletCount", int(float(ch["bulletCount"])))
+        _set_int_checked(nb, "bulletCount", int(float(ch["bulletCount"])))
     shat = ch.get("shatter") or {}
     if shat.get("countPortion") not in (None, "") or shat.get("useRealShatters") is not None:
         dmg, _p = W._damage_root(nb)
         sh = W.first(dmg, "shatter") if dmg is not None else None
         if isinstance(sh, dict):
             if shat.get("countPortion") not in (None, ""):
-                W.set_float(sh, "countPortion", float(shat["countPortion"]))
+                _set_float_checked(sh, "countPortion", float(shat["countPortion"]))
             if shat.get("useRealShatters") is not None:
-                W.set_bool(sh, "useRealShatters", bool(shat["useRealShatters"]))
+                _set_bool_checked(sh, "useRealShatters", bool(shat["useRealShatters"]))
     # ★玩家反馈 bug：目标弹链是 <default>（炮文件顶层 bullet）时，旧实现直接往顶层追加 →
     # 炮文件是全库共享的，所有用这门炮的车/弹链都会被带上这发弹，表现就是
     # "只给一条弹链加了 1 种，游戏里却打出好多种"。
@@ -264,19 +265,19 @@ def bullet_mult(store, ch):
             if f_expl != 1:
                 cur = W.gv(bn, "explosiveMass")
                 if cur is not None:
-                    W.set_float(bn, "explosiveMass", float(cur) * f_expl)
+                    _set_float_checked(bn, "explosiveMass", float(cur) * f_expl)
                     n += 1
             if f_mass != 1:
                 cur = W.gv(bn, "mass")
                 if cur is not None:
-                    W.set_float(bn, "mass", float(cur) * f_mass)
+                    _set_float_checked(bn, "mass", float(cur) * f_mass)
             if f_cp != 1:
                 dmg, _p = W._damage_root(bn)
                 sh = W.first(dmg, "shatter") if dmg is not None else None
                 if isinstance(sh, dict):
                     cur = W.gv(sh, "countPortion")
                     if cur is not None:
-                        W.set_float(sh, "countPortion", float(cur) * f_cp)
+                        _set_float_checked(sh, "countPortion", float(cur) * f_cp)
             if f_hp != 1:
                 hp = W.first(bn, "hitpower")
                 if isinstance(hp, dict):
@@ -297,19 +298,19 @@ def bullet_mult(store, ch):
                 if f_expl != 1:
                     cur = W.gv(bn, "explosiveMass")
                     if cur is not None:
-                        W.set_float(bn, "explosiveMass", float(cur) * f_expl)
+                        _set_float_checked(bn, "explosiveMass", float(cur) * f_expl)
                         hit += 1
                 if f_mass != 1:
                     cur = W.gv(bn, "mass")
                     if cur is not None:
-                        W.set_float(bn, "mass", float(cur) * f_mass)
+                        _set_float_checked(bn, "mass", float(cur) * f_mass)
                 if f_cp != 1:
                     dmg, _q = W._damage_root(bn)
                     sh = W.first(dmg, "shatter") if dmg is not None else None
                     if isinstance(sh, dict):
                         cur = W.gv(sh, "countPortion")
                         if cur is not None:
-                            W.set_float(sh, "countPortion", float(cur) * f_cp)
+                            _set_float_checked(sh, "countPortion", float(cur) * f_cp)
                 if f_hp != 1:
                     hp = W.first(bn, "hitpower")
                     if isinstance(hp, dict):
@@ -428,7 +429,7 @@ def new_bullet(store, ch):
         gun[Name.of(new_id)] = [node]
         if ch.get("bulletCount") not in (None, ""):
             for bn in W.all_of(node, "bullet"):
-                W.set_int(bn, "bulletCount", int(float(ch["bulletCount"])))
+                _set_int_checked(bn, "bulletCount", int(float(ch["bulletCount"])))
         added_to = None
         tgt = ch.get("addToBelt")
         if tgt and tgt != "*":
@@ -460,9 +461,9 @@ def new_bullet(store, ch):
             stem = base or (src_id if src_id not in ("", "<default>") else "bullet")
             new_id = f"{stem}_user"
         nb = W.copy.deepcopy(srcb)
-        W.set_str(nb, "bulletName", new_id)
+        _set_str_checked(nb, "bulletName", new_id)
         if ch.get("bulletCount") not in (None, ""):
-            W.set_int(nb, "bulletCount", int(float(ch["bulletCount"])))
+            _set_int_checked(nb, "bulletCount", int(float(ch["bulletCount"])))
         tgt_id = ch.get("addToBelt") or belt["id"]
         tgt = next((b for b in belts if b["id"] == tgt_id), belt)
         if do_register:
@@ -524,7 +525,7 @@ def new_bullet(store, ch):
             t[Name.of(new_id)] = [tnode]
             if ch.get("bulletCount") not in (None, ""):
                 for bn2 in W.all_of(tnode, "bullet"):
-                    W.set_int(bn2, "bulletCount", int(float(ch["bulletCount"])))
+                    _set_int_checked(bn2, "bulletCount", int(float(ch["bulletCount"])))
             if added_to and ch.get("addToBelt") not in (None, "", "*"):
                 tb = next((b for b in W.gun_belts(t) if b["id"] == added_to), None)
                 if tb is not None:
@@ -559,9 +560,9 @@ def new_bullet(store, ch):
         if tbl is None or src_index >= len(tbl):
             return None
         nb2 = W.copy.deepcopy(tbl[src_index])
-        W.set_str(nb2, "bulletName", new_id)
+        _set_str_checked(nb2, "bulletName", new_id)
         if ch.get("bulletCount") not in (None, ""):
-            W.set_int(nb2, "bulletCount", int(float(ch["bulletCount"])))
+            _set_int_checked(nb2, "bulletCount", int(float(ch["bulletCount"])))
         tb = next((b for b in W.gun_belts(t) if b["id"] == added_to), None)
         if tb is None:
             return None
@@ -613,18 +614,18 @@ def weapon_mag(store, ch):
     twins = svc.effects.twin_weapon_rels(rel)
     for f in ("bullets", "bulletsCartridge", "bulletsCluster"):
         if ch.get(f) not in (None, ""):
-            W.set_int(gun, f, int(float(ch[f])))
+            _set_int_checked(gun, f, int(float(ch[f])))
     # 弹夹/机炮化开关：isBulletBelt=true 表示按弹链连续供弹（88mm 也能改成"机炮弹链"）
     if ch.get("isBulletBelt") is not None:
-        W.set_bool(gun, "isBulletBelt", bool(ch["isBulletBelt"]))
+        _set_bool_checked(gun, "isBulletBelt", bool(ch["isBulletBelt"]))
     svc.pkg.aces.put(rel, gun)
 
     def _mirror(t, _p):
         for f in ("bullets", "bulletsCartridge", "bulletsCluster"):
             if ch.get(f) not in (None, ""):
-                W.set_int(t, f, int(float(ch[f])))
+                _set_int_checked(t, f, int(float(ch[f])))
         if ch.get("isBulletBelt") is not None:
-            W.set_bool(t, "isBulletBelt", bool(ch["isBulletBelt"]))
+            _set_bool_checked(t, "isBulletBelt", bool(ch["isBulletBelt"]))
         return True
 
     tw = svc.effects.mirror_weapon_edit(twins, _mirror, None, "weapon_mag")
@@ -672,11 +673,11 @@ def sum_weapons(store, ch):
     if not isinstance(e, dict):
         raise KeyError(f"wpcost/{wkey}/weapons 里没有预设 {ch['preset']}")
     if ch.get("weaponmask") not in (None, ""):
-        W.set_int(e, "weaponmask", int(float(ch["weaponmask"])))
+        _set_int_checked(e, "weaponmask", int(float(ch["weaponmask"])))
     sw = W.first(e, "sum_weapons")
     if isinstance(sw, dict) and ch.get("sum_weapons"):
         for gun_key, val in ch["sum_weapons"].items():
             if W.first(sw, gun_key) is not None:
-                W.set_int(sw, gun_key, int(float(val)))
+                _set_int_checked(sw, gun_key, int(float(val)))
     svc.pkg.char.put(W.WPC, wc)
     return {"wpcost": wkey, "preset": ch["preset"]}

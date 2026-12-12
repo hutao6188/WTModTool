@@ -882,6 +882,19 @@ def main():
     print()
     print("-" * 78)
     print("汇总：PASS %d / FAIL %d / WARN %d / SKIP %d" % (npass, nfail, nwarn, nskip))
+    _wr = sc.wiring_report()
+    _checked = _bare = _kfiles = 0
+    for _p in sorted((APP_DIR / "kinds").rglob("*.py")):
+        _t = _p.read_text(encoding="utf-8", errors="replace")
+        _checked += len(re.findall(r"_set_(?:float|int|str|bool)_checked\(", _t))
+        _bare += len(re.findall(r"(?<!_)\bW\.set_(?:float|int|str|bool)\(", _t))
+        _kfiles += 1
+    print("接线（声明驱动）：checked 写点 %d 处（%d 个 kind 文件）/ 剩余裸 W.set_* %d 处"
+          % (_checked, _kfiles, _bare))
+    print("接线（声明面）：clamp 字段 %d / 参数 %d / paramKinds %d；其中静态字面量可对上的 FIELD.id 见 _cov_wire（下限，不是上限）"
+          % (_wr["clampFields"], _wr["params"], _wr["paramKinds"]))
+    print("运行期已触达字段：%d 个（/api/schema 的 wiring.seenFields；实例跑写操作后才增长）"
+          % _wr["seenFields"])
     print("字段：%d 个；effects=%d；readEffective=%d；page=%d；容器=%d"
           % (len(sc.FIELDS), sum(1 for f in sc.FIELDS if f.effects),
              sum(1 for f in sc.FIELDS if f.read_effective),

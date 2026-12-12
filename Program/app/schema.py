@@ -1025,6 +1025,8 @@ def to_api() -> dict:
         "ops": list(OPS),
         "counts": summary(),
         "fields": [f.to_dict() for f in FIELDS],
+        "params": [p.to_dict() for p in PARAM_SPECS],
+        "wiring": wiring_report(),
         "blocks": [b.to_dict() for b in BLOCKS],
     }
 
@@ -1056,3 +1058,275 @@ def summary() -> dict:
             "effects": sum(1 for b in BLOCKS if b.effects),
         },
     }
+
+
+# ================================================================ PARAM（kind 输入参数契约）
+# params（倍率/数量等）与 blk 字段是两类东西，但都是「kind 的输入契约」：
+# 把参数也纳入 schema，前端/脚本看 /api/schema 就知道某个 kind 接受哪些参数、范围多少。
+# 纯数据 + 纯函数（不 import server / wtlib）——与 FIELDS 同一约束。
+
+class PARAM:
+    """一个 kind 参数声明（不可变；PARAM_SPECS 是模块级常量）。"""
+    __slots__ = ("kind", "name", "cn", "type", "range", "clamp", "default", "doc")
+
+    def __init__(self, kind, name, cn, type="float", range=None, clamp=False, default=None, doc=""):
+        object.__setattr__(self, "kind", kind)
+        object.__setattr__(self, "name", name)
+        object.__setattr__(self, "cn", cn)
+        object.__setattr__(self, "type", type)
+        object.__setattr__(self, "range", tuple(range) if range else None)
+        object.__setattr__(self, "clamp", bool(clamp))
+        object.__setattr__(self, "default", default)
+        object.__setattr__(self, "doc", doc)
+
+    def __setattr__(self, k, v):
+        raise AttributeError("PARAM 是只读声明，不能修改（改 schema.py 里的 PARAM_SPECS）")
+
+    def to_dict(self):
+        return {"kind": self.kind, "name": self.name, "cn": self.cn, "type": self.type,
+                "range": list(self.range) if self.range else None,
+                "clamp": self.clamp, "default": self.default, "doc": self.doc}
+
+
+PARAM_SPECS = [
+    # 气动简易模式（倍率，1=原值；允许 1~1000% 的调整幅度）
+    PARAM("air_simple", "maneuver", "机动性倍率", "float", (1, 1000), True, 100),
+    PARAM("air_simple", "stability", "稳定性倍率", "float", (1, 1000), True, 100),
+    PARAM("air_simple", "speed", "极速倍率", "float", (1, 1000), True, 100),
+    PARAM("air_simple", "strength", "机体强度倍率", "float", (1, 1000), True, 100),
+    # 雷达简易模式（倍率）
+    PARAM("radar_simple", "searchRange", "搜索距离倍率", "float", (1, 1000), True, 100),
+    PARAM("radar_simple", "scanPeriod", "扫描周期倍率", "float", (1, 1000), True, 100),
+    PARAM("radar_simple", "sector", "扫描扇区倍率", "float", (1, 1000), True, 100),
+    PARAM("radar_simple", "displayRange", "显示距离倍率", "float", (1, 1000), True, 100),
+    PARAM("radar_simple", "targets", "目标数倍率", "float", (1, 1000), True, 100),
+    # 高频写点参数（数量类）
+    PARAM("belt_mag", "bulletCount", "弹链携弹数", "int", (1, 100000), True),
+    PARAM("belt_mag", "bulletsCartridge", "单发弹头数", "int", (1, 100), True),
+    PARAM("armor", "thickness", "装甲厚度", "float", (0, 2000), True),
+    PARAM("armor", "quality", "装甲质量系数", "float", (0, 10), True),
+    PARAM("era_batch", "thickness", "ERA 等效厚度", "float", (0, 5000), True),
+    PARAM("weapon_reload", "shotFreq", "射速（发/秒）", "float", (0.01, 100), True),
+    PARAM("weapon_reload", "reloadTime", "装填时间（秒）", "float", (0.01, 300), True),
+    PARAM("engine", "horsePowers", "引擎马力", "float", (1, 100000), True),
+    PARAM("engine", "maxRpm", "最大转速", "float", (100, 20000), True),
+    PARAM("smoke_engine", "radius", "烟幕半径", "float", (0, 200), True),
+    PARAM("smoke_engine", "effectTime", "烟幕持续时间", "float", (0, 120), True),
+    PARAM("smoke_engine", "activateTime", "激活延迟", "float", (0, 60), True),
+]
+
+PARAM_BY_KIND = {}
+for _p in PARAM_SPECS:
+    PARAM_BY_KIND.setdefault(_p.kind, {})[_p.name] = _p
+
+NUMERIC_TYPES = ("float", "int")
+
+
+def _coerce_type(field_type, cn, value):
+    """类型校验/转换；不合法返回 (None, error)。"""
+    if field_type in NUMERIC_TYPES:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            try:
+                value = float(value)
+            except (TypeError, ValueError):
+                return None, "%s：期望数值（%s），实际 %r" % (cn, field_type, value)
+        if field_type == "int":
+            value = int(round(float(value)))
+        else:
+            value = float(value)
+        return value, None
+    if field_type == "bool":
+        if isinstance(value, bool):
+            return value, None
+        if isinstance(value, (int, float)) and value in (0, 1):
+            return bool(value), None
+        return None, "%s：期望 bool，实际 %r" % (cn, value)
+    if field_type == "str":
+        if isinstance(value, str):
+            return value, None
+        return None, "%s：期望字符串，实际 %r" % (cn, value)
+    return value, None          # blk/vec2 等复杂类型：交给各 kind 自己校验
+
+
+def check_param(kind, name, value):
+    """校验一个 kind 参数。返回 (新值, error|None, clamped|None)。
+
+    * 未声明的参数：**放行**（返回原值），不能因此拒绝业务；
+    * 声明的：类型不符 → error；越界且 clamp=True → 夹紧并返回 clamped {param, from, to}。
+    """
+    spec = PARAM_BY_KIND.get(kind, {}).get(name)
+    if spec is None:
+        return value, None, None
+    v, err = _coerce_type(spec.type, "%s.%s（%s）" % (kind, name, spec.cn), value)
+    if err:
+        return None, err, None
+    if spec.range and spec.type in NUMERIC_TYPES:
+        lo, hi = spec.range
+        if v < lo or v > hi:
+            if spec.clamp:
+                nv = min(max(v, lo), hi)
+                return nv, None, {"param": name, "from": v, "to": nv}
+            return None, "%s.%s（%s）越界：%r 不在 [%r, %r]" % (kind, name, spec.cn, v, lo, hi), None
+    return v, None, None
+
+
+_WIRED_SEEN = set()
+
+
+def check_field(field_id, value):
+    """校验一个 blk 字段（按 FIELD.id）。返回 (新值, error|None, clamped|None)。"""
+    f = by_id(field_id)
+    if f is not None:
+        _WIRED_SEEN.add(field_id)
+    if f is None:
+        return value, None, None
+    v, err = _coerce_type(f.type, "%s（%s）" % (field_id, f.cn), value)
+    if err:
+        return None, err, None
+    if f.range and f.type in NUMERIC_TYPES:
+        lo, hi = f.range
+        if v < lo or v > hi:
+            if f.clamp:
+                nv = min(max(v, lo), hi)
+                return nv, None, {"field": field_id, "from": v, "to": nv}
+            return None, "%s（%s）越界：%r 不在 [%r, %r]" % (field_id, f.cn, v, lo, hi), None
+    return v, None, None
+
+
+def check_params(kind, params):
+    """批量校验 kind 参数；返回 (新 params, errors, clamped_list)。未声明的键原样保留。"""
+    if not isinstance(params, dict):
+        return params, [], []
+    out, errs, clamped = {}, [], []
+    for k, v in params.items():
+        nv, err, cl = check_param(kind, k, v)
+        if err:
+            errs.append(err)
+            out[k] = v
+            continue
+        out[k] = nv
+        if cl:
+            clamped.append(cl)
+    return out, errs, clamped
+
+
+def check_change(kind, ch):
+    """写入口统一校验：params + 已声明的高频数量参数。返回 (新 ch, errors, clamped_list)。"""
+    if not isinstance(ch, dict):
+        return ch, [], []
+    out = dict(ch)
+    errs, clamped = [], []
+    if isinstance(out.get("params"), dict):
+        out["params"], e, cl = check_params(kind, out["params"])
+        errs.extend(e)
+        clamped.extend(cl)
+    spec = PARAM_BY_KIND.get(kind) or {}
+    for k in list(out):
+        if k in ("kind", "params", "unit", "dryRun"):
+            continue
+        if k in spec:
+            nv, err, cl = check_param(kind, k, out[k])
+            if err:
+                errs.append(err)
+                continue
+            out[k] = nv
+            if cl:
+                clamped.append(cl)
+    return out, errs, clamped
+
+
+# 已声明 range+clamp 的字段总数；_WIRED_SEEN 是运行期真实调用过 check_field 的字段
+def wiring_report():
+    """接线覆盖率（selftest_schema 输出）：声明数 / 运行期已触达数 / 参数数。"""
+    return {"clampFields": sum(1 for f in FIELDS if f.range and f.clamp),
+            "seenFields": len(_WIRED_SEEN), "params": len(PARAM_SPECS),
+            "paramKinds": len(PARAM_BY_KIND)}
+
+
+def field_for_path(path):
+    """把写入路径（可能带 {blk=X} 选择器值）归一到 FIELD 模板后查找；找不到返回 None。"""
+    try:
+        tpl = template_of(path)
+    except Exception:
+        tpl = str(path)
+    tpl = str(tpl).replace("{blk=*}", "{blk}")
+    for f in FIELDS:
+        if f.path == tpl:
+            return f
+    # 再试"以 FIELD 模板结尾"（载具/炮文件前缀不同但末段一致）
+    for f in FIELDS:
+        if tpl.endswith("/" + f.path.rsplit("/", 1)[-1]) and f.path.rsplit("/", 1)[0] in tpl:
+            return f
+    return None
+
+# task-16：写入过程中产生的 clamped（save.apply 每个 change 前清空/后 drain）
+RECORD = []
+
+
+def field_id_for_name(name):
+    """按 FIELD.path 的末段匹配字段名；唯一命中才返回 id（避免同名歧义）。"""
+    hits = {f.id for f in FIELDS if f.path.rsplit("/", 1)[-1] == name}
+    return hits.pop() if len(hits) == 1 else None
+
+# ================================================================ BLOCK 统一入口（op=del/toggle）
+def _blk_get(node, name):
+    """在 blk 节点（dict，键可能是 Name 对象或 str）里取子节点。"""
+    if not isinstance(node, dict):
+        return None
+    for k, v in node.items():
+        kn = getattr(k, "name", k)
+        if kn == name:
+            return v
+    return None
+
+
+def _blk_has(node, name):
+    if not isinstance(node, dict):
+        return False
+    return any(getattr(k, "name", k) == name for k in node)
+
+
+def apply_block(tree, block_id, enable=True):
+    """按 BLOCKS 声明对整块做 del / toggle；返回 True=有变化。
+
+    * op="del"：enable=False 时删除该整段；enable=True 时无操作（恢复靠快照/备份，语义同原 kind）；
+    * op="toggle"：enable=True 时写入空块（若不存在），enable=False 时删除；
+    * 纯函数：只操作传入的 dict 树，不 import server/wtlib；找不到 block 或容器时返回 False。
+    """
+    spec = block(block_id)
+    if spec is None:
+        return False
+    segs = [s for s in str(spec.path).split("/") if s]
+    if not segs:
+        return False
+    node = tree
+    for seg in segs[:-1]:
+        node = _blk_get(node, seg)
+        if node is None:
+            if spec.op == "toggle" and enable:
+                break
+            return False
+    last = segs[-1]
+    if not isinstance(node, dict):
+        return False
+    if spec.op == "del":
+        if enable:
+            return False
+        if _blk_has(node, last):
+            for k in list(node):
+                if getattr(k, "name", k) == last:
+                    del node[k]
+            return True
+        return False
+    # toggle
+    if enable:
+        if _blk_has(node, last):
+            return False
+        node[last] = {}
+        return True
+    if _blk_has(node, last):
+        for k in list(node):
+            if getattr(k, "name", k) == last:
+                del node[k]
+        return True
+    return False

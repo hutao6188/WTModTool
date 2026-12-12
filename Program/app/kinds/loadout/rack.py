@@ -3,6 +3,7 @@
 
 from ...registry import register_kind, resolve as _resolve_kind
 from ...services import for_kind
+from ...core import (_set_float_checked, _set_int_checked, _set_str_checked)  # task-16：字段写入过 schema 校验
 from ...core import (
     Int, Name, PRESET_IMAGE, W, _PRESET_STRIP, _ammo_key_from_blk, _preset_ammo_masks,
     _preset_base_mask, _preset_blk_dir, _preset_default_group, _preset_empty_tree,
@@ -133,25 +134,25 @@ def rack_set_ammo(store, ch):
     # 换弹不能只改 blk：容器是「用 old 母体复制出来的」，它自己还带着母体的外观/挂载字段，
     # 游戏里就出现「制导变成新弹了，但模型还是老弹」。这里按新弹药重算容器骨架：
     #   blk=引用弹药 / trigger=挂载类型 / iconType=图标，并清掉母体残留的外观字段。
-    W.set_str(tree, "blk", ar)
+    _set_str_checked(tree, "blk", ar)
     try:
         _at = svc.pkg.aces.load(ar)
         _trig = W.weapon_trigger(_at, ar)
         if _trig:
-            W.set_str(tree, "trigger", _trig)
+            _set_str_checked(tree, "trigger", _trig)
         _icon = (W.gvt(_at, "iconType") or "")
         if not _icon:
             _rn = W.rocket_of(_at) or W.first(_at, "bomb")
             _icon = W.gvt(_rn, "iconType") if isinstance(_rn, dict) else ""
         if _icon:
-            W.set_str(tree, "iconType", _icon)
+            _set_str_checked(tree, "iconType", _icon)
     except Exception:
         pass
     # 可选：同时改发数（bullets）——「全部换成 ×8 联装」这类需求
     _b = ch.get("bullets")
     if _b not in (None, ""):
         try:
-            W.set_int(tree, "bullets", int(float(_b)))
+            _set_int_checked(tree, "bullets", int(float(_b)))
         except Exception:
             pass
     svc.pkg.aces.put(rel, tree)
@@ -173,11 +174,11 @@ def rack_set_ammo(store, ch):
                 n = W.num_plain(W.gv(tree, "bullets")) or 1
                 mask = {"bomb": 8, "rocket": 32, "atgm": 64, "aam": 128,
                         "guided_bomb": 512, "gunpod": 1024}.get(d.get("category"))
-                W.set_int(entry, "totalBombCount", int(n))
+                _set_int_checked(entry, "totalBombCount", int(n))
                 if one_mass:
-                    W.set_float(entry, "totalBombRocketMass", float(one_mass) * n)
+                    _set_float_checked(entry, "totalBombRocketMass", float(one_mass) * n)
                 if mask:
-                    W.set_int(entry, "weaponmask", mask)
+                    _set_int_checked(entry, "weaponmask", mask)
                 svc.pkg.char.put(W.WPC, wc)
                 synced = {"key": key, "count": int(n), "mask": mask}
         except Exception as _e:
@@ -211,7 +212,7 @@ def loadout_limit(store, ch):
             raise KeyError("%s 不是数字：%s" % (f, v))
         if n < 0 or n > 1_000_000:
             raise KeyError("%s 超出合理范围（0~1000000 kg）：%s" % (f, v))
-        W.set_float(ws, f, float(n))
+        _set_float_checked(ws, f, float(n))
         wrote.append("%s=%d" % (f, n))
     if not wrote:
         raise KeyError("没有要写的挂载重量上限")
@@ -237,15 +238,15 @@ def payload(store, ch):
     for f in ("weaponmask", "totalBombCount", "totalBombRocketMass",
               "totalNapalmBombMass", "value", "maxCount"):
         if ch.get(f) not in (None, ""):
-            W.set_int(e, f, int(float(ch[f])))
+            _set_int_checked(e, f, int(float(ch[f])))
     if ch.get("mass_per_sec") not in (None, ""):
-        W.set_float(e, "mass_per_sec", float(ch["mass_per_sec"]))
+        _set_float_checked(e, "mass_per_sec", float(ch["mass_per_sec"]))
     if ch.get("reqModification") not in (None, ""):
-        W.set_str(e, "reqModification", ch["reqModification"])
+        _set_str_checked(e, "reqModification", ch["reqModification"])
     sw = W.first(e, "sum_weapons")
     if isinstance(sw, dict) and ch.get("sum_weapons"):
         for gun_key, val in ch["sum_weapons"].items():
             if W.first(sw, gun_key) is not None:
-                W.set_int(sw, gun_key, int(float(val)))
+                _set_int_checked(sw, gun_key, int(float(val)))
     svc.pkg.char.put(W.WPC, wc)
     return {"wpcost": wkey, "preset": ch["preset"]}

@@ -29,7 +29,8 @@ _GET_ROUTES = [
     (lambda h, p: p.startswith('/vendor/'), "_route_get_3"),  # 原 do_GET L619
     (lambda h, p: p.startswith('/i18n/'), "_route_get_4"),  # 原 do_GET L630
     (lambda h, p: p.startswith('/js/'), "_route_get_5"),  # 原 do_GET L643
-    (lambda h, p: p == '/api/status', "_route_get_6"),  # 原 do_GET L667
+    (lambda h, p: p == '/api/status', "_route_get_6"),
+    (lambda h, p: p == '/api/schema', "_route_get_schema"),  # task-16：字段/参数契约一次性下发  # 原 do_GET L667
     (lambda h, p: p == '/api/sync', "_route_get_7"),  # 原 do_GET L669
     (lambda h, p: p == '/api/cross-nation', "_route_get_8"),  # 原 do_GET L676
     (lambda h, p: p == '/api/cross-mod', "_route_get_9"),  # 原 do_GET L683

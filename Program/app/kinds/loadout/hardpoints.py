@@ -3,6 +3,7 @@
 
 from ...registry import register_kind
 from ...services import for_kind
+from ...core import (_set_float_checked, _set_int_checked, _set_str_checked, _set_bool_checked)  # task-16：字段写入过 schema 校验
 from ...core import (
     Int, Name, PRESET_IMAGE, W, _PRESET_STRIP, _ammo_key_from_blk, _preset_ammo_masks,
     _preset_base_mask, _preset_blk_dir, _preset_default_group, _preset_empty_tree,
@@ -50,7 +51,7 @@ def hardpoint_add_ammo(store, ch):
     nt = W.copy.deepcopy(src_tree)
     rn = W.rocket_of(nt)
     if rn is not None:
-        W.set_str(rn, "bulletName", new_id)
+        _set_str_checked(rn, "bulletName", new_id)
     # 源武器的挂载 trigger（导弹 aam / 空地 atgm / 火箭 rockets / 炸弹 bombs …）
     # 容器按它引用的弹药递归。挂载 Weapon 块的 trigger 必须匹配，否则游戏不识别。
     trig = W.weapon_trigger(src_tree, src_rel)
@@ -162,7 +163,7 @@ def hardpoint_add_ammo(store, ch):
                     return None
                 tmpl = _pick(True, True) or _pick(False, True) or _pick(True, False) or presets[0]
             new_preset = W.copy.deepcopy(tmpl)
-            W.set_str(new_preset, "name", new_id)
+            _set_str_checked(new_preset, "name", new_id)
             # 新挂载不能被改装件门槛挡住：模板可能带 reqModification（未研发→游戏里不显示）
             try:
                 new_preset.pop(Name.of("reqModification"), None)
@@ -192,8 +193,8 @@ def hardpoint_add_ammo(store, ch):
                     one.pop(Name.of("bullets"), None)
                 except Exception:
                     pass
-            W.set_str(one, "blk", new_rel)
-            W.set_str(one, "trigger", trig)
+            _set_str_checked(one, "blk", new_rel)
+            _set_str_checked(one, "trigger", trig)
             new_preset[Name.of("Weapon")] = [one]
             weapon_holders.append(new_preset)
             mount_count = 1
@@ -245,16 +246,16 @@ def hardpoint_add_ammo(store, ch):
                 if alt is not None:
                     tmpl_weapon = alt
             # 改 Weapon：blk = 新武器文件、trigger = 源武器类别对应值；容器则 emitter = 容器第一个 emitter
-            W.set_str(tmpl_weapon, "blk", new_rel)
-            W.set_str(tmpl_weapon, "trigger", trig)
+            _set_str_checked(tmpl_weapon, "blk", new_rel)
+            _set_str_checked(tmpl_weapon, "trigger", trig)
             # 旧格式 AAM/ATGM 预设的标准形态（external + separate）；缺了列表能显示但很难挂上
             if trig in ("aam", "atgm"):
-                W.set_bool(tmpl_weapon, "external", True)
-                W.set_bool(tmpl_weapon, "separate", True)
+                _set_bool_checked(tmpl_weapon, "external", True)
+                _set_bool_checked(tmpl_weapon, "separate", True)
             try:
                 nems = [W.gvt(e) for e in W.all_of(nt, "emitter")]
                 if nems:
-                    W.set_str(tmpl_weapon, "emitter", nems[0])
+                    _set_str_checked(tmpl_weapon, "emitter", nems[0])
             except Exception:
                 pass
             # 新配置文件只保留 Weapon（模板预设文件里的其它顶层键不能带过来，
@@ -267,8 +268,8 @@ def hardpoint_add_ammo(store, ch):
             # （工具/游戏两边都会按旧弹药解析 → 图标/数量错，严重时整条预设解析不出武器），
             # reqModification 还会把新挂载锁在无关改装件后面。这里重建 weaponConfig。
             preset_entry = W.copy.deepcopy(tmpl_preset)
-            W.set_str(preset_entry, "name", new_id)
-            W.set_str(preset_entry, "blk", preset_rel)
+            _set_str_checked(preset_entry, "name", new_id)
+            _set_str_checked(preset_entry, "blk", preset_rel)
             try:
                 preset_entry.pop(Name.of("reqModification"), None)
             except Exception:
@@ -278,8 +279,8 @@ def hardpoint_add_ammo(store, ch):
                 for _k2 in list(wc_node.keys()):
                     del wc_node[_k2]
                 cfg_w = W.DictSection()
-                W.set_str(cfg_w, "blk", new_rel)
-                W.set_float(cfg_w, "amountPerTier", 1.0)
+                _set_str_checked(cfg_w, "blk", new_rel)
+                _set_float_checked(cfg_w, "amountPerTier", 1.0)
                 _icon = ""
                 try:
                     _nnode = W.first(nt, "bomb")
@@ -290,7 +291,7 @@ def hardpoint_add_ammo(store, ch):
                 except Exception:
                     _icon = ""
                 if _icon:
-                    W.set_str(cfg_w, "iconType", _icon)
+                    _set_str_checked(cfg_w, "iconType", _icon)
                 wc_node[Name.of("Weapon")] = [cfg_w]
             cur = list(wps.get(Name.of("preset")) or [])
             wps[Name.of("preset")] = cur + [preset_entry]
@@ -335,17 +336,17 @@ def hardpoint_add_ammo(store, ch):
                 _node, _ = svc.ammo.mount_ammo_node(new_rel)
                 _mask, _bt = svc.ammo.weapon_kind_of(_node)
                 src_entry = W.DictSection()
-                W.set_bool(src_entry, "isWeaponForCustomSlot", True)
-                W.set_int(src_entry, "weaponmask", int(_mask or 0))
+                _set_bool_checked(src_entry, "isWeaponForCustomSlot", True)
+                _set_int_checked(src_entry, "weaponmask", int(_mask or 0))
                 _mm = W.num_plain(W.gv(_node, "mass")) if isinstance(_node, dict) else None
                 if _mm:
-                    W.set_float(src_entry, "totalBombRocketMass", float(_mm))
-                    W.set_int(src_entry, "totalBombCount", 1)
+                    _set_float_checked(src_entry, "totalBombRocketMass", float(_mm))
+                    _set_int_checked(src_entry, "totalBombCount", 1)
                 _yy = W.num_plain(W.gv(_node, "explosiveMass")) if isinstance(_node, dict) else None
                 if _yy:
-                    W.set_int(src_entry, "weaponDamage", int(round(float(_yy) * 100)))
+                    _set_int_checked(src_entry, "weaponDamage", int(round(float(_yy) * 100)))
                 if "aam" in _bt:
-                    W.set_str(src_entry, "aamGuidanceType", "default")
+                    _set_str_checked(src_entry, "aamGuidanceType", "default")
             if isinstance(src_entry, dict) and W.first(ws2, new_key) is None:
                 ws2[Name.of(new_key)] = [W.copy.deepcopy(src_entry)]
             # 关键修复：新条目的 weaponmask/引导类型必须按「新弹药」的真实类别重算，
@@ -356,19 +357,19 @@ def hardpoint_add_ammo(store, ch):
                     node, _ = svc.ammo.mount_ammo_node(new_rel)   # 容器按引用解出真实弹药
                     mask, bt = svc.ammo.weapon_kind_of(node)
                     if mask:
-                        W.set_int(ent, "weaponmask", int(mask))
+                        _set_int_checked(ent, "weaponmask", int(mask))
                         if "aam" in bt and W.gvt(ent, "aamGuidanceType") is None:
-                            W.set_str(ent, "aamGuidanceType", "default")
+                            _set_str_checked(ent, "aamGuidanceType", "default")
                     one_mass = W.num_plain(W.gv(node, "mass")) if isinstance(node, dict) else None
                     one_yield = W.num_plain(W.gv(node, "explosiveMass")) if isinstance(node, dict) else None
                     if one_mass:
                         # 复合挂架（container）一次挂 N 枚子炸弹 → 质量按子发数计
-                        W.set_float(ent, "totalBombRocketMass",
+                        _set_float_checked(ent, "totalBombRocketMass",
                                     float(one_mass) * max(1, sub_count))
                     if is_container:
-                        W.set_int(ent, "totalBombCount", int(max(1, sub_count)))
+                        _set_int_checked(ent, "totalBombCount", int(max(1, sub_count)))
                     if one_yield:
-                        W.set_int(ent, "weaponDamage", int(round(float(one_yield) * 100)))
+                        _set_int_checked(ent, "weaponDamage", int(round(float(one_yield) * 100)))
                     # 新条目也别带改装件门槛；免费行不得带 maxCount/validIfBought
                     try:
                         ent.pop(Name.of("reqModification"), None)
@@ -431,17 +432,17 @@ def hardpoint_add_ammo(store, ch):
                     node_d, _ = svc.ammo.mount_ammo_node(new_rel)
                     mask, bt = svc.ammo.weapon_kind_of(node_d)
                     if mask:
-                        W.set_int(np, "weaponmask", int(mask))
+                        _set_int_checked(np, "weaponmask", int(mask))
                     if "aam" in bt:
-                        W.set_str(np, "aamGuidanceType", "default")
+                        _set_str_checked(np, "aamGuidanceType", "default")
                     one_mass = W.num_plain(W.gv(node_d, "mass")) if isinstance(node_d, dict) else None
                     one_yield = W.num_plain(W.gv(node_d, "explosiveMass")) if isinstance(node_d, dict) else None
-                    W.set_int(np, "totalBombCount", int(max(1, mount_count)))
+                    _set_int_checked(np, "totalBombCount", int(max(1, mount_count)))
                     if one_mass:
-                        W.set_float(np, "totalBombRocketMass",
+                        _set_float_checked(np, "totalBombRocketMass",
                                     float(one_mass) * max(1, mount_count))
                     if one_yield:
-                        W.set_int(np, "weaponDamage", int(round(float(one_yield) * 100)))
+                        _set_int_checked(np, "weaponDamage", int(round(float(one_yield) * 100)))
                     # 自定义预设不该被改装件门槛挡掉
                     try:
                         np.pop(Name.of("reqModification"), None)
@@ -451,7 +452,7 @@ def hardpoint_add_ammo(store, ch):
                     # maxCount/validIfBought。maxCount 会被 wp_get_weapon_max_count 读走，
                     # 对局按「0/30」判弹药不足 → respawn.nut 弹 zero_ammo_warning 拒绝出击。
                     # 只有 value>0 的可购买挂载才允许带这两个字段。
-                    W.set_int(np, "value", 0)
+                    _set_int_checked(np, "value", 0)
                     for _bad in ("maxCount", "validIfBought"):
                         try:
                             np.pop(Name.of(_bad), None)
@@ -650,9 +651,9 @@ def hardpoint_remove_ammo(store, ch):
                                 if isinstance(mk, (int, float)):
                                     mask |= int(mk)
                         try:
-                            W.set_int(row, "totalBombCount", cnt)
-                            W.set_float(row, "totalBombRocketMass", mass)
-                            W.set_int(row, "weaponmask", mask)
+                            _set_int_checked(row, "totalBombCount", cnt)
+                            _set_float_checked(row, "totalBombRocketMass", mass)
+                            _set_int_checked(row, "weaponmask", mask)
                         except Exception:
                             pass
                 except Exception as e:
@@ -684,7 +685,7 @@ def hardpoint_replace(store, ch):
             return
         for wnode in W.all_of(node, "Weapon"):
             if isinstance(wnode, dict) and W.gvt(wnode, "blk") == old_blk:
-                W.set_str(wnode, "blk", new_blk)
+                _set_str_checked(wnode, "blk", new_blk)
                 replaced += 1
 
     ws = W.first(tree, "WeaponSlots")

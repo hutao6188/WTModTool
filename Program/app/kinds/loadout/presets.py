@@ -3,6 +3,7 @@
 
 from ...registry import register_kind
 from ...services import for_kind
+from ...core import (_set_int_checked, _set_str_checked)  # task-16：字段写入过 schema 校验
 from ...core import (
     Int, Name, PRESET_IMAGE, W, _PRESET_STRIP, _ammo_key_from_blk, _preset_ammo_masks,
     _preset_base_mask, _preset_blk_dir, _preset_default_group, _preset_empty_tree,
@@ -66,12 +67,12 @@ def preset_group_new(store, ch):
         node.pop(Name.of(f), None)
     if isinstance(W.first(node, "sum_weapons"), dict):
         node.pop(Name.of("sum_weapons"), None)  # 默认编组可能自带挂载（如 a_10c 副油箱）
-    W.set_str(node, "image", PRESET_IMAGE)
+    _set_str_checked(node, "image", PRESET_IMAGE)
     base = _preset_base_mask(ws, unit)
     mask = base
     for k in ammos:
         mask |= ammo_masks.get(k, 0)
-    W.set_int(node, "weaponmask", mask)
+    _set_int_checked(node, "weaponmask", mask)
     sw = _preset_new_sum_weapons(ws)
     if ammos:
         if sw is None:
@@ -83,8 +84,8 @@ def preset_group_new(store, ch):
     # ---- 应用：blk 追加 preset 条目 + 新建空预设文件 + wpcost 节点
     pnode = copy.deepcopy(entries[0])
     pnode.pop(Name.of("reqModification"), None)      # 新编组不该继承解锁条件
-    W.set_str(pnode, "name", name)
-    W.set_str(pnode, "blk", preset_rel)
+    _set_str_checked(pnode, "name", name)
+    _set_str_checked(pnode, "blk", preset_rel)
     lst = wps.get(Name.of("preset"))
     if isinstance(lst, list):
         lst.append(pnode)                            # 重复键在 blk 里就是 list，保持 list
@@ -197,10 +198,10 @@ def preset_group_link(store, ch):
             pass
     if slot_index is not None:
         try:
-            W.set_int(node, "slot", int(slot_index))
+            _set_int_checked(node, "slot", int(slot_index))
         except Exception:
             pass
-    W.set_str(node, "preset", preset_name)
+    _set_str_checked(node, "preset", preset_name)
     key = Name.of("Weapon")
     cur = list(tree.get(key) or [])
     tree[key] = cur + [node]
@@ -319,10 +320,10 @@ def preset_group_set_ammo(store, ch):
     if target == 0:
         sw.pop(Name.of(ammo), None)                  # 减到 0 = 删键（不写 0）
     else:
-        W.set_int(sw, ammo, target)
+        _set_int_checked(sw, ammo, target)
     base = _preset_base_mask(ws, unit, exclude=name)
     mask = _preset_mask_of(ws, name, ammo_masks, base)
-    W.set_int(node, "weaponmask", mask)
+    _set_int_checked(node, "weaponmask", mask)
     svc.pkg.char.put(W.WPC, wc)
     if blk_changed:
         wrote.append("%s: %s Weapon{slot=%s, preset=%s}" % (

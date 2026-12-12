@@ -6,6 +6,7 @@
 """
 from ..registry import register_kind
 from ..services import for_kind
+from ..core import (_set_float_checked, _set_bool_checked)  # task-16：字段写入过 schema 校验
 from ..core import (
     Name, W,
 )
@@ -167,7 +168,7 @@ def weapon_reload(store, ch):
         raise KeyError("缺 shotFreq/reloadTime")
     # 2) 炮文件
     for f in fields:
-        W.set_float(gun, f, float(ch[f]))
+        _set_float_checked(gun, f, float(ch[f]))
         wrote.append("weapon-file/%s=%r" % (f, float(ch[f])))
     svc.pkg.aces.put(rel, gun)
     # 1) 载具 blk + 3) effects 覆写（同一套通用引擎）
@@ -184,7 +185,7 @@ def weapon_reload(store, ch):
     def _mirror(t, _p):
         n = 0
         for f in fields:
-            W.set_float(t, f, float(ch[f]))
+            _set_float_checked(t, f, float(ch[f]))
             n += 1
         return n or None
 
@@ -216,7 +217,7 @@ def gun_dispersion(store, ch):
         if v < 0 or v > 3.2:
             raise KeyError("%s 超出合理范围 0~3.2 rad（≈0~183°）：%s" % (key, ch[f]))
         if W.first(gun, key) is not None:
-            W.set_float(gun, key, v)
+            _set_float_checked(gun, key, v)
             wrote.append("%s=%.4f rad（≈%.2f°）" % (key, v, v * 57.29578))
         else:
             wrote.append("%s(该炮无此字段，已跳过)" % key)
@@ -242,7 +243,7 @@ def ballistic_flag(store, ch):
     before = W.gv(t, flag)
     on = bool(ch.get("on"))
     if on:
-        W.set_bool(t, flag, True)
+        _set_bool_checked(t, flag, True)
     else:
         try:
             t.pop(Name.of(flag), None)
@@ -287,7 +288,7 @@ def overheat(store, ch):
         for f in ("gunOverheatTime", "gunOverheatCooldownTime",
                   "gunCooldownTime", "gunTempAfterOverheat"):
             if fields.get(f) not in (None, ""):
-                W.set_float(m, f, float(fields[f]))
+                _set_float_checked(m, f, float(fields[f]))
                 wrote.append(f"{mname}/{f}")
     if not wrote:
         raise KeyError("没有可写的过热字段")

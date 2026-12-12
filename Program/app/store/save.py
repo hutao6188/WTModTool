@@ -8,6 +8,7 @@ class Store。方法体里的 `self` 原样保留（含 staticmethod/classmethod
 由 tools/split_backend.py 生成（阶段 C），勿手改。重新生成：
     python tools/split_backend.py --phase C --domain save
 """
+from .. import schema as _schema  # task-16：写入口 schema 校验（参数/字段）
 from ..registry import resolve  # A2：_apply_one 直接查注册表（不再依赖 setattr 适配层）
 from ..core import (
     CROSS_MANIFEST, MESH, _cache_drop, _validate_change, json, note,
@@ -54,8 +55,22 @@ class SaveMixin:
                 k = ch.get("kind")
                 try:
                     warns, warn_fields = _validate_change(ch)   # 越界只收 warn（不拒绝）
+                    # task-16：参数契约在写入口统一校验（未声明的参数放行；声明过且 clamp 的夹紧）
+                    _ch, _serrs, _sclamped = _schema.check_change(k, ch)
+                    if _serrs:
+                        results.append({"kind": k, "ok": False, "error": "; ".join(_serrs)})
+                        continue
+                    ch = _ch
+                    self._schema_clamped = list(_sclamped)
+                    _schema.RECORD.clear()
+                    self._schema_clamped_extra = []
                     r = self._apply_one(k, ch)
                     row = {"kind": k, "ok": True, **(r or {})}
+                    _clamped_all = list(_sclamped) + [
+                        c for c in ((getattr(self, "_schema_clamped_extra", ()) or [])
+                                  + list(_schema.RECORD)) if c not in _sclamped]
+                    if _clamped_all:
+                        row["clamped"] = _clamped_all
                     if warns:
                         row["warnings"] = warns
                         row["warnFields"] = warn_fields

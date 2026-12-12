@@ -3,6 +3,7 @@
 
 from ...registry import register_kind
 from ...services import for_kind
+from ...core import (_set_int_checked, _set_str_checked)  # task-16：字段写入过 schema 校验
 from ...core import (
     LO_DENSITY_STANDARD, LO_D_MAX_MM, LO_D_MIN_MM, LO_LD_MAX, LO_LD_MIN, LO_MATERIAL_DENSITY,
     LO_SPEED_MAX, LO_SPEED_MIN, LO_WL_MAX, LO_WL_MIN, Name, W, _cache_drop,
@@ -137,7 +138,7 @@ def ammo_variant_add(store, ch):
     nt = W.copy.deepcopy(src_tree)
     rn = W.rocket_of(nt)
     if rn is not None:
-        W.set_str(rn, "bulletName", new_id)
+        _set_str_checked(rn, "bulletName", new_id)
     svc.pkg.aces.put_new(new_rel, nt)
     svc.ammo.ammo_variants.setdefault(src_rel.lower(), [])
     if new_rel.lower() not in [v.lower() for v in svc.ammo.ammo_variants[src_rel.lower()]]:
@@ -216,7 +217,7 @@ def revert_ammo_count(store, ch):
                 del e[Name.of(field)]
                 changed = True
         elif cur != oval:
-            W.set_int(e, field, oval)
+            _set_int_checked(e, field, oval)
             changed = True
     if changed:
         svc.pkg.char.put(W.WPC, wc)
@@ -259,7 +260,7 @@ def stowage_ammo(store, ch):
         raise KeyError("数值过大（上限 200000）")
     q, r = divmod(total, n)
     for i, pk in enumerate(slots):
-        W.set_int(W.first(g, pk), "count", q + (1 if i < r else 0))
+        _set_int_checked(W.first(g, pk), "count", q + (1 if i < r else 0))
     # P2-2 互校：待发/弹匣总数不能超过「总携弹量」（战局按 bullets 封顶）
     warnings = []
     trig = W.gvt(s, "weaponTrigger")

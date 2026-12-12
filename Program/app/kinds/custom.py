@@ -6,6 +6,7 @@
 """
 from ..registry import register_kind
 from ..services import for_kind
+from ..core import (_set_float_checked, _set_int_checked, _set_str_checked, _set_bool_checked)  # task-16：字段写入过 schema 校验
 from ..core import (
     Name, PROGRAM_DIR, Path, W, _ammo_key_from_blk, _cache_drop, json, note,
 )
@@ -59,16 +60,16 @@ def custom_weapon(store, ch):
             _rrel = svc.pkg.aces.resolve(_ref)
             if not _rrel:
                 raise KeyError("要引用的弹药不存在：%s" % _ref)
-            W.set_str(tree, "blk", _rrel)
+            _set_str_checked(tree, "blk", _rrel)
         _b = ch.get("bullets")
         if _b not in (None, ""):
             try:
-                W.set_int(tree, "bullets", int(float(_b)))
+                _set_int_checked(tree, "bullets", int(float(_b)))
             except Exception:
                 pass
         if fields.get("dragCx") not in (None, ""):
             try:
-                W.set_float(tree, "dragCx", float(fields["dragCx"]))
+                _set_float_checked(tree, "dragCx", float(fields["dragCx"]))
             except Exception:
                 pass
         # 记下「实际生效」的引用弹 / 发数（含没传、沿用母体的情形），供配方持久化重建用
@@ -98,7 +99,7 @@ def custom_weapon(store, ch):
                              ("length", "length"), ("dragCx", "dragCx")):
             v = W.gv(node, k_src)
             if W.num_plain(v) is not None:
-                W.set_float(nnode, k_dst, float(W.num_plain(v)))
+                _set_float_checked(nnode, k_dst, float(W.num_plain(v)))
         # 实测结论：火箭弹**无法**承载核弹代码——核爆强度用的是炸弹专属字段
         # （nearHitPower/midHitPower/farHitPower/nearArmorPower），火箭块根本没有这些键，
         # 火箭走的是 hitPower + explosiveMass + explosionPatchRadius 另一套爆炸路径。
@@ -114,18 +115,18 @@ def custom_weapon(store, ch):
 
     # 通用字段
     if fields.get("explosiveType"):
-        W.set_str(node, "explosiveType", str(fields["explosiveType"]))
+        _set_str_checked(node, "explosiveType", str(fields["explosiveType"]))
     if fields.get("iconType"):
-        W.set_str(node, "iconType", str(fields["iconType"]))
+        _set_str_checked(node, "iconType", str(fields["iconType"]))
     for f_key in ("explosiveMass", "dragCx", "mass", "length", "caliber"):
         if fields.get(f_key) not in (None, ""):
-            W.set_float(node, f_key, float(fields[f_key]))
+            _set_float_checked(node, f_key, float(fields[f_key]))
     # 破片/杀伤参数（常规弹常用）
     for f_key in ("hitPowerMult", "explodeTreshold"):
         if fields.get(f_key) not in (None, ""):
-            W.set_float(node, f_key, float(fields[f_key]))
+            _set_float_checked(node, f_key, float(fields[f_key]))
     if mode == "nuke":
-        W.set_str(node, "iconType", "bombs_heavy_nuke")
+        _set_str_checked(node, "iconType", "bombs_heavy_nuke")
 
     if is_container:
         # 容器放在和母体同一个目录（weapons/containers/），别硬塞进 bombguns
@@ -175,14 +176,14 @@ def custom_weapon(store, ch):
                                 break
                     if isinstance(src_entry, dict):
                         ent = W.copy.deepcopy(src_entry)
-                        W.set_bool(ent, "isWeaponForCustomSlot", True)
+                        _set_bool_checked(ent, "isWeaponForCustomSlot", True)
                         try:
                             node2, _ = svc.ammo.mount_ammo_node(new_rel)
                             mask, bt = svc.ammo.weapon_kind_of(node2)
                             if mask:
-                                W.set_int(ent, "weaponmask", int(mask))
+                                _set_int_checked(ent, "weaponmask", int(mask))
                             if "aam" in bt and W.gvt(ent, "aamGuidanceType") is None:
-                                W.set_str(ent, "aamGuidanceType", "default")
+                                _set_str_checked(ent, "aamGuidanceType", "default")
                         except Exception:
                             pass
                         ws2[Name.of(new_key)] = [ent]

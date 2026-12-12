@@ -63,3 +63,7 @@ R3a 把 `app/core.py` 拆成 9 个文件，原来「同一个模块内的名字�
 - app.store.misc -> app.store.readers.tank：misc.py 的 MiscMixin 聚合 TankReaderMixin（MRO 组装）
 - app.store.misc -> app.store.readers.air：misc.py 的 MiscMixin 聚合 AirReaderMixin（MRO 组装）
 - app.store.misc -> app.store.workdir：misc.py 的 MiscMixin 聚合 WorkdirMixin（MRO 组装）
+
+## task-16：schema 接线产生的同层横向边（2026-12-12）
+
+- app.core.blk -> app.schema：core/blk.py 的 set_*_checked 用 schema 校验字段写入（叶子层内受控依赖）

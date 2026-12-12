@@ -6,6 +6,7 @@
 """
 from ..registry import register_kind
 from ..services import for_kind
+from ..core import (_set_int_checked, _set_str_checked)  # task-16：字段写入过 schema 校验
 from ..core import (
     BRANCH_BY_CLASS, N, Name, W, _cache_drop, _write_catalog_copy, _write_store_pack,
 )
@@ -68,9 +69,9 @@ def cross_nation_copy(store, ch):
         raise KeyError(f"找不到 {unit} 的机体文件")
     # ② wpcost：复制条目 + 改国籍
     ent = W.copy.deepcopy(src)
-    W.set_str(ent, "country", country)
+    _set_str_checked(ent, "country", country)
     if rank not in (None, ""):
-        W.set_int(ent, "rank", int(float(rank)))
+        _set_int_checked(ent, "rank", int(float(rank)))
     # 删研发限制：reqAir 前置、研发点、训练费、解锁层级都去掉，
     # 否则它会带着原版的研发链（还会指向原国家的机），进不了高级栏。
     for _f in ("reqAir", "reqExp", "trainCost", "train2Cost", "train3Cost_gold",
@@ -118,7 +119,7 @@ def cross_nation_copy(store, ch):
         _tmpl = target_range[_k][0] if isinstance(target_range[_k], list) else target_range[_k]
         break
     _entry = W.copy.deepcopy(_tmpl) if _tmpl is not None else {}
-    W.set_int(_entry, "rank", int(float(rank)) if rank not in (None, "") else 1)
+    _set_int_checked(_entry, "rank", int(float(rank)) if rank not in (None, "") else 1)
     target_range[Name.of(new_id)] = [_entry]
     svc.pkg.char.put("config/shop.blk", shop)
     svc.preset.invalidate_shop_tree()
@@ -177,8 +178,8 @@ def cross_nation_fix_tree(store, ch):
             _tmpl = target_range[_k][0] if isinstance(target_range[_k], list) else target_range[_k]
             break
         _entry = W.copy.deepcopy(_tmpl) if _tmpl is not None else {}
-        W.set_int(_entry, "rank", rank)
-        W.set_str(_entry, "reqAir", "")
+        _set_int_checked(_entry, "rank", rank)
+        _set_str_checked(_entry, "reqAir", "")
         target_range[Name.of(cid)] = [_entry]
         # 同步写 data/unit-catalog.json（离线游戏商店数据源）
         try:

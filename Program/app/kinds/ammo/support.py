@@ -3,6 +3,7 @@
 
 from ...registry import register_kind
 from ...services import for_kind
+from ...core import (_set_float_checked, _set_str_checked)  # task-16：字段写入过 schema 校验
 from ...core import (
     LO_DENSITY_STANDARD, LO_D_MAX_MM, LO_D_MIN_MM, LO_LD_MAX, LO_LD_MIN, LO_MATERIAL_DENSITY,
     LO_SPEED_MAX, LO_SPEED_MIN, LO_WL_MAX, LO_WL_MIN, Name, W, _cache_drop,
@@ -259,30 +260,30 @@ def dart_pen(store, ch):
     # ── 3) 只写「真的变了」的字段（避免无谓地重写整段数据）
     wrote = []
     if mat and mat != cur_mat:
-        W.set_str(kin, "lanzOdermattMaterial", mat)
+        _set_str_checked(kin, "lanzOdermattMaterial", mat)
         wrote.append(f"material={mat}")
         has_bhn = W.first(kin, "lanzOdermattBrinellHardnessNumber") is not None
         # 钢杆才写布氏硬度（全库 9 条 steel 全部 BHN=500；钨/铀杆不该有该字段）
         if mat == "steel" and not has_bhn:
-            W.set_float(kin, "lanzOdermattBrinellHardnessNumber", 500.0)
+            _set_float_checked(kin, "lanzOdermattBrinellHardnessNumber", 500.0)
             wrote.append("brinell=500")
         elif mat != "steel" and has_bhn:
             # 从钢切回钨/铀：把钢杆专用的 BHN 删掉，避免留下「钨杆带 BHN」的不自洽数据
             kin.pop(Name.of("lanzOdermattBrinellHardnessNumber"), None)
             wrote.append("brinell=removed")
     if rho is not None and rho_changed:
-        W.set_float(kin, "lanzOdermattDensity", rho)
+        _set_float_checked(kin, "lanzOdermattDensity", rho)
         wrote.append(f"density={rho:g}")
     if L is not None and (not isinstance(cur_L, (int, float)) or abs(L - float(cur_L)) > 1e-6):
-        W.set_float(kin, "lanzOdermattWorkingLength", L)
+        _set_float_checked(kin, "lanzOdermattWorkingLength", L)
         wrote.append(f"workingLength={L:g}")
     if Dmm is not None and (cur_Dmm is None or abs(Dmm - cur_Dmm) > 1e-6):
         Dm = Dmm / 1000.0
-        W.set_float(bn, "damageCaliber", Dm)
-        W.set_float(bn, "ballisticCaliber", Dm)      # 钢针上两者恒等，不同步会让弹道口径对不上
+        _set_float_checked(bn, "damageCaliber", Dm)
+        _set_float_checked(bn, "ballisticCaliber", Dm)      # 钢针上两者恒等，不同步会让弹道口径对不上
         wrote.append(f"damageCaliber={Dmm:g}mm")
     if v is not None and (not isinstance(cur_v, (int, float)) or abs(v - float(cur_v)) > 1e-6):
-        W.set_float(bn, "speed", v)
+        _set_float_checked(bn, "speed", v)
         wrote.append(f"speed={v:g}")
     # ---- 孪生镜像：字节等价的武器文件（同名 _default / 异名同内容）一起写，
     #      否则游戏挑到另一份文件时「改了不生效」（同 rocket/bomb 的处理）。
@@ -307,26 +308,26 @@ def dart_pen(store, ch):
         try:
             for w in wrote:
                 if w.startswith("material="):
-                    W.set_str(tkin, "lanzOdermattMaterial", mat)
+                    _set_str_checked(tkin, "lanzOdermattMaterial", mat)
                     hit += 1
                 elif w.startswith("brinell=500"):
-                    W.set_float(tkin, "lanzOdermattBrinellHardnessNumber", 500.0)
+                    _set_float_checked(tkin, "lanzOdermattBrinellHardnessNumber", 500.0)
                     hit += 1
                 elif w.startswith("brinell=removed"):
                     tkin.pop(Name.of("lanzOdermattBrinellHardnessNumber"), None)
                     hit += 1
                 elif w.startswith("density="):
-                    W.set_float(tkin, "lanzOdermattDensity", rho)
+                    _set_float_checked(tkin, "lanzOdermattDensity", rho)
                     hit += 1
                 elif w.startswith("workingLength="):
-                    W.set_float(tkin, "lanzOdermattWorkingLength", L)
+                    _set_float_checked(tkin, "lanzOdermattWorkingLength", L)
                     hit += 1
                 elif w.startswith("damageCaliber="):
-                    W.set_float(tbn, "damageCaliber", Dmm / 1000.0)
-                    W.set_float(tbn, "ballisticCaliber", Dmm / 1000.0)
+                    _set_float_checked(tbn, "damageCaliber", Dmm / 1000.0)
+                    _set_float_checked(tbn, "ballisticCaliber", Dmm / 1000.0)
                     hit += 1
                 elif w.startswith("speed="):
-                    W.set_float(tbn, "speed", v)
+                    _set_float_checked(tbn, "speed", v)
                     hit += 1
         except Exception:
             return None

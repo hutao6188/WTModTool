@@ -42,6 +42,10 @@ from .blk import (  # noqa: F401
     _blk_plain,
     _blk_text,
     _same_blk,
+    _set_float_checked,
+    _set_int_checked,
+    _set_str_checked,
+    _set_bool_checked,
 )
 from .units import (  # noqa: F401
     AMMO_COUNTRY_PREFIX, AMMO_COUNTRY_RE, AMMO_USER_RE, BRANCH_BY_CLASS, COUNTRY, COUNTRY_CN,
