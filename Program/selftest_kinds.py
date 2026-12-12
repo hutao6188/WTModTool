@@ -18,7 +18,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 KINDS_DIR = HERE / "app" / "kinds"
-SERVICE_NAMES = ("pkg", "unit", "effects", "ammo", "preset", "catalog", "lang", "log")
+# 服务名清单**只信 registry**（避免第二份副本随时间漂移——曾经多出一个已删除的 'log'）
+sys.path.insert(0, str(HERE))
+from app.registry import SERVICE_NAMES  # noqa: E402
 
 # ---------------------------------------------------------------- 冻结的原表（禁止手改）
 # 89 个 kind：原 Store._KIND_METHODS 的键（= 前端/接口里用的 kind 名）

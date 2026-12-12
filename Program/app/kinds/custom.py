@@ -228,7 +228,7 @@ def custom_weapon(store, ch):
     except Exception:
         pass
     svc.ammo.ammo_cat = None      # 内存目录视图也必须重算（否则仍返回旧列表，看不到新武器）
-    svc.ammo.ammo_lib = None
+    svc.ammo.invalidate_ammo_lib()
     _mounted = 0
     try:
         _mounted = int(svc.effects.mod_weapon_mounts().get(new_rel.lower(), 0) or 0)
@@ -310,7 +310,7 @@ def custom_weapon_remove(store, ch):
         svc.effects.mod_weapon_set().discard(rel)
     except Exception:
         pass
-    svc.effects.mod_mounts = None
+    svc.effects.invalidate_mod_mounts()
     removed_blk = False
     try:
         if svc.pkg.aces.find(rel):
@@ -332,8 +332,8 @@ def custom_weapon_remove(store, ch):
     # 内存缓存也要显式作废：删除后 aces.edited 可能已经空了，
     # apply() 末尾的 `if self.aces.edited:` 不再成立 → _ammo_cat 不清就会继续返回旧目录
     # （用户看到的「删了还在显示」）。
-    svc.ammo.ammo_cat = None
-    svc.ammo.ammo_lib = None
+    svc.ammo.invalidate_ammo_cat()
+    svc.ammo.invalidate_ammo_lib()
     return {"rel": rel, "matchedBy": matched_by,
             "hadRecipe": had_recipe, "blkRemoved": removed_blk,
             "mounts": mounts,

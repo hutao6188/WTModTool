@@ -121,7 +121,7 @@ def cross_nation_copy(store, ch):
     W.set_int(_entry, "rank", int(float(rank)) if rank not in (None, "") else 1)
     target_range[Name.of(new_id)] = [_entry]
     svc.pkg.char.put("config/shop.blk", shop)
-    svc.preset.shop_tree = None
+    svc.preset.invalidate_shop_tree()
     _cache_drop("techtree")   # 内存里改了 shop.blk → 科技树磁盘缓存必须失效
     # ④ 清单
     items = svc.catalog.cross_load()
@@ -187,7 +187,7 @@ def cross_nation_fix_tree(store, ch):
             pass
         fixed.append(cid)
     svc.pkg.char.put("config/shop.blk", shop)
-    svc.preset.shop_tree = None
+    svc.preset.invalidate_shop_tree()
     _cache_drop("techtree")   # 内存里改了 shop.blk → 科技树磁盘缓存必须失效
     return {"fixed": fixed}
 
@@ -207,7 +207,7 @@ def cross_nation_remove(store, ch):
     if isinstance(rng, dict):
         rng.pop(Name.of(cid), None)
         svc.pkg.char.put("config/shop.blk", shop)
-        svc.preset.shop_tree = None
+        svc.preset.invalidate_shop_tree()
         _cache_drop("techtree")   # 内存里改了 shop.blk → 科技树磁盘缓存必须失效
     wc = svc.pkg.char.load(W.WPC)
     wc.pop(Name.of(cid), None)

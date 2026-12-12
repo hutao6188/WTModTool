@@ -97,7 +97,7 @@ def tech_tree_add(store, ch):
     _r = svc.catalog.add_to_range(shop, country, branch, unit,
                             rank=rank, premium=bool(ch.get("premium")))
     svc.pkg.char.put("config/shop.blk", shop)
-    svc.preset.shop_tree = None
+    svc.preset.invalidate_shop_tree()
     _cache_drop("techtree")   # 内存里改了 shop.blk → 科技树磁盘缓存必须失效
     return {"added": unit, "country": country, "branch": branch, "block": _r["block"]}
 
@@ -122,7 +122,7 @@ def tech_tree_remove(store, ch):
     if not hit:
         raise KeyError(f"科技树里没有 {unit}")
     svc.pkg.char.put("config/shop.blk", shop)
-    svc.preset.shop_tree = None
+    svc.preset.invalidate_shop_tree()
     _cache_drop("techtree")   # 内存里改了 shop.blk → 科技树磁盘缓存必须失效
     return {"removed": unit, "count": hit}
 

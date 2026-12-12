@@ -138,23 +138,47 @@ def _looks_like_path(s):
 _SET_LEAF_FUNCS = ("set_float", "set_int", "set_str", "set_bool", "set_vec2", "set_scalar_or_vec")
 
 
+def _kind_sources():
+    """产出 (kind 名, 函数 AST, 来源标签)：同时覆盖
+    ① server.py 里残留的 `_kind_*`（重构后应为 0 个）；② app/kinds/*.py 的 @register_kind 函数。
+    重构把 89 个 kind 搬到 app/kinds/* 之后，只扫 server.py 会得到 0 个样本 → 覆盖率永远是 0/0，
+    等于这项自检静默失效（本次实测发现），所以必须两边都扫。
+    """
+    if SERVER_PY.is_file():
+        tree = ast.parse(SERVER_PY.read_text(encoding="utf-8", errors="replace"))
+        for fn in _iter_ast_funcs(tree):
+            if fn.name.startswith("_kind_"):
+                yield fn.name[len("_kind_"):], fn, "server.py:L%d" % fn.lineno
+    kinds_dir = APP_DIR / "kinds"
+    if kinds_dir.is_dir():
+        for py in sorted(kinds_dir.glob("*.py")):
+            try:
+                tree = ast.parse(py.read_text(encoding="utf-8", errors="replace"))
+            except Exception:
+                continue
+            for fn in [n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]:
+                kname = None
+                for d in fn.decorator_list:
+                    if isinstance(d, ast.Call) and d.args \
+                            and isinstance(d.args[0], ast.Constant) \
+                            and isinstance(d.args[0].value, str) \
+                            and (getattr(d.func, "id", None) or getattr(d.func, "attr", None)) == "register_kind":
+                        kname = d.args[0].value
+                if kname:
+                    yield kname, fn, "%s:L%d" % (py.name, fn.lineno)
+
+
 def scrape_code_facts(kinds_only=True):
-    """从 server.py 静态抽取：路径字面量、set_* 的字段名叶子。
+    """静态抽取代码里的"字段事实"：路径字面量、set_* 的字段名叶子。
 
     返回 dict：
-      paths      : {路径字面量: {kind 名…}}      （只看 _kind_*，kinds_only=True 时）
+      paths      : {路径字面量: {kind 名…}}
       leaves     : {叶子名: {kind 名…}}
-      kinds_src  : {kind 名: 行号}
+      kinds_src  : {kind 名: 来源行号}
     """
     paths, leaves, kinds_src = {}, {}, {}
-    if not SERVER_PY.is_file():
-        return {"paths": paths, "leaves": leaves, "kinds_src": kinds_src}
-    tree = ast.parse(SERVER_PY.read_text(encoding="utf-8", errors="replace"))
-    for fn in _iter_ast_funcs(tree):
-        if not fn.name.startswith("_kind_"):
-            continue
-        kname = fn.name[len("_kind_"):]
-        kinds_src[kname] = "server.py:L%d" % fn.lineno
+    for kname, fn, src in _kind_sources():
+        kinds_src[kname] = src
         for node in ast.walk(fn):
             if isinstance(node, ast.Constant) and _looks_like_path(node.value):
                 paths.setdefault(node.value, set()).add(kname)

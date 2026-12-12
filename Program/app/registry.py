@@ -14,7 +14,7 @@ GROUPS: dict = {}         # kind 名 -> (联动组, ...)
 ALIAS: dict = {}          # 旧名 -> 新名
 NEEDS: dict = {}          # kind 名 -> (服务名, ...)  R1 服务依赖声明
 
-SERVICE_NAMES = ("pkg", "unit", "effects", "ammo", "preset", "catalog", "lang", "log")
+SERVICE_NAMES = ("pkg", "unit", "effects", "ammo", "preset", "catalog", "lang")
 
 
 def register_kind(name, groups=(), alias=(), needs=()):

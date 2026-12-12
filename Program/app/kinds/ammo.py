@@ -185,7 +185,7 @@ def ammo_variant_add(store, ch):
     svc.ammo.ammo_variants.setdefault(src_rel.lower(), [])
     if new_rel.lower() not in [v.lower() for v in svc.ammo.ammo_variants[src_rel.lower()]]:
         svc.ammo.ammo_variants[src_rel.lower()].append(new_rel)
-    svc.ammo.ammo_cat = None
+    svc.ammo.invalidate_ammo_cat()
     _cache_drop("ammo_catalog")   # 变体关系在内存里变了，磁盘缓存必须失效
     return {"blk": src_rel, "newRel": new_rel, "newId": new_id}
 
@@ -207,7 +207,7 @@ def ammo_variant_remove(store, ch):
             svc.ammo.ammo_variants[k] = lst
         else:
             svc.ammo.ammo_variants.pop(k, None)
-    svc.ammo.ammo_cat = None
+    svc.ammo.invalidate_ammo_cat()
     _cache_drop("ammo_catalog")
     return {"removed": rel}
 

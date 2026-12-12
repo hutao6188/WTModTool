@@ -112,9 +112,10 @@ class EffectsService:
         return self._store._mirror_weapon_edit(*args, **kwargs)
 
 
-    def mod_mounts(self, *args, **kwargs):
-        """原 store._mod_mounts(*args, **kwargs)。"""
-        return self._store._mod_mounts(*args, **kwargs)
+    @property
+    def mod_mounts(self):
+        """原 store._mod_mounts（数据属性；只读视图，清缓存请用 invalidate_*）。"""
+        return self._store._mod_mounts
 
 
     def mod_weapon_mounts(self, *args, **kwargs):
@@ -143,6 +144,11 @@ class EffectsService:
 
 
 
+    def invalidate_mod_mounts(self):
+        """清缓存：等价于重构前的 `self._mod_mounts = None`（写的是 store 内部缓存，不是门面）。"""
+        self._store._mod_mounts = None
+
+
 class AmmoService:
     """弹药/武器链（gun/belt/bullet、弹药库、待发/挂架、解锁）。"""
 
@@ -151,9 +157,10 @@ class AmmoService:
     def __init__(self, store):
         self._store = store
 
-    def ammo_cat(self, *args, **kwargs):
-        """原 store._ammo_cat(*args, **kwargs)。"""
-        return self._store._ammo_cat(*args, **kwargs)
+    @property
+    def ammo_cat(self):
+        """原 store._ammo_cat（数据属性；只读视图，清缓存请用 invalidate_*）。"""
+        return self._store._ammo_cat
 
 
     def ammo_def_map(self, *args, **kwargs):
@@ -171,14 +178,16 @@ class AmmoService:
         return self._store._ammo_fallback_max(*args, **kwargs)
 
 
-    def ammo_lib(self, *args, **kwargs):
-        """原 store._ammo_lib(*args, **kwargs)。"""
-        return self._store._ammo_lib(*args, **kwargs)
+    @property
+    def ammo_lib(self):
+        """原 store._ammo_lib（数据属性；只读视图，清缓存请用 invalidate_*）。"""
+        return self._store._ammo_lib
 
 
-    def ammo_variants(self, *args, **kwargs):
-        """原 store._ammo_variants(*args, **kwargs)。"""
-        return self._store._ammo_variants(*args, **kwargs)
+    @property
+    def ammo_variants(self):
+        """原 store._ammo_variants（数据属性；只读视图，清缓存请用 invalidate_*）。"""
+        return self._store._ammo_variants
 
 
     def belt(self, *args, **kwargs):
@@ -237,6 +246,16 @@ class AmmoService:
 
 
 
+    def invalidate_ammo_cat(self):
+        """清缓存：等价于重构前的 `self._ammo_cat = None`（写的是 store 内部缓存，不是门面）。"""
+        self._store._ammo_cat = None
+
+
+    def invalidate_ammo_lib(self):
+        """清缓存：等价于重构前的 `self._ammo_lib = None`（写的是 store 内部缓存，不是门面）。"""
+        self._store._ammo_lib = None
+
+
 class PresetService:
     """预设/商店树上下文。"""
 
@@ -255,10 +274,16 @@ class PresetService:
         return self._store._preset_ctx(*args, **kwargs)
 
 
-    def shop_tree(self, *args, **kwargs):
-        """原 store._shop_tree(*args, **kwargs)。"""
-        return self._store._shop_tree(*args, **kwargs)
+    @property
+    def shop_tree(self):
+        """原 store._shop_tree（数据属性；只读视图，清缓存请用 invalidate_*）。"""
+        return self._store._shop_tree
 
+
+
+    def invalidate_shop_tree(self):
+        """清缓存：等价于重构前的 `self._shop_tree = None`（写的是 store 内部缓存，不是门面）。"""
+        self._store._shop_tree = None
 
 
 class CatalogService:
@@ -294,19 +319,22 @@ class CatalogService:
         return self._store._aps_copy(*args, **kwargs)
 
 
-    def aux_weapon_re(self, *args, **kwargs):
-        """原 store._AUX_WEAPON_RE(*args, **kwargs)。"""
-        return self._store._AUX_WEAPON_RE(*args, **kwargs)
+    @property
+    def aux_weapon_re(self):
+        """原 store._AUX_WEAPON_RE（数据属性；只读视图，清缓存请用 invalidate_*）。"""
+        return self._store._AUX_WEAPON_RE
 
 
-    def avionics_meta(self, *args, **kwargs):
-        """原 store._avionics_meta(*args, **kwargs)。"""
-        return self._store._avionics_meta(*args, **kwargs)
+    @property
+    def avionics_meta(self):
+        """原 store._avionics_meta（数据属性；只读视图，清缓存请用 invalidate_*）。"""
+        return self._store._avionics_meta
 
 
-    def avionics_src(self, *args, **kwargs):
-        """原 store._avionics_src(*args, **kwargs)。"""
-        return self._store._avionics_src(*args, **kwargs)
+    @property
+    def avionics_src(self):
+        """原 store._avionics_src（数据属性；只读视图，清缓存请用 invalidate_*）。"""
+        return self._store._avionics_src
 
 
     def bulk_power_targets(self, *args, **kwargs):
@@ -334,9 +362,10 @@ class CatalogService:
         return self._store._cross_save(*args, **kwargs)
 
 
-    def dev_sources(self, *args, **kwargs):
-        """原 store._dev_sources(*args, **kwargs)。"""
-        return self._store._dev_sources(*args, **kwargs)
+    @property
+    def dev_sources(self):
+        """原 store._dev_sources（数据属性；只读视图，清缓存请用 invalidate_*）。"""
+        return self._store._dev_sources
 
 
     def effective(self, *args, **kwargs):
@@ -344,14 +373,16 @@ class CatalogService:
         return self._store.effective(*args, **kwargs)
 
 
-    def elec_sources(self, *args, **kwargs):
-        """原 store._elec_sources(*args, **kwargs)。"""
-        return self._store._elec_sources(*args, **kwargs)
+    @property
+    def elec_sources(self):
+        """原 store._elec_sources（数据属性；只读视图，清缓存请用 invalidate_*）。"""
+        return self._store._elec_sources
 
 
-    def elec_template(self, *args, **kwargs):
-        """原 store._elec_template(*args, **kwargs)。"""
-        return self._store._elec_template(*args, **kwargs)
+    @property
+    def elec_template(self):
+        """原 store._elec_template（数据属性；只读视图，清缓存请用 invalidate_*）。"""
+        return self._store._elec_template
 
 
     def ensure_avionics(self, *args, **kwargs):
@@ -379,9 +410,10 @@ class CatalogService:
         return self._store._game_save_dir(*args, **kwargs)
 
 
-    def guidance_donors(self, *args, **kwargs):
-        """原 store._guidance_donors(*args, **kwargs)。"""
-        return self._store._guidance_donors(*args, **kwargs)
+    @property
+    def guidance_donors(self):
+        """原 store._guidance_donors（数据属性；只读视图，清缓存请用 invalidate_*）。"""
+        return self._store._guidance_donors
 
 
     def is_new_member(self, *args, **kwargs):
@@ -459,16 +491,3 @@ class LangService:
         """原 store.lang。"""
         return self._store.lang
 
-
-
-class LogService:
-    """日志（note）。"""
-
-    __slots__ = ("_store",)
-
-    def __init__(self, store):
-        self._store = store
-
-    def note(self, *args, **kwargs):
-        """原 store.note(*args, **kwargs)。"""
-        return self._store.note(*args, **kwargs)
