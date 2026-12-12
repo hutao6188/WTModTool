@@ -16,6 +16,9 @@ from ..core import (
     _unpatch_mechanics_key, _unpatch_rebuild_aces_acl, _unpatch_validate_loadout,
     _write_bytes_atomic, _write_text_atomic, copy, is_junk_unit, json, note, re,
     repair_acl_files, shutil, subprocess, sys, threading, time, traceback,
+    _blk_plain,
+    _ci_key,
+    _ci_merge,
 )
 
 
@@ -571,8 +574,8 @@ class InstallMixin:
                     # 没有改装件的车（含跨过/新导入、工具读不到 unit blk 的载具）也保证
                     # catalog 有条目 + 必需字段，否则后端 DATA[unit] 缺失/字段不全。
                     _units_cat0 = cat.setdefault("units", {})
-                    _k0 = self._ci_key(_units_cat0, u) or u
-                    if self._ci_merge(_units_cat0, _k0):
+                    _k0 = _ci_key(_units_cat0, u) or u
+                    if _ci_merge(_units_cat0, _k0):
                         _cat_changed = True
                     _n0 = _units_cat0.setdefault(_k0, {})
                     if self._ensure_catalog_unit(_n0):
@@ -610,8 +613,8 @@ class InstallMixin:
                         pass
                     out_migrated = _migrated
                 _units_cat = cat.setdefault("units", {})
-                _ukeep = self._ci_key(_units_cat, u) or u
-                _dup_cat = self._ci_merge(_units_cat, _ukeep)
+                _ukeep = _ci_key(_units_cat, u) or u
+                _dup_cat = _ci_merge(_units_cat, _ukeep)
                 if _dup_cat:
                     _cat_changed = True
                     _alias_all.setdefault(u, [])
@@ -677,8 +680,8 @@ class InstallMixin:
                     # ② 存档：无论 catalog 是否已有，都确保"已研究/已拥有/已启用"
                     if prof is not None:
                         _mods_root = prof.setdefault("modifications", {})
-                        _pkeep = self._ci_key(_mods_root, u) or u
-                        _dup_prof = self._ci_merge(_mods_root, _pkeep)
+                        _pkeep = _ci_key(_mods_root, u) or u
+                        _dup_prof = _ci_merge(_mods_root, _pkeep)
                         if _dup_prof:
                             _alias_all.setdefault(u, [])
                             _alias_all[u].append({"mergedProfileKeys": _dup_prof, "kept": _pkeep})
@@ -1021,7 +1024,7 @@ class InstallMixin:
                 wb = W.first(ut, "weapons")
                 changed = False
                 if isinstance(wb, dict):
-                    new_weapons = self._blk_plain(wb)
+                    new_weapons = _blk_plain(wb)
                     if u.get("weapons") != new_weapons:
                         u["weapons"] = new_weapons
                         changed = True
@@ -1037,7 +1040,7 @@ class InstallMixin:
                     changed = True
                 dbp = W.first(ut, "defaultBeltParam")
                 if isinstance(dbp, dict):
-                    ndbp = self._blk_plain(dbp)
+                    ndbp = _blk_plain(dbp)
                     if u.get("defaultBeltParam") != ndbp:
                         u["defaultBeltParam"] = ndbp
                         changed = True

@@ -99,3 +99,49 @@ def _write_text_atomic(path, text, bom=False, newline="\n"):
     if bom:
         data = b"\xef\xbb\xbf" + data
     return _write_bytes_atomic(path, data)
+
+# ---------------------------------------------------------------- R3b：从 store/misc.py 下沉的纯函数（不碰 Store 状态）
+def _ci_key(d, name):
+    """在 dict 里按大小写不敏感找已有 key（返回原始大小写的 key），没有返回 None。"""
+    if not isinstance(d, dict) or not name:
+        return None
+    low = str(name).lower()
+    for k in d.keys():
+        if str(k).lower() == low:
+            return str(k)
+    return None
+
+def _ci_merge(d, keep):
+    """把 d 里与 keep 仅大小写不同的重复 key 合并进 keep（保留 keep 原始大小写）。
+
+    * 值都是 dict（catalog units / profile modifications）→ 浅合并子 dict；
+      modules/owned/enabled 列表做并集，research 取较大值。
+    返回被删掉的重复 key 列表。
+    """
+    if not isinstance(d, dict) or not keep:
+        return []
+    low = str(keep).lower()
+    dups = [str(k) for k in d.keys() if str(k).lower() == low and str(k) != keep]
+    if not dups:
+        return []
+    target = dict(d.get(keep) or {}) if not isinstance(d.get(keep), dict) else d[keep]
+    d[keep] = target
+    for dup in dups:
+        src = d.get(dup)
+        del d[dup]
+        if not isinstance(src, dict):
+            continue
+        for k2, v2 in src.items():
+            kk = str(k2)
+            cur = target.get(kk)
+            if cur is None:
+                target[kk] = v2
+            elif isinstance(cur, dict) and isinstance(v2, dict):
+                for k3, v3 in v2.items():
+                    if str(k3) not in cur:
+                        cur[k3] = v3
+            elif isinstance(cur, list) and isinstance(v2, list):
+                for item in v2:
+                    if item not in cur:
+                        cur.append(item)
+    return dups

@@ -11,6 +11,7 @@ class Store。方法体里的 `self` 原样保留（含 staticmethod/classmethod
 from ..core import (
     MESH, N, Name, PROGRAM_DIR, Path, SYNC, W, _archive_readable, _collect_field_options,
     _is_edited, _mp_scan_field_options, _pool_map, hashlib, json, note,
+    _same_blk,
 )
 
 
@@ -1099,7 +1100,7 @@ class LinksMixin:
         for k, v in (sel or {}).items():
             got = W.gvt(cand, k)
             if k == "blk" or k.endswith("blk"):
-                if not self._same_blk(got, v):
+                if not _same_blk(got, v):
                     return False
             elif str(got or "") != str(v):
                 return False

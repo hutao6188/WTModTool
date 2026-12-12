@@ -8,6 +8,8 @@
 调用模式把薄方法合并（如 cross_load/cross_save/cross_find → cross()）。
 """
 
+from ..core import _blk_leaf_num, _unwrap_blk  # R3b：纯函数已下沉到 app/core/blk.py
+
 
 class PkgService:
     """包/成员读写（aces/char/lang 包、blk 解包与叶子数）。"""
@@ -25,7 +27,7 @@ class PkgService:
 
     def blk_leaf_num(self, *args, **kwargs):
         """原 store._blk_leaf_num(*args, **kwargs)。"""
-        return self._store._blk_leaf_num(*args, **kwargs)
+        return _blk_leaf_num(*args, **kwargs)
 
 
     @property
@@ -36,7 +38,7 @@ class PkgService:
 
     def unwrap_blk(self, *args, **kwargs):
         """原 store._unwrap_blk(*args, **kwargs)。"""
-        return self._store._unwrap_blk(*args, **kwargs)
+        return _unwrap_blk(*args, **kwargs)
 
 
 

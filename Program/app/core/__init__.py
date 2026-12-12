@@ -25,6 +25,8 @@ from .log import (  # noqa: F401
 from .text import (  # noqa: F401
     _common_prefix_len, _fmt, _normalize_ammo_mod_entry, _normalize_elec_entry, _read_text_file,
     _write_bytes_atomic, _write_text_atomic,
+    _ci_key,
+    _ci_merge,
 )
 from .cache import (  # noqa: F401
     CACHE_DIR, CACHE_VER, ITEM_VER, MEMBER_VER, _IMG_CACHE, _SERVER_SIG, _archive_fp,
@@ -35,6 +37,11 @@ from .blk import (  # noqa: F401
     BOMB_FLAG_CN, BOMB_FLAG_ORDER, _MISS, _ammo_key_from_blk, _bomb_category, _bomb_class,
     _bomb_node, _p_field, _p_file_delta, _p_leaves, _p_plain, _p_public_row, _p_rid, _p_same,
     _ship_blk_flags,
+    _unwrap_blk,
+    _blk_leaf_num,
+    _blk_plain,
+    _blk_text,
+    _same_blk,
 )
 from .units import (  # noqa: F401
     AMMO_COUNTRY_PREFIX, AMMO_COUNTRY_RE, AMMO_USER_RE, BRANCH_BY_CLASS, COUNTRY, COUNTRY_CN,

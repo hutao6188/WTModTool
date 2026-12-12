@@ -8,7 +8,7 @@ import sys, os, re, json, time, threading, traceback, subprocess, gzip, shutil, 
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, unquote, parse_qs
 from pathlib import Path
-from .paths import (W, note)
+from .paths import (Bool, W, note)
 
 def _ammo_key_from_blk(path):
     """武器 blk 路径 → wpcost 弹药 key（`<父目录小写>_<文件名小写>`）。
@@ -199,3 +199,60 @@ def _bomb_class(gun, rel, cat):
     if bool(W.gv(node, "isDepthCharge")) or bool(W.gv(W.rocket_of(gun) or {}, "isDepthCharge")):
         flags.append("depth")
     return cls, flags
+
+# ---------------------------------------------------------------- R3b：从 store/misc.py 下沉的纯函数（不碰 Store 状态）
+def _unwrap_blk(n):
+    """把 blk 的「列表包一个 dict」解成 dict（如 EngineType0: [ {Main: [...] } ]）。
+
+    blk 里每个节点的值都是列表：`{'EngineType0': [ {...} ]}`。W.first() 只解一层，
+    遇到嵌套/多层包装（或调用方直接拿到列表）时 isinstance(x, dict) 会判 False，
+    整段写入被跳过 —— 统一用这个解包，不是 dict 一律返回 None 让调用方 continue。
+    """
+    while isinstance(n, (list, tuple)) and len(n) == 1:
+        n = n[0]
+    return n if isinstance(n, dict) else None
+
+def _blk_leaf_num(v):
+    """取 blk 标量叶子的数值：兼容「值统一是 [Float]」的列表包装。
+
+    已经是 dict / 多层列表 / p2 向量 / 字符串时返回 None（交给调用方继续递归），
+    只有能确定是单个数值叶子才返回数字。
+    """
+    if isinstance(v, (list, tuple)):
+        if len(v) != 1:
+            return None
+        v = v[0]
+    if isinstance(v, (dict, list, tuple)):
+        return None
+    x = W.num_plain(v)
+    if isinstance(x, bool) or not isinstance(x, (int, float)):
+        return None
+    return x
+
+def _blk_plain(value):
+    """blk 树 → JSON 形态（与 tools/build_dynamic_battle_ratings.py 的 plain() 一致）：
+    单值取标量、同名多值取列表、Bool→bool、标量取 .value。"""
+    if isinstance(value, dict):
+        out = {}
+        for name, vals in value.items():
+            if isinstance(vals, (list, tuple)):
+                out[str(name)] = (_blk_plain(vals[0]) if len(vals) == 1
+                                  else [_blk_plain(v) for v in vals])
+            else:
+                out[str(name)] = _blk_plain(vals)
+        return out
+    if isinstance(value, Bool):          # Bool 是 int 子类：必须转成真正的 bool，否则 JSON 会写成 1/0
+        return bool(value)
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, tuple):
+        return [_blk_plain(v) for v in value]
+    return getattr(value, "value", value)
+
+def _blk_text(value):
+    v = getattr(value, "value", value)
+    return "" if v is None else str(v)
+
+def _same_blk(a, b):
+    return str(a or "").replace("\\", "/").rstrip("/").lower() == \
+           str(b or "").replace("\\", "/").rstrip("/").lower()

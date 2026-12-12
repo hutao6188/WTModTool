@@ -227,7 +227,7 @@ def custom_weapon(store, ch):
         _cache_drop("ammo_library", "ammo_catalog")   # 新建后列表要能立刻出现
     except Exception:
         pass
-    svc.ammo.ammo_cat = None      # 内存目录视图也必须重算（否则仍返回旧列表，看不到新武器）
+    svc.ammo.invalidate_ammo_cat()     # 内存目录视图也必须重算（否则仍返回旧列表，看不到新武器）
     svc.ammo.invalidate_ammo_lib()
     _mounted = 0
     try:

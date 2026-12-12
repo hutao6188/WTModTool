@@ -57,3 +57,9 @@ R3a 把 `app/core.py` 拆成 9 个文件，原来「同一个模块内的名字�
 - app.core.units -> app.core.cache：R3a core 包内部依赖（原 core.py 内同一模块引用拆出来的边）
 - app.core.units -> app.core.paths：R3a core 包内部依赖（原 core.py 内同一模块引用拆出来的边）
 - app.core.units -> app.core.text：R3a core 包内部依赖（原 core.py 内同一模块引用拆出来的边）
+
+## R3b：store 二次拆分后的同层横向边（2026-12-12）
+
+- app.store.misc -> app.store.readers.tank：misc.py 的 MiscMixin 聚合 TankReaderMixin（MRO 组装）
+- app.store.misc -> app.store.readers.air：misc.py 的 MiscMixin 聚合 AirReaderMixin（MRO 组装）
+- app.store.misc -> app.store.workdir：misc.py 的 MiscMixin 聚合 WorkdirMixin（MRO 组装）
