@@ -14,6 +14,82 @@ from ..core import (
 
 @register_kind('cross_nation_copy', groups=(), needs=('catalog', 'pkg', 'preset'))
 def cross_nation_copy(store, ch):
+    """跨国复制（防御性包装）：预检 id/catalog 可写 → 事务执行 → 失败回滚 aces/wpcost/shop。
+
+    修复：「复制到一半 catalog 写失败，留下半复制（有车体、没 catalog/shop）」。
+    """
+    svc = for_kind(store, ('catalog', 'pkg', 'preset'), 'cross_nation_copy')
+    unit = str(ch.get("unit") or "")
+    country = str(ch.get("country") or "")
+    if not country:
+        raise KeyError("缺 country")
+    if not country.startswith("country_"):
+        country = "country_" + country
+    new_id = str(ch.get("newId") or "").strip().lower() or (
+        unit + "_" + country.replace("country_", ""))
+    # ---- 预检 1：目标 id 不能已存在（aces / wpcost / catalog / shop 四处）
+    aces = svc.pkg.aces
+    existing = {p for p in aces.paths()}
+    if any(p.lower().endswith("/%s.blk" % new_id) for p in existing):
+        raise KeyError(f"新 id 已存在（aces 里已有 {new_id}.blk）；先删掉旧副本再复制")
+    wc = svc.pkg.char.load(W.WPC)
+    if W.first(wc, new_id) is not None:
+        raise KeyError(f"新 id 已存在（wpcost 里已有 {new_id}）")
+    shop0 = svc.pkg.char.load("config/shop.blk")
+    def _shop_has(tree, key):
+        for _ck in tree.keys():
+            _cat = tree[_ck][0] if isinstance(tree[_ck], list) else tree[_ck]
+            if not isinstance(_cat, dict):
+                continue
+            for _bk in _cat.keys():
+                _kv = _cat[_bk][0] if isinstance(_cat[_bk], list) else _cat[_bk]
+                _rng = _kv.get(Name.of("range")) if isinstance(_kv, dict) else None
+                _rs = _rng if isinstance(_rng, list) else ([_rng] if _rng else [])
+                for _r in _rs:
+                    if isinstance(_r, dict) and any(str(k).lower() == key for k in _r.keys()):
+                        return True
+        return False
+    if _shop_has(shop0, new_id):
+        raise KeyError(f"新 id 已存在（shop.blk 里已有 {new_id}）")
+    try:
+        _cat_path = W.GAME / "data" / "unit-catalog.json"
+        if _cat_path.is_file():
+            _cat = json.loads(_cat_path.read_text(encoding="utf-8-sig"))
+            if new_id in {str(k).lower() for k in (_cat.get("units") or {}).keys()}:
+                raise KeyError(f"新 id 已存在（unit-catalog 里已有 {new_id}）")
+    except KeyError:
+        raise
+    except Exception:
+        pass
+    # ---- 预检 2：catalog 必须可写（否则先写 aces 再失败 = 半复制）
+    try:
+        _tmp_probe = (W.GAME / "data" / "_wt_write_probe.tmp")
+        _tmp_probe.write_bytes(b"")
+        _tmp_probe.unlink()
+    except Exception as e:
+        raise KeyError("data/unit-catalog.json 不可写（游戏目录只读/被占用）：%r；"
+                       "已取消跨国复制，未做任何修改" % (e,))
+    # ---- 事务：快照 wpcost/shop + aces 成员表，失败回滚
+    wc_snap = W.copy.deepcopy(wc)
+    shop_snap = W.copy.deepcopy(shop0)
+    try:
+        return _cross_nation_copy_impl(store, ch)
+    except Exception as e:
+        try:
+            svc.pkg.char.put(W.WPC, wc_snap)
+            svc.pkg.char.put("config/shop.blk", shop_snap)
+        except Exception:
+            pass
+        try:
+            for p in list(aces.paths()):
+                if p not in existing:
+                    aces.remove_new(p)
+        except Exception:
+            pass
+        raise KeyError("跨国复制失败，已回滚（aces/wpcost/shop）：%r" % (e,))
+
+
+def _cross_nation_copy_impl(store, ch):
     """跨国复制：把载具复制成新 id 放进指定国家的科技树（改国籍/跨国编队）。
 
         步骤：① aces 复制机体 blk + fm blk（+performance）→ 新 id；

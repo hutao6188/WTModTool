@@ -36,6 +36,16 @@ def custom_weapon(store, ch):
     new_id = str(ch.get("newId") or "").strip()
     if not new_id:
         raise KeyError("缺 newId")
+    # 防御：newId 唯一性（aces 文件 / 自制配方清单 / 全局弹药目录）
+    for _dir in ("bombguns", "rocketguns", "containers"):
+        if svc.pkg.aces.resolve("gamedata/weapons/%s/%s.blk" % (_dir, new_id)):
+            raise KeyError("自制武器 id 已存在（aces 里已有 %s/%s.blk），请换个新 id" % (_dir, new_id))
+    try:
+        _recs = json.loads((PROGRAM_DIR / "_custom_weapons.json").read_text(encoding="utf-8"))
+    except Exception:
+        _recs = []
+    if any(isinstance(r, dict) and str(r.get("id") or "").lower() == new_id.lower() for r in _recs):
+        raise KeyError("自制武器 id 已存在（配方清单里已有 %s），请换个新 id" % new_id)
     chain_warn = None
     if "_user_user" in new_id.lower():
         chain_warn = ("这个 id 是在一件自制武器上又自制出来的链式名（%s）。能生成，"

@@ -4045,5 +4045,20 @@
  "ui.text.10954": "{t1} modification(s) on this vehicle override fields on this page: {t2}. Saving syncs these overrides; you can also tick \"Drop mod override\" on the ammo page.",
  "ui.text.10955": "Restore stock sensors (remove injected radar)",
  "ui.text.10956": "Stock sensors restored: {t1}",
- "ui.text.10957": "Restore failed: {t1}"
+ "ui.text.10957": "Restore failed: {t1}",
+ "ui.text.10958": "Belt fill (bulletCount)",
+ "ui.text.10959": "Magazine capacity (bulletsCartridge)",
+ "ui.text.10960": "Total belt rounds = sum of per-slot fills; supply config affects economy only, not carried ammo",
+ "ui.text.10961": "Supply config (does NOT affect carried ammo)",
+ "ui.text.10962": "Supply stock limit",
+ "ui.text.10963": "Carried rounds (in game)",
+ "ui.text.10964": "Ready rack rounds",
+ "ui.text.10965": "Autoloader magazine capacity",
+ "ui.text.10966": "bulletCount: rounds per belt slot. Bigger = longer belt, more rounds",
+ "ui.text.10967": "bulletsCartridge: magazines/cylinders per gun. Usually leave unchanged",
+ "ui.text.10968": "commonWeapons/Weapon/bullets: rounds the gun actually carries in battle",
+ "ui.text.10969": "wpcost ammoCount/maxCount is supply/economy only; it does not change carried rounds",
+ "ui.text.10970": "maxCount: supply stock cap (economy only)",
+ "ui.text.10971": "Ready/magazine = ammoStowages (first stage/autoloader), not total carried",
+ "ui.text.10972": "Rounds per supply"
 }

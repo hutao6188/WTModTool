@@ -4045,5 +4045,20 @@
  "ui.text.10954": "이 차량에는 이 페이지 필드를 덮어쓰는 개조가 {t1}개 있습니다: {t2}. 저장 시 동기화되며, 탄약 페이지에서 '개조 덮어쓰기 삭제'도 가능합니다.",
  "ui.text.10955": "원래 차량 sensors 복원(주입된 레이더 제거)",
  "ui.text.10956": "원래 sensors를 복원했습니다: {t1}",
- "ui.text.10957": "복원 실패: {t1}"
+ "ui.text.10957": "복원 실패: {t1}",
+ "ui.text.10958": "탄띠 장전 수(bulletCount)",
+ "ui.text.10959": "탄창 용량(bulletsCartridge)",
+ "ui.text.10960": "탄띠 총탄수 = 각 슬롯 장전 수 합계; 보급 설정은 경제에만 영향, 탑재량은 불변",
+ "ui.text.10961": "보급 설정(탑재량에 영향 없음)",
+ "ui.text.10962": "보급 재고 한도",
+ "ui.text.10963": "게임 내 탑재 탄수",
+ "ui.text.10964": "1차 탄약 랙 대기 수",
+ "ui.text.10965": "자동 장전 장치 탄창 용량",
+ "ui.text.10966": "bulletCount: 탄띠 슬롯당 장전 수. 크면 탄띠가 길어짐",
+ "ui.text.10967": "bulletsCartridge: 포당 탄창/탄고 수. 보통 변경 불필요",
+ "ui.text.10968": "commonWeapons/Weapon/bullets: 전투에서 실제 탑재하는 탄수",
+ "ui.text.10969": "wpcost ammoCount/maxCount는 보급/경제 수치일 뿐, 탑재량은 변하지 않음",
+ "ui.text.10970": "maxCount: 보급 재고 한도(경제 전용)",
+ "ui.text.10971": "대기/탄창 = ammoStowages(1차 랙/자동장전), 총 탑재량 아님",
+ "ui.text.10972": "보급 1회당 탄수"
 }

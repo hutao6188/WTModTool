@@ -407,17 +407,17 @@ export function ammoWeaponCards(d){
         <div style="grid-column:1/-1"><span class="hint">${esc(I18N.t('ui.text.10676'))}</span></div>
       </div>`:''}
       ${hasOwnBody?'':(ground?(w.vehicleBullets==null?'':`<div class="kv" style="margin:4px 0">
-        <div><label title="总弹量 = 载具 blk 的 commonWeapons/Weapon/bullets：游戏里这门炮能带多少发（实测 cn_vt_5 主炮 = 38 发）">总弹量（本车携弹）★</label>
+        <div><label title="${esc(I18N.t('ui.text.10968'))}">${esc(I18N.t('ui.text.10963'))} ★</label>
           <input data-vb="bullets" data-blk="${esc(w.blk||'')}" value="${num(w.vehicleBullets)}" data-orig="${num(w.vehicleBullets)}"
             placeholder="commonWeapons/Weapon/bullets"
-            title="总弹量（commonWeapons/Weapon/bullets）：游戏里这门炮能带多少发。改大 = 带弹更多；改小 = 更少。留空 = 不改"></div>
+            title="${esc(I18N.t('ui.text.10968'))}"></div>
         <div style="align-self:end"><button class="sm" type="button" onclick="openAmmoDistributeDialog()" title="按门设携弹量，或填该炮总弹量后均分">总备弹分配</button>
           <label class="hint" style="display:block;margin-top:4px" title="${esc(I18N.t('ui.text.10950'))}"><input type="checkbox" data-vb-drop="${esc(w.blk||'')}"> ${esc(I18N.t('ui.text.10951'))}</label></div>
         <div style="grid-column:1/-1"><span class="hint">这一项<b>就是游戏里能带多少发</b>：载具 blk 的 <code>commonWeapons/Weapon/bullets</code>（多门炮各改各的）。炮文件里的 <code>weapon.bullets</code> 对地面炮是 <code>-1</code> 占位、不参与计数；下面每条弹链的「备弹 ammoCount/maxCount」是<b>改装/补给经济口径</b>（每次购买发数 / 补给库上限），改它不会改游戏内携弹量。</span></div>
       </div>`):`<div class="kv" style="margin:4px 0">
-        <div><label title="weapon.bullets：炮文件里的携弹量。飞机真正生效的每门备弹是载具 blk 的 commonWeapons/Weapon/bullets，本工具会同步写入两处">携弹量（每门）</label>
+        <div><label title="${esc(I18N.t('ui.text.10968'))}">${esc(I18N.t('ui.text.10963'))}（每门）</label>
           <input data-wm="bullets" data-blk="${esc(w.path||'')}" value="${num(w.stats.bullets)}" data-orig="${num(w.stats.bullets)}" placeholder="weapon.bullets" title="weapon.bullets：整门炮的总携弹量。改大 = 带更多；改小 = 更少"></div>
-        <div><label title="weapon.bulletsCartridge：一次压几个弹夹/弹巢容量">备弹夹数（弹巢容量，一般不改）</label>
+        <div><label title="${esc(I18N.t('ui.text.10967'))}">${esc(I18N.t('ui.text.10959'))}</label>
           <input data-wm="bulletsCartridge" data-blk="${esc(w.path||'')}" value="${num(w.stats.bulletsCartridge)}" data-orig="${num(w.stats.bulletsCartridge)}" placeholder="weapon.bulletsCartridge" title="weapon.bulletsCartridge：整门炮一次能压几个弹夹（弹巢容量）。一般不用改"></div>
         <div style="align-self:end"><button class="sm" type="button" onclick="openAmmoDistributeDialog()" title="按门设携弹量，或填总备弹量后均分">总备弹分配</button></div>
         <div style="grid-column:1/-1"><span class="hint">这两项是<b>整门炮共用</b>的武器参数。飞机真正生效的每门备弹是载具 blk 的 <code>commonWeapons/Weapon/bullets</code>（本工具会同步写两处）；弹链旁的「备弹 ammoCount」是改装/补给口径。</span></div>
@@ -453,21 +453,21 @@ export function beltHtml(w,b){
   const reg=b.registered?`<span class="tag ok">已注册 wpcost</span>`:`<span class="tag">未注册</span>`;
   const mod=b.mod?`<span class="tag">ammoCount ${num(b.mod.ammoCount)} · maxCount ${num(b.mod.maxCount)}</span>`:'';
   const mag=`
-    <div class="mag"><span title="单发装填数（bulletCount）：这条弹链里每一发位置装几发弹。改大 = 弹夹更长、带弹更多；改小 = 更少">弹巢容量</span>
+    <div class="mag"><span title="${esc(I18N.t('ui.text.10966'))}">${esc(I18N.t('ui.text.10958'))}</span>
       <input data-bm="bulletCount" data-unit="${esc(curUnit||'')}" data-blk="${esc(w.path||'')}" data-belt="${esc(b.id)}"
         value="${b.bullets.every(x=>x.bulletCount!==null)?num(b.bullets[0].bulletCount):''}"
         data-orig="${b.bullets.every(x=>x.bulletCount!==null)?num(b.bullets[0].bulletCount):''}"
         placeholder="单发数" title="单发装填数（bulletCount）：每个弹位装几发。改大 = 每发位置装更多弹药"> ×${b.bullets.length} 种 = <b>${b.bulletCountSum||'—'}</b> 发
-      <span title="备弹夹数（bulletsCartridge）：这门炮一次能压几个弹夹。改大 = 备弹夹更多">备弹夹</span>
+      <span title="${esc(I18N.t('ui.text.10967'))}">${esc(I18N.t('ui.text.10959'))}</span>
       <input data-bm="bulletsCartridge" data-blk="${esc(w.path||'')}" data-belt="${esc(b.id)}"
-        value="${num(b.bulletsCartridge)}" data-orig="${num(b.bulletsCartridge)}" placeholder="备弹夹数" title="备弹夹数（bulletsCartridge）：改大 = 备弹夹更多">
-      ${b.registered?`<span title="${esc(amTip)}">${esc(I18N.t(ground?'ui.text.10936':'ui.text.10937'))}</span>
+        value="${num(b.bulletsCartridge)}" data-orig="${num(b.bulletsCartridge)}" placeholder="${esc(I18N.t('ui.text.10959'))}" title="${esc(I18N.t('ui.text.10967'))}">
+      ${b.registered?`<span title="${esc(I18N.t('ui.text.10969'))}">${esc(I18N.t('ui.text.10961'))}</span>
       <input data-am="ammoCount" data-mod="${esc(b.modKey)}" data-belt="${esc(b.id)}" data-link="supply|${esc(b.modKey)}|ammoCount" value="${num(b.mod.ammoCount)}"
-        data-orig="${num(b.mod.ammoCount)}" placeholder="${ground?'每次购买发数':'备弹总数'}" title="ammoCount（wpcost）：${esc(amTip)}">
+        data-orig="${num(b.mod.ammoCount)}" placeholder="${esc(I18N.t('ui.text.10972'))}" title="${esc(I18N.t('ui.text.10969'))}">
       <input data-am="maxCount" data-mod="${esc(b.modKey)}" data-belt="${esc(b.id)}" value="${num(b.mod.maxCount)}"
-        data-orig="${num(b.mod.maxCount)}" placeholder="${ground?'补给库存上限':'备弹上限'}" title="maxCount（wpcost）：${esc(amTip)}">
+        data-orig="${num(b.mod.maxCount)}" placeholder="${esc(I18N.t('ui.text.10962'))}" title="${esc(I18N.t('ui.text.10970'))}">
       <button type="button" class="sm" data-revert-ammo="1" data-mod="${esc(b.modKey)}" title="把该弹种的 ammoCount/maxCount 还原为原版（client 归档原值），只动这两个数，不动别的弹种">还原${ground?'补给':'备弹'}</button>`:''}
-      <span class="hint" title="${esc(amTip)}">弹夹=单发数之和；${ground?'补给=wpcost 经济字段':'备弹=wpcost 登记数'}</span></div>`;
+      <span class="hint" title="${esc(I18N.t('ui.text.10960'))}">${esc(I18N.t('ui.text.10960'))}</span></div>`;
 
   const rows=b.bullets.map(bl=>{
     const sh=bl.shatter;

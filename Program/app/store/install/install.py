@@ -715,6 +715,31 @@ class InstallMixin:
                        "GET /api/ammo-chain?unit= 再查一次 missing。")
         return rep
 
+    _INSTALL_PHASES = (
+        (1, "保存改动", ("暂存", "保存改动")),
+        (2, "校验资源", ("预检", "序列化", "digest", "校验")),
+        (3, "重打包", ("重打包", "打包")),
+        (4, "备份", ("备份",)),
+        (5, "双写", ("双写",)),
+        (6, "清单", ("清单",)),
+        (7, "完整性", ("完整性", "integrity")),
+    )
+
+    def _install_stage_snapshot(self):
+        """把安装器自由文本 steps 映射成固定 7 阶段（供前端进度弹窗）。"""
+        msgs = [str(m) for m in (self.progress or [])]
+        stage, label, detail = 0, "", ""
+        for m in msgs:
+            detail = m
+            for i, name, kws in self._INSTALL_PHASES:
+                if any(k in m for k in kws) and i > stage:
+                    stage, label = i, name
+        if not msgs and self.last_install:
+            stage, label = (7, "完整性")
+            detail = "上次安装：" + ("成功" if self.last_install.get("ok") else "失败")
+        return {"stage": stage, "total": 7, "label": label, "detail": detail,
+                "busy": bool(self.busy), "steps": len(msgs)}
+
     def status(self):
         return {
             "ready": self.ready, "error": self.err, "port": PORT,
@@ -722,6 +747,8 @@ class InstallMixin:
             "warmup": self._safe(lambda: dict(self.warmup), {}),
             "sync": self._safe(SYNC.snapshot, {}),   # 进度（前端轮询 /api/sync）
             "busy": self.busy, "progress": self.progress[-40:],
+            "install": self._safe(self._install_stage_snapshot, {"stage": 0, "total": 7,
+                                                                  "label": "", "detail": ""}),
             "dirty": self._safe(lambda: {p.key: p.dirty() for p in self.packages if p.edited}, {}),
             # Mod/ 目录（跨国/自定义副本）的待生效状态：不经过 aces/char 内存包，
             # 但玩家要能看到「已改、还没生效」，并让「保存并安装」按钮亮起来。

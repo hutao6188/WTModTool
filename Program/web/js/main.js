@@ -14,6 +14,7 @@ import { api, post, getText } from '/js/shared/api.js?v=3.9.1';
 import { t, apply as applyI18n, lang, setLang } from '/js/shared/i18n.js?v=3.9.1';
 import { readGlobal, valueOf, unit, kind, tab, units, filter, opt } from '/js/shared/state.js?v=3.9.1';
 import { dirtyCount, hasDirty, installBlockedReason, refreshBadge } from '/js/shared/dirty.js?v=3.9.1';
+import '/js/shared/install-progress.js?v=3.9.1';
 
 /* ==== ESM pages（由 B4-esm.py 生成；顺序 = 旧 <script> 顺序）==== */
 import '/js/pages/ammo.js?v=3.9.1';

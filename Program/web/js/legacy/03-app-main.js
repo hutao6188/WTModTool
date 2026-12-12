@@ -1403,6 +1403,7 @@ async function pollBody(){
   else if(!j.busy && wuKeys.length && wuDone<wuKeys.length){
     $('#barMsg').textContent=`预热 ${wuDone}/${wuKeys.length} 完成（失败的项会在用到时按需重建）`;
   }
+  try{ if(window.__installProgress) window.__installProgress(j); }catch(_e){}
   if(j.busy){
     const steps=j.progress||[];
     const cur=steps.slice(-1)[0]||'';

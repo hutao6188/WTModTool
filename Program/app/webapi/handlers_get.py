@@ -341,7 +341,34 @@ class GetRoutesMixin:
     def _route_get_34(self, p):
         if _rt.STORE.busy:
             return self._send(503, {"error": "正在安装，稍等（打包中不能读归档）"})
-        return self._send(200, _rt.STORE.ammo_catalog(), gzip_ok=True)
+        cat = _rt.STORE.ammo_catalog()
+        # 防御性去重：同一件自制武器可能同时出现在「自制清单」与普通目录/变体里
+        # → 按 blk/stem/id 全局去重，避免列表里显示两条。
+        if isinstance(cat, dict):
+            seen = set()
+
+            def _dedupe(items):
+                out = []
+                for it in items or []:
+                    if not isinstance(it, dict):
+                        out.append(it)
+                        continue
+                    key = str(it.get("blk") or it.get("stem") or it.get("id")
+                              or it.get("name") or "").lower()
+                    if key and key in seen:
+                        continue
+                    if key:
+                        seen.add(key)
+                    out.append(it)
+                return out
+
+            for c in (cat.get("countries") or []):
+                if isinstance(c, dict):
+                    c["items"] = _dedupe(c.get("items"))
+            for k in ("items", "custom", "customWeapons", "variants"):
+                if isinstance(cat.get(k), list):
+                    cat[k] = _dedupe(cat[k])
+        return self._send(200, cat, gzip_ok=True)
         return _WT_CONT
 
     # 原 do_GET L855：p == '/api/flag/list'

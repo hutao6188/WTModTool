@@ -1617,6 +1617,29 @@ html.dark .ammo-card:hover{background:var(--color-bg-surface)}
 </div>
 <!-- 前端入口（B3b）：共享底座注册。module 天然 defer，排在全部经典脚本之后执行，
      不改变 legacy/* 的顺序与全局作用域；过渡期只注册 window.__WTSHARED，不接管旧逻辑。 -->
+<!-- ===== 安装进度弹窗（7 阶段）：spinner + 任务文字 + 7 段进度条 ===== -->
+<style>
+#installPanel{position:fixed;inset:0;margin:auto;box-sizing:border-box;width:min(432px,calc(100vw - 32px));padding:26px 28px;border:1px solid #ffffff20;border-radius:18px;background:linear-gradient(140deg,#1d262e,#161b22 70%);color:#edf3fa;box-shadow:0 24px 80px #0006;color-scheme:dark;z-index:9999}
+#installPanel::backdrop{background:rgba(75,79,84,.58);backdrop-filter:blur(4px)}
+.install-head,.install-foot{display:flex;align-items:center;gap:12px}
+.install-head strong{font-size:18px;letter-spacing:.02em}
+.install-spinner{width:22px;height:22px;border-radius:50%;border:3px solid #51dec531;border-top-color:#51dec5;animation:install-turn .95s linear infinite}
+#installTask{margin:24px 0 12px;font-size:14px;line-height:1.6;overflow-wrap:anywhere;color:#edf3fa}
+#installTrack{display:flex;gap:5px}
+#installTrack i{flex:1;height:6px;border-radius:6px;background:#38424c}
+#installTrack .done,#installTrack .active{background:#51dec5}
+#installTrack .active{animation:install-pulse 1s ease-in-out infinite alternate}
+.install-foot{justify-content:space-between;margin-top:12px;color:#9caebe;font-size:13px}
+@keyframes install-turn{to{transform:rotate(1turn)}}
+@keyframes install-pulse{from{opacity:.42}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){#installPanel .install-spinner{animation:none}#installTrack .active{animation:none}}
+</style>
+<dialog id="installPanel" aria-label="安装进度">
+  <div class="install-head"><span class="install-spinner" aria-hidden="true"></span><strong>正在安装到游戏…</strong></div>
+  <div id="installTask">准备中…</div>
+  <div id="installTrack" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="install-foot"><span id="installStage">第 0/7 步</span><span id="installPct">—</span></div>
+</dialog>
 <script type="module" src="/js/main.js?v=3.9.1"></script>
 </body>
 </html>
