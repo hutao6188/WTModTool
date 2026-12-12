@@ -36,3 +36,24 @@
 2. 在本文件追加一行：`- <模块A> -> <模块B>：<一句话原因>`（模块 id 用点号形式，与 `check_arch.py` 输出一致）；
 3. 跑 `python tools/check_arch.py --tree` 确认该条从"未登记横向边"消失；
 4. 如果同一方向反复出现，说明抽象缺位（该建服务/该下沉），不要靠登记掩盖。
+
+## R3a：app/core 包内部同层横向边（2026-12-12）
+
+R3a 把 `app/core.py` 拆成 9 个文件，原来「同一个模块内的名字引用」变成包内同层边。
+按规则「同一逻辑边换模块名并登记」处理；方向全部是「靠前的文件被靠后的文件使用」或
+函数内惰性 import（无 import 环）。
+
+- app.core.blk -> app.core.paths：R3a core 包内部依赖（原 core.py 内同一模块引用拆出来的边）
+- app.core.cache -> app.core.paths：R3a core 包内部依赖（原 core.py 内同一模块引用拆出来的边）
+- app.core.catalog -> app.core.paths：R3a core 包内部依赖（原 core.py 内同一模块引用拆出来的边）
+- app.core.catalog -> app.core.text：R3a core 包内部依赖（原 core.py 内同一模块引用拆出来的边）
+- app.core.catalog -> app.core.units：R3a core 包内部依赖（原 core.py 内同一模块引用拆出来的边）
+- app.core.guns -> app.core.cache：R3a core 包内部依赖（原 core.py 内同一模块引用拆出来的边）
+- app.core.guns -> app.core.paths：R3a core 包内部依赖（原 core.py 内同一模块引用拆出来的边）
+- app.core.log -> app.core.paths：R3a core 包内部依赖（原 core.py 内同一模块引用拆出来的边）
+- app.core.presets -> app.core.paths：R3a core 包内部依赖（原 core.py 内同一模块引用拆出来的边）
+- app.core.text -> app.core.paths：R3a core 包内部依赖（原 core.py 内同一模块引用拆出来的边）
+- app.core.units -> app.core.blk：R3a core 包内部依赖（原 core.py 内同一模块引用拆出来的边）
+- app.core.units -> app.core.cache：R3a core 包内部依赖（原 core.py 内同一模块引用拆出来的边）
+- app.core.units -> app.core.paths：R3a core 包内部依赖（原 core.py 内同一模块引用拆出来的边）
+- app.core.units -> app.core.text：R3a core 包内部依赖（原 core.py 内同一模块引用拆出来的边）

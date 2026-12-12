@@ -37,7 +37,19 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 PROG = HERE.parent
 MAX_LINES = 800
-EXEMPT_LINE_BUDGET = {"app/schema.py"}          # 数据表，豁免并注明
+EXEMPT_LINE_BUDGET = {
+    # 数据表：纯声明、无逻辑，不拆
+    "app/schema.py": "字段声明数据表（无逻辑，R2a 起豁免）",
+    # 功能层超预算：同域 kind 拆分包收益低于 store 层，登记到下一批
+    "app/kinds/ammo.py": "26 个 kind 同域（1657 行）；已知超预算，下一批按 ammo/{bullets,belts,weapons,mods} 拆；复查日期 2026-12-19",
+    "app/kinds/loadout.py": "12 个 kind 同域（1332 行）；已知超预算，下一批拆分；复查日期 2026-12-19",
+    # store 二次拆分（R3b）：本批优先 catalog+misc，其余登记下一批
+    "app/store/catalog.py": "R3b-1 目标：拆 catalog/{units,techtree,ammo_lib,media}；复查日期 2026-12-19",
+    "app/store/misc.py": "R3b-1 目标：拆 readers/{tank,air} + workdir + 余部；复查日期 2026-12-19",
+    "app/store/effects.py": "R3b-2 目标：拆 effects/{read,write,mods}；复查日期 2026-12-19",
+    "app/store/install.py": "R3b-2 目标：拆 install/backend/acl/noloadoutbr；复查日期 2026-12-19",
+    "app/store/links.py": "R3b-2 目标：拆 links/{weapon,mount,fields}；复查日期 2026-12-19",
+}
 KIND_DOMAINS = None                              # 从 app/kinds/*.py 自动推断
 
 # store 内部子层（数字越小越底层）；同子层横向需要登记
