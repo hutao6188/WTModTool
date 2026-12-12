@@ -9943,8 +9943,8 @@ class Store:
             pmin, pmax = pitch[0], pitch[1]
         elif isinstance(pitch, dict):
             pmin, pmax = pitch.get("min"), pitch.get("max")
-        if pmin in (None, "") or pmax in (None, ""):
-            raise KeyError("需要 pitch=[min,max] 或 {min,max}")
+        if pmin in (None, "") and pmax in (None, ""):
+            raise KeyError("俯仰角上下限至少填一个")
         yaw = ch.get("yaw")
         ymin = ymax = None
         if isinstance(yaw, (list, tuple)) and len(yaw) >= 2:
@@ -9952,15 +9952,24 @@ class Store:
         elif isinstance(yaw, dict):
             ymin, ymax = yaw.get("min"), yaw.get("max")
         written = []
+        _report_pitch = None
         for _i in targets:
             wpn = wpns[_i]
-            W.set_weapon_pitch(wpn, float(pmin), float(pmax), ch.get("table"),
+            _cur = (W.weapon_pitch(wpn) or {}).get("pitch")
+            _cmin, _cmax = (float(_cur[0]), float(_cur[1])) if isinstance(_cur, (list, tuple)) and len(_cur) >= 2 else (None, None)
+            _emin = float(pmin) if pmin not in (None, "") else _cmin
+            _emax = float(pmax) if pmax not in (None, "") else _cmax
+            if _emin is None or _emax is None:
+                raise KeyError("该炮没有原俯仰角（limits.pitch），不能只填单边")
+            W.set_weapon_pitch(wpn, _emin, _emax, ch.get("table"),
                                None if ymin in (None, "") else float(ymin),
                                None if ymax in (None, "") else float(ymax))
             written.append({"index": _i, "blk": str(W.gvt(wpn, "blk") or ""),
                             "trigger": str(W.gvt(wpn, "trigger") or "")})
+            if _report_pitch is None:
+                _report_pitch = [_emin, _emax]
         self.aces.put(rel, t)
-        return {"blk": rel, "pitch": [float(pmin), float(pmax)], "count": len(written),
+        return {"blk": rel, "pitch": _report_pitch, "count": len(written),
                 "written": written,
                 "yaw": None if ymin is None else [float(ymin), float(ymax)]}
 
