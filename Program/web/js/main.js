@@ -9,44 +9,44 @@
  *
  * 版本串：与 wtlib.TOOL_VERSION 一致（3.9.1）。外置脚本引用统一带 ?v=，避免玩家拿到旧缓存。
  */
-import { $, $$, setHtml, setText, esc, num, toast, visible } from '/js/shared/dom.js?v=3.9.3';
-import { api, post, getText } from '/js/shared/api.js?v=3.9.3';
-import { t, apply as applyI18n, lang, setLang } from '/js/shared/i18n.js?v=3.9.3';
-import { readGlobal, valueOf, unit, kind, tab, units, filter, opt } from '/js/shared/state.js?v=3.9.3';
-import { dirtyCount, hasDirty, installBlockedReason, refreshBadge } from '/js/shared/dirty.js?v=3.9.3';
-import '/js/shared/install-progress.js?v=3.9.3';
+import { $, $$, setHtml, setText, esc, num, toast, visible } from '/js/shared/dom.js?v=3.9.4';
+import { api, post, getText } from '/js/shared/api.js?v=3.9.4';
+import { t, apply as applyI18n, lang, setLang } from '/js/shared/i18n.js?v=3.9.4';
+import { readGlobal, valueOf, unit, kind, tab, units, filter, opt } from '/js/shared/state.js?v=3.9.4';
+import { dirtyCount, hasDirty, installBlockedReason, refreshBadge } from '/js/shared/dirty.js?v=3.9.4';
+import '/js/shared/install-progress.js?v=3.9.4';
 
 /* ==== ESM pages（由 B4-esm.py 生成；顺序 = 旧 <script> 顺序）==== */
-import '/js/pages/ammo.js?v=3.9.3';
-import '/js/pages/ammo-catalog.js?v=3.9.3';
-import '/js/pages/ammo-editors.js?v=3.9.3';
-import '/js/pages/ammo-dialogs.js?v=3.9.3';
-import '/js/pages/ammo-create.js?v=3.9.3';
-import '/js/pages/armor.js?v=3.9.3';
-import '/js/pages/air.js?v=3.9.3';
-import '/js/pages/air-hardpoints.js?v=3.9.3';
-import '/js/pages/air-dialogs.js?v=3.9.3';
-import '/js/pages/air-engine.js?v=3.9.3';
-import '/js/pages/mesh.js?v=3.9.3';
-import '/js/pages/ship.js?v=3.9.3';
-import '/js/pages/power.js?v=3.9.3';
-import '/js/pages/smoke.js?v=3.9.3';
-import '/js/pages/electronics.js?v=3.9.3';
-import '/js/pages/electronics-radar.js?v=3.9.3';
-import '/js/pages/weight.js?v=3.9.3';
-import '/js/pages/overview.js?v=3.9.3';
-import '/js/pages/settings.js?v=3.9.3';
-import '/js/pages/backup.js?v=3.9.3';
-import '/js/pages/changelog.js?v=3.9.3';
-import '/js/pages/tech.js?v=3.9.3';
-import '/js/pages/compare-data.js?v=3.9.3';
-import '/js/pages/compare-charts.js?v=3.9.3';
-import '/js/pages/compare-3d.js?v=3.9.3';
-import '/js/pages/compare-hover.js?v=3.9.3';
-import '/js/pages/compare-picker.js?v=3.9.3';
+import '/js/pages/ammo.js?v=3.9.4';
+import '/js/pages/ammo-catalog.js?v=3.9.4';
+import '/js/pages/ammo-editors.js?v=3.9.4';
+import '/js/pages/ammo-dialogs.js?v=3.9.4';
+import '/js/pages/ammo-create.js?v=3.9.4';
+import '/js/pages/armor.js?v=3.9.4';
+import '/js/pages/air.js?v=3.9.4';
+import '/js/pages/air-hardpoints.js?v=3.9.4';
+import '/js/pages/air-dialogs.js?v=3.9.4';
+import '/js/pages/air-engine.js?v=3.9.4';
+import '/js/pages/mesh.js?v=3.9.4';
+import '/js/pages/ship.js?v=3.9.4';
+import '/js/pages/power.js?v=3.9.4';
+import '/js/pages/smoke.js?v=3.9.4';
+import '/js/pages/electronics.js?v=3.9.4';
+import '/js/pages/electronics-radar.js?v=3.9.4';
+import '/js/pages/weight.js?v=3.9.4';
+import '/js/pages/overview.js?v=3.9.4';
+import '/js/pages/settings.js?v=3.9.4';
+import '/js/pages/backup.js?v=3.9.4';
+import '/js/pages/changelog.js?v=3.9.4';
+import '/js/pages/tech.js?v=3.9.4';
+import '/js/pages/compare-data.js?v=3.9.4';
+import '/js/pages/compare-charts.js?v=3.9.4';
+import '/js/pages/compare-3d.js?v=3.9.4';
+import '/js/pages/compare-hover.js?v=3.9.4';
+import '/js/pages/compare-picker.js?v=3.9.4';
 /* ==== ESM pages end ==== */
 
-const VERSION = '3.9.3';
+const VERSION = '3.9.4';
 
 /** 共享底座：新代码唯一入口（过渡期旧代码不读它） */
 const shared = {

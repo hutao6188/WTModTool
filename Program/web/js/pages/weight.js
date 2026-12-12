@@ -3,7 +3,7 @@
  *
  * 形态：**经典脚本**（非 ES module）—— 见 ARCH-CONTRACT §8.1 / F1 接口合理化。
  * 加载位置：index.html 里 legacy/03 之后、已有 pages/* 之后
- *   <script src="/js/pages/weight.js?v=3.9.3"></script>
+ *   <script src="/js/pages/weight.js?v=3.9.4"></script>
  * 归属：本文件里的符号都是显式登记在 web/js/global-api.json 的「全局 API 面」；
  *       新增/删除符号必须同步改清单，否则 tools/check_web_surface.py 会 FAIL。
  * 维护：只做逐字符搬运，**不要在这里顺手重构**；回滚 python B4-migrate.py restore weight。
@@ -22,7 +22,13 @@ function brBaseTitle(kind){
 export function brHtml(d){
   const br=(d&&d.br)||{};
   if(!br.found){
-    return `<div class="card"><h3>权重（分房 BR） <span class="sub">${esc(d.unit)}</span></h3>
+    return `<div class="card"><h3>历史服役年代权重</h3>
+  <div class="alert info">按 data/historical-years.json 的服役年份重排 BR（保 rank，不动研发链）；无年份的车保持原权重。应用前自动备份到 data/br-backup.json。</div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <button class="primary" id="btnHistBr">一键改为历史史事权重</button>
+    <button class="ghost" id="btnRestoreBr">返回现有科技树权重</button>
+    <span class="hint" id="histBrMsg"></span></div></div>
+<div class="card"><h3>权重（分房 BR） <span class="sub">${esc(d.unit)}</span></h3>
       <div class="alert">该载具不在 <code>data/unit-catalog.json</code> 里，无法修改分房权重。</div></div>`;
   }
   const b=br.battleRatings||{};
@@ -76,3 +82,18 @@ export function renderBR(){
 window.brBaseTitle = brBaseTitle;
 window.brHtml = brHtml;
 window.renderBR = renderBR;
+
+/* 历史权重 / 还原：事件委托（页面多次重渲染仍有效） */
+document.addEventListener('click', async (ev)=>{
+  const h=ev.target && ev.target.id;
+  if(h!=='btnHistBr' && h!=='btnRestoreBr') return;
+  const msg=document.getElementById('histBrMsg');
+  if(msg) msg.textContent='处理中…';
+  const kind=(h==='btnHistBr')?'historical_br':'restore_br';
+  try{
+    const j=await post('/api/save',{changes:[{kind}]});
+    const r=(j.results||[])[0]||{};
+    if(msg) msg.textContent = r.ok ? (r.note||'完成') : ('失败：'+esc(r.error||j.error||''));
+    if(!r.ok) toast('失败：'+esc(r.error||j.error||''),9000,true);
+  }catch(e){ if(msg) msg.textContent='失败：'+esc(e.message||e); }
+});

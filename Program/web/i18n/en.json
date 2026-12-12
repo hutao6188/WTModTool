@@ -4063,5 +4063,10 @@
  "ui.text.10972": "Rounds per supply",
  "ui.text.10973": "Force jettisonable",
  "ui.text.10974": "Writes external+separate=true for new ordnance/pylons so 'Jettison secondary weapons' can drop them",
- "ui.text.10975": "Fix jettison flags"
+ "ui.text.10975": "Fix jettison flags",
+ "ui.text.10976": "Historical service-year BR",
+ "ui.text.10977": "Apply historical BR",
+ "ui.text.10978": "Restore current tech-tree BR",
+ "ui.text.10979": "Re-ranks BR by service year from data/historical-years.json (rank unchanged). Vehicles without a year keep their BR. Current BR is backed up to data/br-backup.json first.",
+ "ui.text.10980": "Year table not ready: data/historical-years.json is missing"
 }

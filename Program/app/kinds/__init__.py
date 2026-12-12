@@ -15,3 +15,4 @@ from . import economy  # noqa: F401
 from . import crossnation  # noqa: F401
 from . import custom  # noqa: F401
 from . import misc  # noqa: F401
+from . import historical  # noqa: F401

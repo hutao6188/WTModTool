@@ -4063,5 +4063,10 @@
  "ui.text.10972": "每次補給發數",
  "ui.text.10973": "強制可拋（jettisonable）",
  "ui.text.10974": "勾選後新掛的彈藥/掛架寫入 external+separate=true，按「拋棄副武器」能拋掉；取消則保留模板原標記",
- "ui.text.10975": "修復本機可拋標記"
+ "ui.text.10975": "修復本機可拋標記",
+ "ui.text.10976": "歷史服役年代權重",
+ "ui.text.10977": "一鍵改為歷史史事權重",
+ "ui.text.10978": "返回現有科技樹權重",
+ "ui.text.10979": "按 data/historical-years.json 的服役年份重排 BR（保 rank，不動研發鏈）；無年份的車保持原權重。應用前自動備份到 data/br-backup.json",
+ "ui.text.10980": "年代表未就緒：data/historical-years.json 不存在，等聯網精查產出後重試"
 }
