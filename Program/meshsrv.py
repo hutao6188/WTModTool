@@ -1060,8 +1060,24 @@ def air_structure(unit, tank_page):
         except Exception:
             cn = ""
         out.append({"name": nm, "cn": cn, "group": parts.get(nm, ""), "category": cat,
-                    "inParts": nm in parts,
+                    "inParts": nm in parts, "to": None,
                     "pos": [round(float(p[0]), 4), round(float(p[1]), 4), round(float(p[2]), 4)]})
+    # 每个节点连到"同类最近邻"（≤3.5m），把离散点连成梁，避免 3D 里一堆孤立方块
+    import math as _m
+    for i, a in enumerate(out):
+        best = None
+        bd = 3.5
+        ax, ay, az = a["pos"]
+        for j, b in enumerate(out):
+            if i == j or b["category"] != a["category"]:
+                continue
+            dx = b["pos"][0] - ax; dy = b["pos"][1] - ay; dz = b["pos"][2] - az
+            d = _m.sqrt(dx * dx + dy * dy + dz * dz)
+            if 0.05 < d < bd:
+                bd = d
+                best = b["pos"]
+        if best is not None:
+            a["to"] = list(best)
     return out
 
 
@@ -1087,11 +1103,25 @@ def append_structure(out, structs):
         p = st.get("pos") or (0.0, 0.0, 0.0)
         cat = st.get("category") or "other"
         h = _CAT_HALF.get(cat, 0.15)
-        base = len(verts) // 3
-        for dx in (-h, h):
-            for dy in (-h, h):
-                for dz in (-h, h):
-                    verts.extend((float(p[0]) + dx, float(p[1]) + dy, float(p[2]) + dz))
+        pp = st.get("to")
+        if pp:
+            # 骨骼链 → 画从父节点到自己的一段"梁"（轴对齐包围盒），结构件才能连成机体形状
+            lo = [min(float(p[i]), float(pp[i])) for i in range(3)]
+            hi = [max(float(p[i]), float(pp[i])) for i in range(3)]
+            pad = max(0.02, h * 0.35)
+            lo = [lo[i] - pad for i in range(3)]
+            hi = [hi[i] + pad for i in range(3)]
+            base = len(verts) // 3
+            for dx in (lo[0], hi[0]):
+                for dy in (lo[1], hi[1]):
+                    for dz in (lo[2], hi[2]):
+                        verts.extend((dx, dy, dz))
+        else:
+            base = len(verts) // 3
+            for dx in (-h, h):
+                for dy in (-h, h):
+                    for dz in (-h, h):
+                        verts.extend((float(p[0]) + dx, float(p[1]) + dy, float(p[2]) + dz))
         start = len(idx)
         for f in _BOX_FACES:
             for v in f:
