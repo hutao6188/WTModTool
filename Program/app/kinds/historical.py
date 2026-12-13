@@ -34,7 +34,7 @@ YEARS_FILE = "historical-years.json"
 BACKUP_FILE = "br-backup.json"
 BR_MIN_LIMIT, BR_MAX_LIMIT = 1.0, 15.0
 GAP_YEARS = 8
-GAP_BR = 2.0
+GAP_BR = 1.0
 
 
 def _data_path(name):
@@ -182,7 +182,7 @@ def _compute_plan(units, years):
     for r in rows:
         v = _br_grid(min(BR_MAX_LIMIT, max(BR_MIN_LIMIT, _year_to_br(r["year"]))))
         vals.append(v)
-    # 时间线约束：年差 ≥8 → 最终 BR 差 ≥2.3（网格 3 档；±1.0 分房区间必然不重叠）
+    # 时间线约束：年差 ≥8 → 最终 BR 差 ≥1.3（网格；±1.0 分房区间不重叠即可）
     # 只对 **≥1939（二战及以后）** 的载具生效：一战/间战车（<1939）保持 1.0，不参与参照，
     # 否则 1917 年的 1.0 会把所有 1932+ 的二战车顶到 ≥3.05。
     post = [i for i, r in enumerate(rows) if r["year"] >= 1939]
