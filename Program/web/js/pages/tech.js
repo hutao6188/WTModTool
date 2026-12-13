@@ -351,7 +351,7 @@ function openGroupPopup(cellEl, groupId){
   pop.innerHTML=`<div class="tt-grp-h">${esc(gname||'折叠载具')} · ${kids.length} 台</div>`
     +kids.map(u=>`<div class="ttv ${u.premium?'prem':''}" data-gu="${esc(u.id)}" title="${esc(u.id)}${u.releaseDate?' · 发布 '+esc(u.releaseDate.slice(0,10)):''}">
       <img class="tt-ico" src="/api/unitimg/${encodeURIComponent(u.kind)}/${encodeURIComponent(u.id)}" loading="lazy" onerror="this.style.visibility='hidden'">
-      <div class="tt-info"><div class="ttn">${esc(u.name)}${u.isNew?' <span class="tag ok">新</span>':''}</div><div class="tti">${rankLabel(u.rank)}${u.battleRating!=null?' · BR '+num(u.battleRating):''}</div></div></div>`).join('');
+      <div class="tt-info"><div class="ttn">${esc(u.name)}${u.isNew?' <span class="tag ok">新</span>':''}${u.mod?'<span class="tag warn" style="margin-left:3px">MOD</span>':''}</div><div class="tti">${rankLabel(u.rank)}${u.battleRating!=null?' · BR '+num(u.battleRating):''}</div></div></div>`).join('');
   document.body.appendChild(pop);
   /* 尺寸按内容自适应（用户反馈：展开后应刚好装下全部成员，不要内部滚动条）。
      之前用 kids.length*54+12 硬估高度 + 常驻 overflow-y:auto —— 实际每条成员约 54px 还要加
@@ -519,7 +519,7 @@ function techTreeHtml(lay){
       +(u.releaseDate?` · 发布 ${u.releaseDate.slice(0,10)}`:'');
     cellHtml+=`<div class="ttv ${c.premium?'prem':''} ${u.id===curUnit?'on':''} ${grp?'isgrp':''} ${cl?`hasup`:''}" data-u="${esc(u.id)}" data-grp="${grp?esc(c.id):''}" style="grid-column:${c.col+2};grid-row:${dr+2}${cl?`;--conn:${cl}px`:''}" title="${esc(title)}">
       <img class="tt-ico" src="/api/unitimg/${encodeURIComponent(u.kind)}/${encodeURIComponent(u.id)}" loading="lazy" alt="" onerror="if(this.dataset.fb){this.style.visibility='hidden'}else{this.dataset.fb='1';this.src='/api/icon/${encodeURIComponent(u.id)}_ico'}">
-      <div class="tt-info"><div class="ttn">${esc(grp&&c.name?c.name:u.name)}${u.isNew?'<span class="tag ok" style="margin-left:3px">新</span>':''}${grp?`<span class="ttg" data-grp="${esc(c.id)}" title="展开该组">+${c.children.length-1}</span>`:''}</div><div class="tti">${u.cls?esc(u.cls):''}${u.battleRating!=null?' · BR '+num(u.battleRating):''}</div></div></div>`;
+      <div class="tt-info"><div class="ttn">${esc(grp&&c.name?c.name:u.name)}${u.isNew?'<span class="tag ok" style="margin-left:3px">新</span>':''}${u.mod?'<span class="tag warn" style="margin-left:3px">MOD</span>':''}${grp?`<span class="ttg" data-grp="${esc(c.id)}" title="展开该组">+${c.children.length-1}</span>`:''}</div><div class="tti">${u.cls?esc(u.cls):''}${u.battleRating!=null?' · BR '+num(u.battleRating):''}</div></div></div>`;
     }catch(_e){ /* 单个格子渲染失败不影响整棵树 */ }
   });
   // ---- 折叠带：一排小图标（对应游戏 collapsed_icons） ----
@@ -582,7 +582,7 @@ function unitListHtml(list){
     const us=groups[r].slice().sort((a,b)=>a.name.localeCompare(b.name,'zh'));
     html+=`<details class="rk-group" open><summary class="rk-head">${esc(rankLabel(r))}<span class="tag">${us.length} 台</span></summary>`;
     html+=us.map(u=>`<div class="u ${u.id===curUnit?'on':''}" data-u="${esc(u.id)}">
-        <div class="n">${esc(u.name)}${u.isNew?' <span class="tag ok" title="发布日 '+(esc(u.releaseDate||'')||'未知')+'（60 天内/未来）">新</span>':''}${u.premium?' <span class="tag">高级</span>':''}</div>
+        <div class="n">${esc(u.name)}${u.isNew?' <span class="tag ok" title="发布日 '+(esc(u.releaseDate||'')||'未知')+'（60 天内/未来）">新</span>':''}${u.mod?'<span class="tag warn" style="margin-left:3px">MOD</span>':''}${u.premium?' <span class="tag">高级</span>':''}</div>
         <div class="i">${esc(u.id)}${u.cls?' · '+esc(u.cls):''}${u.battleRating!=null?' · BR '+num(u.battleRating):''}</div></div>`).join('');
     html+='</details>';
   });
