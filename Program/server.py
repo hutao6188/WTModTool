@@ -121,6 +121,9 @@ class Store(PathsMixin, EffectsMixin, LinksMixin, SaveMixin, InstallMixin, Catal
         self.ready = False
         self.err = None
         self.units = []
+        self._edit_epoch = 0
+        self._tank_cache = {}
+        self._tank_page_cache = {}
         self._meta = {}
         self._wc = {}             # wpcost 小写键 → 实际键
         self.meta = {"done": 0, "total": 0, "running": False}

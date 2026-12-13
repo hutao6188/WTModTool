@@ -45,6 +45,13 @@ class SaveMixin:
             note(f"写 _ammo_unlocks.json 失败: {e!r}")
 
     def apply(self, payload):
+        # 统一编辑入口：任何保存都让 tank_page 缓存失效
+        self._edit_epoch = int(getattr(self, "_edit_epoch", 0)) + 1
+        try:
+            (getattr(self, "_tank_cache", None) or {}).clear()
+            (getattr(self, "_tank_page_cache", None) or {}).clear()
+        except Exception:
+            pass
         results = []
         warns_all = []                  # P1-8：字段级区间提醒（不拒绝写入，前端标黄/提示）
         fields_all = []

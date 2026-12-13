@@ -407,11 +407,37 @@ class TankReaderMixin:
         return out
 
     def tank_page(self, unit):
+        """整页缓存（按 unit + _edit_epoch）：warm 时跳过 armor_parts/注解/武器收集。"""
+        _ck = (unit, int(getattr(self, "_edit_epoch", 0)))
+        _c = getattr(self, "_tank_page_cache", None)
+        if _c is None:
+            _c = self._tank_page_cache = {}
+        if _ck in _c:
+            return _c[_ck]
+        _val = self._tank_page_impl(unit)
+        _c[_ck] = _val
+        if len(_c) > 64:
+            for _k in list(_c.keys())[:len(_c) - 64]:
+                _c.pop(_k, None)
+        return _val
+
+    def _tank_page_impl(self, unit):
         kind, rel = self.unit_rel(unit)
         if not rel:
             raise KeyError(f"找不到载具 {unit}（tankmodels / ships / flightmodels / humans 都没有）")
         t = self.aces.load(rel)
-        top, groups, parts = W.armor_parts(t, kind=kind)
+        _ck = (unit, int(getattr(self, "_edit_epoch", 0)))
+        _cache = getattr(self, "_tank_cache", None)
+        if _cache is None:
+            _cache = self._tank_cache = {}
+        if _ck in _cache:
+            top, groups, parts = _cache[_ck]
+        else:
+            top, groups, parts = W.armor_parts(t, kind=kind)
+            _cache[_ck] = (top, groups, parts)
+            if len(_cache) > 64:
+                for _k in list(_cache.keys())[:len(_cache)-64]:
+                    _cache.pop(_k, None)
         # 问题 8：给每个部件补「中文名 / 在车上哪个位置 / 3D 里有没有独立模型」
         model = W.gvt(t, "model")
         self._annotate_parts(parts, unit, model, kind)
