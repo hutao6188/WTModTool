@@ -10,6 +10,7 @@ from ..core import (_set_float_checked, _set_int_checked, _set_str_checked, _set
 from ..core import (
     Name, PROGRAM_DIR, Path, W, _ammo_key_from_blk, _cache_drop, json, note,
 )
+import gzip
 import shutil
 import time
 
@@ -467,6 +468,43 @@ def custom_weapon_remove(store, ch):
                          "请到「挂载」页卸掉这些挂载后再「保存并安装」。" % mounts)}
 
 
+# ---------------------------------------------------------------- 原版性能表（查表还原）
+_ORIG_SPEC = None
+
+
+def _orig_spec_doc():
+    """懒加载 data/original-vehicle-spec.json.gz（随工具分发、由 tools/extract_original_spec.py 生成）。"""
+    global _ORIG_SPEC
+    if _ORIG_SPEC is not None:
+        return _ORIG_SPEC
+    doc = {}
+    try:
+        path = Path(PROGRAM_DIR) / "data" / "original-vehicle-spec.json.gz"
+        if path.is_file():
+            with gzip.open(path, "rt", encoding="utf-8") as f:
+                doc = json.load(f)
+    except Exception as exc:
+        note("原版性能表读取失败（%s）：%r" % ("data/original-vehicle-spec.json.gz", exc))
+        doc = {}
+    _ORIG_SPEC = doc if isinstance(doc, dict) else {}
+    return _ORIG_SPEC
+
+
+def _orig_spec_entry(unit):
+    doc = _orig_spec_doc()
+    units = doc.get("units") if isinstance(doc, dict) else None
+    if not isinstance(units, dict):
+        return None
+    ent = units.get(unit)
+    if ent is None:
+        low = str(unit).lower()
+        for k, v in units.items():
+            if str(k).lower() == low:
+                ent = v
+                break
+    return ent if isinstance(ent, dict) else None
+
+
 @register_kind('restore_vehicle', groups=(), needs=('catalog', 'pkg', 'unit'))
 def restore_vehicle(store, ch):
     """一键还原：把该载具「本体数据」（单位 blk）还原成**原版**初始值。
@@ -501,7 +539,29 @@ def restore_vehicle(store, ch):
         cur = W.dec(svc.pkg.aces.raw(rel), svc.pkg.aces.arch)
     target, source, cross, added = None, None, False, 0
     # ① 每车原版快照（同版本、逐字节原样）——最可靠，优先
-    snap_raw = W.baseline_load(unit)
+    # ⓪ 原版性能表（随工具分发、带 sha 校验）：按表里的 blkPath 从原版 aces 取原文解码
+    _spec = _orig_spec_entry(unit)
+    snap_raw = None
+    if isinstance(_spec, dict) and _spec.get("blkPath") and _spec.get("rawSha256"):
+        try:
+            import hashlib as _hl
+            _bp = W.Package("aces", W.BASE_ACES)
+            _bp.open()
+            try:
+                _raw = _bp.raw(_spec["blkPath"])
+                _sha = _hl.sha256(_raw).hexdigest() if isinstance(_raw, bytes) else ""
+                if _sha != _spec["rawSha256"]:
+                    raise ValueError("基线 sha 不匹配（表 %s… / 实际 %s…）"
+                                     % (_spec["rawSha256"][:12], _sha[:12]))
+                target = W.dec(_raw, _bp.arch)
+            finally:
+                _bp.close()
+            source = "原版性能表"
+        except Exception as _se:
+            note("原版性能表还原失败（%s）：%r —— 改用下一级数据源" % (unit, _se))
+            target = None
+    if target is None:
+        snap_raw = W.baseline_load(unit)
     if snap_raw:
         try:
             target = W.dec(snap_raw, svc.pkg.aces.arch)
@@ -532,6 +592,32 @@ def restore_vehicle(store, ch):
     if source == "client-base":
         note_txt = ("注意：这份 client-base 是「原厂 + 工具改动」的资源包，可能不含真正的原版值"
                         "（DEF-102）——建议先给该车补一份原版快照（编辑任意字段即可自动生成）")
+    # 经济：表里有原始 wpcost 值就一并写回（需安装）
+    _eco_ok = 0
+    try:
+        _eco = (_spec or {}).get("economy") if isinstance(_spec, dict) else None
+        if isinstance(_eco, dict) and _eco:
+            _wc = svc.pkg.char.load(W.WPC)
+            _wkey = svc.unit.wpcost_key(unit) or unit
+            _wu = W.first(_wc, _wkey)
+            if isinstance(_wu, dict):
+                for _f, _v in _eco.items():
+                    try:
+                        if isinstance(_v, bool):
+                            _set_bool_checked(_wu, _f, _v)
+                        elif isinstance(_v, int):
+                            _set_int_checked(_wu, _f, _v)
+                        elif isinstance(_v, float):
+                            _set_float_checked(_wu, _f, _v)
+                        else:
+                            continue
+                        _eco_ok += 1
+                    except Exception:
+                        continue
+                if _eco_ok:
+                    svc.pkg.char.put(W.WPC, _wc)
+    except Exception as _ee:
+        note("原版经济写回失败（%s）：%r" % (unit, _ee))
     n = svc.catalog.tree_diff_count(cur, target)
     if n == 0:
         # 游戏归档里的本体已是原版：没有「待改动」可生成，但仍要清掉内存里可能残留的
@@ -539,13 +625,14 @@ def restore_vehicle(store, ch):
         svc.pkg.aces.edited.pop(rel, None)
         svc.pkg.aces._trees.pop(rel, None)
         out = {"restored": False, "count": 0, "blk": rel, "source": source,
-               "crossVersion": cross, "note": "该载具已是原版，无需还原"}
+               "crossVersion": cross, "note": "该载具已是原版，无需还原",
+               "economyRestored": _eco_ok}
         if note_txt:
             out["warnings"] = [note_txt]
         return out
     svc.pkg.aces.put(rel, target)
     out = {"restored": True, "count": n, "blk": rel, "source": source,
-           "crossVersion": cross, "added": added}
+           "crossVersion": cross, "added": added, "economyRestored": _eco_ok}
     if note_txt:
         out["warnings"] = [note_txt]
     return out
