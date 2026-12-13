@@ -276,7 +276,7 @@ def _sync_stab_visibility(svc, unit, on):
     return out
 
 
-@register_kind('devices', groups=('armor',), needs=('catalog', 'pkg', 'unit'))
+@register_kind('devices', groups=('armor',), needs=('catalog', 'lang', 'pkg', 'unit'))
 def devices(store, ch):
     """设备块注入：勾 = 把设备块 deepcopy 注入到该载具自己的 blk
         （gamedata/units/tankmodels/<unit>.blk 或 flightmodels/<unit>.blk），
@@ -307,10 +307,10 @@ def devices(store, ch):
     return out
 
 
-@register_kind('device_restore', groups=('devices',), needs=('catalog', 'pkg', 'unit'))
+@register_kind('device_restore', groups=('devices',), needs=('catalog', 'lang', 'pkg', 'unit'))
 def device_restore(store, ch):
     """恢复原厂：用注入台账里存的快照整块写回（P1-4）。"""
-    svc = for_kind(store, ('catalog', 'pkg', 'unit'), 'device_restore')
+    svc = for_kind(store, ('catalog', 'lang', 'pkg', 'unit'), 'device_restore')
     unit = str(ch.get("unit") or "")
     key = str(ch.get("key") or "")
     rel, t = svc.unit.tree(unit)
@@ -322,6 +322,11 @@ def device_restore(store, ch):
     except Exception:
         wp = None
     DEV._ledger_del(unit, key)
+    if key == "stabilizer":
+        try:
+            _sync_stab_visibility(svc, unit, False)   # 恢复原厂后清 wpcost + lang 行
+        except Exception:
+            pass
     out = {"blk": rel, "key": key, "restored": True, "equipped": bool(now_on), **info}
     if wp is not None:
         out["wpcost"] = wp
