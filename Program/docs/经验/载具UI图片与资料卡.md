@@ -1,0 +1,155 @@
+# 载具 UI 图片与资料卡文字（2026-12-13）
+
+> 来源：载具制作者报告《资料卡 / 科技树图片资源更新说明》（WOP 离线版 2.61.0.11 / 0.9.5+）。
+> 本文按报告原样整理，并补充与工具已实现机制的区分（见 §四）。
+
+## 一、三种 UI 图片
+
+| 用途 | 虚拟路径（游戏内） | 容器 / 成员 | 格式与尺寸 |
+|---|---|---|---|
+| 科技树卡片图 / 资料卡大图 | `ui/tanks/<unit>.avif` | `client/ui/tex.vromfs.bin` → `tanks/<unit>.avif` | **AVIF，512×256（2:1，带透明）** |
+| 车辆资料卡 / 编组小图标 | `ui/units/<unit>.ddsx` | `client/ui/atlases.vromfs.bin` → `units/<unit>.ddsx` | **DDSX（WT 自有容器，DXT5），76×68** |
+| HUD / 击杀信息 / 列表小图标 | `ui/gameuiskin/<unit>_ico.svg` | `client/ui/atlases.vromfs.bin` → `gameuiskin/<unit>_ico.svg` | **SVG，40×40 viewBox** |
+
+- `ui/tanks/*.avif` 同时用于**科技树卡片**和**资料卡大图**；
+- `ui/units/*.ddsx` 用于资料卡 / 编组 / 列表小图标；
+- `ui/gameuiskin/*_ico.svg` 用于 HUD / 击杀信息 / 计分板（40×40）。
+
+## 二、命名与格式细节
+
+### 命名
+- 文件名 = **unit id**（如 `ztz100`、`cn_ztz_99a`、`mod_xxx_yyy`），**大小写、下划线必须完全一致**；
+- 三个文件分别：`ui/tanks/<unit>.avif`、`ui/units/<unit>.ddsx`、`ui/gameuiskin/<unit>_ico.svg`。
+
+### 规格（参考原版）
+| 类型 | 格式 | 参考 |
+|---|---|---|
+| 科技树/资料卡大图 | AVIF 512×256 透明 | 原版 `cn_ztz_99a.avif` = 28,274 B |
+| 单位小图标 | WT DDSX（头 `DDSx` = `44 44 53 78` + `DXT5`），76×68 | 原版 `cn_ztz_99a.ddsx` = 2,120 B |
+| HUD 图标 | SVG 40×40 viewBox | 原版 `cn_ztz_99a_ico.svg` = 8,789 B，`viewBox="0 0 39.969 40"` |
+
+### 制作建议
+- **AVIF**：PS/Krita 导出 512×256 PNG（透明）→ `avifenc` / ImageMagick / Pillow `save(..., format='AVIF')`。
+- **DDSX**：不要直接放 `.dds`。复制同尺寸原版 `.ddsx` 模板只替换像素数据，或用社区 WT 图标工具；保持 76×68、DXT5、相同 mip。
+- **SVG**：任意矢量编辑器，画布 40×40，导出 SVG 1.1。
+- **颜色**：AVIF/DDSX 需透明 alpha，SVG 透明画布；不要纯黑底（会显示黑块）。
+
+## 三、落盘位置与容器
+
+### 方式 A：loose 覆盖（推荐，最简单）
+```
+client/ui/tanks/<unit>.avif
+client/ui/units/<unit>.ddsx
+client/ui/gameuiskin/<unit>_ico.svg
+```
+引擎优先读 loose 文件覆盖 vromfs 同名虚拟路径；2.61.0.11 实测 `ui/tanks`、`ui/units` 有效（`ui/gameuiskin` 同理，个别版本不生效再用方式 B）。
+
+### 方式 B：改容器（发布源码/整合包）
+- `client/ui/tex.vromfs.bin`：加入/替换成员 `tanks/<unit>.avif`
+- `client/ui/atlases.vromfs.bin`：加入/替换 `units/<unit>.ddsx` 与 `gameuiskin/<unit>_ico.svg`
+- 打包时必须保留文件末尾 **256 字节 trailer**，否则引擎/启动器校验报错；不要改其它成员。
+- 项目内用 `work/vromfs-tool` 的 `VromfsFile.pack_into(...)`。
+
+### 门禁 / 哈希
+- 启动器**硬校验**只有 `aces / char / gui / game / lang` 的 SHA256；`ui/tex.vromfs.bin`、`ui/atlases.vromfs.bin` **不在** `data/client-build.json` 硬校验内，改这两个一般不用动 `client-build.json`。
+- 走 **WtSynth 0.9.5+ 的 13249 文件 SHA-256 清单**时：新增 loose UI 文件不在清单里 → 不影响；直接改容器成员会让容器哈希偏离清单 → 需同步清单或改用 loose 覆盖。
+- 改 `char` 要更 `charSHA256`；改 `lang` 更 `langSHA256`；改 `gui` 更 `guiSHA256`。
+
+## 四、资料卡附加文字
+
+### 4.1 显示逻辑（`client/gui.vromfs.bin` → `scripts/airinfo.nut` 约 1301-1323 行）
+```nut
+let addInfoTextsList = []
+...
+let exclusiveText = unit.name == "mod_zbd100_zbd100"
+  ? "「独占载具 : 无风の涟制作」"
+  : unit.getOfflineExclusiveText()
+if (exclusiveText != "")
+  addInfoTextsList.append(colorize("chapterUnlockedColor", exclusiveText))
+else if (unit.event) {
+  let eventLangBlk = GUI.get()?.eventLang
+  let eventLang = eventLangBlk?[unit.event]
+    ? "".join(getLocIdsArray(eventLangBlk?[unit.event]).map(@(id) loc(id)))
+    : loc($"event/{unit.event}")
+  addInfoTextsList.append(colorize("chapterUnlockedColor",
+    loc($"mainmenu/eventVehicle", { event = eventLang })))
+}
+```
+**优先级：独占文字 `exclusiveText` 优先；没有才显示活动载具 `event`。**
+
+### 4.2 活动载具（QN506 机制）
+| 位置 | 内容 |
+|---|---|
+| `char.vromfs.bin → config/wpcost.blk → cn_qn506` | `event:t="craft_2023_spring"`（另有 `gift:t="msi_notebook"`） |
+| `lang.vromfs.bin → lang/menu.csv` | `"mainmenu/eventVehicle";"Event vehicle: {event}";…;"活动载具：{event}";…` |
+| `lang.vromfs.bin → lang/menu.csv` | `"event/<eventId>";…`（事件名；或 `GUI.get().eventLang` 映射） |
+
+新增/自定义：
+1. wpcost 对应单位块加 `event:t="<你的事件id>"`；
+2. `lang/menu.csv` 加 `"event/<id>";"…";…;"中文名";…`；
+3. 有专门 `eventLang` 映射可加，否则回退 `loc("event/<id>")`；
+4. 改 char 更新 `charSHA256`，改 lang 更新 `langSHA256`。
+
+### 4.3 独占载具（ZBD100 机制）
+**路径 A：WOP Mod 注册表（推荐给 Mod 载具）**
+- `Mod/<模组id>/vehicles.json` 条目写：
+  ```json
+  "exclusiveText": "「独占载具 : 作者名」"
+  ```
+- WOP 启动器写入 `work/mod-runtime/registry.json` 的 `units.<unitId>.exclusiveText`；
+- 客户端脚本链：`gui.vromfs.bin → scripts/offline/modregistry.nut` → `scripts/unit/unit.nut::getOfflineExclusiveText()` → `airinfo.nut` 显示；
+- **Mod 载具只要 `exclusiveText` 非空即显示，不必改 GUI 脚本。**
+
+**路径 B：原生载具 / 固定文字（改 GUI）**
+- 解包 `gui.vromfs.bin`，改 `scripts/airinfo.nut` 分支（按 unit id）；
+- 重打包保留末尾 256 字节 trailer，更新 `data/client-build.json → guiSHA256`（硬校验，否则 Exit 1）。
+
+### 4.4 选择建议
+| 想显示 | 原生载具（char） | Mod 载具 |
+|---|---|---|
+| 活动载具：活动名 | wpcost `event` + `lang/menu.csv` `event/<id>` | 同左（mod 最终仍是 wpcost） |
+| 独占载具：作者/说明 | 改 `gui.vromfs.bin → scripts/airinfo.nut` | `vehicles.json → exclusiveText`（推荐）；或改 GUI |
+| 任意固定文字 | 改 `airinfo.nut` 拼字符串 | `exclusiveText`（≤120 字单行） |
+
+### 4.5 哈希同步表
+| 改动 | 文件 | 更新 |
+|---|---|---|
+| `event`/`gift` | `char.vromfs.bin → config/wpcost.blk` | `charSHA256` |
+| 事件名本地化 | `lang.vromfs.bin → lang/menu.csv` | `langSHA256` |
+| 独占文字（原生） | `gui.vromfs.bin → scripts/airinfo.nut` | `guiSHA256` |
+| 独占文字（Mod） | `Mod/<id>/vehicles.json → exclusiveText` | 无需 client-build（启动器重建 registry） |
+
+### 4.6 实例
+- **QN506**：`wpcost.blk → cn_qn506{ event:t="craft_2023_spring" }` → 显示“活动载具：<事件名>”。
+- **ZBD100**：`gui.vromfs.bin → scripts/airinfo.nut` 里 `unit.name == "mod_zbd100_zbd100"` 分支 → “「独占载具 : 无风の涟制作」”。
+
+## 五、常见问题
+| 症状 | 原因 |
+|---|---|
+| 科技树卡片空白/白块 | 缺 `ui/tanks/<unit>.avif`，或尺寸/格式不对（必须 512×256 AVIF） |
+| 资料卡图片空白 | 先查 `ui/tanks/<unit>.avif`；小图标查 `ui/units/<unit>.ddsx` |
+| HUD/击杀/计分板无图标 | 缺 `ui/gameuiskin/<unit>_ico.svg`；日志报 `File not found: 'ui/gameuiskin/<unit>_ico.svg'` |
+| 只放 loose 可以吗 | 可以，`client/ui/...` loose 覆盖 2.61.0.11 实测有效；发布整合包建议 loose 与容器二选一 |
+| 要改 client-build.json 吗 | 只加/改 `ui/` 图片不需要；改 `gui.vromfs.bin` 才需 `guiSHA256`。注意 `ui/gameuiskin` 虚拟路径在 `atlases.vromfs.bin`，不是 `gui.vromfs.bin` |
+
+## 六、两种 Mod 机制必须区分（本工具相关）
+
+本项目/游戏里存在**两套不同的 Mod 机制**，加载方式、目录、写入路径都不同，不要混用：
+
+### 6.1 WOP `Mod/<id>/` + `vehicles.json`（WOP 启动器注册表机制）
+- 目录：`<游戏根>/Mod/<mod-id>/`，含 `mod.json`、`vehicles.json`、`native/*.blk`；
+- `vehicles.json` 字段：`id`（如 `mod_wt_newvehicles_f_35a`）、`base`、`rank`、`battleRating`、`nativeFile`、`economySource`、`techTreeFolderWith`、`country`、`exclusiveText` 等；
+- 加载：WOP 启动器把 `vehicles.json` 写入 `work/mod-runtime/registry.json`，客户端 `modregistry.nut` 读取；载具用 `nativeFile` 增量加载；
+- 资料卡文字：`exclusiveText` 走 registry（推荐），无需改 GUI；
+- 写入：改 `Mod/<id>/vehicles.json` / `native/*.blk`（明文）。
+- 工具现状：**未实现这套机制的扫描**（fix201 曾误以为它就是 MOD 格式，后修正）。
+
+### 6.2 `client/content/pkg_local/`（本地内容包，工具 P1/P2 实现）
+- 目录：`<游戏根>/client/content/pkg_local/`（**不是** `Mod/`；无 `mod.json`/`vehicles.json`）；
+- 载具：`gameData/units/tankModels/<unit>.blk`（id = 文件名）、`gameData/weapons/...`、`gameData/weaponPresets/...`、资源 `res/pkg_local_/*.grp`；
+- 加载：WT 本地包，启动自动加载，与基础 vromfs 同构（同路径覆盖基础、新路径增量）；
+- 资料卡文字：需要 wpcost `event` 或 GUI `exclusiveText`（**pkg_local 没有 vehicles.json 的 exclusiveText 捷径**）；
+- 写入：直接改明文 `.blk`（工具 `LocalAces` 门面 + `blkemit` 文本序列化 + `work/_mod_backups` 备份），不需要 vromfs 打包/「保存并安装」，重启游戏生效。
+
+> 本工具 P1/P2（fix201–fix209）做的是 **6.2 pkg_local**：扫描 `<game>/client/content/pkg_local/gameData/**/*.blk` → units（`mod:true`、MOD 徽标）→ 可编辑并写回明文 blk。
+> 6.1 的 `Mod/<id>+vehicles.json`（WOP 启动器注册表）是另一套，当前只作为资料卡文字机制记录，尚未接入扫描/编辑。
