@@ -291,6 +291,46 @@ def new_belt(store, ch):
     return out
 
 
+
+
+def _write_preset_bullets(t, want_blk, want_trig, n):
+    """飞机机炮备弹：写 WeaponSlots/*/WeaponSlot/*/WeaponPreset/*/Weapon[目标炮].bullets。
+
+    游戏真正读的是挂载预设里的 Weapon 实例（每个预设一份），不是 commonWeapons。
+    只改 blk/trigger 匹配的目标炮，避免误伤 bullets=1 的干扰弹/吊舱。
+    返回写入次数。
+    """
+    ws = W.first(t, "WeaponSlots")
+    if not isinstance(ws, dict):
+        return 0
+    want_stem = want_blk.rsplit("/", 1)[-1].lower()
+    if want_stem.endswith(".blk"):
+        want_stem = want_stem[:-4]
+    cnt = 0
+    for slot in W.all_of(ws, "WeaponSlot"):
+        if not isinstance(slot, dict):
+            continue
+        for pr in W.all_of(slot, "WeaponPreset"):
+            if not isinstance(pr, dict):
+                continue
+            for w in W.all_of(pr, "Weapon"):
+                if not isinstance(w, dict) or W.gv(w, "bullets") is None:
+                    continue
+                wb = str(W.gvt(w, "blk") or "").replace("\\", "/").lower()
+                stem = wb.rsplit("/", 1)[-1]
+                if stem.endswith(".blk"):
+                    stem = stem[:-4]
+                trig = str(W.gvt(w, "trigger") or "")
+                if want_blk:
+                    if not (stem == want_stem or want_stem in stem or stem in want_stem):
+                        continue
+                elif want_trig and trig != want_trig:
+                    continue
+                W.set_int(w, "bullets", int(n))
+                cnt += 1
+    return cnt
+
+
 @register_kind('vehicle_bullets', groups=('ammo',), needs=('effects', 'pkg', 'unit'))
 def vehicle_bullets(store, ch):
     r"""坦克/舰船「总弹量（携弹量）」：写载具 blk `commonWeapons/Weapon[*]/bullets`。
@@ -323,15 +363,21 @@ def vehicle_bullets(store, ch):
         elif want_trig and trig != want_trig:
             continue
         targets.append((wb, trig))
+    preset_hits = 0
     if not targets:
-        raise KeyError("commonWeapons 里没有匹配的 Weapon 条目（blk=%s trigger=%s）"
-                       % (ch.get("blk") or "-", want_trig or "-"))
+        # 飞机：真正生效的是挂载预设里的 Weapon.bullets（每预设一份）
+        preset_hits = _write_preset_bullets(t, want_blk, want_trig, n)
+        if not preset_hits:
+            raise KeyError("commonWeapons/挂载预设里都没有匹配的 Weapon 条目（blk=%s trigger=%s）"
+                           % (ch.get("blk") or "-", want_trig or "-"))
     drop = bool(ch.get("dropOverrides"))
     wrote, triggers = [], []
     for wb, trig in targets:
         path = "commonWeapons/Weapon{blk=%s}/bullets" % wb
         wrote += svc.effects.write_with_effects(t, path, n, drop=drop)
         triggers.append(trig or wb)
+    if targets:
+        preset_hits = _write_preset_bullets(t, want_blk, want_trig, n)
     svc.pkg.aces.put(rel, t)
     # P2-2 反向互校：总携弹 < 首发弹架总数 → 战局会按 bullets 截断
     warnings = []
@@ -353,7 +399,7 @@ def vehicle_bullets(store, ch):
                 if ready > n:
                     warnings.append("首发弹架 %d 发 > 新总弹量 %d：战局按总弹量封顶，"
                                         "可同时把「待发弹药数」降到 ≤ %d" % (ready, n, n))
-    out = {"blk": rel, "bullets": n, "mounts": len(targets),
+    out = {"blk": rel, "bullets": n, "mounts": len(targets), "presetMounts": preset_hits,
            "triggers": triggers, "wrote": wrote,
            "overridesSynced": [x for x in wrote if x.startswith("effects/")],
            "dropOverrides": drop}

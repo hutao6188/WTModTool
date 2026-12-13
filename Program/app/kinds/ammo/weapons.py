@@ -656,7 +656,18 @@ def weapon_mag(store, ch):
                 vin = {"blk": vrel, "bullets": _n, "mounts": n_hit, "wrote": _wrote}
         except Exception:
             vin = None
-    out = {"blk": rel, "vehicle": vin}
+    # 飞机真正生效的备弹：挂载预设 Weapon 实例（每预设一份，游戏按当前预设读）
+    pin = 0
+    if ch.get("unit") and ch.get("bullets") not in (None, ""):
+        try:
+            from .belts import _write_preset_bullets
+            vrel2, vt2 = svc.unit.tree(ch["unit"])
+            pin = _write_preset_bullets(vt2, str(ch.get("blk") or rel), "", int(float(ch["bullets"])))
+            if pin:
+                svc.pkg.aces.put(vrel2, vt2)
+        except Exception:
+            pin = 0
+    out = {"blk": rel, "vehicle": vin, "presets": pin}
     if tw:
         out["twins"] = tw
     return out

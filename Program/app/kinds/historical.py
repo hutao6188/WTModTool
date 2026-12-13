@@ -154,6 +154,26 @@ def _year_to_br(year):
         return 13.0 + (y - 1991) * (2.0 / 34.0)      # 1991-2025: 13.0→15.0
     return 15.0
 
+def _naval_year_to_br(rank_type, year):
+    """海战独立梯子：远洋 Ship 1900→13.0；近岸 Boat 1900→11.3。海战取消 prewar 例外。"""
+    y = int(year)
+    if rank_type == "Ship":
+        if y <= 1900: return 1.0
+        if y <= 1920: return 1.0 + (y - 1900) * (2.0 / 20.0)
+        if y <= 1939: return 3.3 + (y - 1921) * (2.0 / 18.0)
+        if y <= 1945: return 5.7 + (y - 1939) * (1.3 / 6.0)
+        if y <= 1990: return 7.3 + (y - 1946) * (4.4 / 44.0)
+        if y <= 2025: return 12.0 + (y - 1991) * (1.0 / 34.0)
+        return 13.0
+    # Boat 近岸
+    if y <= 1900: return 1.0
+    if y <= 1920: return 1.0 + (y - 1900) * (0.7 / 20.0)
+    if y <= 1939: return 2.0 + (y - 1921) * (1.0 / 18.0)
+    if y <= 1945: return 3.3 + (y - 1939) * (2.0 / 6.0)
+    if y <= 2025: return 5.7 + (y - 1946) * (5.6 / 79.0)
+    return 11.3
+
+
 def _compute_plan(units, years):
     """全局按服役年代映射 BR（不再按 rank 分组）；rank 完全不动。
 
@@ -169,6 +189,14 @@ def _compute_plan(units, years):
         if y is None or br is None:
             uncovered.append({"unit": uid, "year": y, "reason": "no_year"})
             continue
+        _rt = str(u.get("rankType") or "")
+        if _rt in ("Ship", "Boat"):
+            # 海战独立梯子（取消 prewar 例外）：一战舰也按年代映射
+            rows.append({"id": uid, "year": int(y), "br": br, "u": u,
+                         "naval": True,
+                         "nv": _br_grid(min(BR_MAX_LIMIT, max(BR_MIN_LIMIT,
+                                                              _naval_year_to_br(_rt, int(y)))))})
+            continue
         if int(y) < 1939:
             # 一战/间战车：按最终口径**保持原版 BR、完全不参与映射**（当未覆盖处理）
             uncovered.append({"unit": uid, "year": int(y), "reason": "prewar"})
@@ -177,15 +205,18 @@ def _compute_plan(units, years):
     rows.sort(key=lambda r: (r["year"], r["id"]))
     vals = []
     for r in rows:
+        if r.get("naval"):
+            vals.append(r["nv"])
+            continue
         v = _br_grid(min(BR_MAX_LIMIT, max(BR_MIN_LIMIT, _year_to_br(r["year"]))))
         vals.append(v)
     # 时间线约束：年差 ≥5 → 最终 BR 差 ≥1.3（网格；±1.0 分房区间不重叠即可）
     # 只对 **≥1939（二战及以后）** 的载具生效：一战/间战车（<1939）保持 1.0，不参与参照，
     # 否则 1917 年的 1.0 会把所有 1932+ 的二战车顶到 ≥3.05。
-    post = [i for i, r in enumerate(rows) if r["year"] >= 1939]
+    post = [i for i, r in enumerate(rows) if r["year"] >= 1939 and not r.get("naval")]
     def _apply_gap(vals, y0, y1, gap, cap=None):
         """仅对 y0..y1 年份段内的车，按「年差 ≥gap ⇒ BR 差 ≥1.3」拉开。"""
-        idx = [i for i, r in enumerate(rows) if y0 <= r["year"] <= y1]
+        idx = [i for i, r in enumerate(rows) if y0 <= r["year"] <= y1 and not r.get("naval")]
         j = 0
         floor = BR_MIN_LIMIT
         for k, i in enumerate(idx):
@@ -199,17 +230,17 @@ def _compute_plan(units, years):
     _apply_gap(vals, 1939, 1945, 3)
     _apply_gap(vals, 1946, 1990, 10, cap=12.7)
     # 1945/1946 边界：1946+ 必须 ≥ max(≤1945)+1.3（网格）
-    m45 = max((v for r, v in zip(rows, vals) if r["year"] <= 1945), default=BR_MIN_LIMIT)
+    m45 = max((v for r, v in zip(rows, vals) if r["year"] <= 1945 and not r.get("naval")), default=BR_MIN_LIMIT)
     base = _br_grid_above(m45 + GAP_BR)
     for i, r in enumerate(rows):
-        if r["year"] >= 1946 and vals[i] < base:
+        if r["year"] >= 1946 and not r.get("naval") and vals[i] < base:
             vals[i] = _br_grid(min(BR_MAX_LIMIT, base))
     _apply_gap(vals, 1946, 1990, 10, cap=12.7)
     # 1990/1991 边界：现代 ≥ max(1946-1990) 的下一网格（用户允许 0.3；保证现代不低于冷战）
-    m90 = max((v for r, v in zip(rows, vals) if 1946 <= r["year"] <= 1990), default=BR_MIN_LIMIT)
+    m90 = max((v for r, v in zip(rows, vals) if 1946 <= r["year"] <= 1990 and not r.get("naval")), default=BR_MIN_LIMIT)
     base2 = _br_grid_above(m90 - 1e-6)
     for i, r in enumerate(rows):
-        if r["year"] >= 1991 and vals[i] < base2:
+        if r["year"] >= 1991 and not r.get("naval") and vals[i] < base2:
             vals[i] = _br_grid(min(BR_MAX_LIMIT, base2))
     plan = {}
     for r, v in zip(rows, vals):
