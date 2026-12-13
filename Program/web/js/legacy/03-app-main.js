@@ -240,17 +240,32 @@ function _slowBegin(url, ac){
   return {timer,iv,box,get shown(){return shown}};
 }
 function _slowEnd(tok){ try{ clearTimeout(tok.timer); if(tok.iv) clearInterval(tok.iv); if(tok.box) tok.box.style.display='none'; }catch(e){} }
+/* 记录最近点击的按钮：写请求（POST）期间禁用，防重复提交 */
+document.addEventListener('pointerdown', (e)=>{
+  const b=e.target&&e.target.closest?e.target.closest('button'):null;
+  if(b && !b.disabled) window.__lastBtn=b;
+}, true);
 async function api(url,opt){
   const ac=(typeof AbortController!=='undefined')?new AbortController():null;
   const tok=_slowBegin(url, ac);
   const o=Object.assign({},opt||{}); if(ac) o.__ac=ac;
+  let busyBtn=null, busyOld='';
   try{
     const m=(o.method||'GET').toUpperCase();
+    const writing = m!=='GET' || o.__busy===true;
+    const btn = o.__btn || window.__lastBtn;
+    if(writing && btn && !btn.disabled){
+      busyBtn=btn; busyOld=btn.textContent; btn.disabled=true; btn.dataset.busy='1';
+      if(window.__lastBtn===btn) window.__lastBtn=null;
+    }
     const long=m==='GET'&&window.SYNC_LONG_APIS&&window.apiSync&&
       window.SYNC_LONG_APIS.some(p=>String(url).indexOf(p)===0);
     if(long) return await window.apiSync(url,o,()=>_apiRaw(url,o));
     return await _apiRaw(url,o);
-  } finally { if(tok && tok.shown) _slowEnd(tok); else _slowEnd(tok); }
+  } finally {
+    _slowEnd(tok);
+    if(busyBtn){ try{ busyBtn.disabled=false; delete busyBtn.dataset.busy; if(busyOld) busyBtn.textContent=busyOld; }catch(e){} }
+  }
 }
 /* 「服务未就绪」统一横幅：显示原因 + 下一步，并提供「修复权限」按钮（POST /api/fix_acl） */
 function showNotReadyBanner(j){
