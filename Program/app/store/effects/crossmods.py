@@ -102,6 +102,11 @@ class CrossModsMixin:
         page = str(base_entry.get("shopGroup") or src_entry.get("shopGroup") or "")
         if not country:
             country = str(base_entry.get("country") or src_entry.get("country") or "")
+        # 跨国副本的 country 必须=目标国：旧条目缺 country（或写成母体国）时，
+        # 从 id 末尾的 _<目标国> 反推（如 ..._pantsyr_sm_sv_usa → usa）。
+        _ms = re.findall(r"_(usa|germany|ussr|britain|japan|china|italy|france|sweden|israel|egypt)(?:_|$)", eid.lower())
+        if _ms:
+            country = _ms[-1]          # 取**最后**一段（id 里前面常有母体国 _ussr_）
         try:
             gold = int(ent.get("gold") or 10000)
         except Exception:

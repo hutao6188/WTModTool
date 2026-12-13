@@ -283,6 +283,11 @@ def cross_nation_fix_tree(store, ch):
     wc = svc.pkg.char.load(W.WPC)
 
     fixed = []
+    # 旧条目修复：按当前 schema 重新渲染 vehicles.json（补 country/economySource/树位）
+    try:
+        svc.effects._cross_mod_save(svc.effects._cross_mod_load())
+    except Exception:
+        pass
     for it in svc.catalog.cross_load():
         cid = it.get("id")
         if not cid:
