@@ -337,7 +337,7 @@ def cross_nation_fix_tree(store, ch):
     return {"fixed": fixed}
 
 
-@register_kind('cross_nation_remove', groups=(), needs=('catalog', 'pkg', 'preset'))
+@register_kind('cross_nation_remove', groups=(), needs=('catalog', 'effects', 'pkg', 'preset'))
 def cross_nation_remove(store, ch):
     """撤销一次跨国复制（从科技树/账本/机体文件里删掉）。"""
     svc = for_kind(store, ('catalog', 'pkg', 'preset'), 'cross_nation_remove')
