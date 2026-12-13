@@ -555,6 +555,24 @@ def _rm_auto_track(tree):
 
 
 
+
+def _adapt_radar_sensor(tree, sen):
+    """把 donor 的 sensor 条目适配到目标车（关键：鼬鼠这类**无炮塔**小车）。
+
+    * donor 的 sensor 带 turretIndex/designationTurretIndex → 目标没有 turret 块时
+      这两个索引会让游戏找不到炮塔，雷达静默失效；改为 designationFromBody=true 并删索引。
+    * dmPart / radarParkingAzimuth 等保留（目标已有对应部件）。
+    """
+    if not isinstance(sen, dict):
+        return sen
+    has_turret = isinstance(W.first(tree, "turret"), dict)
+    if not has_turret:
+        for f in ("turretIndex", "designationTurretIndex"):
+            if sen.get(Name.of(f)) is not None:
+                del sen[Name.of(f)]
+        W.set_bool(sen, "designationFromBody", True)
+    return sen
+
 def _merge_radar_into_effects(tree, sens_src, remove=False):
     """把雷达 sensor 条目按 blk 去重合并进所有带 sensors 的 modifications/*/effects。
 
@@ -603,18 +621,25 @@ def _inj_radar(tree, src, params):
         raise KeyError("找不到雷达源块（Gepard sensors）")
     cur = W.first(tree, "sensors")
     if not isinstance(cur, dict):
-        tree[Name.of("sensors")] = [copy.deepcopy(sens_src)]
+        _blk = copy.deepcopy(sens_src)
+        for _s in (W.all_of(_blk, "sensor") or []):
+            _adapt_radar_sensor(tree, _s)
+        tree[Name.of("sensors")] = [_blk]
         added.append("sensors")
     else:
         have = {str(W.gvt(s, "blk") or "").lower()
                 for s in (W.all_of(cur, "sensor") or []) if isinstance(s, dict)}
-        new_entries = [copy.deepcopy(s) for s in (W.all_of(sens_src, "sensor") or [])
+        new_entries = [_adapt_radar_sensor(tree, copy.deepcopy(s))
+                       for s in (W.all_of(sens_src, "sensor") or [])
                        if isinstance(s, dict)
                        and str(W.gvt(s, "blk") or "").lower() not in have]
         if new_entries:
             cur[Name.of("sensor")] = list(cur.get(Name.of("sensor")) or []) + new_entries
             added.append("sensor×%d" % len(new_entries))
     added += _merge_radar_into_effects(tree, sens_src)   # 雷达与激光共存：同步 effects 覆写
+    if src.get("onRadarAs") and W.gvt(tree, "onRadarAs") in (None, ""):
+        W.set_str(tree, "onRadarAs", str(src["onRadarAs"]))
+        added.append("onRadarAs")
     dmg = W.first(tree, "DamageParts")
     grp_src = src.get("sensor_group")
     if isinstance(dmg, dict) and isinstance(grp_src, dict):
@@ -2094,6 +2119,7 @@ def source_pieces(aces):
         },
         "radar": {
             "sensors": W.first(gepard, "sensors") if isinstance(gepard, dict) else None,
+            "onRadarAs": W.gvt(gepard, "onRadarAs") if isinstance(gepard, dict) else None,
             "sensor_group": W.first(gepard_dmg, "sensor") if isinstance(gepard_dmg, dict) else None,
             "radarAnimVar": W.gvt(gepard, "radarAnimVar") if isinstance(gepard, dict) else None,
             "radarDeployTime": W.gv(gepard, "radarDeployTime") if isinstance(gepard, dict) else None,
