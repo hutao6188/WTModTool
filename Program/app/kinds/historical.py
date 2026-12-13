@@ -115,6 +115,28 @@ def _sync_units_memory(store, mapping):
     return n
 
 
+def _br_grid(x):
+    """游戏 BR 网格 = 1/3 步进（1.0/1.3/1.7/2.0…），保留 1 位小数。"""
+    try:
+        v = float(x)
+    except (TypeError, ValueError):
+        v = BR_MIN_LIMIT
+    return round(round(v * 3.0) / 3.0, 1)
+
+
+def _br_grid_above(x):
+    """严格大于 x 的最近 BR 网格值（用于「差必须 >2.0」的约束）。"""
+    try:
+        v = float(x)
+    except (TypeError, ValueError):
+        v = BR_MIN_LIMIT
+    k = int(round(v * 3.0))
+    # 网格值是 round(k/3,1)；要「严格大于 x」，逐档加到候选 > x（处理 11.3→11.7 这种）
+    while k < 45 and round(k / 3.0, 1) <= v + 1e-9:
+        k += 1
+    return round(min(BR_MAX_LIMIT, max(BR_MIN_LIMIT, k / 3.0)), 1)
+
+
 def _year_to_br(year):
     """全局年代→BR 分段线性（校准 1.0~15.0）。rank 不动，只算 BR。"""
     y = int(year)
@@ -154,7 +176,7 @@ def _compute_plan(units, years):
     rows.sort(key=lambda r: (r["year"], r["id"]))
     vals = []
     for r in rows:
-        v = round(min(BR_MAX_LIMIT, max(BR_MIN_LIMIT, _year_to_br(r["year"]))), 2)
+        v = _br_grid(min(BR_MAX_LIMIT, max(BR_MIN_LIMIT, _year_to_br(r["year"]))))
         vals.append(v)
     # 时间线约束：年差 ≥15 → BR 差 >2.0（双指针：每台车至少比「15 年前最早那批」高 2.05）
     # 只对 **≥1939（二战及以后）** 的载具生效：一战/间战车（<1939）保持 1.0，不参与参照，
@@ -164,10 +186,10 @@ def _compute_plan(units, years):
     floor = BR_MIN_LIMIT
     for k, i in enumerate(post):
         while j < k and rows[i]["year"] - rows[post[j]]["year"] >= 15:
-            floor = max(floor, vals[post[j]] + 2.05)
+            floor = max(floor, _br_grid_above(vals[post[j]] + 2.0))
             j += 1
         if vals[i] < floor:
-            vals[i] = round(min(BR_MAX_LIMIT, floor), 2)
+            vals[i] = _br_grid(min(BR_MAX_LIMIT, floor))
     plan = {}
     for r, v in zip(rows, vals):
         u = r["u"]
@@ -177,9 +199,9 @@ def _compute_plan(units, years):
         bym = u.get("battleRatingsByMode") if isinstance(u.get("battleRatingsByMode"), dict) else {}
         plan[r["id"]] = {
             "unit": r["id"], "year": r["year"], "old": top_old, "new": v,
-            "realistic": _clamp(_float_key(brm, "realistic", top_old) + delta),
-            "simulator": _clamp(_float_key(brm, "simulator", top_old) + delta),
-            "bym": {mode: {sub: _clamp(float(val) + delta)
+            "realistic": _br_grid(_clamp(_float_key(brm, "realistic", top_old) + delta)),
+            "simulator": _br_grid(_clamp(_float_key(brm, "simulator", top_old) + delta)),
+            "bym": {mode: {sub: _br_grid(_clamp(float(val) + delta))
                            for sub, val in (subs or {}).items()}
                     for mode, subs in bym.items() if isinstance(subs, dict)},
         }
