@@ -426,6 +426,11 @@ class GetRoutesMixin:
         return _WT_CONT
 
     # 原 do_GET L899：p.startswith('/api/tank/')
+    def _route_get_assets(self, p):
+        if _rt.STORE.busy:
+            return self._send(503, {"error": "正在安装，稍等"})
+        return self._send(200, _rt.STORE.assets_page(p[len("/api/assets/"):]))
+
     def _route_get_40(self, p):
         if _rt.STORE.busy:
             return self._send(503, {"error": "正在安装，稍等（打包中不能读归档）"})

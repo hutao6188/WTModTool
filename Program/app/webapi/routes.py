@@ -64,6 +64,7 @@ _GET_ROUTES = [
     (lambda h, p: p == '/api/ammo-detail', "_route_get_37"),  # 原 do_GET L878
     (lambda h, p: p == '/api/slope-effect', "_route_get_38"),  # 原 do_GET L888
     (lambda h, p: p == '/api/rack-library', "_route_get_39"),  # 原 do_GET L895
+    (lambda h, p: p.startswith('/api/assets/'), "_route_get_assets"),
     (lambda h, p: p.startswith('/api/tank/'), "_route_get_40"),  # 原 do_GET L899
     (lambda h, p: p.startswith('/api/export/'), "_route_get_41"),  # 原 do_GET L903
     (lambda h, p: p.startswith('/api/unit/'), "_route_get_42"),  # 原 do_GET L915

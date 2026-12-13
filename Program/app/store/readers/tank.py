@@ -271,6 +271,102 @@ class TankReaderMixin:
                 p["in3dMatch"] = match
         return parts
 
+    def assets_page(self, unit):
+        """详情页「资源」：三图 + 资料卡文字（只读）。loose 优先，回落容器。"""
+        import base64 as _b64
+        import hashlib as _hl
+        import json as _json
+        from pathlib import Path as _P
+        from ..ddsx import decode_dxt5
+
+        ui = _P(self.aces.game if hasattr(self.aces, "game") else __import__("pathlib").Path(self.aces.__dict__.get("game", ".")))
+        out = {"unit": unit, "images": {}, "text": {}, "notes": []}
+        g = None
+        try:
+            from ...core import W as _W
+            g = _W.GAME
+        except Exception:
+            pass
+        def loose(rel):
+            try:
+                p = _P(g) / "client" / "ui" / rel
+                return p.read_bytes() if p.is_file() else None
+            except Exception:
+                return None
+        def container(pkg, rel):
+            try:
+                return pkg.raw(rel)
+            except Exception:
+                return None
+        # avif
+        raw = loose("tanks/%s.avif" % unit)
+        src = "loose"
+        if raw is None:
+            raw = container(self.tex, "tanks/%s.avif" % unit); src = "tex.vromfs.bin"
+        out["images"]["avif"] = {"found": raw is not None, "source": src if raw is not None else "",
+                                 "bytes": len(raw or b""), "mime": "image/avif",
+                                 "b64": _b64.b64encode(raw).decode() if raw else ""}
+        # icon svg
+        raw = loose("gameuiskin/%s_ico.svg" % unit)
+        src = "loose"
+        if raw is None:
+            raw = container(self.atlases, "gameuiskin/%s_ico.svg" % unit); src = "atlases.vromfs.bin"
+        out["images"]["ico"] = {"found": raw is not None, "source": src if raw is not None else "",
+                                "bytes": len(raw or b""),
+                                "svg": raw.decode("utf-8", "replace") if raw else ""}
+        # ddsx
+        raw = loose("units/%s.ddsx" % unit)
+        src = "loose"
+        if raw is None:
+            raw = container(self.atlases, "units/%s.ddsx" % unit); src = "atlases.vromfs.bin"
+        rec = {"found": raw is not None, "source": src if raw is not None else "",
+               "bytes": len(raw or b""), "head": (raw[:4].hex() if raw else ""),
+               "sha256": (_hl.sha256(raw).hexdigest() if raw else ""), "pngB64": "",
+               "width": 0, "height": 0, "note": ""}
+        if raw:
+            try:
+                w, h, png, note = decode_dxt5(raw)
+                rec.update(width=w, height=h, note=note,
+                           pngB64=_b64.b64encode(png).decode() if png else "")
+            except Exception as exc:
+                rec["note"] = "DXT5 解码失败：%r" % (exc,)
+        out["images"]["ddsx"] = rec
+        # event
+        try:
+            wc = self.char.load("config/wpcost.blk")
+            node = None
+            for k in wc.keys():
+                if str(k).lower() == str(unit).lower():
+                    node = wc[str(k)]
+                    break
+            if isinstance(node, list) and node:
+                node = node[0]
+            from ...core import W as _W2
+            out["text"]["event"] = (str(_W2.gvt(node, "event") or "") if isinstance(node, dict) else "")
+        except Exception:
+            out["text"]["event"] = ""
+        # exclusiveText（Mod/<id>/vehicles.json）
+        ex = ""
+        try:
+            mods = _P(g) / "Mod"
+            if mods.is_dir():
+                for mf in mods.glob("*/vehicles.json"):
+                    try:
+                        arr = _json.loads(mf.read_text(encoding="utf-8-sig"))
+                    except Exception:
+                        continue
+                    for it in (arr if isinstance(arr, list) else []):
+                        if str(it.get("id") or "").lower() == str(unit).lower():
+                            ex = str(it.get("exclusiveText") or ""); break
+                    if ex: break
+        except Exception:
+            pass
+        out["text"]["exclusiveText"] = ex
+        out["text"]["hasModEntry"] = bool(ex)
+        if str(unit).startswith("mod_") or not ex:
+            out["notes"].append("pkg_local 无 vehicles.json/exclusiveText；原生独占文字需改 gui.vromfs.bin/scripts/airinfo.nut（未提供写入）")
+        return out
+
     def _hist_year(self, unit):
         """服役年份（Program/data/historical-years.json；无则 None）。"""
         import json as _json

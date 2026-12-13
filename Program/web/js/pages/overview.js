@@ -77,6 +77,30 @@ function renderOverview(){
     <div class="card"><h3>动力 · 传动 · 炮塔 · 观瞄</h3>${pow}</div>
     <div class="card"><h3>装甲数据</h3>${armor}</div>
     <div class="card"><h3>弹药数据</h3>${ammo}</div>`;
+  // 资源（只读）：三图 + 资料卡文字，异步补一张卡
+  (async()=>{
+    try{
+      const a=await api('/api/assets/'+encodeURIComponent(d.unit));
+      if(!a) return;
+      const L=(k,dd)=>window.I18N?I18N.t('ui.text.'+k):dd;
+      const im=a.images||{}, tx=a.text||{};
+      const av=im.avif||{}, ic=im.ico||{}, dx=im.ddsx||{};
+      const imgHtml=(img,label)=>{
+        if(!img.found) return `<div class="hint">${esc(label)}：${L(11034,'未找到')}</div>`;
+        if(img===av) return `<div><div class="hint">${esc(label)} · ${esc(img.source)} · ${img.bytes}B</div><img src="data:image/avif;base64,${img.b64}" style="max-width:100%;border-radius:6px"></div>`;
+        if(img===ic) return `<div><div class="hint">${esc(label)} · ${esc(img.source)} · ${img.bytes}B</div><div style="width:40px;height:40px">${img.svg||''}</div></div>`;
+        return '';
+      };
+      let dxHtml=`<div class="hint">${L(11035,'DDSx')}：${dx.found?esc(dx.source+' · '+dx.bytes+'B')+` · 头 ${esc(dx.head)} · ${esc(dx.sha256.slice(0,16))}`:L(11034,'未找到')}</div>`;
+      if(dx.pngB64) dxHtml+=`<img src="data:image/png;base64,${dx.pngB64}" style="width:76px;height:68px;image-rendering:pixelated">`;
+      else if(dx.found) dxHtml+=`<div class="hint">${esc(dx.note||L(11036,'暂不支持预览'))}</div>`;
+      const card=document.createElement('div'); card.className='card';
+      card.innerHTML=`<h3>${L(11033,'资源')} <span class="sub">${esc(d.unit)}</span></h3>
+        <div style="display:flex;gap:18px;flex-wrap:wrap">${imgHtml(av,'AVIF 512×256')}${imgHtml(ic,'ICO SVG 40×40')}${dxHtml}</div>
+        <div class="hint" style="margin-top:8px">event: ${esc(tx.event||L(11037,'未设置'))} · exclusiveText: ${esc(tx.exclusiveText||L(11037,'未设置'))}${tx.exclusiveText?'':'（pkg_local 无此字段）'}</div>`;
+      const box=document.getElementById('tabbox'); if(box) box.appendChild(card);
+    }catch(e){}
+  })();
 }
 
 

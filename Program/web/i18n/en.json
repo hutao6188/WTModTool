@@ -4120,5 +4120,10 @@
  "ui.text.11029": "Save MOD file (restart game to apply)",
  "ui.text.11030": "In service since {t1}",
  "ui.text.11031": "No service year (excluded from historical BR)",
- "ui.text.11032": "Service year"
+ "ui.text.11032": "Service year",
+ "ui.text.11033": "Assets",
+ "ui.text.11034": "Not found",
+ "ui.text.11035": "DDSx icon",
+ "ui.text.11036": "Preview not supported yet",
+ "ui.text.11037": "Not set"
 }
