@@ -45,6 +45,22 @@ class SaveMixin:
             note(f"写 _ammo_unlocks.json 失败: {e!r}")
 
     def apply(self, payload):
+        # 兜底：旧缓存前端可能仍把未改动字段以 None/空串提交 → 直接剔除，避免
+        # 「engine.horsePowers 期望数值（float），实际 None」这类假错误。
+        try:
+            for _ch in (payload or {}).get("changes") or []:
+                if not isinstance(_ch, dict):
+                    continue
+                for _k in list(_ch.keys()):
+                    if _ch[_k] is None:
+                        _ch.pop(_k, None)
+                _f = _ch.get("fields")
+                if isinstance(_f, dict):
+                    for _k in list(_f.keys()):
+                        if _f[_k] is None or _f[_k] == "":
+                            _f.pop(_k, None)
+        except Exception:
+            pass
         # 统一编辑入口：任何保存都让 tank_page 缓存失效
         self._edit_epoch = int(getattr(self, "_edit_epoch", 0)) + 1
         try:

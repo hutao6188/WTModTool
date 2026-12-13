@@ -93,8 +93,12 @@ function collectChanges(){
       return inp.value;
     };
     const H=pick(hp), R=pick(rpm);
-    if(H!==null||R!==null) ch.push({kind:'engine',unit:curUnit,
-      horsePowers:H!==null?String(hpStore(H)):null,maxRPM:R});
+    if(H!==null||R!==null){
+      const _e={kind:'engine',unit:curUnit};
+      if(H!==null){ const _hp=hpStore(H); if(_hp!==null&&isFinite(+_hp)) _e.horsePowers=String(_hp); }
+      if(R!==null) _e.maxRPM=R;
+      if(Object.keys(_e).length>2) ch.push(_e);
+    }
   }
 
   // ---- 弹药（坦克「弹药」+ 舰船「武器」+ 飞机「武器挂载」机炮 共用同一套 data-bf/data-kf/data-am 属性）
@@ -403,8 +407,12 @@ function collectChanges(){
     const g=id=>{const e=$('#'+id);if(!e) return null;if(String(e.value).trim()==='') return null;if(e.dataset.orig!==undefined&&e.value===e.dataset.orig) return null;return e.value;};
     const hp=g('pw_hp'),rpm=g('pw_rpm'),yaw=g('pw_yaw'),pitch=g('pw_pitch'),bul=g('pw_bul');
     const pmin=g('pw_pmin'),pmax=g('pw_pmax'),ymin=g('pw_ymin'),ymax=g('pw_ymax');
-    if(hp!==null||rpm!==null) ch.push({kind:'engine',unit:curUnit,
-      horsePowers:hp!==null?String(hpStore(hp)):null,maxRPM:rpm});
+    if(hp!==null||rpm!==null){
+      const _e={kind:'engine',unit:curUnit};
+      if(hp!==null){ const _hp=hpStore(hp); if(_hp!==null&&isFinite(+_hp)) _e.horsePowers=String(_hp); }
+      if(rpm!==null) _e.maxRPM=rpm;
+      if(Object.keys(_e).length>2) ch.push(_e);
+    }
     if(yaw!==null||pitch!==null||bul!==null) ch.push({kind:'turret',unit:curUnit,speedYaw:yaw,speedPitch:pitch,bullets:bul});
     if(pmin!==null||pmax!==null||ymin!==null||ymax!==null)
       ch.push({kind:'weapon_pitch',unit:curUnit,pitch:[pmin,pmax],yaw:[ymin,ymax]});
