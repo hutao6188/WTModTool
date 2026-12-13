@@ -200,13 +200,76 @@ def _cross_nation_copy_impl(store, ch):
     svc.pkg.char.put("config/shop.blk", shop)
     svc.preset.invalidate_shop_tree()
     _cache_drop("techtree")   # 内存里改了 shop.blk → 科技树磁盘缓存必须失效
+    # ③.5 UI 图片（loose 覆盖）：资料卡/科技树/HUD 图标
+    ui_files, ui_warnings = _copy_ui_images(unit, new_id)
     # ④ 清单
     items = svc.catalog.cross_load()
     items.append({"id": new_id, "unit": unit, "country": country,
-                  "branch": branch, "rank": rank, "files": copied})
+                  "branch": branch, "rank": rank, "files": copied,
+                  "uiFiles": ui_files})
     svc.catalog.cross_save(items)
-    return {"crossId": new_id, "country": country, "branch": branch,
-            "files": copied}
+    out = {"crossId": new_id, "country": country, "branch": branch,
+           "files": copied, "uiFiles": ui_files}
+    if ui_warnings:
+        out["warnings"] = ui_warnings
+    return out
+
+
+
+
+_UI_IMAGES = (("tanks/%s.avif", "tex.vromfs.bin"),
+              ("units/%s.ddsx", "atlases.vromfs.bin"),
+              ("gameuiskin/%s_ico.svg", "atlases.vromfs.bin"))
+
+
+def _copy_ui_images(unit, new_id, game_root=None):
+    """跨国复制时同时生成三张 loose UI 图（母体有才复制；失败仅 warning）。"""
+    from pathlib import Path as _P
+    g = _P(game_root) if game_root else W.GAME
+    ui = g / "client" / "ui"
+    written, warnings = [], []
+    pkgs = {}
+    for rel_t, container in _UI_IMAGES:
+        try:
+            src = ui / (rel_t % unit)
+            raw = src.read_bytes() if src.is_file() else None
+            if raw is None:
+                if container not in pkgs:
+                    name = "tex" if container.startswith("tex") else "atlases"
+                    pkg = W.Package(name, g / "client" / "ui" / container)
+                    pkg.open()
+                    pkgs[container] = pkg
+                raw = pkgs[container].raw(rel_t % unit)
+            if raw is None:
+                warnings.append("母体没有 %s，跳过" % (rel_t % unit))
+                continue
+            dst = ui / (rel_t % new_id)
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_bytes(raw)
+            written.append(str(dst.relative_to(g)))
+        except Exception as exc:
+            warnings.append("%s 复制失败：%r" % (rel_t % new_id, exc))
+    for pkg in pkgs.values():
+        try:
+            pkg.close()
+        except Exception:
+            pass
+    return written, warnings
+
+
+def _remove_ui_images(unit, game_root=None):
+    from pathlib import Path as _P
+    g = _P(game_root) if game_root else W.GAME
+    removed = []
+    for rel_t, _c in _UI_IMAGES:
+        p = g / "client" / "ui" / (rel_t % unit)
+        try:
+            if p.is_file():
+                p.unlink()
+                removed.append(str(p.relative_to(g)))
+        except Exception:
+            pass
+    return removed
 
 
 @register_kind('cross_nation_fix_tree', groups=(), needs=('catalog', 'pkg', 'preset'))
@@ -294,6 +357,7 @@ def cross_nation_remove(store, ch):
             svc.pkg.aces.remove_new(f)
         except Exception:
             pass
+    ui_removed = _remove_ui_images(cid)
     items = [x for x in svc.catalog.cross_load() if x.get("id") != cid]
     svc.catalog.cross_save(items)
-    return {"removed": cid}
+    return {"removed": cid, "uiRemoved": ui_removed}
