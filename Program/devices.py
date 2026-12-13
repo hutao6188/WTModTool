@@ -190,6 +190,57 @@ def _ensure_turret_drives(tree, w, added):
         added.append("turret/shootingDmPart")
 
 
+
+def _sync_stabilizer_to_effects(tree, w, added, remove=False):
+    """把稳定器字段同步到 modifications/*/effects/commonWeapons/Weapon 的覆写副本。
+
+    实测根因：改装件 effects 里的 Weapon 是**整块覆写**（如 smoke 的副本）。
+    原版有垂稳的车（M1）其 effects 副本里带 gunStabilizer；东线虎原版没有，
+    副本也就没有 → 注入只写顶层时，一旦该改装件生效（完全体/历史模式装了烟雾发射器），
+    顶层 gunStabilizer 就被副本覆盖掉 → 看/用起来"没有垂稳"。
+    """
+    mods = W.first(tree, "modifications")
+    if not isinstance(mods, dict) or not isinstance(w, dict):
+        return added
+    gs = W.first(w, "gunStabilizer")
+    sdp = w.get(Name.of("stabilizerDmPart"))
+    tur = W.first(w, "turret")
+    trig = str(W.gvt(w, "trigger") or "")
+    blk = str(W.gvt(w, "blk") or "").lower()
+    for mk in mods.keys():
+        m = W.first(mods, str(mk))
+        eff = W.first(m, "effects") if isinstance(m, dict) else None
+        cw = W.first(eff, "commonWeapons") if isinstance(eff, dict) else None
+        if not isinstance(cw, dict):
+            continue
+        for ew in W.all_of(cw, "Weapon"):
+            if not isinstance(ew, dict):
+                continue
+            etrig = str(W.gvt(ew, "trigger") or "")
+            eblk = str(W.gvt(ew, "blk") or "").lower()
+            if (trig and etrig and etrig != trig) or (blk and eblk and eblk != blk):
+                continue
+            if remove:
+                for f in ("gunStabilizer", "stabilizerDmPart"):
+                    if ew.get(Name.of(f)) is not None:
+                        del ew[Name.of(f)]
+                        added.append("effects/%s/%s=删除" % (mk, f))
+                continue
+            if gs is not None and W.first(ew, "gunStabilizer") is None:
+                ew[Name.of("gunStabilizer")] = [copy.deepcopy(gs)]
+                added.append("effects/%s/gunStabilizer" % mk)
+            if sdp is not None and ew.get(Name.of("stabilizerDmPart")) is None:
+                ew[Name.of("stabilizerDmPart")] = copy.deepcopy(sdp)
+                added.append("effects/%s/stabilizerDmPart" % mk)
+            etur = W.first(ew, "turret")
+            if isinstance(tur, dict) and isinstance(etur, dict):
+                for f in ("verDriveDm", "horDriveDm", "shootingDmPart"):
+                    v = W.first(tur, f)
+                    if v is not None and W.first(etur, f) is None:
+                        etur[Name.of(f)] = [copy.deepcopy(v)]
+                        added.append("effects/%s/turret/%s" % (mk, f))
+    return added
+
 def _inj_stabilizer(tree, src, params):
     w = main_weapon(tree)
     if w is None:
@@ -203,15 +254,20 @@ def _inj_stabilizer(tree, src, params):
         added.append("stabilizerDmPart")
     _ensure_stabilizer_deps(tree, src, added)
     _ensure_turret_drives(tree, w, added)
+    # 关键：把稳定器字段同步进改装件 effects 的 Weapon 覆写副本（完全体/历史模式会套用）
+    _sync_stabilizer_to_effects(tree, w, added)
     return {"added": added}
 
 
 def _rm_stabilizer(tree):
     w = main_weapon(tree)
+    removed = []
     if w is not None and Name.of("gunStabilizer") in w:
         del w[Name.of("gunStabilizer")]
-        return {"removed": ["gunStabilizer"]}
-    return {"removed": []}
+        removed.append("gunStabilizer")
+    # 同步删掉 effects 副本里的垂稳，避免"取消了但完全体里还在"
+    _sync_stabilizer_to_effects(tree, w, removed, remove=True)
+    return {"removed": removed}
 
 
 def _inj_laser(tree, src, params):
