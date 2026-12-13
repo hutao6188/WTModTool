@@ -142,16 +142,16 @@ def _br_grid_above(x):
 
 
 def _year_to_br(year):
-    """全局年代→BR（用户模型）：二战 1-4、冷战主体 5.3-10.7、现代压扁 12-15。"""
+    """用户最终分段：二战 1-6、冷战 7.3-12.7、现代 13-15。"""
     y = int(year)
     if y <= 1939:
         return 1.0
     if y <= 1945:
-        return 1.0 + (y - 1939) * (3.0 / 6.0)        # 1939-1945: 1.0→4.0
+        return 1.0 + (y - 1939) * (5.0 / 6.0)        # 1939-1945: 1.0→6.0
     if y <= 1990:
-        return 5.3 + (y - 1946) * (5.4 / 44.0)       # 1946-1990: 5.3→10.7（主体）
+        return 7.3 + (y - 1946) * (5.4 / 44.0)       # 1946-1990: 7.3→12.7
     if y <= 2025:
-        return 12.0 + (y - 1991) * (3.0 / 34.0)      # 1991-2025: 12.0→15.0（压扁）
+        return 13.0 + (y - 1991) * (2.0 / 34.0)      # 1991-2025: 13.0→15.0
     return 15.0
 
 def _compute_plan(units, years):
@@ -183,7 +183,7 @@ def _compute_plan(units, years):
     # 只对 **≥1939（二战及以后）** 的载具生效：一战/间战车（<1939）保持 1.0，不参与参照，
     # 否则 1917 年的 1.0 会把所有 1932+ 的二战车顶到 ≥3.05。
     post = [i for i, r in enumerate(rows) if r["year"] >= 1939]
-    def _apply_gap(vals, y0, y1, gap):
+    def _apply_gap(vals, y0, y1, gap, cap=None):
         """仅对 y0..y1 年份段内的车，按「年差 ≥gap ⇒ BR 差 ≥1.3」拉开。"""
         idx = [i for i, r in enumerate(rows) if y0 <= r["year"] <= y1]
         j = 0
@@ -193,20 +193,21 @@ def _compute_plan(units, years):
                 floor = max(floor, _br_grid_above(vals[idx[j]] + GAP_BR))
                 j += 1
             if vals[i] < floor:
-                vals[i] = _br_grid(min(BR_MAX_LIMIT, floor))
+                vals[i] = _br_grid(min(BR_MAX_LIMIT, floor if cap is None else min(cap, floor)))
 
-    # 冷战内部：按 10 年一档拉开（40+ 年是主体区分区；5 年一档会把冷战顶到 15）
-    _apply_gap(vals, 1946, 1990, 10)
+    # 二战内部：年差≥3 ⇒ ≥1.3；冷战内部：年差≥10 ⇒ ≥1.3
+    _apply_gap(vals, 1939, 1945, 3)
+    _apply_gap(vals, 1946, 1990, 10, cap=12.7)
     # 1945/1946 边界：1946+ 必须 ≥ max(≤1945)+1.3（网格）
     m45 = max((v for r, v in zip(rows, vals) if r["year"] <= 1945), default=BR_MIN_LIMIT)
     base = _br_grid_above(m45 + GAP_BR)
     for i, r in enumerate(rows):
         if r["year"] >= 1946 and vals[i] < base:
             vals[i] = _br_grid(min(BR_MAX_LIMIT, base))
-    _apply_gap(vals, 1946, 1990, 10)
-    # 1990/1991 边界：现代车必须 ≥ max(1946-1990)+1.3（网格）
+    _apply_gap(vals, 1946, 1990, 10, cap=12.7)
+    # 1990/1991 边界：现代 ≥ max(1946-1990) 的下一网格（用户允许 0.3；保证现代不低于冷战）
     m90 = max((v for r, v in zip(rows, vals) if 1946 <= r["year"] <= 1990), default=BR_MIN_LIMIT)
-    base2 = _br_grid_above(m90 + GAP_BR)
+    base2 = _br_grid_above(m90 - 1e-6)
     for i, r in enumerate(rows):
         if r["year"] >= 1991 and vals[i] < base2:
             vals[i] = _br_grid(min(BR_MAX_LIMIT, base2))
