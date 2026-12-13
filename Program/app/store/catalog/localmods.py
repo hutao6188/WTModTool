@@ -60,7 +60,7 @@ def scan_pkg_local(game_root):
                                         "bullets": W.num_plain(W.gv(w, "bullets")),
                                         "trigger": W.gvt(w, "trigger")})
             units.append({
-                "id": uid, "name": uid, "kind": kind, "country": "",
+                "id": uid, "name": uid, "kind": kind, "country": "mod",
                 "cls": str(W.gvt(t, "type") or ""), "water": None,
                 "rank": None, "shopGroup": "", "shopOrder": None,
                 "previousUnit": "", "battleRating": None, "premium": False,

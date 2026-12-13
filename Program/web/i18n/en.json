@@ -4106,5 +4106,7 @@
  "ui.text.11015": "Value",
  "ui.text.11016": "Apply",
  "ui.text.11017": "Rewards / Repair / Economic rank / Prices",
- "ui.text.11018": "Rewards, repair and economic rank are written to wpcost (apply after Save & Install); purchase prices go to unit-catalog (immediate). economicRank* is BR encoding — edit it on the Weight page."
+ "ui.text.11018": "Rewards, repair and economic rank are written to wpcost (apply after Save & Install); purchase prices go to unit-catalog (immediate). economicRank* is BR encoding — edit it on the Weight page.",
+ "ui.text.11019": "MOD vehicles",
+ "ui.text.11020": "local import"
 }

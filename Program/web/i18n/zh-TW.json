@@ -4106,5 +4106,7 @@
  "ui.text.11015": "值",
  "ui.text.11016": "生效方式",
  "ui.text.11017": "收益倍率 / 修理 / 經濟等級 / 購買價",
- "ui.text.11018": "收益、修理、經濟等級寫在 wpcost（儲存並安裝後生效）；購買價寫 unit-catalog（直接生效）。economicRank* 是 BR 編碼，請到「權重」頁改。"
+ "ui.text.11018": "收益、修理、經濟等級寫在 wpcost（儲存並安裝後生效）；購買價寫 unit-catalog（直接生效）。economicRank* 是 BR 編碼，請到「權重」頁改。",
+ "ui.text.11019": "MOD 載具",
+ "ui.text.11020": "本地匯入"
 }

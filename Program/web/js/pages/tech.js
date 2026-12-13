@@ -16,8 +16,11 @@ function buildFilters(){
   $('#kindChips').innerHTML=`<span class="lbl">载具</span>`+kinds.map(([k,n])=>
     `<button type="button" class="${FILTER.kind===k?'on':''}" data-kind="${k}" aria-pressed="${FILTER.kind===k}">${n}</button>`).join('');
   const cs=['全部',...new Set(UNITS.map(u=>u.country))];
-  $('#countryChips').innerHTML=`<span class="lbl">国家</span>`+cs.map(c=>
-    `<button type="button" class="${FILTER.country===c?'on':''}" data-c="${c}" aria-pressed="${FILTER.country===c}">${c}</button>`).join('');
+  const _modN=UNITS.filter(u=>u.mod).length;
+  const _cs=_modN&&!cs.includes('mod')?cs.concat(['mod']):cs;
+  const _cname=c=>c==='mod'?(window.I18N?I18N.t('ui.text.11019'):'MOD 载具'):c;
+  $('#countryChips').innerHTML=`<span class="lbl">国家</span>`+_cs.map(c=>
+    `<button type="button" class="${FILTER.country===c?'on':''}" data-c="${c}" aria-pressed="${FILTER.country===c}">${_cname(c)}${c==='mod'&&_modN?` <span class="tag warn">${_modN}</span>`:''}</button>`).join('');
   // 海军二级筛选：水域（远洋 / 绿水）。只对舰船显示。
   $('#waterChips').innerHTML = FILTER.kind==='ship'
     ? `<span class="lbl">水域</span>`+['全部','远洋','绿水'].map(w=>
@@ -257,6 +260,20 @@ export function openCrossManage(){
 
 
 export function renderUnits(){
+  if(typeof FILTER!=='undefined' && FILTER.country==='mod'){
+    const _list=UNITS.filter(u=>u.mod && (typeof FILTER==='undefined'||FILTER.kind===undefined||u.kind===FILTER.kind));
+    $('#cnt').textContent=_list.length+' 台';
+    const _lbl=k=>window.I18N?I18N.t('ui.text.'+k):'';
+    $('#unitlist').innerHTML=`<div class="card" id="modGrid"><h3>${_lbl(11019)||'MOD 载具'} <span class="sub">${_lbl(11020)||'本地导入'}</span></h3>
+      <div class="mod-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px">${
+        _list.map(u=>`<button class="card" data-unit="${esc(u.id)}" style="text-align:left;cursor:pointer">
+          <div class="ttn">${esc(u.name||u.id)} <span class="tag warn">MOD</span>${u.overrides?' <span class="tag">覆盖原版</span>':''}</div>
+          <div class="hint">${esc(u.kind)}${u.modClass?(' · '+esc(u.modClass)):''}${u.battleRating!=null?(' · BR '+num(u.battleRating)):''}</div>
+          <div class="hint">${u.modPath?esc(u.modPath):''}</div>
+          <div class="hint">${(u.modWeapons||[]).slice(0,3).map(w=>esc((w.blk||'').split('/').pop())).join(' / ')}</div>
+        </button>`).join('')}</div></div>`;
+    return;
+  }
   buildFilters();
   const q=FILTER.q.toLowerCase();
   const list=UNITS.filter(u=>u.kind===FILTER.kind
