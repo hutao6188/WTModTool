@@ -40,6 +40,7 @@ function cnPart(n){
   return '';
 }
 
+const ARMOR_LIMIT=window.__armorLimit||(window.__armorLimit={});
 export function armorPartRow(p){
   const inh=p.inherited||{};
   // 中文名优先用服务端给的（wtlib.part_cn，和 3D 面板同一张表），老数据退回本地 cnPart。
@@ -143,7 +144,10 @@ function armorGroupRow(g, kind, parts){
         ${HAS_PART3D?`<th title="该部件在车上哪个位置（按部件名/分组推断）">位置</th>
         <th title="3D 预览里能不能看到这个部件：3D 可见 = 有独立网格；无独立模型 = 伤害模型里有记录但 3D 没有几何（游戏数据如此）">3D</th>`:''}
         <th title="有效抗穿 ≈ 标称厚度 × 装甲质量（未含角度修正）">有效抗穿</th></tr></thead>
-      <tbody>${sortParts(parts).map(armorPartRow).join('')}</tbody></table></div>
+      <tbody>${(()=>{const _all=sortParts(parts);const _lim=ARMOR_LIMIT[g.group]||80;const _vis=_all.slice(0,_lim);
+        let _h=_vis.map(armorPartRow).join('');
+        if(_all.length>_lim) _h+=`<tr><td colspan="12"><button class="sm ghost" data-armor-more="${esc(g.group)}">加载更多（剩余 ${_all.length-_lim} 件，已显示 ${_lim}/${_all.length}）</button></td></tr>`;
+        return _h;})()}</tbody></table></div>
   </div>`;
 }
 
@@ -383,6 +387,14 @@ function batchDialog(){
 
 /* ===== 过渡期：window 别名（inline onclick / legacy 经典脚本按全局名调用）===== */
 window.cnPart = cnPart;
+
+document.addEventListener('click', (e)=>{
+  const b = e.target && e.target.closest ? e.target.closest('[data-armor-more]') : null;
+  if(!b) return;
+  const gk=b.dataset.armorMore; ARMOR_LIMIT[gk]=(ARMOR_LIMIT[gk]||80)+200;
+  if(typeof renderArmor==='function') renderArmor();
+});
+
 window.armorPartRow = armorPartRow;
 window.isNoisePart = isNoisePart;
 window.pushKinds = pushKinds;
