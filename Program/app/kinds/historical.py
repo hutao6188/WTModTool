@@ -20,6 +20,10 @@ from ..core import PROGRAM_DIR, W, _write_catalog_br, _write_wpcost_br, json
 from ..services import for_kind
 
 PROGRESS = {"active": False, "doing": "", "done": 0, "total": 0, "label": ""}
+RESULT = {"ok": None, "started": False, "applied": 0, "unchanged": 0,
+          "uncovered": 0, "restored": 0, "note": "", "error": None}
+
+import threading as _threading
 
 
 def _progress_set(**kw):
@@ -228,8 +232,7 @@ def _backup_all(units):
     return {"already": False, "path": str(path), "units": len(snap)}
 
 
-@register_kind('historical_br', groups=('economy',), needs=('pkg', 'unit'))
-def historical_br(store, ch):
+def _run_historical_br(store, ch):
     """一键改为历史服役年代权重（保 rank，只改 BR）。"""
     svc = for_kind(store, ('pkg', 'unit'), 'historical_br')
     units = _load_catalog_units()
@@ -296,8 +299,7 @@ def historical_br(store, ch):
                        sum(1 for x in uncovered if x.get("reason") == "no_year"))}
 
 
-@register_kind('restore_br', groups=('economy',), needs=('pkg', 'unit'))
-def restore_br(store, ch):
+def _run_restore_br(store, ch):
     """返回现有科技树权重：读 data/br-backup.json 全量回写。"""
     p = _data_path(BACKUP_FILE)
     if not p.is_file():
@@ -352,3 +354,60 @@ def restore_br(store, ch):
     return {"ok": True, "restored": restored, "errors": errors[:20],
             "errorCount": len(errors),
             "note": "已按 data/%s 还原 %d 台车的 BR" % (BACKUP_FILE, restored)}
+
+
+def _bg_run(store, fn, ch, doing):
+    PROGRESS.update(active=True, doing=doing, done=0, total=0, label="准备中")
+    RESULT.clear()
+    RESULT.update({"ok": None, "started": True, "applied": 0, "unchanged": 0,
+                   "uncovered": 0, "restored": 0, "note": "后台任务已启动", "error": None})
+
+    def _worker():
+        try:
+            rep = fn(store, ch)
+            RESULT.clear()
+            RESULT.update({"ok": bool(rep.get("ok", True)),
+                           "started": True,
+                           "applied": rep.get("applied", 0),
+                           "unchanged": rep.get("unchanged", 0),
+                           "uncovered": rep.get("uncovered", 0),
+                           "uncoveredUnits": rep.get("uncoveredUnits", []),
+                           "restored": rep.get("restored", 0),
+                           "note": rep.get("note", ""), "error": None})
+        except Exception as exc:
+            RESULT.clear()
+            RESULT.update({"ok": False, "started": True, "applied": 0, "unchanged": 0,
+                           "uncovered": 0, "restored": 0, "error": repr(exc),
+                           "note": "后台任务失败：%r" % (exc,)})
+        finally:
+            PROGRESS.update(active=False, label="完成" if RESULT.get("ok") else "失败")
+            try:
+                store.hist_result = dict(RESULT)
+            except Exception:
+                pass
+
+    _threading.Thread(target=_worker, daemon=True, name="hist-" + doing).start()
+
+
+@register_kind('historical_br', groups=('economy',), needs=('pkg', 'unit'))
+def historical_br(store, ch):
+    """历史权重：默认后台异步（单次 POST 立即返回），进度/结果走 PROGRESS/RESULT。"""
+    if ch.get("sync"):
+        return _run_historical_br(store, ch)
+    if PROGRESS.get("active"):
+        raise KeyError("已有历史权重任务在运行，请等它完成")
+    _bg_run(store, _run_historical_br, ch, "historical_br")
+    return {"ok": True, "async": True, "started": True,
+            "note": "后台开始调整历史 BR；用 /api/status 的 hist 进度，完成后见 histResult"}
+
+
+@register_kind('restore_br', groups=('economy',), needs=('pkg', 'unit'))
+def restore_br(store, ch):
+    """返回现有权重：默认后台异步。"""
+    if ch.get("sync"):
+        return _run_restore_br(store, ch)
+    if PROGRESS.get("active"):
+        raise KeyError("已有历史权重任务在运行，请等它完成")
+    _bg_run(store, _run_restore_br, ch, "restore_br")
+    return {"ok": True, "async": True, "started": True,
+            "note": "后台开始还原 BR；用 /api/status 的 hist 进度，完成后见 histResult"}

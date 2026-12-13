@@ -176,6 +176,19 @@ new MutationObserver(()=>applyGlossaryTips(document)).observe(document.body,{sub
     return box;
   };
   const _histClean=()=>{ _histStop=true; const b=document.getElementById('histProgBox'); if(b) setTimeout(()=>b.remove(),900); };
+  const _histWait=async ()=>{
+    /* 后台任务：轮询 /api/status 直到 hist.active=false 且 histResult 就绪 */
+    for(let i=0;i<900;i++){
+      try{
+        const st=await api('/api/status');
+        const h=(st&&st.hist)||{};
+        const r=(st&&st.histResult)||{};
+        if(!h.active && r && r.ok!==null && r.ok!==undefined) return r;
+      }catch(_e){}
+      await new Promise(x=>setTimeout(x,800));
+    }
+    return {ok:false, error:'等待后台任务超时'};
+  };
   const bind=async (id, kind, busyText)=>{
     const btn=document.getElementById(id);
     if(!btn) return;
@@ -185,7 +198,8 @@ new MutationObserver(()=>applyGlossaryTips(document)).observe(document.body,{sub
       try{
         _histPoll(busyText);
         const j=await post('/api/save',{changes:[{kind}]});
-        const r=(j&&j.results&&j.results[0])||{};
+        let r=(j&&j.results&&j.results[0])||{};
+        if(r.ok && r.async){ r=await _histWait(); }
         if(r.ok){
           let msg=r.note||'完成';
           if(r.ok && (r.uncovered>0)){

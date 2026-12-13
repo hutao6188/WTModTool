@@ -740,6 +740,13 @@ class InstallMixin:
         return {"stage": stage, "total": 7, "label": label, "detail": detail,
                 "busy": bool(self.busy), "steps": len(msgs)}
 
+    def _hist_result(self):
+        try:
+            from ...kinds import historical as _hist
+            return dict(_hist.RESULT)
+        except Exception:
+            return {}
+
     def _hist_progress(self):
         try:
             from ...kinds import historical as _hist
@@ -757,6 +764,7 @@ class InstallMixin:
             "install": self._safe(self._install_stage_snapshot, {"stage": 0, "total": 7,
                                                                   "label": "", "detail": ""}),
             "hist": self._safe(self._hist_progress, {}),
+            "histResult": self._safe(self._hist_result, {}),
             "dirty": self._safe(lambda: {p.key: p.dirty() for p in self.packages if p.edited}, {}),
             # Mod/ 目录（跨国/自定义副本）的待生效状态：不经过 aces/char 内存包，
             # 但玩家要能看到「已改、还没生效」，并让「保存并安装」按钮亮起来。
