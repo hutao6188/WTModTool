@@ -54,10 +54,11 @@ class AmmoCatalogMixin:
         # 工具新建/复制的弹药 id 风格：<name>_user、<name>_user2、<name>_user67、
         # <name>_user_1 …（_kind_ammo_variant_add 会自动加数字后缀，_kind_bullet_add 默认 _user）。
         # 旧判断只认 endswith("_user")/"_user_" → `120mm_DM53_user67` 被当成原版弹药（用户报的 bug）。
-        _tool_made = (re.search(r"_user\d*$", _stem_l) is not None
-                      or re.search(r"_user\d*_", _stem_l) is not None)
-        if rel.lower() in self._mod_weapon_set() or _tool_made:
-            cat = "mod"            # 玩家自制武器（工具侧清单登记 + _user 副本）
+        # 只把**配方清单登记过**的算「自制武器」。以前还按文件名 _user 判定，
+        # 结果「＋弹药」给飞机挂现成导弹时复制出的 xxx_user.blk 也被误标成自制
+        # （玩家反馈：挂 AIM-9 进了自制武器列表）。stock 挂载副本不该进自制清单。
+        if rel.lower() in self._mod_weapon_set():
+            cat = "mod"            # 玩家自制武器（_custom_weapons.json 配方登记）
         stem = rel.rsplit("/", 1)[-1][:-4]
         # 瞄准吊舱 _fov 视场变体：显示名/国别按基底名（xxx_targeting_pod），blk 仍指向真实 _fov 文件
         if cat == "targeting_pod" and stem.lower().endswith("_fov"):
