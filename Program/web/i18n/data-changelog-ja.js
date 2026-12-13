@@ -11,7 +11,7 @@
  */
 window.__I18N_CHANGELOG_JA=[
 `
-<h4>v3.9.5 · 2026-12-13 <span class="tag ok">最新</span></h4>
+<h4>v3.8.6.dev · 2026-12-13 <span class="tag ok">最新</span></h4>
 <p>本版の注目：<b>ローカル MOD 車両</b>、<b>経済タブ</b>、<b>歴史 BR 再設計</b>。</p>
 <ul>
   <li><b>ローカル MOD 車両 (P1/P2)</b>：<code>client/content/pkg_local</code> のテキスト blk を自動走査し、科技樹に「MOD 車両」タブ（カード/バッジ/詳細→編集可）。編集は pkg_local へ直接書き戻し（テキスト blk 直列化＋自動バックアップ＋原子的書き込み）。基本パッケージのインストール不要。</li>
