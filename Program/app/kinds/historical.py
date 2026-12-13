@@ -16,7 +16,7 @@
 from pathlib import Path
 
 from ..registry import register_kind
-from ..core import W, _write_catalog_br, json
+from ..core import PROGRAM_DIR, W, _write_catalog_br, json
 
 YEARS_FILE = "historical-years.json"
 BACKUP_FILE = "br-backup.json"
@@ -26,7 +26,16 @@ GAP_BR = 1.0
 
 
 def _data_path(name):
+    """BR 备份等运行时数据：跟 catalog 同处（游戏 data/）。"""
     return Path(W.GAME) / "data" / name
+
+
+def _years_path():
+    """年代表是随工具发布的静态数据：优先工具自身 Program/data/，没有再回退游戏 data/。"""
+    p = Path(PROGRAM_DIR) / "data" / YEARS_FILE
+    if p.is_file():
+        return p
+    return Path(W.GAME) / "data" / YEARS_FILE
 
 
 def _load_catalog_units():
@@ -39,9 +48,10 @@ def _load_catalog_units():
 
 
 def _load_years():
-    p = _data_path(YEARS_FILE)
+    p = _years_path()
     if not p.is_file():
-        raise KeyError("年代表未就绪：data/%s 不存在（等联网精查产出后直接灌入即可）" % YEARS_FILE)
+        raise KeyError("年代表未就绪：Program/data/%s（或游戏 data/%s）不存在（等联网精查产出后灌入即可）"
+                       % (YEARS_FILE, YEARS_FILE))
     raw = json.loads(p.read_text(encoding="utf-8-sig"))
     out = {}
     if isinstance(raw, dict):
@@ -179,8 +189,17 @@ def historical_br(store, ch):
             applied += 1
         except Exception as exc:  # 单台失败不影响其它
             errors.append("%s: %r" % (uid, exc))
+    uncovered_ids = sorted(uncovered)
+    uncovered_units = []
+    for uid in uncovered_ids:
+        try:
+            nm = store.unit_name(uid)
+        except Exception:
+            nm = ""
+        uncovered_units.append({"id": uid, "name": nm or uid})
     return {"ok": True, "applied": applied, "unchanged": unchanged,
-            "uncovered": len(uncovered), "total": len(units),
+            "uncovered": len(uncovered), "uncoveredUnits": uncovered_units,
+            "total": len(units),
             "groups": group_stats, "backup": backup,
             "errors": errors[:20], "errorCount": len(errors),
             "note": "历史权重已写入 data/unit-catalog.json（%d 台改、%d 台不变、%d 台无年份未动）"

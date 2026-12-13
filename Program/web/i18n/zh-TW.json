@@ -4068,5 +4068,7 @@
  "ui.text.10977": "一鍵改為歷史史事權重",
  "ui.text.10978": "返回現有科技樹權重",
  "ui.text.10979": "按 data/historical-years.json 的服役年份重排 BR（保 rank，不動研發鏈）；無年份的車保持原權重。應用前自動備份到 data/br-backup.json",
- "ui.text.10980": "年代表未就緒：data/historical-years.json 不存在，等聯網精查產出後重試"
+ "ui.text.10980": "年代表未就緒：data/historical-years.json 不存在，等聯網精查產出後重試",
+ "ui.text.10981": "未覆蓋 {t1} 臺（無服役年份，保持原權重）",
+ "ui.text.10982": "展開全部未覆蓋載具"
 }

@@ -4068,5 +4068,7 @@
  "ui.text.10977": "一键改为历史史事权重",
  "ui.text.10978": "返回现有科技树权重",
  "ui.text.10979": "按 data/historical-years.json 的服役年份重排 BR（保 rank，不动研发链）；无年份的车保持原权重。应用前自动备份到 data/br-backup.json",
- "ui.text.10980": "年代表未就绪：data/historical-years.json 不存在，等联网精查产出后重试"
+ "ui.text.10980": "年代表未就绪：data/historical-years.json 不存在，等联网精查产出后重试",
+ "ui.text.10981": "未覆盖 {t1} 台（无服役年份，保持原权重）",
+ "ui.text.10982": "展开全部未覆盖载具"
 }

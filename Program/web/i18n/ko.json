@@ -4068,5 +4068,7 @@
  "ui.text.10977": "역사 BR로 일괄 변경",
  "ui.text.10978": "현재 트리 BR로 복원",
  "ui.text.10979": "data/historical-years.json의 취역 연도로 BR 재배치(랭크 유지). 연도 없는 차량은 유지. 적용 전 data/br-backup.json에 백업.",
- "ui.text.10980": "연도표 미준비: data/historical-years.json 없음"
+ "ui.text.10980": "연도표 미준비: data/historical-years.json 없음",
+ "ui.text.10981": "미적용 {t1}대(취역 연도 없음, BR 유지)",
+ "ui.text.10982": "미적용 차량 전체 보기"
 }

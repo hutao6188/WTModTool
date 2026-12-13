@@ -93,7 +93,22 @@ document.addEventListener('click', async (ev)=>{
   try{
     const j=await post('/api/save',{changes:[{kind}]});
     const r=(j.results||[])[0]||{};
-    if(msg) msg.textContent = r.ok ? (r.note||'完成') : ('失败：'+esc(r.error||j.error||''));
-    if(!r.ok) toast('失败：'+esc(r.error||j.error||''),9000,true);
+    if(r.ok){
+      const un=r.uncoveredUnits||[];
+      let extra='';
+      if(un.length){
+        const head=un.slice(0,12).map(x=>esc(x.name||x.id)).join('、');
+        const all=un.map(x=>`<li>${esc(x.name||x.id)} <span class="hint">${esc(x.id)}</span></li>`).join('');
+        const t1=(window.I18N?I18N.t('ui.text.10981',{t1:un.length}):('未覆盖 '+un.length+' 台'));
+        const t2=(window.I18N?I18N.t('ui.text.10982'):'展开全部未覆盖载具');
+        extra=`<div style="margin-top:6px"><b>${esc(t1)}</b>：${head}`
+          + (un.length>12?`… <details><summary>${esc(t2)}</summary><ul style="max-height:220px;overflow:auto">${all}</ul></details>`:'')
+          + `</div>`;
+      }
+      if(msg) msg.innerHTML = esc(r.note||'完成') + extra;
+    } else {
+      if(msg) msg.textContent = '失败：'+esc(r.error||j.error||'');
+      toast('失败：'+esc(r.error||j.error||''),9000,true);
+    }
   }catch(e){ if(msg) msg.textContent='失败：'+esc(e.message||e); }
 });
