@@ -109,11 +109,23 @@ def status():
             "reason": None if lib is not None else _state["err"]}
 
 
+def _call(fn, data, expected):
+    out = create_string_buffer(expected)
+    return fn(out, c_int64(expected), data, c_int64(len(data))), out
+
+
+def _stored(expected, data, off):
+    if off + expected <= len(data):
+        return data[off:off + expected]
+    return None
+
+
 def decompress(buf, expected=None):
     """解一个 Oodle 块。
 
-    `buf` 可以是 Dagor 的 `[u32 原始长度][Oodle 流]`（dynModel 顶点块就是这样），
-    也可以直接是裸 Oodle 流 —— 后一种必须给 `expected`。
+    兼容 Dagor 的 `[u32 原始长度][Oodle 流]`，以及 MOD grp 里多一层
+    （`[u32 原始长度][u32 块计数/标志][Oodle 流]`）的布局：
+    逐个候选偏移尝试，块头 0x40 位=存原文则直接切字节；都失败时给出明确错误。
     """
     fn, _ = _load()
     if fn is None:
@@ -126,11 +138,26 @@ def decompress(buf, expected=None):
         data = data[4:]
         if not (0 < expected <= 512 * 1024 * 1024):
             raise OodleError(f"原始长度不合理：{expected}")
-    out = create_string_buffer(expected)
-    got = fn(out, c_int64(expected), data, c_int64(len(data)))
-    if got != expected:
-        raise OodleError(f"oodle_decompress 返回 {got}，期望 {expected}（块头 {data[:8].hex()}）")
-    return out.raw
+    last = None
+    for off in (0, 4, 8, 12, 16):
+        cand = data[off:]
+        if len(cand) < 2:
+            continue
+        b0 = cand[0]
+        if b0 & 0x40:                       # stored/未压缩
+            got = _stored(expected, data, off)
+            if got is not None:
+                return got
+        try:
+            res, out = _call(fn, cand, expected)
+        except Exception as exc:
+            last = exc
+            continue
+        if res == expected:
+            return out.raw
+        last = "返回 %s" % res
+    raise OodleError("Oodle 解压失败（%s；已尝试偏移 0/4/8/12/16）：%r"
+                     % (describe_block(data), last))
 
 
 def describe_block(buf):
@@ -140,7 +167,7 @@ def describe_block(buf):
         return "太短"
     b0, b1 = d[0], d[1]
     kinds = {5: "LZNA", 6: "Kraken", 10: "Mermaid/Selkie", 11: "BitKnit", 12: "Leviathan"}
-    ok_hdr = (b0 & 0xF) == 0xC and ((b0 >> 4) & 3) == 0
+    ok_hdr = (b1 & 0x7F) != 0   # 类型字段为 0 才视为不合规（MOD grp 的类型 7 是合法压缩器）
     return ("Oodle 块头 %02X %02X -> 类型=%s 校验和=%s 重启=%s 存原文=%s%s"
             % (b0, b1, kinds.get(b1 & 0x7F, "未知(%d)" % (b1 & 0x7F)),
                "有" if b1 & 0x80 else "无", "是" if b0 & 0x80 else "否",
