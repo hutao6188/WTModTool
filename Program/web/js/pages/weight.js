@@ -98,7 +98,8 @@ document.addEventListener('click', async (ev)=>{
       let extra='';
       if(un.length){
         const head=un.slice(0,12).map(x=>esc(x.name||x.id)).join('、');
-        const all=un.map(x=>`<li>${esc(x.name||x.id)} <span class="hint">${esc(x.id)}</span></li>`).join('');
+        const rlab=(r)=> (window.I18N?I18N.t(r==='prewar'?'ui.text.10986':'ui.text.10987'):(r==='prewar'?'一战/间战车，不参与映射':'无服役年份'));
+        const all=un.map(x=>`<li>${esc(x.name||x.id)} <span class="hint">${esc(x.id)} · ${esc(rlab(x.reason))}</span></li>`).join('');
         const t1=(window.I18N?I18N.t('ui.text.10981',{t1:un.length}):('未覆盖 '+un.length+' 台'));
         const t2=(window.I18N?I18N.t('ui.text.10982'):'展开全部未覆盖载具');
         extra=`<div style="margin-top:6px"><b>${esc(t1)}</b>：${head}`

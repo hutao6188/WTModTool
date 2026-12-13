@@ -174,7 +174,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true")
     args = ap.parse_args()
-    zh = json.loads((I18N / "zh.json").read_text(encoding="utf-8"))
+    zh = json.loads((I18N / "zh.json").read_text(encoding="utf-8-sig"))
     tw = {k: convert(v) for k, v in zh.items()}
 
     if args.check:
@@ -194,7 +194,7 @@ def main():
     src_path = I18N / "official_ja.json"
     official = []
     if src_path.is_file():
-        names = json.loads(src_path.read_text(encoding="utf-8"))
+        names = json.loads(src_path.read_text(encoding="utf-8-sig"))
         for name in names:
             if not isinstance(name, str) or not name.strip():
                 continue

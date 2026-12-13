@@ -136,7 +136,11 @@ def _compute_plan(units, years):
         y = years.get(str(uid).lower())
         br = _base_br(u)
         if y is None or br is None:
-            uncovered.append(uid)
+            uncovered.append({"unit": uid, "year": y, "reason": "no_year"})
+            continue
+        if int(y) < 1939:
+            # 一战/间战车：按最终口径**保持原版 BR、完全不参与映射**（当未覆盖处理）
+            uncovered.append({"unit": uid, "year": int(y), "reason": "prewar"})
             continue
         rows.append({"id": uid, "year": int(y), "br": br, "u": u})
     rows.sort(key=lambda r: (r["year"], r["id"]))
@@ -145,11 +149,14 @@ def _compute_plan(units, years):
         v = round(min(BR_MAX_LIMIT, max(BR_MIN_LIMIT, _year_to_br(r["year"]))), 2)
         vals.append(v)
     # 时间线约束：年差 ≥15 → BR 差 >2.0（双指针：每台车至少比「15 年前最早那批」高 2.05）
+    # 只对 **≥1939（二战及以后）** 的载具生效：一战/间战车（<1939）保持 1.0，不参与参照，
+    # 否则 1917 年的 1.0 会把所有 1932+ 的二战车顶到 ≥3.05。
+    post = [i for i, r in enumerate(rows) if r["year"] >= 1939]
     j = 0
     floor = BR_MIN_LIMIT
-    for i in range(len(rows)):
-        while j < i and rows[i]["year"] - rows[j]["year"] >= 15:
-            floor = max(floor, vals[j] + 2.05)
+    for k, i in enumerate(post):
+        while j < k and rows[i]["year"] - rows[post[j]]["year"] >= 15:
+            floor = max(floor, vals[post[j]] + 2.05)
             j += 1
         if vals[i] < floor:
             vals[i] = round(min(BR_MAX_LIMIT, floor), 2)
@@ -213,14 +220,16 @@ def historical_br(store, ch):
             applied += 1
         except Exception as exc:  # 单台失败不影响其它
             errors.append("%s: %r" % (uid, exc))
-    uncovered_ids = sorted(uncovered)
     uncovered_units = []
-    for uid in uncovered_ids:
+    for it in sorted(uncovered, key=lambda x: (str(x.get("reason") or ""), str(x.get("unit")))):
+        uid = it.get("unit")
         try:
             nm = store.unit_name(uid)
         except Exception:
             nm = ""
-        uncovered_units.append({"id": uid, "name": nm or uid})
+        uncovered_units.append({"id": uid, "name": nm or uid,
+                                "year": it.get("year"),
+                                "reason": it.get("reason") or "no_year"})
     try:
         _sync_units_memory(store, {uid: p["new"] for uid, p in plan.items()})
     except Exception:
@@ -230,8 +239,10 @@ def historical_br(store, ch):
             "total": len(units),
             "groups": group_stats, "backup": backup,
             "errors": errors[:20], "errorCount": len(errors),
-            "note": "历史权重已写入 data/unit-catalog.json（%d 台改、%d 台不变、%d 台无年份未动）"
-                    % (applied, unchanged, len(uncovered))}
+            "note": "历史权重已写入 data/unit-catalog.json（%d 台改、%d 台不变、%d 台未覆盖：其中一战/间战 %d 台、无年份 %d 台）"
+                    % (applied, unchanged, len(uncovered),
+                       sum(1 for x in uncovered if x.get("reason") == "prewar"),
+                       sum(1 for x in uncovered if x.get("reason") == "no_year"))}
 
 
 @register_kind('restore_br', groups=('economy',), needs=())

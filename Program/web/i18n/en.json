@@ -4073,5 +4073,7 @@
  "ui.text.10982": "Show all uncovered vehicles",
  "ui.text.10983": "Undo last delete",
  "ui.text.10984": "Restored from trash: {t1}",
- "ui.text.10985": "Trash is empty (nothing to restore)"
+ "ui.text.10985": "Trash is empty (nothing to restore)",
+ "ui.text.10986": "WWI/interwar (<1939), not mapped",
+ "ui.text.10987": "No service year"
 }
