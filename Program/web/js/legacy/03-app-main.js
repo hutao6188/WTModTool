@@ -1735,6 +1735,14 @@ function enhanceNumInputs(root){
 })();
 
 function renderTab(){ if(!A)return;
+  try{
+    const _b=document.getElementById('btnInstall');
+    if(_b) _b.textContent = A.mod ? (window.I18N?I18N.t('ui.text.11029'):'保存 MOD 文件（重启游戏生效）') : (window.I18N?I18N.t('ui.text.10003'):'保存并安装到游戏');
+    if(A.mod && (tab==='br'||tab==='economy')){
+      document.getElementById('tabbox').innerHTML='<div class="alert info">'+(window.I18N?I18N.t('ui.text.11028'):'MOD 载具无 wpcost/catalog，该页不可用')+'</div>';
+      return;
+    }
+  }catch(_e){}
   if(tab==='armor')renderArmor(); else if(tab==='ammo')renderAmmo();
   else if(tab==='mesh')renderMesh();
   else if(tab==='air_armor')renderAirArmor(); else if(tab==='air_payload')renderAirPayload();

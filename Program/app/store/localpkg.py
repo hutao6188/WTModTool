@@ -61,3 +61,64 @@ class LocalPkg:
         tmp.write_text(text, encoding="utf-8")
         os.replace(tmp, p)
         return {"file": str(p), "backup": str(bak), "bytes": len(text)}
+
+
+class LocalAces:
+    """aces 门面：pkg_local 命中则读写磁盘明文，否则回落原 aces。"""
+
+    def __init__(self, aces, game_root, work_dir=None):
+        self._aces = aces
+        self.local = LocalPkg(game_root, work_dir=work_dir)
+
+    def _local_rel(self, rel):
+        r = str(rel or "")
+        if r.startswith("pkg_local:"):
+            return r.split(":", 1)[1]
+        low = r.lower()
+        for pre in ("gamedata/", "acedata/", "char/"):
+            pass
+        if low.startswith("gamedata/"):
+            return r[len("gamedata/"):]
+        return None
+
+    def load(self, rel):
+        lr = self._local_rel(rel)
+        if lr and self.local.exists(lr):
+            return self.local.load(lr)
+        return self._aces.load(rel)
+
+    def put(self, rel, tree):
+        lr = self._local_rel(rel)
+        if lr and self.local.exists(lr):
+            return self.local.put(lr, tree)
+        return self._aces.put(rel, tree)
+
+    def find(self, rel):
+        lr = self._local_rel(rel)
+        if lr and self.local.exists(lr):
+            return "pkg_local:" + lr
+        return self._aces.find(rel)
+
+    def resolve(self, rel):
+        lr = self._local_rel(rel)
+        if lr and self.local.exists(lr):
+            return "pkg_local:" + lr
+        return self._aces.resolve(rel)
+
+    def raw(self, rel):
+        lr = self._local_rel(rel)
+        if lr and self.local.exists(lr):
+            return self.local._path(lr).read_bytes()
+        return self._aces.raw(rel)
+
+    def restore_backup(self, ts, rel):
+        """从 _mod_backups/<ts>/<rel> 拷回原字节。"""
+        src = self.local.work / "_mod_backups" / str(ts) / str(rel).replace("pkg_local:", "")
+        dst = self.local._path(rel)
+        if not src.is_file():
+            raise LocalPkgError("备份不存在：%s" % src)
+        dst.write_bytes(src.read_bytes())
+        return {"restored": str(dst), "from": str(src)}
+
+    def __getattr__(self, name):
+        return getattr(self._aces, name)

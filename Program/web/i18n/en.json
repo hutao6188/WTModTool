@@ -4115,5 +4115,7 @@
  "ui.text.11024": "Weapons",
  "ui.text.11025": "P1 read-only; editing comes in P2",
  "ui.text.11026": "Close",
- "ui.text.11027": "No MOD vehicles of this type; try switching to Tank/Aircraft"
+ "ui.text.11027": "No MOD vehicles of this type; try switching to Tank/Aircraft",
+ "ui.text.11028": "MOD vehicles have no wpcost/catalog; this page is unavailable",
+ "ui.text.11029": "Save MOD file (restart game to apply)"
 }

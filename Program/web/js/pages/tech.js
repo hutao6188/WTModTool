@@ -661,26 +661,13 @@ window.unitListHtml = unitListHtml;
 window.renderUnitList = renderUnitList;
 
 
-/* MOD 载具详情：无 catalog 的 id 不能走 /api/tank，直接弹出只读信息（P1） */
+/* MOD 载具：交给普通 openUnit 打开编辑页（后端 tank_page 已支持 pkg_local） */
 document.addEventListener('click', (e)=>{
   const c = e.target && e.target.closest ? e.target.closest('[data-unit]') : null;
   if(!c) return;
-  const uid = c.dataset.unit;
-  const u = (typeof UNITS!=='undefined'?UNITS:[]).find(x=>String(x.id)===String(uid));
+  const u = (typeof UNITS!=='undefined'?UNITS:[]).find(x=>String(x.id)===String(c.dataset.unit));
   if(!u || !u.mod) return;
   e.preventDefault(); e.stopPropagation();
-  const dlg=document.getElementById('dlg'), mask=document.getElementById('mask');
-  if(!dlg) return;
-  const L=(k,d)=>window.I18N?I18N.t('ui.text.'+k):d;
-  dlg.innerHTML=`<h3>${esc(u.name||u.id)} <span class="tag warn">MOD</span></h3>
-    <div class="hint">${esc(u.id)}</div>
-    <table class="tbl"><tbody>
-      <tr><th>${L(11022,'类型')}</th><td>${esc(u.kind)}${u.modClass?' · '+esc(u.modClass):''}</td></tr>
-      <tr><th>BR</th><td>${u.battleRating!=null?esc(String(u.battleRating)):'—'}</td></tr>
-      <tr><th>${L(11023,'文件')}</th><td>${esc(u.modPath||'')}</td></tr>
-      <tr><th>${L(11024,'武器')}</th><td>${(u.modWeapons||[]).map(w=>esc((w.blk||'').split('/').pop())+(w.bullets!=null?(' ×'+esc(String(w.bullets))):'')).join('<br>')||'—'}</td></tr>
-    </tbody></table>
-    <div class="hint">${L(11025,'P1 只读：编辑入口将在 P2 提供')}</div>
-    <button class="primary" data-close>${L(11026,'关闭')}</button>`;
-  dlg.classList.add('open'); mask && mask.classList.add('open');
+  if(typeof openUnit==='function') openUnit(u.id);
+  else if(window.toast) toast(u.id, 5000);
 }, true);

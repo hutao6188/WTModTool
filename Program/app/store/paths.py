@@ -18,6 +18,14 @@ class PathsMixin:
 
     # ---------------- 查询工具
     def unit_rel(self, unit):
+        # 本地 MOD 载具（P2）：units 索引里 blk="pkg_local:<rel>" → 直接返回该 rel
+        try:
+            u = (self._unit_index()[0] or {}).get(str(unit or "").lower())
+            _blk = str((u or {}).get("blk") or "")
+            if _blk.startswith("pkg_local:"):
+                return (u.get("kind") or "tank"), _blk
+        except Exception:
+            pass
         for rel, kind in ((f"gamedata/units/tankmodels/{unit}.blk", "tank"),
                           (f"gamedata/units/ships/{unit}.blk", "ship"),
                           (f"gamedata/flightmodels/{unit}.blk", "air"),

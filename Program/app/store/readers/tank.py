@@ -353,7 +353,9 @@ class TankReaderMixin:
             # 一键还原：该载具在底包（client-base）里有没有原版 blk（mod 新增载具为 false → 按钮置灰）
             "restorable": self._unit_original_rel(unit, rel) is not None,
             "model": model,
-            "economy": self._economy_fields(unit),
+            "mod": str(rel).startswith("pkg_local:"),
+            "modPath": str(rel).split(":", 1)[1] if str(rel).startswith("pkg_local:") else "",
+            "economy": ({} if str(rel).startswith("pkg_local:") else self._economy_fields(unit)),
             "engine": {"horsePowers": W.num_plain(W.gv(eng, "horsePowers")),
                        "maxRPM": W.num_plain(W.gv(eng, "maxRPM")),
                        "minRPM": W.num_plain(W.gv(eng, "minRPM"))},

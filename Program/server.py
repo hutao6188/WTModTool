@@ -107,6 +107,12 @@ del _compat_name
 class Store(PathsMixin, EffectsMixin, LinksMixin, SaveMixin, InstallMixin, CatalogMixin, PendingMixin, MiscMixin):
     def __init__(self):
         self.aces = W.Package("aces", W.ACES)
+        try:  # P2：pkg_local 明文门面（MOD 载具读写磁盘；其余回落 aces）
+            from pathlib import Path as _P
+            from app.store.localpkg import LocalAces as _LocalAces
+            self.aces = _LocalAces(self.aces, W.GAME, work_dir=_P(__file__).resolve().parent / "work")
+        except Exception as _e:
+            note("pkg_local 门面加载失败（MOD 载具将只读）：%r" % (_e,))
         self.char = W.Package("char", W.CHAR)
         self.lang = W.Package("lang", W.LANG)
         self.atlases = W.Package("atlases", W.GAME / "client/ui/atlases.vromfs.bin")
