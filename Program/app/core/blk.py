@@ -265,6 +265,8 @@ def _schema_fid(name):
 
 
 def _schema_check(value, name):
+    if value is None:
+        raise ValueError("字段 %s 不能为空（收到 None）；若要保持原值，请勿提交该字段" % (name,))
     fid = _schema_fid(name)
     if not fid:
         return value                      # 未声明：放行（不能给现有调用加隐形白名单）

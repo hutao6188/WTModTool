@@ -400,7 +400,7 @@ function collectChanges(){
 
   // ---- 动力（坦克「动力」+ 飞机「动力」里共用的 pw_* 输入）
   if((tab==='power'||tab==='air_power')&&A){
-    const g=id=>{const e=$('#'+id);return e&&e.value!==e.dataset.orig?e.value:null};
+    const g=id=>{const e=$('#'+id);if(!e) return null;if(String(e.value).trim()==='') return null;if(e.dataset.orig!==undefined&&e.value===e.dataset.orig) return null;return e.value;};
     const hp=g('pw_hp'),rpm=g('pw_rpm'),yaw=g('pw_yaw'),pitch=g('pw_pitch'),bul=g('pw_bul');
     const pmin=g('pw_pmin'),pmax=g('pw_pmax'),ymin=g('pw_ymin'),ymax=g('pw_ymax');
     if(hp!==null||rpm!==null) ch.push({kind:'engine',unit:curUnit,
@@ -569,7 +569,9 @@ function collectChanges(){
     if(any) ch.push(ll);
   }
 
-  return ch;
+    // 统一兜底：未改动/空值字段不要以 null 提交（否则后端 _set_float_checked 会报“期望数值实际 None”）
+  ch.forEach(o=>{ if(o&&typeof o==='object'){ for(const k of Object.keys(o)){ if(o[k]===null||o[k]===undefined) delete o[k]; } } });
+return ch;
 }
 
 /* ===== 自 /js/pages/tech.js 迁入（F2：消除页面间直接引用）===== */
