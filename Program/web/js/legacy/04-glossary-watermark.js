@@ -137,3 +137,31 @@ new MutationObserver(()=>applyGlossaryTips(document)).observe(document.body,{sub
       }
     })();
   })();
+
+/* 顶栏：历史服役年代权重（全局一键） */
+(function(){
+  const bind=async (id, kind, busyText)=>{
+    const btn=document.getElementById(id);
+    if(!btn) return;
+    btn.onclick=async ()=>{
+      const old=btn.textContent;
+      btn.disabled=true; btn.textContent=busyText;
+      try{
+        const j=await post('/api/save',{changes:[{kind}]});
+        const r=(j&&j.results&&j.results[0])||{};
+        if(r.ok){
+          let msg=r.note||'完成';
+          if(r.ok && (r.uncovered>0)){
+            msg += '；'+(window.I18N?I18N.t('ui.text.10981',{t1:r.uncovered}):('未覆盖 '+r.uncovered+' 台'));
+          }
+          toast(msg,'ok');
+        }else{
+          toast((r.error||(j&&j.error)||'失败'),'red');
+        }
+      }catch(e){ toast('失败：'+((e&&e.message)||e),'red'); }
+      finally{ btn.disabled=false; btn.textContent=old; }
+    };
+  };
+  bind('btnHistBrHdr','historical_br','调整中…');
+  bind('btnRestoreBrHdr','restore_br','还原中…');
+})();

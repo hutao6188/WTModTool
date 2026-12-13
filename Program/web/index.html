@@ -1511,6 +1511,8 @@ html.dark .ammo-card:hover{background:var(--color-bg-surface)}
       <button id="btnFixAcl" class="ghost" title="修复 aces/char/lang 文件权限，并尝试重开归档（装机后界面一直显示旧值 / 服务未就绪时用）">修复权限</button>
       <button id="btnSyncMods" class="ghost" title="把工具加过的所有改装件（电子模块/设备块/自建件）一次性同步到后端：data/modification-catalog.json + Save/<账号>/profile.sqlite3（研究/拥有/启用），历史上加过但游戏里还是灰的载具会一起修好。">一键同步改装件账本</button>
       <button id="btnFixCrew" class="ghost" title="乘员经验/技能点越界修复（clamp 到 1e7）">修复乘员经验溢出</button>
+      <button id="btnHistBrHdr" class="ghost" title="按服役年份一键重排全部载具 BR（保 rank，不动研发链）；应用前自动备份到 data/br-backup.json" style="background:#d9a400;color:#1b1b1b;border-color:#b98b00;font-weight:600">一键改为历史史事权重</button>
+      <button id="btnRestoreBrHdr" class="ghost" title="按 data/br-backup.json 还原全部载具 BR（返回现有科技树权重）">返回现有科技树权重</button>
       <button id="btnStop" class="ghost hdr-danger" title="结束本工具进程（server.py，8850 端口）">停止</button>
       <span id="installWhy" hidden></span>
     </div>

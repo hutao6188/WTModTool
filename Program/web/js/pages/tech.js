@@ -256,55 +256,7 @@ export function openCrossManage(){
 }
 
 
-/* 科技树视图顶部：历史服役年代权重（全局一键） */
-function _ensureTechHistCard(){
-  const ul=document.getElementById('unitlist');
-  if(!ul) return;
-  let card=document.getElementById('histTechCard');
-  if(!card){
-    card=document.createElement('div');
-    card.id='histTechCard';
-    card.className='card';
-    card.style.margin='8px';
-    card.innerHTML=`<h3>${(window.I18N?I18N.t('ui.text.10976'):'历史服役年代权重')}</h3>
-      <div class="alert info">${(window.I18N?I18N.t('ui.text.10979'):'按 data/historical-years.json 的服役年份重排 BR（保 rank，不动研发链）；无年份的车保持原权重。应用前自动备份到 data/br-backup.json。')}</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button class="primary" id="btnHistBrTech">${(window.I18N?I18N.t('ui.text.10977'):'一键改为历史史事权重')}</button>
-        <button class="ghost" id="btnRestoreBrTech">${(window.I18N?I18N.t('ui.text.10978'):'返回现有科技树权重')}</button>
-        <span class="hint" id="histBrTechMsg"></span></div>`;
-    const go=async(ev)=>{
-      const id=ev.target&&ev.target.id;
-      if(id!=='btnHistBrTech'&&id!=='btnRestoreBrTech') return;
-      const msg=document.getElementById('histBrTechMsg');
-      if(msg) msg.textContent='处理中…';
-      const kind=(id==='btnHistBrTech')?'historical_br':'restore_br';
-      try{
-        const j=await post('/api/save',{changes:[{kind}]});
-        const r=(j.results||[])[0]||{};
-        if(r.ok){
-          const un=r.uncoveredUnits||[]; let extra='';
-          if(un.length){
-            const head=un.slice(0,12).map(x=>esc(x.name||x.id)).join('、');
-            const all=un.map(x=>`<li>${esc(x.name||x.id)} <span class="hint">${esc(x.id)}</span></li>`).join('');
-            const t1=(window.I18N?I18N.t('ui.text.10981',{t1:un.length}):('未覆盖 '+un.length+' 台'));
-            const t2=(window.I18N?I18N.t('ui.text.10982'):'展开全部未覆盖载具');
-            extra=`<div style="margin-top:6px"><b>${esc(t1)}</b>：${head}`+(un.length>12?`… <details><summary>${esc(t2)}</summary><ul style="max-height:220px;overflow:auto">${all}</ul></details>`:'')+`</div>`;
-          }
-          if(msg) msg.innerHTML=esc(r.note||'完成')+extra;
-        }else{
-          if(msg) msg.textContent='失败：'+esc(r.error||j.error||'');
-          toast('失败：'+esc(r.error||j.error||''),9000,true);
-        }
-      }catch(e){ if(msg) msg.textContent='失败：'+esc(e.message||e); }
-    };
-    card.querySelector('#btnHistBrTech').onclick=go;
-    card.querySelector('#btnRestoreBrTech').onclick=go;
-  }
-  if(ul.firstChild!==card) ul.prepend(card);
-}
-
 export function renderUnits(){
-  setTimeout(()=>{try{_ensureTechHistCard();}catch(e){}},0);
   buildFilters();
   const q=FILTER.q.toLowerCase();
   const list=UNITS.filter(u=>u.kind===FILTER.kind
