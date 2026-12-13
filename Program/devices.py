@@ -191,23 +191,26 @@ def _ensure_turret_drives(tree, w, added):
 
 
 
-def _sync_stabilizer_to_effects(tree, w, added, remove=False):
-    """把稳定器字段同步到 modifications/*/effects/commonWeapons/Weapon 的覆写副本。
+def _sync_stabilizer_to_effects(tree, w, added, remove=False, donor_weapon=None, create_mod=False):
+    """把稳定器同步到 modifications/*/effects/commonWeapons/Weapon 的覆写副本。
 
-    实测根因：改装件 effects 里的 Weapon 是**整块覆写**（如 smoke 的副本）。
-    原版有垂稳的车（M1）其 effects 副本里带 gunStabilizer；东线虎原版没有，
-    副本也就没有 → 注入只写顶层时，一旦该改装件生效（完全体/历史模式装了烟雾发射器），
-    顶层 gunStabilizer 就被副本覆盖掉 → 看/用起来"没有垂稳"。
+    * 有 smoke 等 effects 副本的车：把 **donor effects 里的完整 gunStabilizer item** 复制进去；
+    * **不写 `stabilizerDmPart` 到 effects**（打包器往返 Str→None 会拒绝安装），并顺手清掉旧版本误写的；
+    * 没有任何 effects 副本时（老车），create_mod=True → 新建专用改装件
+      `tank_stabilizer_system_mod`（装一个完整 Weapon 覆写，只含 gunStabilizer），
+      安装时 sync_mods 会自动登记 catalog + profile（owned/enabled/research）。
     """
     mods = W.first(tree, "modifications")
     if not isinstance(mods, dict) or not isinstance(w, dict):
         return added
     gs = W.first(w, "gunStabilizer")
-    sdp = w.get(Name.of("stabilizerDmPart"))
     tur = W.first(w, "turret")
-    trig = str(W.gvt(w, "trigger") or "")
-    blk = str(W.gvt(w, "blk") or "").lower()
-    for mk in mods.keys():
+    trig = str(W.gvt(w, "trigger") or "gunner0")
+    blk = str(W.gvt(w, "blk") or "")
+    dgs = W.first(donor_weapon, "gunStabilizer") if isinstance(donor_weapon, dict) else None
+    src_gs = dgs if dgs is not None else gs
+    hit = 0
+    for mk in list(mods.keys()):
         m = W.first(mods, str(mk))
         eff = W.first(m, "effects") if isinstance(m, dict) else None
         cw = W.first(eff, "commonWeapons") if isinstance(eff, dict) else None
@@ -218,20 +221,22 @@ def _sync_stabilizer_to_effects(tree, w, added, remove=False):
                 continue
             etrig = str(W.gvt(ew, "trigger") or "")
             eblk = str(W.gvt(ew, "blk") or "").lower()
-            if (trig and etrig and etrig != trig) or (blk and eblk and eblk != blk):
+            if (trig and etrig and etrig != trig) or (blk and eblk and eblk != blk.lower()):
                 continue
+            hit += 1
             if remove:
                 for f in ("gunStabilizer", "stabilizerDmPart"):
                     if ew.get(Name.of(f)) is not None:
                         del ew[Name.of(f)]
                         added.append("effects/%s/%s=删除" % (mk, f))
                 continue
-            if gs is not None and W.first(ew, "gunStabilizer") is None:
-                ew[Name.of("gunStabilizer")] = [copy.deepcopy(gs)]
+            # 清掉旧版本误写到 effects 的 stabilizerDmPart（skill：会让打包器拒绝）
+            if ew.get(Name.of("stabilizerDmPart")) is not None:
+                del ew[Name.of("stabilizerDmPart")]
+                added.append("effects/%s/stabilizerDmPart=删除(旧误写)" % mk)
+            if src_gs is not None and W.first(ew, "gunStabilizer") is None:
+                ew[Name.of("gunStabilizer")] = [copy.deepcopy(src_gs)]
                 added.append("effects/%s/gunStabilizer" % mk)
-            if sdp is not None and ew.get(Name.of("stabilizerDmPart")) is None:
-                ew[Name.of("stabilizerDmPart")] = copy.deepcopy(sdp)
-                added.append("effects/%s/stabilizerDmPart" % mk)
             etur = W.first(ew, "turret")
             if isinstance(tur, dict) and isinstance(etur, dict):
                 for f in ("verDriveDm", "horDriveDm", "shootingDmPart"):
@@ -239,7 +244,27 @@ def _sync_stabilizer_to_effects(tree, w, added, remove=False):
                     if v is not None and W.first(etur, f) is None:
                         etur[Name.of(f)] = [copy.deepcopy(v)]
                         added.append("effects/%s/turret/%s" % (mk, f))
+    if hit or remove or not create_mod or src_gs is None:
+        return added
+    # ---- 没有任何 effects 副本：新建专用改装件 ----
+    wep = copy.deepcopy(donor_weapon) if isinstance(donor_weapon, dict) else {}
+    wep.pop(Name.of("stabilizerDmPart"), None)
+    wep[Name.of("trigger")] = [W.Str(trig)]
+    if blk:
+        W.set_str(wep, "blk", blk)
+    wep[Name.of("gunStabilizer")] = [copy.deepcopy(src_gs)]
+    modblock = {
+        Name.of("tier"): [Int(3)],
+        Name.of("effects"): [{
+            Name.of("commonWeapons"): [{
+                Name.of("Weapon"): [wep],
+            }],
+        }],
+    }
+    mods[Name.of("tank_stabilizer_system_mod")] = [modblock]
+    added.append("modifications/tank_stabilizer_system_mod（新建 effects 载体）")
     return added
+
 
 def _inj_stabilizer(tree, src, params):
     w = main_weapon(tree)
@@ -254,8 +279,9 @@ def _inj_stabilizer(tree, src, params):
         added.append("stabilizerDmPart")
     _ensure_stabilizer_deps(tree, src, added)
     _ensure_turret_drives(tree, w, added)
-    # 关键：把稳定器字段同步进改装件 effects 的 Weapon 覆写副本（完全体/历史模式会套用）
-    _sync_stabilizer_to_effects(tree, w, added)
+    # 关键：effects 覆写副本要带完整 gunStabilizer（donor effects 原样）；没有副本就建专用改装件
+    _sync_stabilizer_to_effects(tree, w, added,
+                               donor_weapon=src.get("effects_weapon"), create_mod=True)
     return {"added": added}
 
 
@@ -265,8 +291,14 @@ def _rm_stabilizer(tree):
     if w is not None and Name.of("gunStabilizer") in w:
         del w[Name.of("gunStabilizer")]
         removed.append("gunStabilizer")
-    # 同步删掉 effects 副本里的垂稳，避免"取消了但完全体里还在"
+    if w is not None and w.get(Name.of("stabilizerDmPart")) is not None:
+        del w[Name.of("stabilizerDmPart")]
+        removed.append("stabilizerDmPart")
     _sync_stabilizer_to_effects(tree, w, removed, remove=True)
+    mods = W.first(tree, "modifications")
+    if isinstance(mods, dict) and mods.get(Name.of("tank_stabilizer_system_mod")) is not None:
+        del mods[Name.of("tank_stabilizer_system_mod")]
+        removed.append("modifications/tank_stabilizer_system_mod")
     return {"removed": removed}
 
 
@@ -1940,10 +1972,35 @@ def source_pieces(aces):
     t80g = dm_group(t80)
     m1mods = W.first(m1, "modifications")
     t80mods = W.first(t80, "modifications")
+
+    def _eff_stab_weapon(unit):
+        """donor 的 modifications/*/effects/commonWeapons/Weapon[gunner0] 完整覆盖块。"""
+        try:
+            mods = W.first(unit, "modifications")
+            if not isinstance(mods, dict):
+                return None
+            for mk in mods.keys():
+                m = W.first(mods, str(mk))
+                eff = W.first(m, "effects") if isinstance(m, dict) else None
+                cw = W.first(eff, "commonWeapons") if isinstance(eff, dict) else None
+                for ew in W.all_of(cw, "Weapon"):
+                    if isinstance(ew, dict) and W.gvt(ew, "trigger") == "gunner0" \
+                            and W.first(ew, "gunStabilizer") is not None:
+                        return ew
+        except Exception:
+            return None
+        return None
+
+    try:
+        ztz = aces.load(aces.resolve("gamedata/units/tankmodels/cn_ztz_99a.blk"))
+    except Exception:
+        ztz = None
+    donor_stab_w = _eff_stab_weapon(m1) or _eff_stab_weapon(ztz)
     return {
         "stabilizer": {
             "gunStabilizer": W.first(m1w, "gunStabilizer"),
             "stabilizerDmPart": m1w.get(Name.of("stabilizerDmPart")),
+            "effects_weapon": donor_stab_w,
             "fire_control_system_dm": W.first(m1g, "fire_control_system_dm"),
             "power_system_dm": W.first(m1g, "power_system_dm"),
         },
