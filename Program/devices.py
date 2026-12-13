@@ -573,6 +573,28 @@ def _adapt_radar_sensor(tree, sen):
         W.set_bool(sen, "designationFromBody", True)
     return sen
 
+
+def _model_bones(tree):
+    """目标车 grp 的节点名集合；查不到返回 None（不阻塞注入）。"""
+    try:
+        model = W.gvt(tree, "model")
+        if not model:
+            return None
+        import grp as _GRP
+        g = _GRP.open_unit(str(model), str(model))
+        names = getattr(g, "names", None)
+        return {str(n).lower() for n in names} if names else None
+    except Exception:
+        return None
+
+
+def _model_has_radar_bone(tree):
+    """模型里有没有雷达骨骼（radar_drive / radar*）。None=查不到模型。"""
+    bones = _model_bones(tree)
+    if bones is None:
+        return None
+    return any(("radar" in n) or ("antenna" in n) or ("antena" in n) for n in bones)
+
 def _merge_radar_into_effects(tree, sens_src, remove=False):
     """把雷达 sensor 条目按 blk 去重合并进所有带 sensors 的 modifications/*/effects。
 
@@ -658,15 +680,23 @@ def _inj_radar(tree, src, params):
                     n += 1
             if n:
                 added.append("antenna_dm×%d" % n)
-    for f in ("radarAnimVar", "radarDeployTime", "radarAntenaSpeed"):
-        if W.first(tree, f) is not None or src.get(f) is None:
-            continue
-        v = src[f]
-        if isinstance(v, str):
-            W.set_str(tree, f, v)
-        else:
-            W.set_float(tree, f, float(v))
-        added.append(f)
+    # 动画字段只在模型确有雷达骨骼时写：鼬鼠这类无炮塔小车没有 radar_drive，
+    # 写了会让游戏一直等“雷达展开”而永远不工作。
+    _has_bone = _model_has_radar_bone(tree)
+    if _has_bone is None:
+        _has_bone = isinstance(W.first(tree, "turret"), dict)   # 查不到模型 → 退化为“有炮塔才写”
+    if _has_bone:
+        for f in ("radarAnimVar", "radarDeployTime", "radarAntenaSpeed"):
+            if W.first(tree, f) is not None or src.get(f) is None:
+                continue
+            v = src[f]
+            if isinstance(v, str):
+                W.set_str(tree, f, v)
+            else:
+                W.set_float(tree, f, float(v))
+            added.append(f)
+    else:
+        added.append("radarAnimVar/radarDeployTime/radarAntenaSpeed=跳过（模型无雷达骨骼）")
     return {"added": added}
 
 
