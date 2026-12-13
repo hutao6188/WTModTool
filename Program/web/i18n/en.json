@@ -4108,5 +4108,11 @@
  "ui.text.11017": "Rewards / Repair / Economic rank / Prices",
  "ui.text.11018": "Rewards, repair and economic rank are written to wpcost (apply after Save & Install); purchase prices go to unit-catalog (immediate). economicRank* is BR encoding — edit it on the Weight page.",
  "ui.text.11019": "MOD vehicles",
- "ui.text.11020": "local import"
+ "ui.text.11020": "local import",
+ "ui.text.11021": "No local MOD vehicles found: put them under client/content/pkg_local and restart the tool",
+ "ui.text.11022": "Type",
+ "ui.text.11023": "File",
+ "ui.text.11024": "Weapons",
+ "ui.text.11025": "P1 read-only; editing comes in P2",
+ "ui.text.11026": "Close"
 }

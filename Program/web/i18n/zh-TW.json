@@ -4108,5 +4108,11 @@
  "ui.text.11017": "收益倍率 / 修理 / 經濟等級 / 購買價",
  "ui.text.11018": "收益、修理、經濟等級寫在 wpcost（儲存並安裝後生效）；購買價寫 unit-catalog（直接生效）。economicRank* 是 BR 編碼，請到「權重」頁改。",
  "ui.text.11019": "MOD 載具",
- "ui.text.11020": "本地匯入"
+ "ui.text.11020": "本地匯入",
+ "ui.text.11021": "沒有掃描到本地 MOD 載具：把載具放進 client/content/pkg_local 後重啟工具",
+ "ui.text.11022": "類型",
+ "ui.text.11023": "檔案",
+ "ui.text.11024": "武器",
+ "ui.text.11025": "P1 只讀：編輯入口將在 P2 提供",
+ "ui.text.11026": "關閉"
 }

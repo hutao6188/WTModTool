@@ -261,10 +261,16 @@ export function openCrossManage(){
 
 export function renderUnits(){
   if(typeof FILTER!=='undefined' && FILTER.country==='mod'){
-    const _list=UNITS.filter(u=>u.mod && (typeof FILTER==='undefined'||FILTER.kind===undefined||u.kind===FILTER.kind));
+    // MOD 栏忽略顶部类型筛选：列出全部 MOD 载具（否则选「飞机」时 T-14 被过滤成空）
+    const _list=UNITS.filter(u=>u.mod);
+    const _kindN=_list.reduce((m,u)=>{m[u.kind]=(m[u.kind]||0)+1;return m;},{});
+    const _kindLbl={tank:'坦克',air:'飞机',helicopter:'直升机',ship:'舰船',human:'飞行员'};
     $('#cnt').textContent=_list.length+' 台';
     const _lbl=k=>window.I18N?I18N.t('ui.text.'+k):'';
-    $('#unitlist').innerHTML=`<div class="card" id="modGrid"><h3>${_lbl(11019)||'MOD 载具'} <span class="sub">${_lbl(11020)||'本地导入'}</span></h3>
+    const _summary=Object.entries(_kindN).map(([k,n])=>`${_kindLbl[k]||k} ${n}`).join(' · ');
+    const _emptyHint=(window.I18N?I18N.t('ui.text.11021'):'没有扫描到本地 MOD 载具：把载具放进 client/content/pkg_local 后重启工具');
+    $('#unitlist').innerHTML=`<div class="card" id="modGrid"><h3>${_lbl(11019)||'MOD 载具'} <span class="sub">${_lbl(11020)||'本地导入'}</span> <span class="hint">${esc(_summary)}</span></h3>
+      ${_list.length?'':`<div class="alert info">${esc(_emptyHint)}</div>`}
       <div class="mod-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px">${
         _list.map(u=>`<button class="card" data-unit="${esc(u.id)}" style="text-align:left;cursor:pointer">
           <div class="ttn">${esc(u.name||u.id)} <span class="tag warn">MOD</span>${u.overrides?' <span class="tag">覆盖原版</span>':''}</div>
@@ -650,3 +656,28 @@ window.applyViewUI = applyViewUI;
 window.setUnitView = setUnitView;
 window.unitListHtml = unitListHtml;
 window.renderUnitList = renderUnitList;
+
+
+/* MOD 载具详情：无 catalog 的 id 不能走 /api/tank，直接弹出只读信息（P1） */
+document.addEventListener('click', (e)=>{
+  const c = e.target && e.target.closest ? e.target.closest('[data-unit]') : null;
+  if(!c) return;
+  const uid = c.dataset.unit;
+  const u = (typeof UNITS!=='undefined'?UNITS:[]).find(x=>String(x.id)===String(uid));
+  if(!u || !u.mod) return;
+  e.preventDefault(); e.stopPropagation();
+  const dlg=document.getElementById('dlg'), mask=document.getElementById('mask');
+  if(!dlg) return;
+  const L=(k,d)=>window.I18N?I18N.t('ui.text.'+k):d;
+  dlg.innerHTML=`<h3>${esc(u.name||u.id)} <span class="tag warn">MOD</span></h3>
+    <div class="hint">${esc(u.id)}</div>
+    <table class="tbl"><tbody>
+      <tr><th>${L(11022,'类型')}</th><td>${esc(u.kind)}${u.modClass?' · '+esc(u.modClass):''}</td></tr>
+      <tr><th>BR</th><td>${u.battleRating!=null?esc(String(u.battleRating)):'—'}</td></tr>
+      <tr><th>${L(11023,'文件')}</th><td>${esc(u.modPath||'')}</td></tr>
+      <tr><th>${L(11024,'武器')}</th><td>${(u.modWeapons||[]).map(w=>esc((w.blk||'').split('/').pop())+(w.bullets!=null?(' ×'+esc(String(w.bullets))):'')).join('<br>')||'—'}</td></tr>
+    </tbody></table>
+    <div class="hint">${L(11025,'P1 只读：编辑入口将在 P2 提供')}</div>
+    <button class="primary" data-close>${L(11026,'关闭')}</button>`;
+  dlg.classList.add('open'); mask && mask.classList.add('open');
+}, true);
