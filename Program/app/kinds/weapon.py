@@ -177,7 +177,12 @@ def weapon_reload(store, ch):
         blk = str(ch.get("blk") or "")
         for f in fields:
             path = "commonWeapons/Weapon{blk=%s}/%s" % (blk, f)
-            wrote += svc.effects.write_with_effects(tree, path, float(ch[f]))
+            try:
+                wrote += svc.effects.write_with_effects(tree, path, float(ch[f]))
+            except KeyError:
+                # 该车载具层没有这个字段（如 Maus/E-100 的 128mm_KwK44：只有炮文件有 shotFreq）
+                # → 不报错，炮文件已经写过；返回里说明「载具层无覆盖」。
+                wrote.append("vehicle-layer/%s 缺失（该车只有炮文件层，已写炮文件）" % f)
         svc.pkg.aces.put(urel, tree)
     # 孪生武器文件
     twins = svc.effects.twin_weapon_rels(rel)
