@@ -155,6 +155,126 @@ def electronics(store, ch):
     return _res
 
 
+# ---------------------------------------------------------------- 双稳改装件可见性
+_STAB_MOD = "tank_stabilizer_system_mod"
+_UI_MODS_CSV = "lang/units_modifications.csv"
+# 名称/描述：语言列顺序 = CSV 原列（ID;English;French;Italian;German;Spanish;Russian;
+# Polish;Czech;Turkish;Chinese;Japanese;Portuguese;Ukrainian;Serbian;Hungarian;
+# Korean;Belarusian;Romanian;TChinese;HChinese;Vietnamese;Comments）
+_STAB_ROWS = [
+    ["modification/tank_stabilizer_system_mod",
+     "Two-plane stabilizer", "Stabilisateur deux axes", "Stabilizzatore su due assi",
+     "Zweiachsiger Waffenstabilisator", "Estabilizador de dos ejes",
+     "Двухплоскостной стабилизатор", "Stabilizator dwupłaszczyznowy",
+     "Dvouosý stabilizátor", "İki eksenli stabilizatör",
+     "双向稳定器", "双軸スタビライザー", "Estabilizador de dois eixos",
+     "Двоплощинний стабілізатор", "Dvoosni stabilizator", "Kéttengelyes stabilizátor",
+     "이축 안정기", "Двухплоскасны стабілізатар", "Stabilizator pe două axe",
+     "雙向穩定器", "双向稳定器", "Bộ ổn định hai trục", ""],
+    ["modification/tank_stabilizer_system_mod/desc",
+     "Adds a two-plane gun stabilizer to older vehicles.",
+     "Ajoute un stabilisateur deux axes aux véhicules anciens.",
+     "Aggiunge uno stabilizzatore su due assi ai veicoli più vecchi.",
+     "Fügt älteren Fahrzeugen einen zweiachsigen Waffenstabilisator hinzu.",
+     "Añade un estabilizador de dos ejes a los vehículos antiguos.",
+     "Добавляет двухплоскостной стабилизатор старым машинам.",
+     "Dodaje dwupłaszczyznowy stabilizator do starszych pojazdów.",
+     "Přidá starším vozidlům dvouosý stabilizátor.",
+     "Eski araçlara iki eksenli stabilizatör ekler.",
+     "为历史/老式载具加装双向稳定器。",
+     "旧型車両に双軸スタビライザーを追加します。",
+     "Adiciona um estabilizador de dois eixos a veículos antigos.",
+     "Додає двоплощинний стабілізатор старим машинам.",
+     "Dodaje dvoosni stabilizator starijim vozilima.",
+     "Kéttengelyes stabilizátort ad a régebbi járművekhez.",
+     "구형 차량에 이축 안정기를 추가합니다.",
+     "Дадае двухплоскасны стабілізатар старым машынам.",
+     "Adaugă un stabilizator pe două axe vehiculelor vechi.",
+     "為歷史/老式載具加裝雙向穩定器。",
+     "为历史/老式载具加装双向稳定器。",
+     "Thêm bộ ổn định hai trục cho xe cũ.", ""],
+]
+
+
+def _csv_cell(v):
+    return '"' + str(v).replace('"', '""') + '"'
+
+
+def _sync_stab_visibility(svc, unit, on):
+    """wpcost 条目 + lang/units_modifications.csv 六语行（名称/描述）。失败不阻断注入。"""
+    out = {}
+    if not unit:
+        return out
+    # 1) wpcost：modifications/<mod> 条目（tier/成本/效果引用）
+    try:
+        wkey = svc.unit.wpcost_key(unit) or unit
+        wc = svc.pkg.char.load(W.WPC)
+        u = W.first(wc, wkey)
+        mods = W.first(u, "modifications") if isinstance(u, dict) else None
+        if isinstance(mods, dict):
+            node = W.first(mods, _STAB_MOD)
+            if on and node is None:
+                tpl = (W.first(mods, "tank_smoke_screen_system_mod")
+                       or W.first(mods, "modern_tank_laser_rangefinder"))
+                node = W.copy.deepcopy(tpl) if isinstance(tpl, dict) else {}
+                for f, v in (("tier", 3), ("reqExp", 0), ("silver", 0),
+                             ("value", 0), ("costGold", 0), ("openCostGold", 0)):
+                    try:
+                        if W.first(node, f) is None:
+                            W.set_int(node, f, v)
+                    except Exception:
+                        pass
+                _schema.apply_block(wc, "wpcost_mod_entry", True, key_factory=Name.of,
+                                    select={"unit": wkey, "mod": _STAB_MOD},
+                                    create=lambda: [node])
+                svc.pkg.char.put(W.WPC, wc)
+                out["wpcost"] = _STAB_MOD
+            elif not on and node is not None:
+                _schema.apply_block(wc, "wpcost_mod_entry", False, key_factory=Name.of,
+                                    select={"unit": wkey, "mod": _STAB_MOD})
+                svc.pkg.char.put(W.WPC, wc)
+                out["wpcostRemoved"] = _STAB_MOD
+    except Exception as exc:
+        out["wpcostError"] = str(exc)[:160]
+    # 1.5) 全局定义 config/modifications.blk：图标/modClass/tier（游戏改装件列表用）
+    try:
+        mb = svc.pkg.char.load("config/modifications.blk")
+        gm = W.first(mb, "modifications") or mb
+        if on and isinstance(gm, dict) and W.first(gm, _STAB_MOD) is None:
+            gm[Name.of(_STAB_MOD)] = [{
+                Name.of("modClass"): [W.Str("firepower")],
+                Name.of("tier"): [W.Int(3)],
+                Name.of("image"): [W.Str("!#ui/gameuiskin#tank_laser_rangefinder.avif")],
+                Name.of("requiresModelReload"): [True],
+            }]
+            svc.pkg.char.put("config/modifications.blk", mb)
+            out["globalMod"] = _STAB_MOD
+    except Exception as exc:
+        out["globalModError"] = str(exc)[:160]
+    # 2) lang csv：名称/描述（六语；其余语言回退英文）
+    try:
+        pkg = svc.pkg.lang
+        raw = pkg.raw(_UI_MODS_CSV)
+        txt = raw.decode("utf-8-sig") if isinstance(raw, bytes) else str(raw)
+        have = "modification/" + _STAB_MOD in txt
+        if on and not have:
+            nl = "\r\n" if "\r\n" in txt else "\n"
+            lines = [ln for ln in txt.splitlines() if ln.strip()]
+            rows = [";".join(_csv_cell(c) for c in r) for r in _STAB_ROWS]
+            new_txt = nl.join(lines + rows) + nl
+            pkg.put(_UI_MODS_CSV, new_txt.encode("utf-8"))
+            out["langRows"] = len(rows)
+        elif not on and have:
+            lines = [ln for ln in txt.splitlines()
+                     if "modification/" + _STAB_MOD not in ln or ln.strip() == ""]
+            nl = "\r\n" if "\r\n" in txt else "\n"
+            pkg.put(_UI_MODS_CSV, (nl.join(lines) + nl).encode("utf-8"))
+            out["langRowsRemoved"] = True
+    except Exception as exc:
+        out["langError"] = str(exc)[:160]
+    return out
+
+
 @register_kind('devices', groups=('armor',), needs=('catalog', 'pkg', 'unit'))
 def devices(store, ch):
     """设备块注入：勾 = 把设备块 deepcopy 注入到该载具自己的 blk
@@ -173,6 +293,16 @@ def devices(store, ch):
     out = {"blk": rel, "key": key, **r}
     if wp is not None:
         out["wpcost"] = wp
+    if key == "stabilizer" and on and isinstance(W.first(W.first(t, "modifications"), "tank_stabilizer_system_mod"), dict):
+        try:
+            out["visible"] = _sync_stab_visibility(svc, ch.get("unit"), True)
+        except Exception as _ve:
+            out["visibleError"] = str(_ve)[:160]
+    elif key == "stabilizer" and not on:
+        try:
+            out["visible"] = _sync_stab_visibility(svc, ch.get("unit"), False)
+        except Exception as _ve:
+            out["visibleError"] = str(_ve)[:160]
     return out
 
 
