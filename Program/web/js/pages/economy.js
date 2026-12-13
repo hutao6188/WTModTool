@@ -22,10 +22,10 @@ const fmt=(v,t)=>{
 };
 export function renderEconomy(){
   const el=document.getElementById('tabbox'); if(!el) return;
-  const d=(window.A||{});
+  const d=(typeof A!=='undefined'&&A)?A:(window.A||{});
   const e=(d.economy&&typeof d.economy==='object')?d.economy:{};
   const rows=F.map(([k,label,t,src])=>`<tr><td>${esc(T(label))} <span class="hint mono">${esc(k)}</span></td>
-    <td><input type="number" step="${t==='f'?'0.01':(t==='h'?'0.01':'1')}" data-eco="${k}" data-eco-src="${src}" value="${e[k]!=null?esc(String(e[k])):''}" style="width:130px"></td>
+    <td><input type="number" step="${t==='f'?'0.01':(t==='h'?'0.01':'1')}" data-eco="${k}" data-eco-src="${src}" data-orig="${e[k]!=null?esc(String(e[k])):''}" value="${e[k]!=null?esc(String(e[k])):''}" placeholder="${e[k]==null?'未设置':''}" style="width:130px"></td>
     <td class="mono">${esc(fmt(e[k],t))}</td>
     <td class="hint">${src==='wpc'?esc(T(11012)):esc(T(11013))}</td></tr>`).join('');
   el.innerHTML=`<div class="card"><h3>${esc(T(10993))} <span class="sub">${esc(T(11017))}</span></h3>
