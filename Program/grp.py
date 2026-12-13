@@ -47,10 +47,17 @@ def res_dirs():
     for sub in RES_SUBDIRS:
         for base in (GAME / "client/content/base/res",
                      GAME / "client/patch/content/base/res",
-                     GAME / "content/base/res"):
+                     GAME / "client/content/pkg_local/res/pkg_local_",
+                     GAME / "content/base/res",
+                     GAME / "content/pkg_local/res/pkg_local_"):
             d = base / sub
             if d.is_dir() and d not in out:
                 out.append(d)
+    # pkg_local 的模型直接放在 res/pkg_local_/ 下（无 tanks/aircrafts 子目录）
+    for base in (GAME / "client/content/pkg_local/res/pkg_local_",
+                 GAME / "content/pkg_local/res/pkg_local_"):
+        if base.is_dir() and base not in out:
+            out.append(base)
     return out
 
 CLASS_NAMES = {
@@ -182,7 +189,9 @@ def _extra_grp_files():
     out = []
     for base in (GAME / "client/content/base/res",
                  GAME / "client/patch/content/base/res",
-                 GAME / "content/base/res"):
+                 GAME / "client/content/pkg_local/res/pkg_local_",
+                 GAME / "content/base/res",
+                 GAME / "content/pkg_local/res/pkg_local_"):
         for fn in RES_EXTRA_FILES:
             p = base / fn
             if p.is_file() and p not in out:
