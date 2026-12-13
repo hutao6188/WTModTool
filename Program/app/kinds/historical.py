@@ -107,10 +107,29 @@ def _sync_units_memory(store, mapping):
     return n
 
 
+def _year_to_br(year):
+    """全局年代→BR 分段线性（校准 1.0~15.0）。rank 不动，只算 BR。"""
+    y = int(year)
+    if y <= 1939:
+        return 1.0
+    if y <= 1945:
+        return 1.0 + (y - 1939) * (5.5 / 6.0)
+    if y <= 1970:
+        return 6.5 + (y - 1945) * (2.5 / 25.0)
+    if y <= 1990:
+        return 9.0 + (y - 1970) * (2.5 / 20.0)
+    if y <= 2020:
+        return 11.5 + (y - 1990) * (3.5 / 30.0)
+    return 15.0
+
+
 def _compute_plan(units, years):
-    """返回 (plan, uncovered, groups)。plan: id → {br, ...原差值}。"""
-    groups = {}
-    uncovered = []
+    """全局按服役年代映射 BR（不再按 rank 分组）；rank 完全不动。
+
+    时间线约束：同组/全库内年代差 ≥15 年 ⇒ BR 差 >2.0（保证 ±1.0 分房碰不到），
+    按年份升序迭代拉开；无年份车保留原 BR 进 uncovered。
+    """
+    rows, uncovered = [], []
     for uid, u in units.items():
         if not isinstance(u, dict):
             continue
@@ -119,50 +138,37 @@ def _compute_plan(units, years):
         if y is None or br is None:
             uncovered.append(uid)
             continue
-        key = (str(u.get("rankType") or ""), str(u.get("rank") or ""))
-        groups.setdefault(key, []).append({"id": uid, "year": y, "br": br, "u": u})
-
+        rows.append({"id": uid, "year": int(y), "br": br, "u": u})
+    rows.sort(key=lambda r: (r["year"], r["id"]))
+    vals = []
+    for r in rows:
+        v = round(min(BR_MAX_LIMIT, max(BR_MIN_LIMIT, _year_to_br(r["year"]))), 2)
+        vals.append(v)
+    # 时间线约束：年差 ≥15 → BR 差 >2.0（双指针：每台车至少比「15 年前最早那批」高 2.05）
+    j = 0
+    floor = BR_MIN_LIMIT
+    for i in range(len(rows)):
+        while j < i and rows[i]["year"] - rows[j]["year"] >= 15:
+            floor = max(floor, vals[j] + 2.05)
+            j += 1
+        if vals[i] < floor:
+            vals[i] = round(min(BR_MAX_LIMIT, floor), 2)
     plan = {}
-    for key, rows in groups.items():
-        rows.sort(key=lambda r: (r["year"], r["id"]))
-        if len(rows) == 1:
-            newvals = [round(rows[0]["br"], 2)]
-        else:
-            lo = min(r["br"] for r in rows)
-            hi = max(r["br"] for r in rows)
-            y0, y1 = rows[0]["year"], rows[-1]["year"]
-            span = (y1 - y0) or 0
-            newvals = []
-            for r in rows:
-                if span <= 0:
-                    v = lo
-                else:
-                    v = lo + (r["year"] - y0) / float(span) * (hi - lo)
-                newvals.append(round(min(BR_MAX_LIMIT, max(BR_MIN_LIMIT, v)), 2))
-        # 时间线约束：按年份升序，年代差≥8 且 BR 差<1 → 后车至少 +1
-        for i in range(1, len(rows)):
-            for j in range(0, i):
-                if rows[i]["year"] - rows[j]["year"] >= GAP_YEARS:
-                    if abs(newvals[i] - newvals[j]) < GAP_BR:
-                        need = newvals[j] + GAP_BR
-                        if need <= BR_MAX_LIMIT:
-                            newvals[i] = round(max(newvals[i], need), 2)
-        for r, v in zip(rows, newvals):
-            u = r["u"]
-            top_old = r["br"]
-            delta = v - top_old
-            brm = u.get("battleRatings") if isinstance(u.get("battleRatings"), dict) else {}
-            bym = u.get("battleRatingsByMode") if isinstance(u.get("battleRatingsByMode"), dict) else {}
-            plan[r["id"]] = {
-                "unit": r["id"], "year": r["year"], "old": top_old, "new": v,
-                "realistic": _clamp(_float_key(brm, "realistic", top_old) + delta),
-                "simulator": _clamp(_float_key(brm, "simulator", top_old) + delta),
-                "bym": {mode: {sub: _clamp(float(val) + delta)
-                               for sub, val in (subs or {}).items()}
-                        for mode, subs in bym.items() if isinstance(subs, dict)},
-            }
-    return plan, uncovered, {("%s/%s" % k): len(v) for k, v in groups.items()}
-
+    for r, v in zip(rows, vals):
+        u = r["u"]
+        top_old = r["br"]
+        delta = v - top_old
+        brm = u.get("battleRatings") if isinstance(u.get("battleRatings"), dict) else {}
+        bym = u.get("battleRatingsByMode") if isinstance(u.get("battleRatingsByMode"), dict) else {}
+        plan[r["id"]] = {
+            "unit": r["id"], "year": r["year"], "old": top_old, "new": v,
+            "realistic": _clamp(_float_key(brm, "realistic", top_old) + delta),
+            "simulator": _clamp(_float_key(brm, "simulator", top_old) + delta),
+            "bym": {mode: {sub: _clamp(float(val) + delta)
+                           for sub, val in (subs or {}).items()}
+                    for mode, subs in bym.items() if isinstance(subs, dict)},
+        }
+    return plan, uncovered, {"global": len(plan), "uncovered": len(uncovered)}
 
 def _clamp(v):
     return round(min(BR_MAX_LIMIT, max(BR_MIN_LIMIT, float(v))), 2)
