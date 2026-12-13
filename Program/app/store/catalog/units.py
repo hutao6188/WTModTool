@@ -154,6 +154,17 @@ class UnitsMixin:
         if renamed:
             note("同名单位已加 (unit_id) 区分：%d 条（例：%s）"
                  % (len(renamed), "；".join(renamed[:3])))
+        # P1：合并 client/content/pkg_local 的本地 MOD 载具（只读，失败不影响主流程）
+        try:
+            from .localmods import scan_pkg_local
+            _base_ids = {str(u.get("id") or "").lower() for u in out}
+            _mods, _errs = scan_pkg_local(W.GAME)
+            for _u in _mods:
+                _u["overrides"] = str(_u.get("id") or "").lower() in _base_ids
+                out.append(_u)
+            self._pkg_local_errors = _errs
+        except Exception as _exc:
+            self._pkg_local_errors = [{"error": repr(_exc)}]
         self.units = out
         self.meta["total"] = len(out)
 
