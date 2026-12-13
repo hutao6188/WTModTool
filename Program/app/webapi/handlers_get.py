@@ -18,8 +18,12 @@ class GetRoutesMixin:
 
     # 原 do_GET L612：p in ('/', '/index.html')
     def _route_get_1(self, p):
+        # index.html 必须 no-cache：否则浏览器强缓存旧版页面（旧 badge + 旧 ?v= 脚本），
+        # 导致「工具升级了但网页还是旧版/BR 不刷新」。脚本本身靠 ?v=<版本> 失效即可。
         return self._send(200, (ROOT / "index.html").read_bytes(),
-                          "text/html; charset=utf-8")
+                          "text/html; charset=utf-8",
+                          extra_headers={"Cache-Control": "no-cache, no-store, must-revalidate",
+                                         "Pragma": "no-cache", "Expires": "0"})
         return _WT_CONT
 
     # 原 do_GET L615：p in ('/favicon.ico', '/favicon.svg')
