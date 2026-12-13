@@ -242,7 +242,7 @@ function _slowBegin(url, ac){
 function _slowEnd(tok){ try{ clearTimeout(tok.timer); if(tok.iv) clearInterval(tok.iv); if(tok.box) tok.box.style.display='none'; }catch(e){} }
 /* 记录最近点击的按钮：写请求（POST）期间禁用，防重复提交 */
 document.addEventListener('pointerdown', (e)=>{
-  const b=e.target&&e.target.closest?e.target.closest('button'):null;
+  const b=e.target&&e.target.closest?e.target.closest('button,[data-busy],[role="button"]'):null;
   if(b && !b.disabled) window.__lastBtn=b;
 }, true);
 async function api(url,opt){
