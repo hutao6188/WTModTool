@@ -157,7 +157,7 @@ async function _apiRaw(url,opt,_retried){
   let o=opt?Object.assign({},opt):{};
   if(API_DEBUG_ON()){ o.headers=Object.assign({'X-Debug':'1'}, o.headers||{}); }
   const method=String(o.method||'GET').toUpperCase();
-  const ac=(typeof AbortController!=='undefined')?new AbortController():null;
+  const ac=o.__ac || ((typeof AbortController!=='undefined')?new AbortController():null);
   let timer=null;
   if(ac){ o.signal=ac.signal; timer=setTimeout(()=>{ try{ ac.abort(); }catch(e){} }, API_TIMEOUT_MS); }
   try{
@@ -204,12 +204,53 @@ async function _apiRaw(url,opt,_retried){
 /* 只读大接口（弹药库/弹药目录/挂架库/载具索引…）首次要解析游戏归档，可能要几秒：
    超过 400ms 自动显示「正在同步数据中… N%」，命中缓存秒开时完全不显示。
    POST（保存/装机）不走这里，绝不因为进度条影响写操作。 */
-function api(url,opt){
-  const m=(opt&&opt.method||'GET').toUpperCase();
-  const long=m==='GET'&&window.SYNC_LONG_APIS&&window.apiSync&&
-    window.SYNC_LONG_APIS.some(p=>String(url).indexOf(p)===0);
-  if(long) return window.apiSync(url,opt,()=>_apiRaw(url,opt));
-  return _apiRaw(url,opt);
+/* ===== 全局慢操作反馈（>5s 才出现；秒数每秒+1；可取消） ===== */
+const SLOW_NAMES=[['/api/tank','读取载具数据'],['/api/units','加载载具列表'],['/api/mesh','解码 3D 模型'],
+  ['/api/assets','读取资源图片'],['/api/save','保存/应用改动'],['/api/install','安装到游戏'],
+  ['/api/ammo','加载弹药库'],['/api/techtree','加载科技树'],['/api/economy','读取经济数据']];
+function _slowName(url){ for(const [p,n] of SLOW_NAMES){ if(String(url).indexOf(p)===0) return n; } return '请求数据'; }
+function _slowBox(){
+  let b=document.getElementById('slowBox');
+  if(b) return b;
+  b=document.createElement('div'); b.id='slowBox';
+  b.style.cssText='position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:10000;width:min(420px,calc(100vw - 48px));padding:20px 22px;border-radius:16px;background:linear-gradient(140deg,#1d262e,#161b22 70%);border:1px solid #ffffff20;color:#edf3fa;box-shadow:0 24px 80px #0009;font:14px system-ui;color-scheme:dark;display:none';
+  b.innerHTML='<div style="display:flex;align-items:center;gap:10px;margin-bottom:12px"><span style="width:20px;height:20px;border-radius:50%;border:3px solid #51dec531;border-top-color:#51dec5;display:inline-block;animation:slowturn .95s linear infinite"></span><b id="slowTitle" style="font-size:16px"></b></div>'
+    +'<div id="slowSecs" class="hint" style="margin-bottom:8px"></div>'
+    +'<div style="height:8px;border-radius:6px;background:#38424c;overflow:hidden"><i id="slowFill" style="display:block;height:100%;width:35%;background:#51dec5;transition:width .3s"></i></div>'
+    +'<div class="hint" style="margin-top:8px" id="slowHint"></div>'
+    +'<div style="display:flex;justify-content:flex-end;margin-top:10px"><button class="ghost" id="slowCancel"></button></div>'
+    +'<style>@keyframes slowturn{to{transform:rotate(1turn)}}</style>';
+  document.body.appendChild(b);
+  return b;
+}
+function _slowBegin(url, ac){
+  const box=_slowBox(), t0=Date.now();
+  let shown=false, iv=null;
+  const title=box.querySelector('#slowTitle'), secs=box.querySelector('#slowSecs'),
+        hint=box.querySelector('#slowHint'), cancel=box.querySelector('#slowCancel');
+  const L=(k,d)=>window.I18N?I18N.t('ui.text.'+k):d;
+  title.textContent=L(11038,'正在处理')+'：'+_slowName(url);
+  hint.textContent=L(11040,'程序仍在计算，请勿关闭窗口');
+  cancel.textContent=L(11041,'取消');
+  cancel.onclick=()=>{ try{ ac.abort(); }catch(e){} box.style.display='none'; };
+  const tick=()=>{ const n=Math.floor((Date.now()-t0)/1000);
+    secs.textContent=L(11039,'已等待')+' '+n+' 秒'; };
+  const timer=setTimeout(()=>{ shown=true; box.style.display='block'; tick();
+    iv=setInterval(tick,1000); }, 5000);
+  return {timer,iv,box,get shown(){return shown}};
+}
+function _slowEnd(tok){ try{ clearTimeout(tok.timer); if(tok.iv) clearInterval(tok.iv); if(tok.box) tok.box.style.display='none'; }catch(e){} }
+async function api(url,opt){
+  const ac=(typeof AbortController!=='undefined')?new AbortController():null;
+  const tok=_slowBegin(url, ac);
+  const o=Object.assign({},opt||{}); if(ac) o.__ac=ac;
+  try{
+    const m=(o.method||'GET').toUpperCase();
+    const long=m==='GET'&&window.SYNC_LONG_APIS&&window.apiSync&&
+      window.SYNC_LONG_APIS.some(p=>String(url).indexOf(p)===0);
+    if(long) return await window.apiSync(url,o,()=>_apiRaw(url,o));
+    return await _apiRaw(url,o);
+  } finally { if(tok && tok.shown) _slowEnd(tok); else _slowEnd(tok); }
 }
 /* 「服务未就绪」统一横幅：显示原因 + 下一步，并提供「修复权限」按钮（POST /api/fix_acl） */
 function showNotReadyBanner(j){

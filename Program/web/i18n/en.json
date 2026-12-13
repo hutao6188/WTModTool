@@ -4125,5 +4125,9 @@
  "ui.text.11034": "Not found",
  "ui.text.11035": "DDSx icon",
  "ui.text.11036": "Preview not supported yet",
- "ui.text.11037": "Not set"
+ "ui.text.11037": "Not set",
+ "ui.text.11038": "Processing",
+ "ui.text.11039": "Elapsed",
+ "ui.text.11040": "Still working — please do not close the window",
+ "ui.text.11041": "Cancel"
 }
