@@ -200,7 +200,7 @@ def _csv_cell(v):
     return '"' + str(v).replace('"', '""') + '"'
 
 
-def _sync_stab_visibility(svc, unit, on):
+def _sync_stab_visibility(svc, unit, on, store=None):
     """wpcost 条目 + lang/units_modifications.csv 六语行（名称/描述）。失败不阻断注入。"""
     out = {}
     if not unit:
@@ -253,7 +253,21 @@ def _sync_stab_visibility(svc, unit, on):
         out["globalModError"] = str(exc)[:160]
     # 2) lang csv：名称/描述（六语；其余语言回退英文）
     try:
-        pkg = svc.pkg.lang
+        pkg = None
+        for _get in ((lambda: store.lang) if store is not None else None,
+                     lambda: svc.lang._store.lang,
+                     lambda: svc.lang.package,
+                     lambda: getattr(svc.pkg, "lang", None)):
+            if _get is None:
+                continue
+            try:
+                pkg = _get()
+            except Exception:
+                pkg = None
+            if pkg is not None:
+                break
+        if pkg is None:
+            raise RuntimeError("没有 lang 服务（needs 里要声明 'lang'，或 store.lang 不存在）")
         raw = pkg.raw(_UI_MODS_CSV)
         _bom = isinstance(raw, bytes) and raw.startswith(b"\xef\xbb\xbf")
         txt = raw.decode("utf-8-sig") if isinstance(raw, bytes) else str(raw)
@@ -296,12 +310,12 @@ def devices(store, ch):
         out["wpcost"] = wp
     if key == "stabilizer" and on and isinstance(W.first(W.first(t, "modifications"), "tank_stabilizer_system_mod"), dict):
         try:
-            out["visible"] = _sync_stab_visibility(svc, ch.get("unit"), True)
+            out["visible"] = _sync_stab_visibility(svc, ch.get("unit"), True, store=store)
         except Exception as _ve:
             out["visibleError"] = str(_ve)[:160]
     elif key == "stabilizer" and not on:
         try:
-            out["visible"] = _sync_stab_visibility(svc, ch.get("unit"), False)
+            out["visible"] = _sync_stab_visibility(svc, ch.get("unit"), False, store=store)
         except Exception as _ve:
             out["visibleError"] = str(_ve)[:160]
     return out
@@ -324,7 +338,7 @@ def device_restore(store, ch):
     DEV._ledger_del(unit, key)
     if key == "stabilizer":
         try:
-            _sync_stab_visibility(svc, unit, False)   # 恢复原厂后清 wpcost + lang 行
+            _sync_stab_visibility(svc, unit, False, store=store)   # 恢复原厂后清 wpcost + lang 行
         except Exception:
             pass
     out = {"blk": rel, "key": key, "restored": True, "equipped": bool(now_on), **info}

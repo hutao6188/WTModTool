@@ -620,13 +620,37 @@ def restore_vehicle(store, ch):
         note("原版经济写回失败（%s）：%r" % (unit, _ee))
     n = svc.catalog.tree_diff_count(cur, target)
     if n == 0:
-        # 游戏归档里的本体已是原版：没有「待改动」可生成，但仍要清掉内存里可能残留的
-        # 未安装本体改动（用户点还原 = 丢弃该车本体的全部改动，含尚未安装的）。
+        # 已安装归档 == 原版，但内存里可能还有「未安装改动」（pending/edited）。
+        # 用户点还原 = 丢弃该车本体全部改动（含未安装的）——必须显式报告 pendingCleared，
+        # 不能静默 pop 后只说「已是原版」（用户实测「还原没反应/功能消失」就是这个）。
+        _pend = None
+        try:
+            _ed = svc.pkg.aces.edited
+            _pend = _ed.get(rel)
+            if _pend is None:
+                for _k, _v in _ed.items():
+                    if str(_k).lower() == str(rel).lower():
+                        _pend = _v
+                        break
+        except Exception:
+            _pend = None
+        _pc = 0
+        try:
+            _pd = store.pending() or {}
+            for _row in (_pd.get("rows") or []):
+                if (str(_row.get("container") or "").lower() == "aces"
+                        and str(_row.get("path") or "").lower() == str(rel).lower()):
+                    _pc += 1
+        except Exception:
+            _pc = 0
+        if _pc == 0 and _pend is not None:
+            _pc = 1   # pending 树存在但拿不到逐条明细：至少报告“有未安装改动被丢弃”
         svc.pkg.aces.edited.pop(rel, None)
         svc.pkg.aces._trees.pop(rel, None)
+        _note = ("该载具本体已是原版；已丢弃 %d 处未安装改动" % _pc) if _pc else "该载具已是原版，无需还原"
         out = {"restored": False, "count": 0, "blk": rel, "source": source,
-               "crossVersion": cross, "note": "该载具已是原版，无需还原",
-               "economyRestored": _eco_ok}
+               "crossVersion": cross, "note": _note,
+               "pendingCleared": _pc, "economyRestored": _eco_ok}
         if note_txt:
             out["warnings"] = [note_txt]
         return out

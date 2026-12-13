@@ -325,6 +325,14 @@ class InstallMixin:
         return {"ok": True, "fixedUnits": len(fixed), "items": dict(list(fixed.items())[:100])}
 
     def install(self, tag="webtool"):
+        _aces_before = None
+        try:
+            import hashlib as _hl0
+            _ap0 = W.GAME / "client" / "aces.vromfs.bin"
+            if _ap0.is_file():
+                _aces_before = _hl0.sha256(_ap0.read_bytes()).hexdigest()
+        except Exception:
+            _aces_before = None
         # 并发保护：先抢锁再干活。抢不到 = 已有装机/回滚在跑 → 立刻返回明确错误，
         # 绝不并发跑两个 Installer.run()（否则 aces 与 manifest 摘要会不一致，客户端起不来）。
         if not self._op_lock.acquire(blocking=False):
@@ -456,6 +464,36 @@ class InstallMixin:
                     rep["acesAclPatch"] = self._ensure_aces_acl_patch()
                 except Exception as _acl_exc:
                     rep["acesAclPatchError"] = repr(_acl_exc)
+            # 安装后自检：归档 sha 是否变化 / pending 是否清空 / 新 mod 账本是否登记
+            try:
+                import hashlib as _hl1
+                _ap1 = W.GAME / "client" / "aces.vromfs.bin"
+                _aces_after = _hl1.sha256(_ap1.read_bytes()).hexdigest() if _ap1.is_file() else None
+                _pending_after = len(getattr(getattr(self, "aces", None), "edited", {}) or {})
+                _msc = rep.get("modSync") or {}
+                _self = {
+                    "acesBefore": (_aces_before or "")[:16],
+                    "acesAfter": (_aces_after or "")[:16],
+                    "acesSHAChanged": bool(_aces_before and _aces_after and _aces_before != _aces_after),
+                    "pendingAfter": _pending_after,
+                    "modCatalogAdded": sum(len(v) for v in (_msc.get("catalogAdded") or {}).values()),
+                    "modProfileAdded": sum(len(v) for v in (_msc.get("profileAdded") or {}).values()),
+                    "modCatalogError": _msc.get("catalogError"),
+                }
+                _warn = []
+                if rep.get("ok") and dirty_units and not _self["acesSHAChanged"]:
+                    _warn.append("装机返回成功但 aces.vromfs.bin 的 sha 没变化（改动可能没写进去）")
+                if _pending_after:
+                    _warn.append("装机后仍有 %d 个未安装改动（pending 未清空）" % _pending_after)
+                if _self["modCatalogError"]:
+                    _warn.append("改装件 catalog 同步失败：%s" % str(_self["modCatalogError"])[:120])
+                if _warn:
+                    _self["warnings"] = _warn
+                    for _w in _warn:
+                        note("⚠ 安装自检：" + _w)
+                rep["selfCheck"] = _self
+            except Exception as _sce:
+                rep["selfCheckError"] = repr(_sce)
             self.last_install = {**rep, "when": time.strftime("%Y-%m-%d %H:%M:%S")}
             note(("安装成功" if rep["ok"] else "安装失败") + f"：{rep.get('error') or ''}")
             for k, v in (rep.get("sha") or {}).items():

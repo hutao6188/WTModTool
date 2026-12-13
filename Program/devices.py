@@ -1560,8 +1560,13 @@ def apply_one(tree, key, on, params, src, aces=None, unit=None):
         residual = _residual_cleanup(tree, rec.get("snap"))
         if uid:
             _ledger_del(uid, key)
-        return {"removed": removed, "state": "off", "byLedger": True,
-                "residual": residual, "restoredFromSnapshot": False}
+        out = {"removed": removed, "state": "off", "byLedger": True,
+               "residual": residual, "restoredFromSnapshot": False}
+        if not removed:
+            # 台账在、但路径已不存在（例如还原/手动清过）→ 明确告知，不要假装删了
+            out["warn"] = True
+            out["note"] = "台账里的路径已不存在（可能已还原/被清过），已清理台账；本体没有可删除内容"
+        return out
     # 双稳：工具建的改动件/无台账也必须能移除（用户实测「勾了拿不下来、也没提示」）
     if key == "stabilizer":
         mods = W.first(tree, "modifications")
@@ -1581,7 +1586,7 @@ def apply_one(tree, key, on, params, src, aces=None, unit=None):
     if uid and snap:
         _ledger_set(uid, key, {"mode": "native", "when": time.strftime("%Y-%m-%d %H:%M:%S"),
                                "snap": snap, "added_paths": None})
-    return {"removed": [], "state": "native", "byLedger": False,
+    return {"removed": [], "state": "native", "byLedger": False, "warn": True,
             "note": "该设备是原厂配置（本工具没有注入台账）：取消勾选不会删除原厂数据；"
                     "需要恢复原厂请点「恢复原厂」"}
 
