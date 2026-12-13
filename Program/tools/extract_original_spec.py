@@ -258,8 +258,9 @@ def main():
                 C.open()
                 try:
                     wc = C.load(W.WPC)
+                    wc_map = {str(k).lower(): str(k) for k in (wc.keys() if isinstance(wc, dict) else [])}
                     for unit, ent in units.items():
-                        wu = W.first(wc, unit)
+                        wu = W.first(wc, wc_map.get(str(unit).lower(), unit))
                         if not isinstance(wu, dict):
                             continue
                         eco = {}
