@@ -221,6 +221,7 @@ export function hardpointRow(h){
   const ammoRows = direct.map(it=>`
     <div class="hp-line">
       ${_hpChip(it)}
+      <input type="number" min="1" max="100000" step="1" class="sm" data-pb="${esc(it.blk||'')}" data-orig="${it.bullets!=null?esc(String(it.bullets)):''}" value="${it.bullets!=null?esc(String(it.bullets)):''}" title="${(window.I18N?I18N.t('ui.text.10992'):'弹数（每挂架/每门）')}" style="width:66px" aria-label="${(window.I18N?I18N.t('ui.text.10991'):'弹数')}">
       <span class="hp-ops">
         <button class="sm" data-repl="${esc(it.blk||'')}" data-slot="${esc(slotKey)}" data-kind="${esc(h.kind)}">替换</button>
         <button class="sm" data-mod="${esc(it.blk||'')}">修改</button>

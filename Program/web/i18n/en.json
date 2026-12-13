@@ -4078,5 +4078,7 @@
  "ui.text.10987": "No service year",
  "ui.text.10988": "Applying",
  "ui.text.10989": "Restoring",
- "ui.text.10990": "Processed {t1}/{t2}"
+ "ui.text.10990": "Processed {t1}/{t2}",
+ "ui.text.10991": "Ammo count",
+ "ui.text.10992": "Ammo count (per pylon/gun)"
 }

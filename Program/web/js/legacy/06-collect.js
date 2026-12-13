@@ -188,6 +188,14 @@ function collectChanges(){
       wm[k][inp.dataset.wm]=inp.value;
     });
     Object.values(wm).forEach(x=>ch.push(x));
+    // 挂架/机炮「弹数」（预设 Weapon.bullets，每挂架/每门一份）
+    $$('#tabbox input[data-pb]').forEach(inp=>{
+      if(String(inp.value).trim()==='') return;
+      if(inp.value===inp.dataset.orig) return;
+      const blk=inp.dataset.pb||'';
+      if(!blk) return;
+      ch.push({kind:'pylon_bullets',unit:curUnit,blk,bullets:inp.value});
+    });
     // 坦克/舰船「总弹量」（载具 blk 的 commonWeapons/Weapon/bullets，按炮 blk 定位）
     const vb={};
     $$('#tabbox input[data-vb]').forEach(inp=>{
