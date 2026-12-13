@@ -140,6 +140,42 @@ new MutationObserver(()=>applyGlossaryTips(document)).observe(document.body,{sub
 
 /* 顶栏：历史服役年代权重（全局一键） */
 (function(){
+  let _histStop=false;
+  const _histBar=(label)=>{
+    let box=document.getElementById('histProgBox');
+    if(!box){
+      box=document.createElement('div');
+      box.id='histProgBox';
+      box.style.cssText='position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:9999;min-width:320px;padding:10px 14px;border-radius:10px;background:#1d262e;color:#edf3fa;box-shadow:0 10px 40px #0007;font:13px system-ui';
+      box.innerHTML='<div id="histProgText" style="margin-bottom:6px"></div><div style="height:8px;border-radius:6px;background:#38424c;overflow:hidden"><i id="histProgFill" style="display:block;height:100%;width:0%;background:#51dec5;transition:width .25s"></i></div>';
+      document.body.appendChild(box);
+    }
+    const t=document.getElementById('histProgText');
+    if(t) t.textContent=label;
+    return box;
+  };
+  const _histPoll=(label)=>{
+    _histStop=false;
+    const box=_histBar(label);
+    const tick=async ()=>{
+      if(_histStop) return;
+      try{
+        const st=await api('/api/status');
+        const h=(st&&st.hist)||{};
+        const fill=document.getElementById('histProgFill');
+        const t=document.getElementById('histProgText');
+        const lab=(h.label==='还原中')?(window.I18N?I18N.t('ui.text.10989'):'还原中'):(window.I18N?I18N.t('ui.text.10988'):'改动中');
+        if(h.total>0 && fill && t){
+          fill.style.width=Math.min(100,100*Number(h.done||0)/Number(h.total||1))+'%';
+          t.textContent=(window.I18N?I18N.t('ui.text.10990',{t1:h.done||0,t2:h.total}):('已处理 '+(h.done||0)+'/'+h.total+' 台'))+' · '+lab;
+        }
+        if(h.active) setTimeout(tick,800);
+      }catch(e){ setTimeout(tick,1200); }
+    };
+    setTimeout(tick,300);
+    return box;
+  };
+  const _histClean=()=>{ _histStop=true; const b=document.getElementById('histProgBox'); if(b) setTimeout(()=>b.remove(),900); };
   const bind=async (id, kind, busyText)=>{
     const btn=document.getElementById(id);
     if(!btn) return;
@@ -147,6 +183,7 @@ new MutationObserver(()=>applyGlossaryTips(document)).observe(document.body,{sub
       const old=btn.textContent;
       btn.disabled=true; btn.textContent=busyText;
       try{
+        _histPoll(busyText);
         const j=await post('/api/save',{changes:[{kind}]});
         const r=(j&&j.results&&j.results[0])||{};
         if(r.ok){
@@ -167,7 +204,7 @@ new MutationObserver(()=>applyGlossaryTips(document)).observe(document.body,{sub
           toast((r.error||(j&&j.error)||'失败'),'red');
         }
       }catch(e){ toast('失败：'+((e&&e.message)||e),'red'); }
-      finally{ btn.disabled=false; btn.textContent=old; }
+      finally{ _histClean(); btn.disabled=false; btn.textContent=old; }
     };
   };
   bind('btnHistBrHdr','historical_br','调整中…');

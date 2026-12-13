@@ -19,6 +19,13 @@ from ..registry import register_kind
 from ..core import PROGRAM_DIR, W, _write_catalog_br, _write_wpcost_br, json
 from ..services import for_kind
 
+PROGRESS = {"active": False, "doing": "", "done": 0, "total": 0, "label": ""}
+
+
+def _progress_set(**kw):
+    PROGRESS.update(kw)
+
+
 YEARS_FILE = "historical-years.json"
 BACKUP_FILE = "br-backup.json"
 BR_MIN_LIMIT, BR_MAX_LIMIT = 1.0, 15.0
@@ -209,6 +216,9 @@ def historical_br(store, ch):
     backup = _backup_all(units)
     applied = unchanged = 0
     errors = []
+    _total = len(plan)
+    _progress_set(active=True, doing="historical_br", done=0, total=_total, label="改动中")
+    _done = 0
     for uid, p in plan.items():
         try:
             if abs(p["new"] - p["old"]) < 0.001:
@@ -234,6 +244,10 @@ def historical_br(store, ch):
             applied += 1
         except Exception as exc:  # 单台失败不影响其它
             errors.append("%s: %r" % (uid, exc))
+        _done += 1
+        if _done % 100 == 0 or _done == _total:
+            _progress_set(active=True, doing="historical_br", done=_done, total=_total,
+                          label="改动中")
     uncovered_units = []
     for it in sorted(uncovered, key=lambda x: (str(x.get("reason") or ""), str(x.get("unit")))):
         uid = it.get("unit")
@@ -248,6 +262,7 @@ def historical_br(store, ch):
         _sync_units_memory(store, {uid: p["new"] for uid, p in plan.items()})
     except Exception:
         pass
+    _progress_set(active=False, doing="historical_br", done=_total, total=_total, label="完成")
     return {"ok": True, "applied": applied, "unchanged": unchanged,
             "uncovered": len(uncovered), "uncoveredUnits": uncovered_units,
             "total": len(units),
@@ -271,6 +286,9 @@ def restore_br(store, ch):
         raise KeyError("BR 备份为空或格式不对：data/%s" % BACKUP_FILE)
     restored = 0
     errors = []
+    _total = len(snap)
+    _progress_set(active=True, doing="restore_br", done=0, total=_total, label="还原中")
+    _done = 0
     for uid, rec in snap.items():
         if not isinstance(rec, dict):
             continue
@@ -300,11 +318,15 @@ def restore_br(store, ch):
             restored += 1
         except Exception as exc:
             errors.append("%s: %r" % (uid, exc))
+        _done += 1
+        if _done % 100 == 0 or _done == _total:
+            _progress_set(active=True, doing="restore_br", done=_done, total=_total, label="还原中")
     try:
         _sync_units_memory(store, {str(uid).lower(): ((rec.get("battleRating") if isinstance(rec, dict) else None))
                                    for uid, rec in snap.items() if isinstance(rec, dict)})
     except Exception:
         pass
+    _progress_set(active=False, doing="restore_br", done=_total, total=_total, label="完成")
     return {"ok": True, "restored": restored, "errors": errors[:20],
             "errorCount": len(errors),
             "note": "已按 data/%s 还原 %d 台车的 BR" % (BACKUP_FILE, restored)}

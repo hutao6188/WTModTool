@@ -4075,5 +4075,8 @@
  "ui.text.10984": "Restored from trash: {t1}",
  "ui.text.10985": "Trash is empty (nothing to restore)",
  "ui.text.10986": "WWI/interwar (<1939), not mapped",
- "ui.text.10987": "No service year"
+ "ui.text.10987": "No service year",
+ "ui.text.10988": "Applying",
+ "ui.text.10989": "Restoring",
+ "ui.text.10990": "Processed {t1}/{t2}"
 }
