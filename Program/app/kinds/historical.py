@@ -201,12 +201,13 @@ def _compute_plan(units, years):
         delta = v - top_old
         brm = u.get("battleRatings") if isinstance(u.get("battleRatings"), dict) else {}
         bym = u.get("battleRatingsByMode") if isinstance(u.get("battleRatingsByMode"), dict) else {}
+        # 三个模式（街机/历史/全真）都按服役年代映射 → 统一取同一个历史 BR 值；
+        # battleRatingsByMode 的各模式子值同样写这个值（避免模式间差异导致分房区间重叠）。
         plan[r["id"]] = {
             "unit": r["id"], "year": r["year"], "old": top_old, "new": v,
-            "realistic": _br_grid(_clamp(_float_key(brm, "realistic", top_old) + delta)),
-            "simulator": _br_grid(_clamp(_float_key(brm, "simulator", top_old) + delta)),
-            "bym": {mode: {sub: _br_grid(_clamp(float(val) + delta))
-                           for sub, val in (subs or {}).items()}
+            "realistic": v,
+            "simulator": v,
+            "bym": {mode: {sub: v for sub in (subs or {}).keys()}
                     for mode, subs in bym.items() if isinstance(subs, dict)},
         }
     return plan, uncovered, {"global": len(plan), "uncovered": len(uncovered)}
