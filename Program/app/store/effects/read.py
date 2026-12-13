@@ -77,6 +77,29 @@ class ReadMixin:
             if eff and eff != b:
                 W.set_str(sn, "blk", eff)
                 changes.append({"from": b, "to": eff})
+        # 改装件 effects 里的 sensors/sensor 也要并入生效列表（雷达与激光共存；
+        # 只读 UI/校验用，不写回树）。按 blk 去重，保留顶层已有条目。
+        try:
+            have = {str(W.gvt(x, "blk") or "").lower()
+                    for x in (W.all_of(sens, "sensor") or []) if isinstance(x, dict)}
+            extra = []
+            mods = W.first(tree, "modifications")
+            for mk in (mods.keys() if isinstance(mods, dict) else []):
+                m = W.first(mods, str(mk))
+                me = W.first(m, "effects") if isinstance(m, dict) else None
+                ms = W.first(me, "sensors") if isinstance(me, dict) else None
+                for x in (W.all_of(ms, "sensor") or []):
+                    if not isinstance(x, dict):
+                        continue
+                    b = str(W.gvt(x, "blk") or "").lower()
+                    if b and b not in have:
+                        have.add(b)
+                        extra.append(_copy.deepcopy(x))
+            if extra:
+                sens[Name.of("sensor")] = list(W.all_of(sens, "sensor") or []) + extra
+                changes.append({"mergedFromEffects": len(extra)})
+        except Exception:
+            pass
         return tree, changes
 
     def _effects_entries(self, tree):

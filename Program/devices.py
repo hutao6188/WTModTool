@@ -554,6 +554,40 @@ def _rm_auto_track(tree):
     return {"removed": removed}
 
 
+
+def _merge_radar_into_effects(tree, sens_src, remove=False):
+    """把雷达 sensor 条目按 blk 去重合并进所有带 sensors 的 modifications/*/effects。
+
+    雷达与激光测距要**共存**：保留原有 LaserDesignatorSensor，只增/删雷达自己的条目。
+    """
+    added = []
+    donor = [copy.deepcopy(x) for x in (W.all_of(sens_src, "sensor") or []) if isinstance(x, dict)]
+    if not donor:
+        return added
+    dblks = [str(W.gvt(x, "blk") or "").lower() for x in donor]
+    mods = W.first(tree, "modifications")
+    if not isinstance(mods, dict):
+        return added
+    for mk in mods.keys():
+        m = W.first(mods, str(mk))
+        eff = W.first(m, "effects") if isinstance(m, dict) else None
+        sens = W.first(eff, "sensors") if isinstance(eff, dict) else None
+        if not isinstance(sens, dict):
+            continue
+        cur = [x for x in (W.all_of(sens, "sensor") or []) if isinstance(x, dict)]
+        if remove:
+            keep = [x for x in cur if str(W.gvt(x, "blk") or "").lower() not in dblks]
+            if len(keep) != len(cur):
+                sens[Name.of("sensor")] = keep
+                added.append("effects/%s/sensors=删除雷达条目" % mk)
+        else:
+            have = {str(W.gvt(x, "blk") or "").lower() for x in cur}
+            new = [copy.deepcopy(x) for x, b in zip(donor, dblks) if b not in have]
+            if new:
+                sens[Name.of("sensor")] = cur + new
+                added.append("effects/%s/sensors+%d" % (mk, len(new)))
+    return added
+
 def _inj_radar(tree, src, params):
     """防空车雷达：sensors 块（搜索+跟踪雷达）+ DamageParts/sensor 组（天线部件）
     + 雷达动画字段（radarAnimVar/radarDeployTime/radarAntenaSpeed）。
@@ -580,6 +614,7 @@ def _inj_radar(tree, src, params):
         if new_entries:
             cur[Name.of("sensor")] = list(cur.get(Name.of("sensor")) or []) + new_entries
             added.append("sensor×%d" % len(new_entries))
+    added += _merge_radar_into_effects(tree, sens_src)   # 雷达与激光共存：同步 effects 覆写
     dmg = W.first(tree, "DamageParts")
     grp_src = src.get("sensor_group")
     if isinstance(dmg, dict) and isinstance(grp_src, dict):
@@ -632,6 +667,14 @@ def _rm_radar(tree, aces=None, src=None):
                     donor.add(b)
     except Exception:
         donor = set()
+    try:
+        src_radar_sens = None
+        if isinstance(src, dict):
+            src_radar_sens = src.get("sensors") if "sensors" in src else (src.get("radar") or {}).get("sensors")
+        if isinstance(src_radar_sens, dict):
+            removed += _merge_radar_into_effects(tree, src_radar_sens, remove=True)
+    except Exception:
+        pass
     rs_all = _radar_entries(tree, aces)
     rs = [e for e in rs_all if (not donor) or e["blk"].lower() in donor]
     sens = W.first(tree, "sensors")
@@ -1464,6 +1507,20 @@ def apply_one(tree, key, on, params, src, aces=None, unit=None):
             _ledger_del(uid, key)
         return {"removed": removed, "state": "off", "byLedger": True,
                 "residual": residual, "restoredFromSnapshot": False}
+    # 双稳：工具建的改动件/无台账也必须能移除（用户实测「勾了拿不下来、也没提示」）
+    if key == "stabilizer":
+        mods = W.first(tree, "modifications")
+        has_tool_mod = isinstance(mods, dict) and W.first(mods, "tank_stabilizer_system_mod") is not None
+        if has_tool_mod or not equipped(tree, key, aces):
+            r = _rm_stabilizer(tree)
+            r["forced"] = True
+            r["state"] = "off"
+            r["note"] = "无台账/旧版本注入：已按方法直接移除双稳（含工具改装件）"
+            return r
+        r = _rm_stabilizer(tree)
+        r["forced"] = True
+        r["state"] = "off"
+        return r
     # 原厂 / 旧版本注入（没有台账）：一律不删，先存快照（之后可「恢复原厂」）
     snap = _snap_tree(tree)
     if uid and snap:
