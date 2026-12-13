@@ -253,7 +253,13 @@ export async function renderElectronics(){
       const j=await post('/api/save',{changes:[{kind:'devices',unit:curUnit,key,on,params:on?dvParams(key):null}]});
       if(j.ok){
         bumpDirtyNow();
-        toast((on?'已注入 ':'已删除 ')+key+' 块');
+        const _r=(j.results||[])[0]||{};
+        const _n=(_r.removed||[]).length;
+        if(!on && !_n && (_r.state==='native'||_r.forced===false)){
+          toast('未删除 '+key+'（原厂配置或无注入台账）；请刷新载具后重试',8000,true);
+        }else{
+          toast((on?'已注入 ':'已删除 ')+key+' 块');
+        }
         // 只刷这一行：整页重建会跳回顶部、还会把勾选冲掉（玩家实测：「勾一下自动拉上去，勾也没了」）
         await refreshElectronicsRow('dv', key);
       }else{
