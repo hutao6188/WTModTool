@@ -42,6 +42,8 @@ UV：SHORT2 单位 1/4096。
 """
 import re
 import struct
+
+_E = "<"  # dynModel 资源端序："<" 基础包 / ">" MOD grp（大端）
 import math
 
 try:
@@ -126,7 +128,7 @@ def decode_index_sequence(data, count, wide, partial=False):
 
 # ==================================================================== 块
 def _u32(b, off):
-    return struct.unpack_from("<I", b, off)[0]
+    return struct.unpack_from(_E + "I", b, off)[0]
 
 
 def _read_block(data, pos):
@@ -181,10 +183,10 @@ class Buffer:
                 self._indices = decode_index_sequence(raw, self.index_count, self.wide)
             elif self.wide:
                 n = len(raw) // 4
-                self._indices = list(struct.unpack_from("<%dI" % n, raw, 0))
+                self._indices = list(struct.unpack_from(_E + "%dI" % n, raw, 0))
             else:
                 n = len(raw) // 2
-                self._indices = list(struct.unpack_from("<%dH" % n, raw, 0))
+                self._indices = list(struct.unpack_from(_E + "%dH" % n, raw, 0))
         return self._indices
 
     def ensure_indices(self, need):
@@ -219,7 +221,7 @@ def read_buffers(data, payload_at):
     out = []
     for i in range(count):
         base = table_at + i * 32
-        vc, w1, w2, flags, decl_at, decl_count = struct.unpack_from("<6I", data, base)
+        vc, w1, w2, flags, decl_at, decl_count = struct.unpack_from(_E + "6I", data, base)
         stride = w1 & 0xFF
         wide = bool(flags & FLAG_INDEX_32) or (vc > 65536 and not (flags & FLAG_INDEX_16))
         ichunk = w2 & 0x0FFFFFFF
@@ -229,7 +231,7 @@ def read_buffers(data, payload_at):
         channels = []
         off = 0
         for k in range(decl_count):
-            ty, usage, index = struct.unpack_from("<IIH", data, decl_at + k * 12)
+            ty, usage, index = struct.unpack_from(_E + "IIH", data, decl_at + k * 12)
             ty >>= 16
             if ty not in CHANNEL_BYTES:
                 raise DynModelError(f"未知通道类型 {ty}（buffer {i} 第 {k} 个）")
@@ -276,7 +278,7 @@ def read_vertex_data(data, pos, word):
     table_at, count = _u32(header, 16), _u32(header, 20)
     payload = 0
     for i in range(count):
-        vc, w1, w2, flags = struct.unpack_from("<4I", header, table_at + i * 32)
+        vc, w1, w2, flags = struct.unpack_from(_E + "4I", header, table_at + i * 32)
         payload += vc * (w1 & 0xFF) + _index_bytes(w1, w2, flags)
     if pos + payload > len(data):
         raise DynModelError("明文顶点块负载越界")
@@ -307,8 +309,8 @@ def read_node_names(data, pos):
         raise DynModelError("节点名 id 表越界")
     names = [""] * count
     for i in range(count):
-        ptr = struct.unpack_from("<Q", dump, names_at + i * 8)[0]
-        nid = struct.unpack_from("<H", dump, ids_at + i * 2)[0]
+        ptr = struct.unpack_from(_E + "Q", dump, names_at + i * 8)[0]
+        nid = struct.unpack_from(_E + "H", dump, ids_at + i * 2)[0]
         if ptr >= len(dump):
             raise DynModelError(f"第 {i} 个名字偏移 {ptr} 越界（dump {len(dump)} 字节）")
         end = dump.find(b"\0", ptr)
@@ -322,8 +324,8 @@ def read_mesh(dump, at=0):
     """ShaderMesh -> elems 列表。"""
     if at + 0x24 > len(dump):
         raise DynModelError("ShaderMesh 表头越界")
-    main_at, main_cnt = struct.unpack_from("<2I", dump, at)
-    second_at, second_cnt = struct.unpack_from("<2I", dump, at + 0x10)
+    main_at, main_cnt = struct.unpack_from(_E + "2I", dump, at)
+    second_at, second_cnt = struct.unpack_from(_E + "2I", dump, at + 0x10)
     flag = _u32(dump, at + 0x20)
     tables = [(main_at, main_cnt)] if (flag & 0x80000000) else [(main_at, main_cnt), (second_at, second_cnt)]
     elems = []
@@ -332,9 +334,9 @@ def read_mesh(dump, at=0):
             raise DynModelError(f"elem 表越界（at={t_at} n={t_cnt} dump={len(dump)}）")
         for i in range(t_cnt):
             base = t_at + i * 48
-            material = struct.unpack_from("<Q", dump, base + 8)[0]
-            vdata = struct.unpack_from("<Q", dump, base + 16)[0]
-            first, tris, base_v = struct.unpack_from("<3I", dump, base + 36)
+            material = struct.unpack_from(_E + "Q", dump, base + 8)[0]
+            vdata = struct.unpack_from(_E + "Q", dump, base + 16)[0]
+            first, tris, base_v = struct.unpack_from(_E + "3I", dump, base + 36)
             elems.append({"material": material, "vdata": vdata, "first_index": first,
                           "triangles": tris, "base_vertex": base_v})
     return elems
@@ -345,14 +347,23 @@ def _head_words(data):
     """把资源头（前 8 个 u32）打成一行，解码失败时跟着错误一起抛出去。"""
     ws = []
     for i in range(0, min(32, len(data) - 3), 4):
-        ws.append("%08x" % struct.unpack_from("<I", data, i)[0])
+        ws.append("%08x" % struct.unpack_from(_E + "I", data, i)[0])
     return " ".join(ws)
 
 
 def parse(data):
     """解析一个 dynModel 资源，返回 dict（不落盘）。失败时把资源头一起报出来。"""
+    global _E
     try:
-        return _parse(data)
+        _le = struct.unpack_from("<I", data, 0)[0]
+        _be = struct.unpack_from(">I", data, 0)[0]
+        _E = ">" if (_le > len(data) and _be <= len(data)) else "<"
+    except Exception:
+        _E = "<"
+    try:
+        _res = _parse(data)
+        _res["endian"] = "big" if _E == ">" else "little"
+        return _res
     except DynModelError as e:
         raise DynModelError("%s  ｜ 资源头(u32): %s" % (e, _head_words(data)))
     except struct.error as e:
@@ -363,7 +374,7 @@ def _parse(data):
     n = len(data)
     if n < 0x14:
         raise DynModelError(f"资源只有 {n} 字节")
-    lods_size, tex_cnt, mat_cnt, vdata_num, vertex_word = struct.unpack_from("<5I", data, 0)
+    lods_size, tex_cnt, mat_cnt, vdata_num, vertex_word = struct.unpack_from(_E + "5I", data, 0)
     info = {"lods_size": lods_size, "tex_cnt": tex_cnt, "mat_cnt": mat_cnt,
             "vdata_num": vdata_num, "vertex_word": vertex_word}
     if tex_cnt != 0xFFFFFFFF:
@@ -379,32 +390,32 @@ def _parse(data):
         raise DynModelError(f"lodsDump 只有 {len(lods_dump)} 字节，不够放 posOffset/posScale")
 
     def vec3(at):
-        return list(struct.unpack_from("<3f", lods_dump, at))
+        return list(struct.unpack_from(_E + "3f", lods_dump, at))
     pos_offset, pos_scale = vec3(0x28), vec3(0x38)
     bbox_min = vec3(0x10) if len(lods_dump) >= 0x1C else [0, 0, 0]
     bbox_max = vec3(0x1C) if len(lods_dump) >= 0x28 else [0, 0, 0]
 
     names, pos = read_node_names(data, pos)
 
-    table_at, lod_count = struct.unpack_from("<2I", lods_dump, 0)
+    table_at, lod_count = struct.unpack_from(_E + "2I", lods_dump, 0)
     if lod_count > 64 or table_at + lod_count * 16 > len(lods_dump):
         raise DynModelError(f"LOD 表越界（at={table_at} n={lod_count}）")
     lods = []
     for li in range(lod_count):
-        scene_size, lrange = struct.unpack_from("<I f", lods_dump, table_at + li * 16)
+        scene_size, lrange = struct.unpack_from(_E + "I f", lods_dump, table_at + li * 16)
         if pos + scene_size > n:
             raise DynModelError(f"LOD{li} 的 scene 越界（要 {scene_size}）")
         scene = data[pos:pos + scene_size]
         pos += scene_size
         if len(scene) < 0x1C:
             raise DynModelError(f"LOD{li} 的 scene 只有 {len(scene)} 字节")
-        rig_at, rig_cnt, skin_cnt = struct.unpack_from("<3I", scene, 0)
+        rig_at, rig_cnt, skin_cnt = struct.unpack_from(_E + "3I", scene, 0)
         if rig_cnt > 65536 or rig_at + rig_cnt * 32 > len(scene):
             raise DynModelError(f"LOD{li} 的 rigid 表越界（at={rig_at} n={rig_cnt}）")
         rigids = []
         for ri in range(rig_cnt):
             base = rig_at + ri * 32
-            mesh_size = struct.unpack_from("<Q", scene, base)[0]
+            mesh_size = struct.unpack_from(_E + "Q", scene, base)[0]
             node_id = _u32(scene, base + 24)
             if pos + mesh_size > n:
                 raise DynModelError(f"LOD{li} rigid{ri} 的 mesh 越界（要 {mesh_size}）")
@@ -427,12 +438,12 @@ def decode_position(buf, index, pos_offset, pos_scale):
             continue
         o = off + ch["offset"]
         if ch["ty"] == SHORT4N:
-            x, y, z = struct.unpack_from("<3h", v, o)
+            x, y, z = struct.unpack_from(_E + "3h", v, o)
             return (x / 32767.0 * pos_scale[0] + pos_offset[0],
                     y / 32767.0 * pos_scale[1] + pos_offset[1],
                     z / 32767.0 * pos_scale[2] + pos_offset[2])
         if ch["ty"] in (FLOAT3, FLOAT4):
-            return struct.unpack_from("<3f", v, o)
+            return struct.unpack_from(_E + "3f", v, o)
     raise DynModelError(f"buffer 没有可解的位置通道（stride={buf.stride}）")
 
 
@@ -446,21 +457,21 @@ def decode_vertex(buf, index, pos_offset, pos_scale):
         ty, use, ix = ch["ty"], ch["usage"], ch["index"]
         if use == USE_POSITION:
             if ty == SHORT4N:
-                x, y, z = struct.unpack_from("<3h", v, o)
+                x, y, z = struct.unpack_from(_E + "3h", v, o)
                 out["pos"] = (x / 32767.0 * pos_scale[0] + pos_offset[0],
                               y / 32767.0 * pos_scale[1] + pos_offset[1],
                               z / 32767.0 * pos_scale[2] + pos_offset[2])
             elif ty in (FLOAT3, FLOAT4):
-                out["pos"] = struct.unpack_from("<3f", v, o)
+                out["pos"] = struct.unpack_from(_E + "3f", v, o)
         elif use == USE_NORMAL and ty == E3DCOLOR:
-            bb, gg, rr, _aa = struct.unpack_from("<4B", v, o)
+            bb, gg, rr, _aa = struct.unpack_from(_E + "4B", v, o)
             out["normal"] = (rr / 127.5 - 1.0, gg / 127.5 - 1.0, bb / 127.5 - 1.0)
         elif use == USE_TEXCOORD and ix in (0, 1):
             if ty == SHORT2:
-                u, w = struct.unpack_from("<2h", v, o)
+                u, w = struct.unpack_from(_E + "2h", v, o)
                 val = (u * TEXCOORD_UNIT, w * TEXCOORD_UNIT)
             elif ty == FLOAT2:
-                val = struct.unpack_from("<2f", v, o)
+                val = struct.unpack_from(_E + "2f", v, o)
             else:
                 continue
             out["uv1" if ix == 1 else "uv"] = val
@@ -542,15 +553,15 @@ def parse_skeleton(data):
     """
     if len(data) < 8:
         raise DynModelError("skeleton 太短")
-    node_count = struct.unpack_from("<I", data, 4)[0]
+    node_count = struct.unpack_from(_E + "I", data, 4)[0]
     block = data[8:]
     if node_count > 65536 or node_count * 160 > len(block):
         raise DynModelError(f"骨架节点数 {node_count} 越界（只剩 {len(block)} 字节）")
     out = {}
     for i in range(node_count):
         base = i * 160
-        wtm = struct.unpack_from("<16f", block, base + 64)
-        nofs = struct.unpack_from("<I", block, base + 152)[0]
+        wtm = struct.unpack_from(_E + "16f", block, base + 64)
+        nofs = struct.unpack_from(_E + "I", block, base + 152)[0]
         name = ""
         if 0 < nofs < len(block):
             end = block.find(b"\0", nofs)
