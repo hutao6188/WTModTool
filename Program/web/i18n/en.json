@@ -4114,5 +4114,6 @@
  "ui.text.11023": "File",
  "ui.text.11024": "Weapons",
  "ui.text.11025": "P1 read-only; editing comes in P2",
- "ui.text.11026": "Close"
+ "ui.text.11026": "Close",
+ "ui.text.11027": "No MOD vehicles of this type; try switching to Tank/Aircraft"
 }

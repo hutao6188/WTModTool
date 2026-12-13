@@ -261,22 +261,25 @@ export function openCrossManage(){
 
 export function renderUnits(){
   if(typeof FILTER!=='undefined' && FILTER.country==='mod'){
-    // MOD 栏忽略顶部类型筛选：列出全部 MOD 载具（否则选「飞机」时 T-14 被过滤成空）
-    const _list=UNITS.filter(u=>u.mod);
+    // 恢复按顶部类型筛选：选飞机只看飞机 MOD、选坦克只看坦克 MOD
+    const _list=UNITS.filter(u=>u.mod && (typeof FILTER==='undefined'||FILTER.kind===undefined||u.kind===FILTER.kind));
     const _kindN=_list.reduce((m,u)=>{m[u.kind]=(m[u.kind]||0)+1;return m;},{});
     const _kindLbl={tank:'坦克',air:'飞机',helicopter:'直升机',ship:'舰船',human:'飞行员'};
+    const _allMod=UNITS.filter(u=>u.mod);
     $('#cnt').textContent=_list.length+' 台';
     const _lbl=k=>window.I18N?I18N.t('ui.text.'+k):'';
     const _summary=Object.entries(_kindN).map(([k,n])=>`${_kindLbl[k]||k} ${n}`).join(' · ');
-    const _emptyHint=(window.I18N?I18N.t('ui.text.11021'):'没有扫描到本地 MOD 载具：把载具放进 client/content/pkg_local 后重启工具');
+    const _emptyHint=_allMod.length
+      ? (window.I18N?I18N.t('ui.text.11027'):'当前类型没有 MOD 载具，试试切换到坦克/飞机')
+      : (window.I18N?I18N.t('ui.text.11021'):'没有扫描到本地 MOD 载具：把载具放进 client/content/pkg_local 后重启工具');
     $('#unitlist').innerHTML=`<div class="card" id="modGrid"><h3>${_lbl(11019)||'MOD 载具'} <span class="sub">${_lbl(11020)||'本地导入'}</span> <span class="hint">${esc(_summary)}</span></h3>
       ${_list.length?'':`<div class="alert info">${esc(_emptyHint)}</div>`}
       <div class="mod-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px">${
-        _list.map(u=>`<button class="card" data-unit="${esc(u.id)}" style="text-align:left;cursor:pointer">
+        _list.map(u=>`<button class="card" data-unit="${esc(u.id)}" style="text-align:left;cursor:pointer;overflow:hidden;max-width:100%">
           <div class="ttn">${esc(u.name||u.id)} <span class="tag warn">MOD</span>${u.overrides?' <span class="tag">覆盖原版</span>':''}</div>
           <div class="hint">${esc(u.kind)}${u.modClass?(' · '+esc(u.modClass)):''}${u.battleRating!=null?(' · BR '+num(u.battleRating)):''}</div>
-          <div class="hint">${u.modPath?esc(u.modPath):''}</div>
-          <div class="hint">${(u.modWeapons||[]).slice(0,3).map(w=>esc((w.blk||'').split('/').pop())).join(' / ')}</div>
+          <div class="hint" style="word-break:break-all;overflow-wrap:anywhere;white-space:normal;max-width:100%">${u.modPath?esc(u.modPath):''}</div>
+          <div class="hint" style="word-break:break-all;overflow-wrap:anywhere;white-space:normal;max-width:100%">${(u.modWeapons||[]).slice(0,3).map(w=>esc((w.blk||'').split('/').pop())).join(' / ')}</div>
         </button>`).join('')}</div></div>`;
     return;
   }
