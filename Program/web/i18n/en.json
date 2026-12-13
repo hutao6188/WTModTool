@@ -4070,5 +4070,8 @@
  "ui.text.10979": "Re-ranks BR by service year from data/historical-years.json (rank unchanged). Vehicles without a year keep their BR. Current BR is backed up to data/br-backup.json first.",
  "ui.text.10980": "Year table not ready: data/historical-years.json is missing",
  "ui.text.10981": "Uncovered: {t1} vehicles (no service year, BR kept)",
- "ui.text.10982": "Show all uncovered vehicles"
+ "ui.text.10982": "Show all uncovered vehicles",
+ "ui.text.10983": "Undo last delete",
+ "ui.text.10984": "Restored from trash: {t1}",
+ "ui.text.10985": "Trash is empty (nothing to restore)"
 }

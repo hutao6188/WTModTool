@@ -183,6 +183,7 @@ export async function renderAmmoCatalog(){
   if(MOD_ONLY){
     html+=`<div class="card"><h3>玩家自制武器 <span class="sub">用母体复制的自制炸弹/火箭</span>
       <button class="sm" onclick="customWeaponDialog()">＋ 自制武器</button>
+      <button class="sm ghost" onclick="cwRestoreLast()" title="${esc((window.I18N?I18N.t('ui.text.10983'):'撤销上次删除'))}">${esc((window.I18N?I18N.t('ui.text.10983'):'撤销上次删除'))}</button>
       <button class="sm ghost" onclick="rackEditDialog()" title="单独入口：选一个复合挂架，换它引用的弹药（不校验兼容性；改的是挂架文件，同型号全局生效）">改挂架</button></h3>
       <div class="hint">这里只显示自制武器。三步必需：① 生成 → ② 到「挂载」页用「＋ 弹药」把它挂到某个挂点 → ③ 保存并安装。只生成不挂载，游戏里不会出现（卡片上会标「未挂载（游戏内不可见）」）。</div></div>`;
   }
@@ -334,6 +335,16 @@ async function reloadAmmoCatalog(){
   return true;
 }
 
+
+export async function cwRestoreLast(){
+  try{
+    const j=await post('/api/save',{changes:[{kind:'custom_weapon_restore'}]});
+    const r=(j.results||[])[0]||{};
+    if(r.ok){ toast((window.I18N?I18N.t('ui.text.10984',{t1:r.restored}):('已恢复 '+r.restored)),7000); await reloadAmmoCatalog(); }
+    else toast((window.I18N?I18N.t('ui.text.10985'):'回收站为空'),7000,true);
+  }catch(e){ toast('失败：'+esc(e.message||e),8000,true); }
+}
+
 export async function cwDel(blk){
   const it=findAmmoItem(blk)||{};
   const m=Number(it.mounted||0);
@@ -341,11 +352,13 @@ export async function cwDel(blk){
     +(m>0?('\n（它还挂在 '+m+' 个挂点上，删前建议先到「挂载」页卸掉）'):'')
     +'\n删了就找不回来，确定？';
   if(!confirm(msg)) return;
-  const j=await post('/api/save',{changes:[{kind:'custom_weapon_remove',rel:blk}]});
+  const j=await post('/api/save',{changes:[{kind:'custom_weapon_remove',rel:blk,unmountAll:true}]});
   if(j.ok){
     const r=(j.results&&j.results[0])||{};
     toast('已删除 '+(it.name||blk)+(Number(r.mounts)>0?('（仍有 '+r.mounts+' 个挂载未卸，记得去卸）'):'')
-      +(r.hadRecipe===false?'（注意：没找到它的配方记录，可能它不是本工具生成的）':''),6000);
+      +((r.unmounted||[]).length?('，已同时卸载 '+(r.unmounted||[]).length+' 个挂载'):'')
+      +((r.trash)?('；已放入回收站：'+r.trash):'')
+      +(r.hadRecipe===false?'（注意：没找到它的配方记录，可能它不是本工具生成的）':''),8000);
     await reloadAmmoCatalog();          // ★ 删除后立即重拉，不再等切页/重启
   } else {
     toast('失败：'+esc((j.results&&j.results[0]&&j.results[0].error)||j.error));
@@ -611,6 +624,7 @@ window.bombFlagTags = bombFlagTags;
 window.ammoItemHtml = ammoItemHtml;
 window.reloadAmmoCatalog = reloadAmmoCatalog;
 window.cwDel = cwDel;
+window.cwRestoreLast = cwRestoreLast;
 window.openAmmoEditor = openAmmoEditor;
 window.ammoVariantHtml = ammoVariantHtml;
 window.ammoItemBody = ammoItemBody;

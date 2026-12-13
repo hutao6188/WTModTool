@@ -10,6 +10,8 @@ from ..core import (_set_float_checked, _set_int_checked, _set_str_checked, _set
 from ..core import (
     Name, PROGRAM_DIR, Path, W, _ammo_key_from_blk, _cache_drop, json, note,
 )
+import shutil
+import time
 
 
 @register_kind('custom_weapon', groups=('ammo',), needs=('ammo', 'catalog', 'effects', 'lang', 'pkg', 'unit'))
@@ -264,6 +266,84 @@ def custom_weapon(store, ch):
     return _out
 
 
+
+
+_TRASH_DIR = PROGRAM_DIR / "work" / "_custom_weapon_trash"
+
+
+def _trash_save(rel, recipe, raw_blk):
+    """删除前把配方 + 武器文件存进回收站；返回目录路径。"""
+    ts = time.strftime("%Y%m%d-%H%M%S")
+    d = _TRASH_DIR / ts
+    d.mkdir(parents=True, exist_ok=True)
+    meta = {"rel": rel, "recipe": recipe, "when": ts}
+    (d / "recipe.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+    if raw_blk:
+        name = rel.rsplit("/", 1)[-1]
+        (d / (name + ".blk")).write_bytes(raw_blk)
+    return str(d)
+
+
+def _trash_list():
+    if not _TRASH_DIR.is_dir():
+        return []
+    out = []
+    for d in sorted(_TRASH_DIR.iterdir(), reverse=True):
+        rp = d / "recipe.json"
+        if not rp.is_file():
+            continue
+        try:
+            meta = json.loads(rp.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        blk = [p.name for p in d.glob("*.blk")]
+        out.append({"dir": str(d), "when": d.name, "rel": meta.get("rel"),
+                    "id": (meta.get("recipe") or {}).get("id"), "blkFiles": blk})
+    return out
+
+
+@register_kind('custom_weapon_trash_list', groups=(), needs=())
+def custom_weapon_trash_list(store, ch):
+    return {"items": _trash_list()[:50], "dir": str(_TRASH_DIR)}
+
+
+@register_kind('custom_weapon_restore', groups=('ammo',), needs=('ammo', 'catalog', 'effects', 'pkg'))
+def custom_weapon_restore(store, ch):
+    """从回收站恢复一件自制武器（配方 + aces 文件），默认恢复最近一次删除。"""
+    svc = for_kind(store, ('ammo', 'catalog', 'effects', 'pkg'), 'custom_weapon_restore')
+    which = str(ch.get("dir") or "").strip()
+    items = _trash_list()
+    if not items:
+        raise KeyError("回收站为空（没有可恢复的自制武器）")
+    rec = next((x for x in items if which and x["dir"] == which), None) or items[0]
+    d = Path(rec["dir"])
+    meta = json.loads((d / "recipe.json").read_text(encoding="utf-8"))
+    rel = str(meta.get("rel") or "")
+    recipe = meta.get("recipe") or {}
+    if not rel:
+        raise KeyError("回收站记录缺 rel")
+    blks = list(d.glob("*.blk"))
+    if blks:
+        raw = blks[0].read_bytes()
+        svc.pkg.aces.put_new(rel, W.dec(raw, svc.pkg.aces.arch))
+    try:
+        svc.catalog.mark_custom_weapon(rel, recipe)
+    except Exception:
+        pass
+    # 删掉回收站记录（避免重复恢复）
+    try:
+        shutil.rmtree(d)
+    except Exception:
+        pass
+    try:
+        _cache_drop("ammo_library", "ammo_catalog")
+        svc.ammo.invalidate_ammo_cat(); svc.ammo.invalidate_ammo_lib()
+    except Exception:
+        pass
+    return {"ok": True, "restored": rel, "from": rec["when"],
+            "note": "已从回收站恢复 %s（挂在机体上的预设需重新挂）" % rel}
+
+
 @register_kind('custom_weapon_remove', groups=('ammo',), needs=('ammo', 'effects', 'pkg'))
 def custom_weapon_remove(store, ch):
     """删除一件自制武器：清配方 + aces 文件 + 挂载账本（已挂载的挂点会一并卸掉）。
@@ -309,6 +389,40 @@ def custom_weapon_remove(store, ch):
                 matched_by = "id/alias"
                 break
     had_recipe = rel in recipes
+    # ---- 回收站：删除前存配方 + 武器文件（支持撤销）
+    trash_dir = None
+    try:
+        _raw = svc.pkg.aces.raw(rel) if svc.pkg.aces.find(rel) else None
+    except Exception:
+        _raw = None
+    try:
+        trash_dir = _trash_save(rel, recipes.get(rel) or {}, _raw)
+    except Exception as _te:
+        note("回收站保存失败（继续删除）：%r" % (_te,))
+    # ---- unmountAll：先卸掉所有引用它的挂载（机体预设 + wpcost custom 条目）
+    unmounted = []
+    if ch.get("unmountAll"):
+        key = _ammo_key_from_blk(rel)
+        units = []
+        try:
+            wc = svc.pkg.char.load(W.WPC)
+            for uk in wc.keys():
+                u = W.first(wc, uk)
+                cps = W.first(u, "custom_presets") if isinstance(u, dict) else None
+                if isinstance(cps, dict):
+                    for pn in cps.keys():
+                        ammo = W.first(cps, str(pn))
+                        if isinstance(ammo, dict) and (key and key in [str(k) for k in ammo.keys()]):
+                            units.append(str(uk)); break
+        except Exception:
+            pass
+        for u in units:
+            try:
+                from .loadout.hardpoints import hardpoint_remove_ammo
+                r = hardpoint_remove_ammo(store, {"unit": u, "blk": rel})
+                unmounted.append({"unit": u, "removed": (r or {}).get("removed")})
+            except Exception as _ue:
+                unmounted.append({"unit": u, "error": repr(_ue)})
     if had_recipe:
         recipes.pop(rel, None)
     try:
@@ -347,7 +461,7 @@ def custom_weapon_remove(store, ch):
     svc.ammo.invalidate_ammo_lib()
     return {"rel": rel, "matchedBy": matched_by,
             "hadRecipe": had_recipe, "blkRemoved": removed_blk,
-            "mounts": mounts,
+            "mounts": mounts, "unmounted": unmounted, "trash": trash_dir,
             "note": ("已删除配方 + 容器文件。" if mounts <= 0 else
                      "配方 + 容器文件已删，但它还挂在 %d 个挂点上——"
                          "请到「挂载」页卸掉这些挂载后再「保存并安装」。" % mounts)}

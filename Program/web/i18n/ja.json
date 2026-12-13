@@ -4070,5 +4070,8 @@
  "ui.text.10979": "data/historical-years.json の服役年で BR を再配分（rank は維持）。年不明車は現状維持。適用前に data/br-backup.json へバックアップ。",
  "ui.text.10980": "年表が未準備：data/historical-years.json がありません",
  "ui.text.10981": "未カバー {t1} 台（服役年なし・BR据え置き）",
- "ui.text.10982": "未カバー車両をすべて表示"
+ "ui.text.10982": "未カバー車両をすべて表示",
+ "ui.text.10983": "最後の削除を元に戻す",
+ "ui.text.10984": "ゴミ箱から復元しました: {t1}",
+ "ui.text.10985": "ゴミ箱は空です"
 }

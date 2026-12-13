@@ -4070,5 +4070,8 @@
  "ui.text.10979": "按 data/historical-years.json 的服役年份重排 BR（保 rank，不动研发链）；无年份的车保持原权重。应用前自动备份到 data/br-backup.json",
  "ui.text.10980": "年代表未就绪：data/historical-years.json 不存在，等联网精查产出后重试",
  "ui.text.10981": "未覆盖 {t1} 台（无服役年份，保持原权重）",
- "ui.text.10982": "展开全部未覆盖载具"
+ "ui.text.10982": "展开全部未覆盖载具",
+ "ui.text.10983": "撤销上次删除",
+ "ui.text.10984": "已从回收站恢复 {t1}",
+ "ui.text.10985": "回收站为空（没有可恢复的自制武器）"
 }
