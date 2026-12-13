@@ -352,22 +352,40 @@ def _head_words(data):
 
 
 def parse(data):
-    """解析一个 dynModel 资源，返回 dict（不落盘）。失败时把资源头一起报出来。"""
+    """解析一个 dynModel 资源，返回 dict（不落盘）。失败时把资源头一起报出来。
+
+    兼容：基础包（小端、无额外头）；MOD grp（大端，且资源数据前可能还有 32 字节
+    classId/压缩头）。对候选偏移 0/32/8/16/24 逐个尝试端序+解析，取第一个成功。
+    """
     global _E
-    try:
-        _le = struct.unpack_from("<I", data, 0)[0]
-        _be = struct.unpack_from(">I", data, 0)[0]
-        _E = ">" if (_le > len(data) and _be <= len(data)) else "<"
-    except Exception:
-        _E = "<"
-    try:
-        _res = _parse(data)
-        _res["endian"] = "big" if _E == ">" else "little"
-        return _res
-    except DynModelError as e:
-        raise DynModelError("%s  ｜ 资源头(u32): %s" % (e, _head_words(data)))
-    except struct.error as e:
-        raise DynModelError("结构越界（%s）  ｜ 资源头(u32): %s" % (e, _head_words(data)))
+    last = None
+    for off in (0, 32, 8, 16, 24):
+        chunk = data[off:]
+        if len(chunk) < 0x18:
+            continue
+        try:
+            _le = struct.unpack_from("<I", chunk, 0)[0]
+            _be = struct.unpack_from(">I", chunk, 0)[0]
+        except Exception:
+            continue
+        for e in (">", "<"):
+            n = _be if e == ">" else _le
+            if n >= len(chunk):
+                continue
+            _E = e
+            try:
+                res = _parse(chunk)
+            except (DynModelError, struct.error) as exc:
+                last = (off, e, exc)
+                continue
+            res["endian"] = "big" if e == ">" else "little"
+            if off:
+                res["headerOffset"] = off
+            return res
+    if last:
+        off, e, exc = last
+        raise DynModelError("%s ｜ 资源头(u32): %s" % (exc, _head_words(data)))
+    raise DynModelError("资源头无法识别 ｜ 资源头(u32): %s" % (_head_words(data),))
 
 
 def _parse(data):
