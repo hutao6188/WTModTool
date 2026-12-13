@@ -1,4 +1,4 @@
-﻿export /* ============================================================================
+export /* ============================================================================
  * WT 改模工具 · 权重页（分房 BR）（从 legacy/03-app-main.js 逐字符迁出）
  *
  * 形态：**经典脚本**（非 ES module）—— 见 ARCH-CONTRACT §8.1 / F1 接口合理化。
@@ -21,14 +21,14 @@ function brBaseTitle(kind){
 
 export function brHtml(d){
   const br=(d&&d.br)||{};
-  if(!br.found){
-    return `<div class="card"><h3>历史服役年代权重</h3>
+  const histCard=`<div class="card"><h3>历史服役年代权重</h3>
   <div class="alert info">按 data/historical-years.json 的服役年份重排 BR（保 rank，不动研发链）；无年份的车保持原权重。应用前自动备份到 data/br-backup.json。</div>
   <div style="display:flex;gap:8px;flex-wrap:wrap">
     <button class="primary" id="btnHistBr">一键改为历史史事权重</button>
     <button class="ghost" id="btnRestoreBr">返回现有科技树权重</button>
-    <span class="hint" id="histBrMsg"></span></div></div>
-<div class="card"><h3>权重（分房 BR） <span class="sub">${esc(d.unit)}</span></h3>
+    <span class="hint" id="histBrMsg"></span></div></div>`;
+  if(!br.found){
+    return histCard + `<div class="card"><h3>权重（分房 BR） <span class="sub">${esc(d.unit)}</span></h3>
       <div class="alert">该载具不在 <code>data/unit-catalog.json</code> 里，无法修改分房权重。</div></div>`;
   }
   const b=br.battleRatings||{};
@@ -46,7 +46,7 @@ export function brHtml(d){
           placeholder="${esc('留空 = 不修改')}" title="${esc('独立字段：只写你填的值，留空表示这一项不动；不会再被 battleRatings 覆盖。')}"></div>`);
     });
   });
-  return `<div class="card"><h3>权重（分房 BR） <span class="sub">${esc(d.unit)}</span></h3>
+  return histCard + `<div class="card"><h3>权重（分房 BR） <span class="sub">${esc(d.unit)}</span></h3>
     <div class="alert info">权重会同时写两份数据：data/unit-catalog.json（分房匹配 / 收益 / 研发）和 char.vromfs.bin 的 config/wpcost.blk → economicRank*（载具卡片 / 科技树显示），按 round(economicRank / 3 + 1, 1) 互相换算，只写其中一份会出现「右上角是新值、卡片还是旧值」。battleRating 与街机 arcade 是同一个 BR，改一个会自动同步另一个。catalog 改前自动备份到 work/_before-br-*；char 随右上角「保存并安装到游戏」装机生效。</div>
     <div style="margin-top:10px;font-weight:600;color:var(--acc)">${esc(brBaseTitle(d&&d.kind))}</div>
     <div class="kv">
