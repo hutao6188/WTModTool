@@ -11,7 +11,7 @@
  */
 window.__I18N_CHANGELOG_KO=[
 `
-<h4>v3.10.0 · 2026-12-13 <span class="tag ok">최신</span></h4>
+<h4>v3.9.5 · 2026-12-13 <span class="tag ok">최신</span></h4>
 <p>주요 내용: <b>로컬 MOD 차량</b>, <b>경제 탭</b>, <b>역사 BR 재설계</b>.</p>
 <ul>
   <li><b>로컬 MOD 차량 (P1/P2)</b>: <code>client/content/pkg_local</code>의 텍스트 blk를 자동 스캔, 기술 트리에 "MOD 차량" 탭(카드/배지/상세→편집). 편집은 pkg_local로 직접 기록(텍스트 blk 직렬화+자동 백업+원자적 쓰기), 기본 패키지 설치 불필요.</li>
