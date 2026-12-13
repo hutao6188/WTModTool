@@ -16,7 +16,8 @@
 from pathlib import Path
 
 from ..registry import register_kind
-from ..core import PROGRAM_DIR, W, _write_catalog_br, json
+from ..core import PROGRAM_DIR, W, _write_catalog_br, _write_wpcost_br, json
+from ..services import for_kind
 
 YEARS_FILE = "historical-years.json"
 BACKUP_FILE = "br-backup.json"
@@ -198,9 +199,10 @@ def _backup_all(units):
     return {"already": False, "path": str(path), "units": len(snap)}
 
 
-@register_kind('historical_br', groups=('economy',), needs=())
+@register_kind('historical_br', groups=('economy',), needs=('pkg', 'unit'))
 def historical_br(store, ch):
     """一键改为历史服役年代权重（保 rank，只改 BR）。"""
+    svc = for_kind(store, ('pkg', 'unit'), 'historical_br')
     units = _load_catalog_units()
     years = _load_years()
     plan, uncovered, group_stats = _compute_plan(units, years)
@@ -212,11 +214,23 @@ def historical_br(store, ch):
             if abs(p["new"] - p["old"]) < 0.001:
                 unchanged += 1
                 continue
-            _write_catalog_br(uid, {
+            _r = _write_catalog_br(uid, {
                 "battleRating": p["new"], "arcade": p["new"],
                 "realistic": p["realistic"], "simulator": p["simulator"],
                 "bym": p["bym"],
             })
+            # 游戏科技树/卡片显示读的是 char wpcost.economicRank*（catalog 只管分房/收益）
+            # → 必须用 catalog 实际写入值反算 wpcost（与 _kind_br 同款）。
+            _upd = (_r or {}).get("brUpdates") or {}
+            if _upd:
+                try:
+                    _kh = svc.unit.wpcost_key(uid)
+                except Exception:
+                    _kh = None
+                try:
+                    _write_wpcost_br(svc.pkg.char, uid, _upd, key_hint=_kh)
+                except Exception:
+                    pass
             applied += 1
         except Exception as exc:  # 单台失败不影响其它
             errors.append("%s: %r" % (uid, exc))
@@ -245,12 +259,13 @@ def historical_br(store, ch):
                        sum(1 for x in uncovered if x.get("reason") == "no_year"))}
 
 
-@register_kind('restore_br', groups=('economy',), needs=())
+@register_kind('restore_br', groups=('economy',), needs=('pkg', 'unit'))
 def restore_br(store, ch):
     """返回现有科技树权重：读 data/br-backup.json 全量回写。"""
     p = _data_path(BACKUP_FILE)
     if not p.is_file():
         raise KeyError("没有 BR 备份（data/%s 不存在）：还没点过「一键改为历史权重」" % BACKUP_FILE)
+    svc = for_kind(store, ('pkg', 'unit'), 'restore_br')
     snap = json.loads(p.read_text(encoding="utf-8-sig"))
     if not isinstance(snap, dict) or not snap:
         raise KeyError("BR 备份为空或格式不对：data/%s" % BACKUP_FILE)
@@ -265,12 +280,23 @@ def restore_br(store, ch):
                 top = (rec.get("battleRatings") or {}).get("arcade")
             if top is None:
                 continue
-            _write_catalog_br(uid, {
+            _br_in = {
                 "battleRating": float(top), "arcade": float(top),
                 "realistic": (rec.get("battleRatings") or {}).get("realistic"),
                 "simulator": (rec.get("battleRatings") or {}).get("simulator"),
                 "bym": rec.get("battleRatingsByMode") or {},
-            })
+            }
+            _r2 = _write_catalog_br(uid, _br_in)
+            _upd2 = (_r2 or {}).get("brUpdates") or {}
+            if _upd2:
+                try:
+                    _kh2 = svc.unit.wpcost_key(uid)
+                except Exception:
+                    _kh2 = None
+                try:
+                    _write_wpcost_br(svc.pkg.char, uid, _upd2, key_hint=_kh2)
+                except Exception:
+                    pass
             restored += 1
         except Exception as exc:
             errors.append("%s: %r" % (uid, exc))
