@@ -33,7 +33,7 @@ def _progress_set(**kw):
 YEARS_FILE = "historical-years.json"
 BACKUP_FILE = "br-backup.json"
 BR_MIN_LIMIT, BR_MAX_LIMIT = 1.0, 15.0
-GAP_YEARS = 8
+GAP_YEARS = 5
 GAP_BR = 1.0
 
 
@@ -142,20 +142,17 @@ def _br_grid_above(x):
 
 
 def _year_to_br(year):
-    """全局年代→BR 分段线性（校准 1.0~15.0）。rank 不动，只算 BR。"""
+    """全局年代→BR 分段斜率（校准 1.0~15.0）：二战段更平、冷战段更陡，让跨代自然拉开。"""
     y = int(year)
     if y <= 1939:
         return 1.0
     if y <= 1945:
-        return 1.0 + (y - 1939) * (5.5 / 6.0)
-    if y <= 1970:
-        return 6.5 + (y - 1945) * (2.5 / 25.0)
-    if y <= 1990:
-        return 9.0 + (y - 1970) * (2.5 / 20.0)
+        return 1.0 + (y - 1939) * (2.0 / 6.0)      # 1939-1945: 1.0→3.0
+    if y <= 1975:
+        return 3.0 + (y - 1945) * (8.0 / 30.0)     # 1945-1975: 3.0→11.0
     if y <= 2020:
-        return 11.5 + (y - 1990) * (3.5 / 30.0)
+        return 11.0 + (y - 1975) * (4.0 / 45.0)    # 1975-2020: 11.0→15.0
     return 15.0
-
 
 def _compute_plan(units, years):
     """全局按服役年代映射 BR（不再按 rank 分组）；rank 完全不动。
@@ -182,18 +179,28 @@ def _compute_plan(units, years):
     for r in rows:
         v = _br_grid(min(BR_MAX_LIMIT, max(BR_MIN_LIMIT, _year_to_br(r["year"]))))
         vals.append(v)
-    # 时间线约束：年差 ≥8 → 最终 BR 差 ≥1.3（网格；±1.0 分房区间不重叠即可）
+    # 时间线约束：年差 ≥5 → 最终 BR 差 ≥1.3（网格；±1.0 分房区间不重叠即可）
     # 只对 **≥1939（二战及以后）** 的载具生效：一战/间战车（<1939）保持 1.0，不参与参照，
     # 否则 1917 年的 1.0 会把所有 1932+ 的二战车顶到 ≥3.05。
     post = [i for i, r in enumerate(rows) if r["year"] >= 1939]
-    j = 0
-    floor = BR_MIN_LIMIT
-    for k, i in enumerate(post):
-        while j < k and rows[i]["year"] - rows[post[j]]["year"] >= GAP_YEARS:
-            floor = max(floor, _br_grid_above(vals[post[j]] + GAP_BR))
-            j += 1
-        if vals[i] < floor:
-            vals[i] = _br_grid(min(BR_MAX_LIMIT, floor))
+    def _apply_gap(vals):
+        j = 0
+        floor = BR_MIN_LIMIT
+        for k, i in enumerate(post):
+            while j < k and rows[i]["year"] - rows[post[j]]["year"] >= GAP_YEARS:
+                floor = max(floor, _br_grid_above(vals[post[j]] + GAP_BR))
+                j += 1
+            if vals[i] < floor:
+                vals[i] = _br_grid(min(BR_MAX_LIMIT, floor))
+
+    _apply_gap(vals)
+    # 1945/1946 边界规则：1946+（含战后重坦）必须 ≥ 所有 ≤1945 车的最大值 + 1.3（网格）
+    m45 = max((v for r, v in zip(rows, vals) if r["year"] <= 1945), default=BR_MIN_LIMIT)
+    base = _br_grid_above(m45 + GAP_BR)
+    for i, r in enumerate(rows):
+        if r["year"] >= 1946 and vals[i] < base:
+            vals[i] = _br_grid(min(BR_MAX_LIMIT, base))
+    _apply_gap(vals)  # 再跑一次，保证 5 年规则仍成立
     plan = {}
     for r, v in zip(rows, vals):
         u = r["u"]
