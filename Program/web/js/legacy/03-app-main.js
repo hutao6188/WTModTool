@@ -565,6 +565,7 @@ const TAB_GROUPS=[
   {k:'armor',name:'装甲',tabs:['armor','mesh','air_armor','ship_armor']},
   {k:'fire', name:'火力',tabs:['ammo','air_ammo','air_payload','ship_weapon','electronics']},
   {k:'other',name:'其它',tabs:['overview','br','smoke','air_aero']},
+  {k:'economy',name:'经济',tabs:['economy']},
 ];
 const TAB_GROUP_OF=(()=>{ const m={}; TAB_GROUPS.forEach(g=>g.tabs.forEach(t=>{ if(!m[t])m[t]=g.k; })); return m; })();
 let tabGroup='armor';                        // 当前大块 key
