@@ -673,6 +673,35 @@ def weapon_mag(store, ch):
     return out
 
 
+@register_kind('pylon_bullets', groups=('ammo',), needs=('effects', 'pkg', 'unit'))
+def pylon_bullets(store, ch):
+    """飞机挂架/机炮「每挂架/每门数量」：写 WeaponSlots 预设里指定 blk 的 Weapon.bullets。
+
+    payload: {unit, blk?(武器 blk，空=全部), trigger?, bullets}
+    与 weapon_mag 的区别：不做炮文件/wpcost，只改载具预设实例（炸弹/火箭/导弹/GAU 等）。
+    """
+    from .belts import _write_preset_bullets
+    svc = for_kind(store, ('effects', 'pkg', 'unit'), 'pylon_bullets')
+    if ch.get("bullets") in (None, ""):
+        raise KeyError("缺 bullets（每挂架/每门数量）")
+    n = int(float(ch["bullets"]))
+    if n < 1 or n > 100000:
+        raise KeyError("数量不合法（1~100000）：%s" % (ch["bullets"],))
+    unit = ch.get("unit")
+    if not unit:
+        raise KeyError("缺 unit（载具 id）")
+    rel, t = svc.unit.tree(unit)
+    want = str(ch.get("blk") or "").replace("\\", "/").lower()
+    trig = str(ch.get("trigger") or "")
+    hits = _write_preset_bullets(t, want, trig, n)
+    if not hits:
+        raise KeyError("载具预设里没有匹配的 Weapon（blk=%s trigger=%s）"
+                       % (want or "-", trig or "-"))
+    svc.pkg.aces.put(rel, t)
+    return {"unit": unit, "blk": want or "全部", "trigger": trig or "-",
+            "bullets": n, "presets": hits}
+
+
 @register_kind('sum_weapons', groups=('ammo',), needs=('pkg', 'unit'))
 def sum_weapons(store, ch):
     svc = for_kind(store, ('pkg', 'unit'), 'sum_weapons')
