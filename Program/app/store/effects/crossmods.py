@@ -106,7 +106,7 @@ class CrossModsMixin:
         # 从 id 末尾的 _<目标国> 反推（如 ..._pantsyr_sm_sv_usa → usa）。
         _ms = re.findall(r"_(usa|germany|ussr|britain|japan|china|italy|france|sweden|israel|egypt)(?:_|$)", eid.lower())
         if _ms:
-            country = _ms[-1]          # 取**最后**一段（id 里前面常有母体国 _ussr_）
+            country = "country_" + _ms[-1]   # 取最后一段并补 country_ 前缀（catalog/REAL_COUNTRIES 都是这个格式）
         try:
             gold = int(ent.get("gold") or 10000)
         except Exception:
@@ -572,7 +572,19 @@ class CrossModsMixin:
         同时留一份 vehicles.095.json（0.9.5 旧白名单渲染），切回 0.9.5 时改回文件名即可。
         """
         info = self._cross_mod_probe()
-        rendered = [self._cross_mod_render(e, info) for e in entries if isinstance(e, dict)]
+        rendered, failed = [], []
+        for e in entries:
+            if not isinstance(e, dict):
+                continue
+            try:
+                rendered.append(self._cross_mod_render(e, info))
+            except Exception as exc:
+                # 单条渲染失败（如找不到目标国宿主）不应让整包写失败/让移除回滚
+                failed.append({"id": str(e.get("id") or ""), "error": str(exc)[:200]})
+        if failed:
+            self._cross_mod_last_failed = failed
+            note("跨国副本：%d 条渲染失败，已跳过：%s"
+                 % (len(failed), "; ".join(x["id"] for x in failed[:5])))
         # 写盘前最后一道闸：飞机/直升机条目必须带 nativeFile（见 _cross_mod_render 里的说明）。
         # 天然缺失说明母体 blk 取不到，宁可不写也不要写出「整包加载失败」的 vehicles.json。
         if info.get("schema") == "new":
@@ -591,7 +603,7 @@ class CrossModsMixin:
         # mod_wt_cross_nation_j_35_china 就是这么把整包弄挂的）。写盘前强校验：
         dropped_bad = []
         kept = []
-        legacy_keys = ("country", "gold", "shopAnchor")
+        legacy_keys = ("shopAnchor",)   # country/gold 已由 allowed 白名单过滤，不能一律删
         for ent in rendered:
             if not isinstance(ent, dict):
                 continue

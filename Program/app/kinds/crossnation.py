@@ -344,7 +344,20 @@ def cross_nation_remove(store, ch):
     cid = str(ch.get("id") or ch.get("crossId") or "").strip().lower()
     rec = svc.catalog.cross_find(cid)
     if not rec:
-        raise KeyError(f"清单里没有 {cid}")
+        # 账本（data/_cross_nation.json）缺失/不同步时，回退到 Mod/wt_cross_nation/vehicles.json
+        ent = next((e for e in svc.effects._cross_mod_load()
+                    if str(e.get("id") or "").lower() == cid), None)
+        if isinstance(ent, dict):
+            try:
+                spec = svc.effects._cross_mod_spec(ent)
+            except Exception:
+                spec = {}
+            rec = {"id": cid, "unit": ent.get("base") or spec.get("src") or "",
+                   "country": ent.get("country") or spec.get("country") or "",
+                   "branch": spec.get("page") or "army",
+                   "files": [ent.get("nativeFile")] if ent.get("nativeFile") else []}
+    if not rec:
+        raise KeyError(f"清单里没有 {cid}（data/_cross_nation.json 与 Mod/wt_cross_nation/vehicles.json 都没有）")
     shop = svc.pkg.char.load("config/shop.blk")
     cnode = W.first(shop, rec["country"])
     bnode = W.first(cnode, rec["branch"]) if isinstance(cnode, dict) else None

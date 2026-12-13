@@ -411,7 +411,7 @@ class CrossMods2Mixin:
                 "id": eid,
                 "displayName": str(ent.get("displayName") or spec.get("display_name") or eid),
                 "nameCn": name_cn, "unit": src, "country": country,
-                "countryCn": COUNTRY_CN.get("country_" + country) or COUNTRY_CN.get(country, ""),
+                "countryCn": COUNTRY_CN.get(country) or COUNTRY_CN.get("country_" + country, ""),
                 "page": page, "kind": kind,
                 "rank": spec.get("rank", ent.get("rank")),
                 "battleRating": spec.get("br", ent.get("battleRating")),
