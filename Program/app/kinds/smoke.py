@@ -79,8 +79,27 @@ def smoke_cannon(store, ch):
     if not isinstance(wpn, dict):
         raise KeyError("没有主炮")
     cur_blk = W.gvt(wpn, "blk") or ""
+    # 关键：改装件 effects 的 commonWeapons/Weapon[gunner0] 会覆写主炮 blk（实测 T-72/豹2
+    # 的 tank_smoke_screen_system_mod 里就带原炮 blk）。只改顶层的话，该改装件启用时
+    # 游戏读 effects 里的原炮文件，克隆出来的 _user 炮（含改后的 smoke bullet）永远不生效。
+    eff_wpns = []
+    mods = W.first(t, "modifications")
+    if isinstance(mods, dict):
+        for mk in mods.keys():
+            eff = W.first(W.first(mods, str(mk)), "effects")
+            cwe = W.first(eff, "commonWeapons") if isinstance(eff, dict) else None
+            if not isinstance(cwe, dict):
+                continue
+            for we in W.all_of(cwe, "Weapon"):
+                if not isinstance(we, dict):
+                    continue
+                if W.gvt(we, "blk") == cur_blk and \
+                        str(W.gvt(we, "trigger") or "") == str(W.gvt(wpn, "trigger") or ""):
+                    eff_wpns.append(we)
     new_rel = svc.catalog.clone_weapon_blk(cur_blk)
     _set_str_checked(wpn, "blk", new_rel)
+    for we in eff_wpns:
+        _set_str_checked(we, "blk", new_rel)
     ct = svc.pkg.aces.load(new_rel)
     mod_name = ch.get("modName") or ""
     section = W.first(ct, mod_name)
@@ -97,7 +116,8 @@ def smoke_cannon(store, ch):
             wrote.append(f)
     svc.pkg.aces.put(new_rel, ct)
     svc.pkg.aces.put(rel, t)
-    return {"wrote": wrote, "blk": rel, "cannonBlk": new_rel}
+    return {"wrote": wrote, "blk": rel, "cannonBlk": new_rel,
+            "effectsSynced": len(eff_wpns)}
 
 
 @register_kind('smoke_engine', groups=('cm',), needs=('pkg', 'unit'))
