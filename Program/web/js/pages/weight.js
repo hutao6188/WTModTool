@@ -1,4 +1,4 @@
-export /* ============================================================================
+﻿export /* ============================================================================
  * WT 改模工具 · 权重页（分房 BR）（从 legacy/03-app-main.js 逐字符迁出）
  *
  * 形态：**经典脚本**（非 ES module）—— 见 ARCH-CONTRACT §8.1 / F1 接口合理化。
@@ -24,7 +24,7 @@ export function brHtml(d){
   const histCard=`<div class="card"><h3>历史服役年代权重</h3>
   <div class="alert info">按 data/historical-years.json 的服役年份重排 BR（保 rank，不动研发链）；无年份的车保持原权重。应用前自动备份到 data/br-backup.json。</div>
   <div style="display:flex;gap:8px;flex-wrap:wrap">
-    <button class="primary" id="btnHistBr">一键改为历史史事权重</button>
+    <button class="primary" id="btnHistBr">一键改为历史史实权重</button>
     <button class="ghost" id="btnRestoreBr">返回现有科技树权重</button>
     <span class="hint" id="histBrMsg"></span></div></div>`;
   if(!br.found){
