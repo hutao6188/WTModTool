@@ -255,6 +255,7 @@ def _sync_stab_visibility(svc, unit, on):
     try:
         pkg = svc.pkg.lang
         raw = pkg.raw(_UI_MODS_CSV)
+        _bom = isinstance(raw, bytes) and raw.startswith(b"\xef\xbb\xbf")
         txt = raw.decode("utf-8-sig") if isinstance(raw, bytes) else str(raw)
         have = "modification/" + _STAB_MOD in txt
         if on and not have:
@@ -262,13 +263,13 @@ def _sync_stab_visibility(svc, unit, on):
             lines = [ln for ln in txt.splitlines() if ln.strip()]
             rows = [";".join(_csv_cell(c) for c in r) for r in _STAB_ROWS]
             new_txt = nl.join(lines + rows) + nl
-            pkg.put(_UI_MODS_CSV, new_txt.encode("utf-8"))
+            pkg.put(_UI_MODS_CSV, (b"\xef\xbb\xbf" if _bom else b"") + new_txt.encode("utf-8"))
             out["langRows"] = len(rows)
         elif not on and have:
             lines = [ln for ln in txt.splitlines()
                      if "modification/" + _STAB_MOD not in ln or ln.strip() == ""]
             nl = "\r\n" if "\r\n" in txt else "\n"
-            pkg.put(_UI_MODS_CSV, (nl.join(lines) + nl).encode("utf-8"))
+            pkg.put(_UI_MODS_CSV, (b"\xef\xbb\xbf" if _bom else b"") + (nl.join(lines) + nl).encode("utf-8"))
             out["langRowsRemoved"] = True
     except Exception as exc:
         out["langError"] = str(exc)[:160]
