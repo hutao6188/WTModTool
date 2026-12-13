@@ -11,6 +11,18 @@
  */
 window.__I18N_CHANGELOG_EN=[
 `
+<h4>v3.10.0 · 2026-12-13 <span class="tag ok">Latest</span></h4>
+<p>Highlights: <b>local MOD vehicles</b>, <b>Economy tab</b>, <b>historical BR rework</b>.</p>
+<ul>
+  <li><b>Local MOD vehicles (P1/P2)</b>: scans plaintext blk under <code>client/content/pkg_local</code>; new "MOD vehicles" tech-tree tab (flat cards/badge/read-only detail → editable). Edits write back to pkg_local (text blk serializer + auto backup <code>work/_mod_backups</code> + atomic write), no base-package install needed.</li>
+  <li><b>Economy tab</b>: SL/RP multipliers, repair costs, economic rank, purchase prices (wpcost needs install; catalog applies immediately).</li>
+  <li><b>Historical BR rework</b>: WWII 1.0-6.0 / Cold War 7.3-12.7 / Modern 13.0-15.0, BR grid x.0/x.3/x.7, all three modes equal, separate ocean/coastal naval ladders; async background + centered progress, catalog+wpcost dual write, backup/rollback.</li>
+  <li><b>Ammo everywhere</b>: tanks/ships/SPAA (commonWeapons+effects), aircraft cannons (payload preset layer), aircraft pylon bombs/missiles (<code>pylon_bullets</code>).</li>
+  <li><b>Fixes</b>: cannon smoke effects sync, cannon ammo preset layer, Qing-6 year, Tiger II pre-production year, service-year display, armor page cache (1.5s→8~25ms) + paging, MOD 3D model lookup (pkg_local/res).</li>
+  <li>New "Assets" card on vehicle detail: AVIF/SVG/DDSx metadata + event/exclusive text (read-only).</li>
+</ul>
+`,
+`
     <h4>v3.8.0 · 2026-12-09 <span class="tag ok">Latest</span></h4>
     <div class="announce">
       <p class="announce-t">[Update notice]</p>

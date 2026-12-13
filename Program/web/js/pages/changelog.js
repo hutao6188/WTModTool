@@ -3,7 +3,7 @@
  *
  * 形态：**经典脚本**（非 ES module）—— 见 ARCH-CONTRACT §8.1 / F1 接口合理化。
  * 加载位置：index.html 里 legacy/03 之后、已有 pages/* 之后
- *   <script src="/js/pages/changelog.js?v=3.9.4"></script>
+ *   <script src="/js/pages/changelog.js?v=3.10.0"></script>
  * 归属：本文件里的符号都是显式登记在 web/js/global-api.json 的「全局 API 面」；
  *       新增/删除符号必须同步改清单，否则 tools/check_web_surface.py 会 FAIL。
  * 维护：只做逐字符搬运，**不要在这里顺手重构**；回滚 python B4-migrate.py restore changelog。
@@ -118,14 +118,18 @@ $('#clDlgClose').onclick=clDetailClose;     // 右上 ✕ 关
    「上一页 / 下一页」按版本翻页，翻页自动收起详情并回到顶部。
    数据按 新 → 旧 排；正文沿用原来的 .changelog h4 / h5 / ul 结构，详情里的表格用 .cld-body table。 */
 const CHANGELOG_PAGES=[
-  {v:'v3.9.4', body:`
-    <h4>v3.9.4 · 2026-12-13 <span class="tag ok">最新</span></h4>
-    <p>本版重点：<b>一键历史史实权重</b>。</p>
+  {v:'v3.10.0', body:`
+    <h4>v3.10.0 · 2026-12-13 <span class="tag ok">最新</span></h4>
+    <p>本版重点：<b>本地 MOD 载具支持</b>、<b>经济栏</b>、<b>历史权重重做</b>。</p>
     <ul>
-      <li><b>一键改为历史史实权重</b>：按 3296 台载具的真实服役年代（联网精查权威资料）在各自 rank 内重排 BR，时间线明确不可能相见的车 BR 差拉开到 ≥1；保 rank 不动研发链。</li>
-      <li><b>返回现有科技树权重</b>：一键从 data/br-backup.json 回滚到原 BR。</li>
-      <li>应用前自动备份；无年份的车保持原权重并计入"未覆盖"。</li>
-    </ul>`},
+      <li><b>本地 MOD 载具（P1/P2）</b>：自动扫描 <code>client/content/pkg_local</code> 明文 blk，科技树新增「MOD 载具」栏（平铺卡片/徽标/只读详情→可编辑）；编辑直接写回 pkg_local（Blk 文本序列化 + 自动备份 <code>work/_mod_backups</code> + 原子写），无需安装基础包。</li>
+      <li><b>经济栏</b>：载具视图新增「经济」页 —— 银币/研发收益倍率、修理费、经济等级、购买价（wpcost 类需安装，catalog 类直接生效）。</li>
+      <li><b>历史史实权重重做</b>：二战 1.0-6.0 / 冷战 7.3-12.7 / 现代 13.0-15.0，BR 网格 x.0/x.3/x.7，三模式同值，海战远洋/近岸独立分段；异步后台执行 + 居中进度条 + catalog 与 wpcost 双写 + 备份回滚。</li>
+      <li><b>全类型携弹量</b>：坦克/军舰/SPAA（commonWeapons+effects）、飞机机炮（挂载预设层）、飞机挂架炸弹/导弹（<code>pylon_bullets</code>）全覆盖。</li>
+      <li><b>修复</b>：炮射烟雾弹 effects 同步、机炮备弹预设层、青-6 年份修正、虎王预产型年份、资料卡服役年份显示、装甲页缓存（1.5s→8~25ms）+ 分页、MOD 3D 模型查找（pkg_local/res）。</li>
+      <li>载具详情页新增「资源」卡：AVIF/SVG/DDSx 元数据 + 活动/独占文字（只读）。</li>
+    </ul>
+`},
   {v:'v3.9.3', body:`
     <h4>v3.9.3 · 2026-12-13</h4>
     <p>本版重点：<b>挂载可抛修复</b>。</p>

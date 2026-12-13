@@ -11,6 +11,18 @@
  */
 window.__I18N_CHANGELOG_KO=[
 `
+<h4>v3.10.0 · 2026-12-13 <span class="tag ok">최신</span></h4>
+<p>주요 내용: <b>로컬 MOD 차량</b>, <b>경제 탭</b>, <b>역사 BR 재설계</b>.</p>
+<ul>
+  <li><b>로컬 MOD 차량 (P1/P2)</b>: <code>client/content/pkg_local</code>의 텍스트 blk를 자동 스캔, 기술 트리에 "MOD 차량" 탭(카드/배지/상세→편집). 편집은 pkg_local로 직접 기록(텍스트 blk 직렬화+자동 백업+원자적 쓰기), 기본 패키지 설치 불필요.</li>
+  <li><b>경제 탭</b>: SL/RP 보상 배율, 수리비, 경제 등급, 구매 가격(wpcost는 설치 필요, catalog는 즉시 적용).</li>
+  <li><b>역사 BR 재설계</b>: 2차대전 1.0-6.0 / 냉전 7.3-12.7 / 현대 13.0-15.0, BR 그리드 x.0/x.3/x.7, 세 모드 동일, 해전 원양/연안 분리. 비동기+중앙 진행, catalog+wpcost 이중 기록, 백업/롤백.</li>
+  <li><b>모든 유형 탄약</b>: 전차/함선/SPAA(commonWeapons+effects), 항공기 기관포(프리셋 레이어), 항공기 파일런 폭탄/미사일(<code>pylon_bullets</code>).</li>
+  <li><b>수정</b>: 포발 연막탄 effects 동기화, 기관포 탄약 프리셋 레이어, 칭-6 연도, 티거 II 초도형 연도, 취역 연도 표시, 장갑 페이지 캐시(1.5s→8~25ms)+페이징, MOD 3D 모델 탐색(pkg_local/res).</li>
+  <li>차량 상세에 "리소스" 카드 추가: AVIF/SVG/DDSx 메타데이터+이벤트/독점 텍스트(읽기 전용).</li>
+</ul>
+`,
+`
     <h4>v3.8.0 · 2026-12-09 <span class="tag ok">최신</span></h4>
     <div class="announce">
       <p class="announce-t">【업데이트 공지】</p>

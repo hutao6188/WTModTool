@@ -11,6 +11,18 @@
  */
 window.__I18N_CHANGELOG_JA=[
 `
+<h4>v3.10.0 · 2026-12-13 <span class="tag ok">最新</span></h4>
+<p>本版の注目：<b>ローカル MOD 車両</b>、<b>経済タブ</b>、<b>歴史 BR 再設計</b>。</p>
+<ul>
+  <li><b>ローカル MOD 車両 (P1/P2)</b>：<code>client/content/pkg_local</code> のテキスト blk を自動走査し、科技樹に「MOD 車両」タブ（カード/バッジ/詳細→編集可）。編集は pkg_local へ直接書き戻し（テキスト blk 直列化＋自動バックアップ＋原子的書き込み）。基本パッケージのインストール不要。</li>
+  <li><b>経済タブ</b>：SL/RP 報酬倍率、修理費、経済ランク、購入価格（wpcost はインストール要、catalog は即時反映）。</li>
+  <li><b>歴史 BR 再設計</b>：第二次大戦 1.0-6.0 / 冷戦 7.3-12.7 / 現代 13.0-15.0、BR グリッド x.0/x.3/x.7、三モード同値、海戦は遠洋/近岸で独立。非同期＋中央プログレス、catalog+wpcost 二重書き、バックアップ/ロールバック。</li>
+  <li><b>全種類の携行弾数</b>：戦車/艦船/SPAA（commonWeapons+effects）、航空機機関砲（プリセット層）、航空機パイロンの爆弾/ミサイル（<code>pylon_bullets</code>）。</li>
+  <li><b>修正</b>：砲発煙弾の effects 同期、機関砲弾数プリセット層、青-6 の年、虎王先行量産型の年、就役年の表示、装甲ページのキャッシュ（1.5s→8~25ms）＋ページング、MOD 3D モデル探索（pkg_local/res）。</li>
+  <li>車両詳細に「アセット」カードを追加：AVIF/SVG/DDSx メタデータ＋イベント/独占テキスト（読み取り専用）。</li>
+</ul>
+`,
+`
     <h4>v3.8.0 · 2026-12-09 <span class="tag ok">最新</span></h4>
     <div class="announce">
       <p class="announce-t">【アップデートのお知らせ】</p>
