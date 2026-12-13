@@ -89,6 +89,24 @@ def _float_key(u, key, default):
         return default
 
 
+
+
+def _sync_units_memory(store, mapping):
+    """把新 BR 同步进 STORE.units（/api/units 直接返回它，不重读 catalog）。"""
+    units = getattr(store, "units", None)
+    if not isinstance(units, list) or not mapping:
+        return 0
+    n = 0
+    for u in units:
+        if not isinstance(u, dict):
+            continue
+        v = mapping.get(str(u.get("id") or "").lower())
+        if v is not None:
+            u["battleRating"] = v
+            n += 1
+    return n
+
+
 def _compute_plan(units, years):
     """返回 (plan, uncovered, groups)。plan: id → {br, ...原差值}。"""
     groups = {}
@@ -197,6 +215,10 @@ def historical_br(store, ch):
         except Exception:
             nm = ""
         uncovered_units.append({"id": uid, "name": nm or uid})
+    try:
+        _sync_units_memory(store, {uid: p["new"] for uid, p in plan.items()})
+    except Exception:
+        pass
     return {"ok": True, "applied": applied, "unchanged": unchanged,
             "uncovered": len(uncovered), "uncoveredUnits": uncovered_units,
             "total": len(units),
@@ -235,6 +257,11 @@ def restore_br(store, ch):
             restored += 1
         except Exception as exc:
             errors.append("%s: %r" % (uid, exc))
+    try:
+        _sync_units_memory(store, {str(uid).lower(): ((rec.get("battleRating") if isinstance(rec, dict) else None))
+                                   for uid, rec in snap.items() if isinstance(rec, dict)})
+    except Exception:
+        pass
     return {"ok": True, "restored": restored, "errors": errors[:20],
             "errorCount": len(errors),
             "note": "已按 data/%s 还原 %d 台车的 BR" % (BACKUP_FILE, restored)}

@@ -155,6 +155,14 @@ new MutationObserver(()=>applyGlossaryTips(document)).observe(document.body,{sub
             msg += '；'+(window.I18N?I18N.t('ui.text.10981',{t1:r.uncovered}):('未覆盖 '+r.uncovered+' 台'));
           }
           toast(msg,'ok');
+          /* 关键：历史权重改的是 data/unit-catalog.json，前端 UNITS 还是旧数据
+             → 重拉 /api/units 并重渲染科技树/列表（否则 BR 数字不变）。 */
+          try{
+            if(typeof loadUnits==='function') await loadUnits();
+            if(typeof buildFilters==='function') buildFilters();
+            if(typeof renderUnits==='function') renderUnits();
+            if(typeof syncDirtyFromServer==='function') syncDirtyFromServer();
+          }catch(_e){ console.warn('units 刷新失败', _e); }
         }else{
           toast((r.error||(j&&j.error)||'失败'),'red');
         }
