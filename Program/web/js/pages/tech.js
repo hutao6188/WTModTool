@@ -383,8 +383,10 @@ function openGroupPopup(cellEl, groupId){
 }
 
 export function unitIndex(){
-  if(_UMAP && _UMAP.__n===UNITS.length) return;
-  _UMAP={__n:UNITS.length}; _ULOW={};
+  /* 按**数组引用**判缓存：历史权重后 loadUnits() 会换新数组（长度常相同），
+     旧判断只看 length → 复用旧对象 → 卡片 BR 一直是旧值。 */
+  if(_UMAP && _UMAP.__arr===UNITS) return;
+  _UMAP={__arr:UNITS}; _ULOW={};
   UNITS.forEach(u=>{ _UMAP[u.id]=u; _ULOW[String(u.id).toLowerCase()]=u; });
 }
 
