@@ -146,8 +146,8 @@ new MutationObserver(()=>applyGlossaryTips(document)).observe(document.body,{sub
     if(!box){
       box=document.createElement('div');
       box.id='histProgBox';
-      box.style.cssText='position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:9999;min-width:320px;padding:10px 14px;border-radius:10px;background:#1d262e;color:#edf3fa;box-shadow:0 10px 40px #0007;font:13px system-ui';
-      box.innerHTML='<div id="histProgText" style="margin-bottom:6px"></div><div style="height:8px;border-radius:6px;background:#38424c;overflow:hidden"><i id="histProgFill" style="display:block;height:100%;width:0%;background:#51dec5;transition:width .25s"></i></div>';
+      box.style.cssText='position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:9999;width:min(420px,calc(100vw - 48px));padding:20px 22px;border-radius:16px;background:linear-gradient(140deg,#1d262e,#161b22 70%);border:1px solid #ffffff20;color:#edf3fa;box-shadow:0 24px 80px #0009;font:14px system-ui;color-scheme:dark';
+      box.innerHTML='<div style="display:flex;align-items:center;gap:10px;margin-bottom:14px"><span style="width:20px;height:20px;border-radius:50%;border:3px solid #51dec531;border-top-color:#51dec5;display:inline-block;animation:hist-turn .95s linear infinite"></span><b style="font-size:16px">历史服役年代权重</b></div><div id="histProgText" style="margin-bottom:8px;line-height:1.5"></div><div style="height:8px;border-radius:6px;background:#38424c;overflow:hidden"><i id="histProgFill" style="display:block;height:100%;width:0%;background:#51dec5;transition:width .25s"></i></div><style>@keyframes hist-turn{to{transform:rotate(1turn)}}</style>';
       document.body.appendChild(box);
     }
     const t=document.getElementById('histProgText');
@@ -199,7 +199,15 @@ new MutationObserver(()=>applyGlossaryTips(document)).observe(document.body,{sub
         _histPoll(busyText);
         const j=await post('/api/save',{changes:[{kind}]});
         let r=(j&&j.results&&j.results[0])||{};
-        if(r.ok && r.async){ r=await _histWait(); }
+        if(r.ok && r.async){
+          r=await _histWait();
+          try{
+            const _bt=document.getElementById('histProgText');
+            const _bf=document.getElementById('histProgFill');
+            if(_bt) _bt.textContent=(r&&(r.note||(r.ok?'完成':(r.error||'失败'))))||'完成';
+            if(_bf) _bf.style.width='100%';
+          }catch(_e){}
+        }
         if(r.ok){
           let msg=r.note||'完成';
           if(r.ok && (r.uncovered>0)){
