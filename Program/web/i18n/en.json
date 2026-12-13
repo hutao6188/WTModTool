@@ -4117,5 +4117,8 @@
  "ui.text.11026": "Close",
  "ui.text.11027": "No MOD vehicles of this type; try switching to Tank/Aircraft",
  "ui.text.11028": "MOD vehicles have no wpcost/catalog; this page is unavailable",
- "ui.text.11029": "Save MOD file (restart game to apply)"
+ "ui.text.11029": "Save MOD file (restart game to apply)",
+ "ui.text.11030": "In service since {t1}",
+ "ui.text.11031": "No service year (excluded from historical BR)",
+ "ui.text.11032": "Service year"
 }

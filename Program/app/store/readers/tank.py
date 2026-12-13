@@ -271,6 +271,18 @@ class TankReaderMixin:
                 p["in3dMatch"] = match
         return parts
 
+    def _hist_year(self, unit):
+        """服役年份（Program/data/historical-years.json；无则 None）。"""
+        import json as _json
+        from pathlib import Path as _P
+        try:
+            p = _P(__file__).resolve().parents[3] / "data" / "historical-years.json"
+            doc = _json.loads(p.read_text(encoding="utf-8-sig"))
+            v = next((y for k, y in doc.items() if k.lower() == str(unit).lower()), None)
+            return int(v) if v is not None else None
+        except Exception:
+            return None
+
     def _economy_fields(self, unit):
         """经济页数据：wpcost 收益/修理/经济等级 + catalog 购买价。"""
         out = {}
@@ -354,6 +366,7 @@ class TankReaderMixin:
             "restorable": self._unit_original_rel(unit, rel) is not None,
             "model": model,
             "mod": str(rel).startswith("pkg_local:"),
+            "year": self._hist_year(unit),
             "modPath": str(rel).split(":", 1)[1] if str(rel).startswith("pkg_local:") else "",
             "economy": ({} if str(rel).startswith("pkg_local:") else self._economy_fields(unit)),
             "engine": {"horsePowers": W.num_plain(W.gv(eng, "horsePowers")),

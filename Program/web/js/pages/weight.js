@@ -28,7 +28,7 @@ export function brHtml(d){
     <button class="ghost" id="btnRestoreBr">返回现有科技树权重</button>
     <span class="hint" id="histBrMsg"></span></div></div>`;
   if(!br.found){
-    return histCard + `<div class="card"><h3>权重（分房 BR） <span class="sub">${esc(d.unit)}</span></h3>
+    return histCard + `<div class="card"><h3>（分房 BR） <span class="sub">${esc(d.unit)}</span></h3>
       <div class="alert">该载具不在 <code>data/unit-catalog.json</code> 里，无法修改分房权重。</div></div>`;
   }
   const b=br.battleRatings||{};
@@ -63,6 +63,11 @@ export function brHtml(d){
 }
 
 export function renderBR(){
+  try{
+    const _y=(A&&A.year!=null)?(window.I18N?I18N.t('ui.text.11030',{t1:A.year}):('服役 '+A.year+' 年')):(window.I18N?I18N.t('ui.text.11031'):'无服役年份（历史权重不参与）');
+    const _h=document.querySelector('#tabbox .card h3'); if(_h) _h.insertAdjacentHTML('beforeend',' <span class="sub">'+esc(_y)+'</span>');
+  }catch(_e){}
+
   const d=A;
   $('#tabbox').innerHTML=brHtml(d);
   const markChanged=inp=>inp.classList.toggle('changed',inp.value!==inp.dataset.orig);

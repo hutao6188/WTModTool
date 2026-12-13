@@ -20,6 +20,7 @@ function renderOverview(){
     <div><label>ID / 类型</label><div class="mono">${esc(d.unit)} · ${esc(d.kind)}</div></div>
     <div><label>模型</label><div class="mono">${esc(d.model||'—')}</div></div>
     ${br&&br.found?`<div><label>权重 BR</label><div class="mono">${num(br.battleRating)}</div></div>`:''}
+    <div><label>${(window.I18N?I18N.t('ui.text.11032'):'服役年份')}</label><div class="mono">${d.year!=null?(window.I18N?I18N.t('ui.text.11030',{t1:d.year}):('服役 '+d.year+' 年')):(window.I18N?I18N.t('ui.text.11031'):'无服役年份（历史权重不参与）')}</div></div>
     <div><label>部件 / 核心装甲</label><div class="mono">${d.stats.total} / ${d.stats.coreArmor}</div></div>
   </div>`;
   const gear=tr.gearRatios||[];
