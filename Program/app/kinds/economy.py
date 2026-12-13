@@ -65,7 +65,35 @@ def vehicle_economy(store, ch):
     ent = W.first(wc, unit)
     if not isinstance(ent, dict):
         raise KeyError(f"wpcost 里没有 {unit}")
+    _FIELDS = {
+        "rewardMulArcade": "float", "rewardMulHistorical": "float", "rewardMulSimulation": "float",
+        "expMul": "float", "economicRank": "int",
+        "repairCostArcade": "int", "repairCostHistorical": "int", "repairCostSimulation": "int",
+        "repairCostPerMinArcade": "int", "repairCostPerMinHistorical": "int", "repairCostPerMinSimulation": "int",
+        "repairCostFullUpgradedArcade": "int", "repairCostFullUpgradedHistorical": "int",
+        "repairCostFullUpgradedSimulation": "int",
+        "repairTimeHrsArcade": "float", "repairTimeHrsHistorical": "float", "repairTimeHrsSimulation": "float",
+        "repairTimeHrsNoCrewArcade": "float", "repairTimeHrsNoCrewHistorical": "float",
+        "repairTimeHrsNoCrewSimulation": "float",
+        "train3Cost_gold": "int",
+    }
+    fields = ch.get("fields") or {}
+    _forbid = [k for k in fields if k in ("economicRankArcade", "economicRankHistorical", "economicRankSimulation")]
+    if _forbid:
+        raise KeyError("这些是 BR 的整数编码，不是经济数据：%s —— 请到「权重」页改分跑 BR"
+                       % ", ".join(_forbid))
     wrote = []
+    for f, typ in _FIELDS.items():
+        if f not in fields or fields[f] in (None, ""):
+            continue
+        if W.gv(ent, f) is None:
+            continue
+        v = fields[f]
+        if typ == "int":
+            W.set_int(ent, f, int(round(float(v))))
+        else:
+            W.set_float(ent, f, float(v))
+        wrote.append(f)
     for f in ("value", "reqExp", "trainCost", "train2Cost", "train3Cost_exp", "costGold"):
         if ch.get(f) not in (None, ""):
             _set_int_checked(ent, f, int(float(ch[f])))
@@ -77,7 +105,7 @@ def vehicle_economy(store, ch):
         except Exception:
             pass
     svc.pkg.char.put(W.WPC, wc)
-    return {"unit": unit, "wrote": wrote}
+    return {"unit": unit, "wrote": wrote, "needInstall": bool(wrote)}
 
 
 @register_kind('tech_tree_add', groups=(), needs=('catalog', 'pkg', 'preset'))

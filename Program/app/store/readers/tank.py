@@ -271,6 +271,33 @@ class TankReaderMixin:
                 p["in3dMatch"] = match
         return parts
 
+    def _economy_fields(self, unit):
+        """经济页数据：wpcost 收益/修理/经济等级 + catalog 购买价。"""
+        out = {}
+        try:
+            wc = self.char.load(W.WPC)
+            key = self._unit_wpcost_key(unit) if hasattr(self, "_unit_wpcost_key") else unit
+            node = W.first(wc, str(key)) if key else None
+            if not isinstance(node, dict):
+                node = None
+                for k in wc.keys():
+                    if str(k).lower() == str(unit).lower():
+                        node = W.first(wc, str(k)); break
+            if isinstance(node, dict):
+                for f in ("rewardMulArcade", "rewardMulHistorical", "rewardMulSimulation", "expMul",
+                          "economicRank", "repairCostArcade", "repairCostHistorical", "repairCostSimulation",
+                          "repairCostPerMinArcade", "repairCostPerMinHistorical", "repairCostPerMinSimulation",
+                          "repairCostFullUpgradedArcade", "repairCostFullUpgradedHistorical",
+                          "repairCostFullUpgradedSimulation", "repairTimeHrsArcade",
+                          "repairTimeHrsHistorical", "repairTimeHrsSimulation",
+                          "trainCost", "train2Cost", "costGold", "reqExp", "value"):
+                    v = W.gv(node, f)
+                    if v is not None:
+                        out[f] = W.num_plain(v)
+        except Exception:
+            pass
+        return out
+
     def tank_page(self, unit):
         kind, rel = self.unit_rel(unit)
         if not rel:
@@ -326,6 +353,7 @@ class TankReaderMixin:
             # 一键还原：该载具在底包（client-base）里有没有原版 blk（mod 新增载具为 false → 按钮置灰）
             "restorable": self._unit_original_rel(unit, rel) is not None,
             "model": model,
+            "economy": self._economy_fields(unit),
             "engine": {"horsePowers": W.num_plain(W.gv(eng, "horsePowers")),
                        "maxRPM": W.num_plain(W.gv(eng, "maxRPM")),
                        "minRPM": W.num_plain(W.gv(eng, "minRPM"))},

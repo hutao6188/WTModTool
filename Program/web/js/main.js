@@ -9,6 +9,7 @@
  *
  * 版本串：与 wtlib.TOOL_VERSION 一致（3.9.1）。外置脚本引用统一带 ?v=，避免玩家拿到旧缓存。
  */
+import '/js/pages/economy.js?v=3.9.4';
 import { $, $$, setHtml, setText, esc, num, toast, visible } from '/js/shared/dom.js?v=3.9.4';
 import { api, post, getText } from '/js/shared/api.js?v=3.9.4';
 import { t, apply as applyI18n, lang, setLang } from '/js/shared/i18n.js?v=3.9.4';

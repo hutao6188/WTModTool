@@ -551,10 +551,10 @@ const hpStore=v=>(v===null||v===undefined||String(v).trim()==='')?null:(parseFlo
 
 /* ---- 页签随 kind 变化（context-aware）：只显示该类型相关的页签，命名清晰不重复 ---- */
 const KIND_TABS={
-  tank:[['overview','总览'],['armor','装甲'],['ammo','弹药'],['power','动力'],['smoke','烟雾'],['electronics','电子模块'],['br','权重'],['mesh','3D']],
-  air:[['overview','总览'],['air_power','动力'],['air_armor','装甲'],['air_payload','武器挂载'],['air_ammo','弹药'],['air_aero','气动'],['electronics','电子模块'],['br','权重'],['mesh','3D']],
-  helicopter:[['overview','总览'],['air_power','动力'],['air_armor','装甲'],['air_payload','武器挂载'],['air_ammo','弹药'],['air_aero','气动'],['electronics','电子模块'],['br','权重'],['mesh','3D']],
-  ship:[['overview','总览'],['ship_armor','装甲'],['ship_weapon','武器'],['electronics','电子模块'],['br','权重'],['mesh','3D']],
+  tank:[['overview','总览'],['armor','装甲'],['ammo','弹药'],['power','动力'],['smoke','烟雾'],['electronics','电子模块'],['economy','经济'],['br','权重'],['mesh','3D']],
+  air:[['overview','总览'],['air_power','动力'],['air_armor','装甲'],['air_payload','武器挂载'],['air_ammo','弹药'],['air_aero','气动'],['electronics','电子模块'],['economy','经济'],['br','权重'],['mesh','3D']],
+  helicopter:[['overview','总览'],['air_power','动力'],['air_armor','装甲'],['air_payload','武器挂载'],['air_ammo','弹药'],['air_aero','气动'],['electronics','电子模块'],['economy','经济'],['br','权重'],['mesh','3D']],
+  ship:[['overview','总览'],['ship_armor','装甲'],['ship_weapon','武器'],['electronics','电子模块'],['economy','经济'],['br','权重'],['mesh','3D']],
   human:[['overview','总览'],['ammo','弹药'],['electronics','电子模块']],
 };
 /* ---- 大块分组（三级导航第一层）：动力 / 装甲 / 火力 / 其它。
@@ -1743,6 +1743,7 @@ function renderTab(){ if(!A)return;
   else if(tab==='air_power')renderAirPower();
   else if(tab==='electronics')renderElectronics();
   else if(tab==='ship_armor')renderShipArmor(); else if(tab==='ship_weapon')renderShipWeapons();
+  else if(tab==='economy'){ if(window.renderEconomy) window.renderEconomy(); }
   else if(tab==='br')renderBR();
   else if(tab==='overview')renderOverview();
   else if(tab==='smoke')renderSmoke();

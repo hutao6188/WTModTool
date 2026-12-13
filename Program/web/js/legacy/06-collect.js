@@ -188,6 +188,16 @@ function collectChanges(){
       wm[k][inp.dataset.wm]=inp.value;
     });
     Object.values(wm).forEach(x=>ch.push(x));
+    // 经济字段
+    const ec=$$('#tabbox input[data-eco]');
+    if(ec.length){
+      const fields={}; const catFields={};
+      ec.forEach(inp=>{ if(inp.value===inp.dataset.orig) return; if(String(inp.value).trim()==='') return;
+        const k=inp.dataset.eco; const src=inp.dataset.ecoSrc;
+        if(src==='cat') catFields[k]=inp.value; else fields[k]=inp.value; });
+      if(Object.keys(fields).length) ch.push({kind:'vehicle_economy',unit:curUnit,fields});
+      if(Object.keys(catFields).length) ch.push({kind:'vehicle_economy',unit:curUnit,fields:catFields});
+    }
     // 挂架/机炮「弹数」（预设 Weapon.bullets，每挂架/每门一份）
     $$('#tabbox input[data-pb]').forEach(inp=>{
       if(String(inp.value).trim()==='') return;
