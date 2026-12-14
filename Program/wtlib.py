@@ -1,4 +1,4 @@
-﻿"""WTModTool 核心库 —— 战争雷霆离线版 vromfs/blk 读写、打包装机、完整性校验。
+"""WTModTool 核心库 —— 战争雷霆离线版 vromfs/blk 读写、打包装机、完整性校验。
 
 ================================================================ 血泪规则（改代码前必读）
 1. **只原地改叶子节点**：`node[Name.of("k")] = [Float(v)]`。
@@ -3278,31 +3278,32 @@ GUIDANCE_TOP_FIELDS = ("breakLockMaxTime", "warmUpTime", "workTime", "lockTimeOu
 
 
 def seeker_summary(rnode):
-    """guidance 块的导引头可编辑标量 → 扁平 dict（跨 radar/optical/laser seeker 合并）。
-
-    顶层 guidance 字段 + seeker 子块的通用标量；同名字段只出现一次。
-    """
+    """guidance 块 → 扁平 dict（顶层标量 + 各 seeker 子块标量；同名键先到先得）。"""
     out = {}
     gd = first(rnode, "guidance")
     if not isinstance(gd, dict):
         return out
-    for f in GUIDANCE_TOP_FIELDS:
-        if Name.of(f) in gd:
-            out[f] = num_plain(gv(gd, f))
-    for sk in ("radarSeeker", "opticalSeeker", "laserSeeker"):
+    for k in gd.keys():
+        v = first(gd, k)
+        if isinstance(v, dict):
+            continue
+        out[str(k)] = num_plain(getattr(v, "value", v))
+    for sk in ("radarSeeker", "opticalSeeker", "laserSeeker", "inertialGuidance"):
         s = first(gd, sk)
         if isinstance(s, dict):
-            for f in SEEKER_FIELDS:
-                if Name.of(f) in s:
-                    out[f] = num_plain(gv(s, f))
+            for k in s.keys():
+                v = first(s, k)
+                if isinstance(v, dict):
+                    continue
+                if str(k) not in out:
+                    out[str(k)] = num_plain(getattr(v, "value", v))
     return out
 
 
 def set_seeker(rnode, fields):
-    """原地写导引头可编辑叶子（guidance 顶层 + seeker 子块的标量）。
-
-    字段名先按 guidance 顶层匹配，再按 seeker 子块（哪个 seeker 有这个字段就写哪个）。
-    """
+    """旧扁平导引头写入（兼容）：先按 guidance 顶层标量匹配，再按 seeker 子块匹配；
+    值按现有叶子类型写（bool/int/float/str），不再一律 set_float；支持 `guidance.*` 点分路径。
+    （修正：lockDistance/angleGateRate 等顶层字段以前被当子块找导致写不进/报错。）"""
     wrote = []
     gd = first(rnode, "guidance")
     if not isinstance(gd, dict):
@@ -3310,18 +3311,27 @@ def set_seeker(rnode, fields):
     for f, v in (fields or {}).items():
         if v in (None, ""):
             continue
-        if f in GUIDANCE_TOP_FIELDS and Name.of(f) in gd:
-            set_float(gd, f, float(v))
-            wrote.append(f)
+        key = str(f)
+        if key.startswith("guidance."):
+            wrote.extend(set_seeker_detail(rnode, {key: v}))
             continue
+        # ① guidance 顶层标量（lockDistance / angleGateRate / warmUpTime ...）
+        tv = first(gd, key)
+        if tv is not None and not isinstance(tv, dict):
+            _sd_set_leaf(gd, key, v)
+            wrote.append(key)
+            continue
+        # ② 第一个含该标量的 seeker 子块
         done = False
-        for sk in ("radarSeeker", "opticalSeeker", "laserSeeker"):
-            s = first(gd, sk)
-            if isinstance(s, dict) and Name.of(f) in s:
-                set_float(s, f, float(v))
-                wrote.append(f)
-                done = True
-                break
+        for sk in ("radarSeeker", "opticalSeeker", "laserSeeker", "inertialGuidance"):
+            sb = first(gd, sk)
+            if isinstance(sb, dict):
+                sv = first(sb, key)
+                if sv is not None and not isinstance(sv, dict):
+                    _sd_set_leaf(sb, key, v)
+                    wrote.append(key)
+                    done = True
+                    break
         if not done:
             raise KeyError(f"不支持的导引头字段 {f}")
     return wrote
@@ -3467,56 +3477,303 @@ def _set_dotted(node, path, value, kind):
         set_float(parent, leaf, float(value))
 
 
-def seeker_detail(rnode):
-    """rocket 块 → 导引头细化：{guidanceType, seekers:[{type,cn,fields}], guidanceTop:[fields]}。
+# ===== C（fix270）：导引头/制导参数全量 schema 导出（按 guidance 块，不靠手写白名单）=====
+_SD_GROUP_CN = {
+    "top": "顶层参数（guidance）",
+    "radarSeeker": "雷达导引头 radarSeeker",
+    "opticalSeeker": "光学/红外/电视导引头 opticalSeeker",
+    "laserSeeker": "激光导引头 laserSeeker",
+    "inertialGuidance": "惯性导航 inertialGuidance",
+    "guidanceAutopilot": "自动驾驶仪 guidanceAutopilot",
+    "selfHomingAutopilot": "自动导引 selfHomingAutopilot",
+    "lineOfSightAutopilot": "视线指令 lineOfSightAutopilot",
+    "orientationAutopilot": "姿态控制 orientationAutopilot",
+    "propulsionAutopilot": "动力段控制 propulsionAutopilot",
+    "table0": "射程/时间表 table0", "table1": "射程/时间表 table1",
+    "table2": "射程/时间表 table2", "table3": "射程/时间表 table3",
+    "table4": "射程/时间表 table4",
+}
+_SD_GROUP_ORDER = ["top", "opticalSeeker", "radarSeeker", "laserSeeker", "inertialGuidance",
+                   "guidanceAutopilot", "selfHomingAutopilot", "lineOfSightAutopilot",
+                   "orientationAutopilot", "propulsionAutopilot",
+                   "table0", "table1", "table2", "table3", "table4"]
+_SD_SPEC = {p: (label, unit, kind) for p, label, unit, kind in SEEKER_DETAIL_SPECS}
+_SD_EXTRA_LABELS = {
+    "launchAngleMax": ("发射角上限 launchAngleMax", "°"),
+    "launchDistanceRange": ("发射距离范围 launchDistanceRange", "m"),
+    "range": ("射程范围 range", "m"),
+    "rangeMax": ("最大距离 rangeMax", "m"),
+    "rangeMin": ("最小距离 rangeMin", "m"),
+    "rangeSurface": ("对地距离 rangeSurface", "m"),
+    "designationSourceType": ("指示来源类型 designationSourceType", ""),
+    "constantDesignationSourceType": ("固定指示来源 constantDesignationSourceType", ""),
+    "designationError": ("指示误差 designationError", ""),
+    "positionError": ("位置误差 positionError", ""),
+    "lockMode": ("锁定模式 lockMode", ""),
+    "lockOnAfterLaunch": ("发射后锁定 lockOnAfterLaunch", ""),
+    "inertialNavigationMandatory": ("惯导必需 inertialNavigationMandatory", ""),
+    "enableLoftWithoutLock": ("无锁抛射 enableLoftWithoutLock", ""),
+    "hasBallisticComputerAssist": ("弹道计算机辅助 hasBallisticComputerAssist", ""),
+    "hasTimeToHitTimer": ("命中时间计时 hasTimeToHitTimer", ""),
+    "showSeekerZone": ("显示导引头区 showSeekerZone", ""),
+    "aimFromBody": ("从车体瞄准 aimFromBody", ""),
+    "allowCCRP": ("允许 CCPR allowCCRP", ""),
+    "applyExtraDifficultyParameters": ("附加难度参数 applyExtraDifficultyParameters", ""),
+    "useThrustVectoring": ("推力矢量 useThrustVectoring", ""),
+    "useTrippleClickLockInTpv": ("第三人称三击锁定 useTrippleClickLockInTpv", ""),
+    "orientationAutopilotLeadingMult": ("姿态前置系数 orientationAutopilotLeadingMult", ""),
+    "beaconBand": ("信标频段 beaconBand", ""),
+    "afterLaunchSpeedUp": ("发射后加速 afterLaunchSpeedUp", "m/s"),
+    "targetSignatureType": ("目标信号类型 targetSignatureType", ""),
+    "groundVehiclesAsTarget": ("地面车辆为目标 groundVehiclesAsTarget", ""),
+    "surfaceAsTarget": ("地面为目标 surfaceAsTarget", ""),
+    "aircraftAsTarget": ("飞机为目标 aircraftAsTarget", ""),
+    "boundaryTrack": ("边界跟踪 boundaryTrack", ""),
+    "rangeBand0": ("频段0探测距离 rangeBand0", "m"),
+    "rangeBand1": ("频段1探测距离 rangeBand1", "m"),
+    "rangeBand2": ("频段2探测距离 rangeBand2", "m"),
+    "rangeBand3": ("频段3探测距离 rangeBand3", "m"),
+    "rangeBand6": ("频段6探测距离 rangeBand6", "m"),
+    "rangeBand7": ("频段7探测距离 rangeBand7", "m"),
+    "rangeBand8": ("频段8探测距离 rangeBand8", "m"),
+    "targetRadiusMin": ("最小目标半径 targetRadiusMin", ""),
+    "allowOffsetAim": ("允许偏置瞄准 allowOffsetAim", ""),
+    "arretAngles": ("停锁角 arretAngles", ""),
+    "bandMaskToReject": ("频段掩码 bandMaskToReject", ""),
+    "scanHalfSector": ("扫描半扇区 scanHalfSector", "°"),
+    "scanPeriod": ("扫描周期 scanPeriod", "s"),
+    "signalRelRejectedTreshold": ("相对拒绝阈值 signalRelRejectedTreshold", ""),
+    "targetsResolution": ("目标分辨率 targetsResolution", ""),
+    "rejectionReactionTime": ("拒绝反应时间 rejectionReactionTime", "s"),
+    "windAngleMax": ("风偏角上限 windAngleMax", "°"),
+    "filterAlpha": ("滤波 α filterAlpha", ""),
+    "filterBetta": ("滤波 β filterBetta", ""),
+    "designationSourceTypeMask": ("指示来源掩码 designationSourceTypeMask", ""),
+    "mandatoryDesignationSources": ("必需指示来源 mandatoryDesignationSources", ""),
+    "semiActive": ("半主动 semiActive", ""),
+    "useTargetId": ("使用目标编号 useTargetId", ""),
+    "multipathEffect": ("多径效应 multipathEffect", ""),
+    "sideLobesAttenuation": ("旁瓣衰减 sideLobesAttenuation", "dB"),
+    "dopplerSpeedGateSearchRange": ("多普勒门搜索范围", ""),
+    "distGateSearchRange": ("距离门搜索范围", "m"),
+    "limitTimeOut": ("门限超时 limitTimeOut", "s"),
+    "rateLimit": ("速率限制 rateLimit", ""),
+    "propNavMult": ("比例导引系数 propNavMult", ""),
+    "baseIndSpeed": ("基准指示速度 baseIndSpeed", ""),
+    "reqAccelMax": ("最大需求过载 reqAccelMax", ""),
+    "reqCrossVelRationMax": ("最大横向速度比 reqCrossVelRationMax", ""),
+    "timeOut": ("超时 timeOut", "s"),
+    "targetMach": ("目标马赫 targetMach", ""),
+    "fighterMach": ("载机马赫 fighterMach", ""),
+    "altitude": ("高度 altitude", "m"),
+    "rangeMaxAltDiff": ("最大距离高度差 rangeMaxAltDiff", "m"),
+    "timeMax": ("最大时间 timeMax", "s"),
+    "timeMaxAltDiff": ("最大时间高度差 timeMaxAltDiff", "s"),
+    "targetMach2Mult": ("目标马赫平方系数 targetMach2Mult", ""),
+    "altDiff": ("高度差 altDiff", "m"),
+    "loftEnabled": ("抛射 loftEnabled", ""),
+    "loftElevation": ("抛射仰角 loftElevation", ""),
+    "loftTargetElevation": ("目标抛射仰角 loftTargetElevation", ""),
+    "loftAngleToAccelMult": ("抛射角→过载系数 loftAngleToAccelMult", ""),
+    "loftTargetOmegaMax": ("目标抛射角速度 loftTargetOmegaMax", ""),
+    "accelControlProp": ("过载控制比例 accelControlProp", ""),
+    "accelControlIntg": ("过载控制积分 accelControlIntg", ""),
+    "accelControlIntgLim": ("过载控制积分限 accelControlIntgLim", ""),
+    "accelControlDiff": ("过载控制微分 accelControlDiff", ""),
+    "pid0": ("PID0", ""), "pid1": ("PID1", ""), "pid2": ("PID2", ""), "pid3": ("PID3", ""),
+}
+_SD_ENUMS = {
+    "targetSignatureType": ["infraRed", "optic", "radarIntercept"],
+    "designationSourceType": ["sensor", "camera", "ins", "radar", "radarSs", "helmet"],
+    "constantDesignationSourceType": ["sensor", "camera", "ins", "radar", "radarSs", "helmet"],
+}
 
-    每个 field = {id(点分路径), label, unit, kind, value}；只列该弹实际存在的叶子，
-    缺字段不出现（前端据此显示「该导引头无此参数」）。"""
+
+def _sd_labels(path):
+    last = path.rsplit(".", 1)[-1]
+    if path in _SD_SPEC:
+        lab, unit, _k = _SD_SPEC[path]
+        return lab, unit
+    if last in _SD_EXTRA_LABELS:
+        lab, unit = _SD_EXTRA_LABELS[last]
+        return lab, unit
+    if last.startswith("pid"):
+        return last, ""
+    return last, ""
+
+
+def _sd_plain(v):
+    """blk 叶子（Bool/Int/Float/Str/FloatN/IntN）→ JSON 值；Bool 是 int 子类，须按类名判。"""
+    cn = type(v).__name__
+    if cn == "Bool":
+        return bool(int(v))
+    if isinstance(v, (tuple, list)):
+        return [num_plain(x) for x in v]
+    return num_plain(v)
+
+
+def _sd_kind(path, node):
+    """按**节点类型**判 kind（Bool 是 int 子类、Str 是 str 子类，不能用 isinstance 判 bool/int）。"""
+    last = path.rsplit(".", 1)[-1]
+    cn = type(node).__name__
+    if cn == "Bool":
+        return "bool"
+    if cn == "Int":
+        return "int"
+    if cn == "Float":
+        return "float"
+    if cn in ("Str", "Name"):
+        return "enum" if last in _SD_ENUMS else "str"
+    if isinstance(node, (tuple, list)):
+        return "array"
+    val = node
+    if isinstance(val, bool):
+        return "bool"
+    if isinstance(val, int):
+        return "int"
+    if isinstance(val, float):
+        return "float"
+    if isinstance(val, str):
+        return "enum" if last in _SD_ENUMS else "str"
+    return "str"
+
+
+def seeker_detail(rnode):
+    """rocket 块 → 导引头/制导**全量**参数（按 guidance 块 schema 自动导出，fix270）。
+
+    返回 {guidanceType, guidanceLabel, groups:[{id,cn,fields}], seekers, guidanceTop}。
+    每个 field={id(点分路径), key, label, unit, kind(float/int/bool/str/enum/array),
+    value, options?, group}；只导出这枚弹实际存在的叶子；按块分组：顶层 + 各 seeker +
+    inertialGuidance/guidanceAutopilot/selfHomingAutopilot/lineOfSightAutopilot/
+    orientationAutopilot/propulsionAutopilot/table0..4 及其子块（transmitter/receiver/pid0…）。
+    seekers/guidanceTop 为兼容旧字段。"""
     out = {"guidanceType": gvt(rnode, "guidanceType") or "",
-           "seekers": [], "guidanceTop": []}
+           "guidanceLabel": guidance_label(rnode),
+           "groups": [], "seekers": [], "guidanceTop": []}
     gd = first(rnode, "guidance")
     if not isinstance(gd, dict):
         return out
-    seeker_cn = (("radarSeeker", "雷达导引头"), ("opticalSeeker", "光学/红外/电视导引头"),
-                 ("laserSeeker", "激光导引头"), ("inertialGuidance", "惯性导引"))
-    for sk, skcn in seeker_cn:
-        if not isinstance(first(gd, sk), dict):
+
+    def _add(gid, fields, top=False):
+        if not fields:
+            return
+        cn = _SD_GROUP_CN.get(gid, gid)
+        out["groups"].append({"id": gid, "cn": cn, "fields": fields})
+        if top:
+            out["guidanceTop"] = fields
+        elif gid in ("radarSeeker", "opticalSeeker", "laserSeeker"):
+            out["seekers"].append({"type": gid, "cn": cn, "fields": fields})
+
+    top_fields = []
+    for k in gd.keys():
+        v = first(gd, k)
+        if isinstance(v, dict):
             continue
+        path = "guidance." + str(k)
+        lab, unit = _sd_labels(path)
+        kind = _sd_kind(path, v)
+        f = {"id": path, "key": str(k), "label": lab, "unit": unit, "kind": kind,
+             "value": _sd_plain(v), "group": "top"}
+        if kind == "enum":
+            f["options"] = _SD_ENUMS[str(k)]
+        top_fields.append(f)
+    _add("top", top_fields, top=True)
+
+    block_fields = {}
+    for k in gd.keys():
+        v = first(gd, k)
+        if not isinstance(v, dict):
+            continue
+        gid = str(k)
         fields = []
-        prefix = "guidance." + sk + "."
-        for path, label, unit, kind in SEEKER_DETAIL_SPECS:
-            if not path.startswith(prefix):
-                continue
-            v = _get_dotted(rnode, path)
-            if v is None:
-                continue
-            fields.append({"id": path, "label": label, "unit": unit, "kind": kind,
-                           "value": num_plain(v)})
+
+        def _walk(node, prefix):
+            for kk in node.keys():
+                vv = first(node, kk)
+                if isinstance(vv, dict):
+                    _walk(vv, prefix + "." + str(kk))
+                    continue
+                path = prefix + "." + str(kk)
+                lab, unit = _sd_labels(path)
+                kind = _sd_kind(path, vv)
+                f = {"id": path, "key": str(kk), "label": lab, "unit": unit, "kind": kind,
+                     "value": _sd_plain(vv), "group": gid}
+                if kind == "enum":
+                    f["options"] = _SD_ENUMS[str(kk)]
+                fields.append(f)
+
+        _walk(v, "guidance." + gid)
         if fields:
-            out["seekers"].append({"type": sk, "cn": skcn, "fields": fields})
-    for path, label, unit, kind in SEEKER_DETAIL_SPECS:
-        if path.count(".") != 1:      # guidance.<key> 顶层标量
-            continue
-        v = _get_dotted(rnode, path)
-        if v is None:
-            continue
-        out["guidanceTop"].append({"id": path, "label": label, "unit": unit, "kind": kind,
-                                   "value": num_plain(v)})
+            block_fields[gid] = fields
+    order = [g for g in _SD_GROUP_ORDER if g in block_fields] + \
+            sorted(g for g in block_fields if g not in _SD_GROUP_ORDER)
+    for gid in order:
+        _add(gid, block_fields[gid])
     return out
 
 
+def _sd_set_leaf(parent, key, value):
+    """按现有节点类型写标量/数组：Bool/Int/Float/Str/FloatN·IntN（保持原类型）。"""
+    cur = first(parent, key)
+    cn = type(cur).__name__
+    if isinstance(cur, (tuple, list)):
+        if isinstance(value, (tuple, list)):
+            vals = list(value)
+        else:
+            txt = str(value).strip().strip("[]()")
+            vals = [x for x in txt.replace(";", ",").replace(" ", ",").split(",") if x.strip() != ""]
+        if len(vals) != len(cur):
+            raise KeyError("字段 %s 是 %d 元数组，当前给了 %d 个值" % (key, len(cur), len(vals)))
+        cls = type(cur)
+        is_int = cls.__name__.lower().startswith("int")
+        nums = tuple(int(float(v)) if is_int else float(v) for v in vals)
+        try:
+            parent[Name.of(key)] = [cls.of(nums)]
+        except Exception:
+            parent[Name.of(key)] = [cls(nums)]
+        return
+    if cn == "Bool":
+        if isinstance(value, str):
+            v = value.strip().lower() in ("1", "true", "yes", "on", "开")
+        else:
+            v = bool(value)
+        set_bool(parent, key, v)
+        return
+    if isinstance(cur, int):          # Int（Bool 已在上方处理）
+        set_int(parent, key, int(float(value)))
+        return
+    if isinstance(cur, str):
+        set_str(parent, key, str(value))
+        return
+    set_float(parent, key, float(value))
+
+
 def set_seeker_detail(rnode, fields):
-    """按 {点分路径: 值} 写回导引头细化叶子。只改叶子，不换 seeker 块。返回写的路径列表。"""
+    """按 `guidance.*` 点分路径写**实际存在**的标量/数组叶子（不限于白名单，fix270）。
+    布尔/整数/浮点/字符串/数组/枚举按现有叶子类型写；路径不存在则报错（不新建字段）。"""
     wrote = []
-    valid = {p for p, *_ in SEEKER_DETAIL_SPECS}
+    gd = first(rnode, "guidance")
+    if not isinstance(gd, dict):
+        raise KeyError("没有 guidance 块")
     for path, val in (fields or {}).items():
         if val in (None, ""):
             continue
-        if path not in valid:
-            raise KeyError(f"不支持的导引头字段路径 {path}")
-        kind = next(k for p, _l, _u, k in SEEKER_DETAIL_SPECS if p == path)
-        _set_dotted(rnode, path, val, kind)
-        wrote.append(path)
+        p = str(path)
+        if not p.startswith("guidance."):
+            raise KeyError(f"字段路径必须以 guidance. 开头：{p}")
+        segs = p.split(".")[1:]
+        parent = gd
+        ok = True
+        for seg in segs[:-1]:
+            nxt = first(parent, seg)
+            if not isinstance(nxt, dict):
+                ok = False
+                break
+            parent = nxt
+        if not ok or first(parent, segs[-1]) is None:
+            raise KeyError(f"字段不存在：{p}")
+        _sd_set_leaf(parent, segs[-1], val)
+        wrote.append(p)
     return wrote
 
 

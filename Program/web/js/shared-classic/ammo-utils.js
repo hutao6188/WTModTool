@@ -211,6 +211,25 @@ function bindAmmo(){
     const cnt=$('#ammoBeltCnt');
     if(cnt) cnt.textContent='弹链 '+(AMMO_SHOW_SHARED?st.total:st.shown);
   };
+  /* 导引头全量参数搜索框（fix270） */
+  $$('.sd-search').forEach(inp=>{
+    if(inp.__sdBound) return;
+    inp.__sdBound=true;
+    inp.addEventListener('input',()=>{
+      const q=inp.value.trim().toLowerCase();
+      const root=inp.closest('[data-sd-root]')||document;
+      root.querySelectorAll('.sd-grp').forEach(g=>{
+        let n=0;
+        g.querySelectorAll('.sd-f').forEach(f=>{
+          const hit=!q||(f.dataset.key||'').toLowerCase().includes(q);
+          f.classList.toggle('hide',!hit);
+          if(hit) n++;
+        });
+        g.classList.toggle('hide',!!q && n===0);
+        const c=g.querySelector('.sd-cnt'); if(c) c.textContent=n;
+      });
+    });
+  });
   $$('#tabbox input,#tabbox select').forEach(inp=>{
     const refresh=()=>{
       let seg=inp.closest('.seg');

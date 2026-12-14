@@ -467,6 +467,25 @@ export function bindAmmoCatalog(){
       if(d && d.tagName==='DETAILS') d.open=!d.open;
     });
   });
+  /* 导引头全量参数搜索框（fix270） */
+  $$('.sd-search').forEach(inp=>{
+    if(inp.__sdBound) return;
+    inp.__sdBound=true;
+    inp.addEventListener('input',()=>{
+      const q=inp.value.trim().toLowerCase();
+      const root=inp.closest('[data-sd-root]')||document;
+      root.querySelectorAll('.sd-grp').forEach(g=>{
+        let n=0;
+        g.querySelectorAll('.sd-f').forEach(f=>{
+          const hit=!q||(f.dataset.key||'').toLowerCase().includes(q);
+          f.classList.toggle('hide',!hit);
+          if(hit) n++;
+        });
+        g.classList.toggle('hide',!!q && n===0);
+        const c=g.querySelector('.sd-cnt'); if(c) c.textContent=n;
+      });
+    });
+  });
   $$('#tabbox input,#tabbox select').forEach(inp=>inp.addEventListener('input',()=>{
     inp.classList.toggle('changed',inp.value!==inp.dataset.orig);
   }));

@@ -1880,8 +1880,11 @@ document.addEventListener('click',async e=>{
     if(j.ok){
       const r=(j.results||[])[0]||{};
       appliedChanges++; updateDirtyBadge();
-      toast('已整体转换制导结构 → '+esc(to)
-        +(r.warning?`<br><span class="hint">${esc(r.warning)}</span>`:''));
+      const _sk=(r.twinsSkipped||[]).map(x=>esc(String(x.rel||'').split('/').pop()+'（'+(x.reason||'跳过')+'）')).join('、');
+      toast('已整体转换制导结构 → '+esc(r.guidanceLabel||to)
+        +(r.donor?`<br><span class="hint">母体：${esc(String(r.donor).split('/').pop())}</span>`:'')
+        +(r.warning?`<br><span class="hint">${esc(r.warning)}</span>`:'')
+        +(_sk?`<br><span class="hint">以下孪生副本未同步：${_sk}</span>`:''), r.warning||_sk?12000:6000);
       await refreshAmmo(blk);
     }else{
       const bad=(j.results||[]).filter(r=>!r.ok);
