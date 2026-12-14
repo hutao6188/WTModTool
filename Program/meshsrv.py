@@ -773,7 +773,34 @@ def _build_payload(unit, tank_page, kind, use_body=True, use_xray=False, origin=
     if use_xray:
         xn = model + "_xray"
         if not g.entry(xn):
-            warnings.append("这台载具的 grp 里没有 %s，X 光内部模块不可用" % xn)
+            # 飞机 _xray 不在载具家族 grp，而在 aircraft_xray.grp（+ aircraft_logic.grp 骨架）；
+            # 旧逻辑直接放弃 → 飞机的「X 光内部模块」永远为空。这里改用 xray_geometry。
+            _xg = []
+            if kind in ("air", "helicopter"):
+                try:
+                    _xg = xray_geometry(model)
+                except Exception:
+                    _xg = []
+            if _xg:
+                for _it in _xg:
+                    _vs = _it.get("verts") or []
+                    _ix = _it.get("indices") or []
+                    if not _vs or not _ix:
+                        continue
+                    _voff = len(merged["vertices"]) // 3
+                    merged["vertices"].extend(_vs)
+                    merged["indices"].extend(i + _voff for i in _ix)
+                    _xs = _it.get("name") or "xray"
+                    merged["submeshes"].append({
+                        "name": _xs, "count": len(_ix), "role": "part",
+                        "source": "xray", "state": "intact",
+                        "suffix": "_xray", "base": _xs,
+                        "bbox": [[min(_vs[0::3]), min(_vs[1::3]), min(_vs[2::3])],
+                                 [max(_vs[0::3]), max(_vs[1::3]), max(_vs[2::3])]],
+                    })
+                xray_name = "aircraft_xray.grp"
+            else:
+                warnings.append("这台载具的 grp 里没有 %s，X 光内部模块不可用" % xn)
         else:
             try:
                 xm = dynmodel.parse(g.resource(xn))
@@ -1120,8 +1147,8 @@ def xray_geometry(model):
         res_root = W.GAME / "client/content/base/res"
         res_air = res_root / "aircrafts"
         want = key + "_xray"
-        hit = (_grp_find(want, ("aircraft_xray.grp", "*_aircraft_xray.grp"), res_root)
-               or _grp_find(want, ("aircraft_xray.grp", "*_aircraft_xray.grp"), res_air))
+        hit = (_grp_find(want, ("aircraft_xray.grp", "*aircraft_xray.grp"), res_root)
+               or _grp_find(want, ("aircraft_xray.grp", "*aircraft_xray.grp"), res_air))
         if not hit:
             _XRAY_CACHE[key] = out
             return out
@@ -1129,7 +1156,10 @@ def xray_geometry(model):
         g = GRP.TankGrp(p)
         dm = dynmodel.parse(bytes(g.resource(res)))
         skel = None
-        sk_hit = _grp_find(want + "_skeleton", ("*_aircraft_logic.grp",), res_air)
+        # 注意：骨架在 `aircraft_logic.grp`（没有前导下划线）里；旧 pattern `*_aircraft_logic.grp`
+        # 匹配不到 → 找不到骨架 → 所有内部件按模型局部坐标画（轴/位置全错）。两个都试。
+        sk_hit = (_grp_find(want + "_skeleton", ("*aircraft_logic.grp",), res_air)
+                  or _grp_find(want + "_skeleton", ("*aircraft_logic.grp",), res_root))
         if sk_hit:
             gs = GRP.TankGrp(sk_hit[0])
             skel = dynmodel.parse_skeleton(bytes(gs.resource(sk_hit[1])))
