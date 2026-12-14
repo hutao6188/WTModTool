@@ -95,6 +95,16 @@ def main():
                 continue
             unit = rel.rsplit("/", 1)[-1][:-4]
             onradar = W.gvt(tree, "onRadarAs")
+            # 载体域：飞机/直升机(air) / 舰船(ship) / 地面车辆(ground) / 其它
+            if low.startswith("gamedata/flightmodels/"):
+                _dom = "air"
+            elif "/units/ships/" in low:
+                _dom = "ship"
+            elif any(("/units/" + x + "/") in low for x in
+                     ("tankmodels", "air_defence", "tracked_vehicles", "wheeled_vehicles", "radars")):
+                _dom = "ground"
+            else:
+                _dom = "other"
             for s in (W.all_of(sen, "sensor") or []):
                 if not isinstance(s, dict):
                     continue
@@ -107,8 +117,11 @@ def main():
                     "params": {}, "units": [], "dmPart": [],
                     "turretIndex": None, "onRadarAs": onradar,
                     "air": low.startswith("gamedata/flightmodels/"),
+                    "domains": [],
                 })
                 rec["units"].append(unit)
+                if _dom not in rec["domains"]:
+                    rec["domains"].append(_dom)
                 dmp = W.gvt(s, "dmPart")
                 if dmp and str(dmp) not in rec["dmPart"]:
                     rec["dmPart"].append(str(dmp))
@@ -128,7 +141,13 @@ def main():
         pk.close()
     for rec in out.values():
         rec["units"] = sorted(set(rec["units"]))[:40]
-    doc = {"schema": 1, "source": str(aces_path), "unitsScanned": n_units,
+        doms = rec.get("domains") or []
+        # 主域：地面优先（同一传感器地面/舰船共用时仍算地面，域列表里都保留）
+        rec["domain"] = ("ground" if "ground" in doms else
+                         "air" if "air" in doms else
+                         "ship" if "ship" in doms else "other")
+        rec["domains"] = sorted(set(doms)) or ["other"]
+    doc = {"schema": 2, "source": str(aces_path), "unitsScanned": n_units,
            "sensors": out}
     OUT.write_text(json.dumps(doc, ensure_ascii=False, indent=1), encoding="utf-8")
     print("sensors=%d units=%d -> %s (%.1f KB)"

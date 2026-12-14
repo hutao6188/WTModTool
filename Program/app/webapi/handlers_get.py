@@ -43,10 +43,15 @@ class GetRoutesMixin:
             if not isinstance(rec, dict):
                 continue
             is_air = bool(rec.get("air"))
-            if kind == "air" and not is_air:
-                continue
-            if kind == "ground" and is_air:
-                continue
+            # fix271：按载体域过滤（旧数据没有 domains → 退回 air 布尔）。舰船雷达不再混进地面列表。
+            _doms = rec.get("domains")
+            if not isinstance(_doms, list):
+                _doms = ["air"] if is_air else ["ground"]
+            if kind in ("air", "ground", "ship", "other"):
+                if kind not in _doms:
+                    continue
+            elif kind in ("all", ""):
+                pass
             if role and str(rec.get("role") or "") != role:
                 continue
             _b = str(rec.get("blk") or "").lower()

@@ -53,8 +53,12 @@ async function fillRadarSources(){
     sels.forEach(sel=>{
       const role=sel.dataset.dvradar;
       const list=rows.filter(r=>role==='search'? (r.role==='search'||r.role==='combined') : (r.role==='track'||r.role==='combined'));
+      const rl={search:'搜索',track:'跟踪',combined:'搜索/跟踪'};
       list.forEach(r=>{ const o=document.createElement('option'); o.value=r.blk;
-        o.textContent=(r.units&&r.units[0]?r.units[0]+' · ':'')+String(r.blk).split('/').pop(); sel.appendChild(o); });
+        const unit=(r.units&&r.units[0])?r.units[0]+' · ':'';
+        o.textContent='['+(rl[r.role]||r.role||'雷达')+'] '+unit+String(r.blk).split('/').pop();
+        o.title=String(r.blk)+(r.units&&r.units.length?'\n载具: '+r.units.slice(0,6).join(', '):'');
+        sel.appendChild(o); });
     });
   }catch(e){}
 }
