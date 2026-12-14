@@ -2092,6 +2092,22 @@ def _residual_cleanup(tree, snap_b64):
         return -1
 
 
+def _heal_polluted_stab(tree):
+    """旧版稳定器 effects 把整把 M1A2T 武器盖到目标车上（单发/备弹42/装填8s/仰角-10~20，
+    且会盖掉顶层 AA 字段/炮塔参数）→ 任意设备重新勾选时顺手改回最小覆写（只 gunStabilizer）。"""
+    try:
+        if not _stab_effects_polluted(tree):
+            return []
+        w = main_weapon(tree)
+        if not isinstance(w, dict) or W.first(w, "gunStabilizer") is None:
+            return []
+        out = []
+        _sync_stabilizer_to_effects(tree, w, out, create_mod=False)
+        return ["修复旧稳定器覆写:" + x for x in out]
+    except Exception:
+        return []
+
+
 def apply_one(tree, key, on, params, src, aces=None, unit=None):
     """注入（on=True）/删除（on=False）一个设备块。src 是 source_pieces() 全量 dict。
 
@@ -2103,9 +2119,12 @@ def apply_one(tree, key, on, params, src, aces=None, unit=None):
     uid = str(unit or (params or {}).get("unit") or "")
     piece = src.get(key) if isinstance(src, dict) else src
     if on:
+        _healed = _heal_polluted_stab(tree)
         snap = _snap_tree(tree)
         fn = _INJECT[key]
         r = fn(tree, piece, params or {})
+        if _healed:
+            r.setdefault("added", []).extend(_healed)
         rec = {"mode": "tool", "when": time.strftime("%Y-%m-%d %H:%M:%S"),
                "snap": snap, "added_paths": _diff_paths(_parse_snap(snap), tree) if snap else []}
         if uid:
