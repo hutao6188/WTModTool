@@ -196,27 +196,69 @@ def _ensure_turret_drives(tree, w, added):
 _STAB_EFF_KEYS = ("trigger", "blk", "gunStabilizer")
 
 
-def _stab_min_weapon(trig, blk, src_gs):
-    """稳定器 effects 覆写的最小 Weapon：只带 trigger/blk + gunStabilizer。
-    之前整把 deepcopy M1A2T 的 effects Weapon（shotFreq=0.2/bullets=42/ChainfireTime=0/
-    salvoAmount/DelayAfterShoot/turret/limitsTable…）→ 把鼬鼠 20mm 自动炮整把覆盖成单发（fix280）。"""
-    d = {Name.of("trigger"): [W.Str(str(trig or "gunner0"))],
-         Name.of("gunStabilizer"): [copy.deepcopy(src_gs)]}
-    if blk:
-        d[Name.of("blk")] = [W.Str(str(blk))]
-    return W.mk_section(d)
+def _stab_full_snapshot(w):
+    """专用稳定器改装件的 effects Weapon **必须是目标顶层 Weapon 的完整快照**。
+    实测（TB + 2179 个 effects Weapon 快照）effects 的 commonWeapons/Weapon 是**整块替换**：
+    Gepard 的激光 effects/sensors 要把顶层所有传感器+激光都列上、烟雾弹 effects 要把整把武器
+    所有字段都抄一份；缺的字段（如 targetMsl/AttackShellMaxRadius/turret 驱动）在游戏里会消失。
+    旧版抄 M1A2T 整把武器 → 鼬鼠单发/备弹42/装填8s/仰角-10~20，且把顶层补的 AA 字段盖没 →
+    hasTargetTrack()=false → 雷达/锁定没了（fix282）。"""
+    snap = copy.deepcopy(w)
+    if W.first(snap, "gunStabilizer") is None and W.first(w, "gunStabilizer") is not None:
+        snap[Name.of("gunStabilizer")] = [copy.deepcopy(W.first(w, "gunStabilizer"))]
+    return snap
 
 
 def _stab_effects_polluted(tree):
-    """专用稳定器改装件的 effects Weapon 里是否有「整把武器」字段（单发元凶）。"""
+    """专用稳定器改装件的 effects Weapon 是否与目标顶层 Weapon 不一致（旧污染/过期快照）。"""
     mods = W.first(tree, "modifications")
     m = W.first(mods, "tank_stabilizer_system_mod") if isinstance(mods, dict) else None
     eff = W.first(m, "effects") if isinstance(m, dict) else None
     cw = W.first(eff, "commonWeapons") if isinstance(eff, dict) else None
-    for ew in (W.all_of(cw, "Weapon") or []):
-        if isinstance(ew, dict) and any(str(k) not in _STAB_EFF_KEYS for k in ew.keys()):
-            return True
-    return False
+    w = main_weapon(tree)
+    if not isinstance(cw, dict) or not isinstance(w, dict):
+        return False
+    ews = [ew for ew in (W.all_of(cw, "Weapon") or []) if isinstance(ew, dict)]
+    if not ews:
+        return False
+    try:
+        return W.flatten_tree(ews[0]) != W.flatten_tree(w)
+    except Exception:
+        return True
+
+
+def _sync_weapon_keys_to_effects(tree, w, keys):
+    """把顶层 Weapon 新增/改过的字段同步进各改装件 effects 的 Weapon 快照（换块语义：快照缺字段就丢失）。
+    专用稳定器改装件直接整块重建快照；其它改装件（烟雾弹/激光等）只覆盖本次动到的 keys。"""
+    out = []
+    mods = W.first(tree, "modifications")
+    if not isinstance(mods, dict) or not isinstance(w, dict):
+        return out
+    trig = str(W.gvt(w, "trigger") or "")
+    blk = str(W.gvt(w, "blk") or "").lower()
+    for mk in list(mods.keys()):
+        m = W.first(mods, str(mk))
+        eff = W.first(m, "effects") if isinstance(m, dict) else None
+        cw = W.first(eff, "commonWeapons") if isinstance(eff, dict) else None
+        if not isinstance(cw, dict):
+            continue
+        ews = [ew for ew in (W.all_of(cw, "Weapon") or []) if isinstance(ew, dict)]
+        if not ews:
+            continue
+        if str(mk) == "tank_stabilizer_system_mod":
+            cw[Name.of("Weapon")] = [_stab_full_snapshot(w)]
+            out.append("同步稳定器快照")
+            continue
+        for ew in ews:
+            etrig = str(W.gvt(ew, "trigger") or "")
+            eblk = str(W.gvt(ew, "blk") or "").lower()
+            if (trig and etrig and etrig != trig) or (blk and eblk and eblk != blk):
+                continue
+            for k in keys:
+                v = W.first(w, k)
+                if v is not None:
+                    ew[Name.of(k)] = [copy.deepcopy(v)]
+    return out
 
 
 def _sync_stabilizer_to_effects(tree, w, added, remove=False, donor_weapon=None, create_mod=False):
@@ -259,13 +301,17 @@ def _sync_stabilizer_to_effects(tree, w, added, remove=False, donor_weapon=None,
                         added.append("effects/%s/%s=删除" % (mk, f))
                 continue
             if str(mk) == "tank_stabilizer_system_mod":
-                # 专用稳定器改装件：强制最小覆写（清掉旧版整把 M1 武器参数 → 修单发）
-                if any(str(k) not in _STAB_EFF_KEYS for k in ew.keys()) or W.first(ew, "gunStabilizer") is None:
-                    minimal = _stab_min_weapon(trig, blk, src_gs)
+                # 专用稳定器改装件：整块快照 = 目标顶层 Weapon（含 AA/炮塔/上限/弹药），不再抄 M1A2T
+                snap = _stab_full_snapshot(w)
+                try:
+                    same = W.flatten_tree(ew) == W.flatten_tree(snap)
+                except Exception:
+                    same = False
+                if not same:
                     wl = list(cw.get(Name.of("Weapon")) or [])
-                    wl = [minimal if x is ew else x for x in wl]
+                    wl = [snap if x is ew else x for x in wl]
                     cw[Name.of("Weapon")] = wl
-                    added.append("effects/%s/Weapon=最小覆写(只gunStabilizer，修单发)" % mk)
+                    added.append("effects/%s/Weapon=同步顶层整把武器快照(修单发/装填/仰角/AA字段)" % mk)
                 continue
             # 清掉旧版本误写到 effects 的 stabilizerDmPart（skill：会让打包器拒绝）
             if ew.get(Name.of("stabilizerDmPart")) is not None:
@@ -283,8 +329,8 @@ def _sync_stabilizer_to_effects(tree, w, added, remove=False, donor_weapon=None,
                         added.append("effects/%s/turret/%s" % (mk, f))
     if hit or remove or not create_mod or src_gs is None:
         return added
-    # ---- 没有任何 effects 副本：新建专用改装件（最小覆写，只带 gunStabilizer）----
-    wep = _stab_min_weapon(trig, blk, src_gs)
+    # ---- 没有任何 effects 副本：新建专用改装件（effects Weapon = 目标顶层整把武器完整快照）----
+    wep = _stab_full_snapshot(w)
     modblock = W.mk_section({
         Name.of("tier"): [Int(3)],
         Name.of("effects"): [{
@@ -870,6 +916,7 @@ def _radar_aa_fields(tree, src):
     w = main_weapon(tree)
     if not isinstance(w, dict):
         return out
+    wkeys = []
     for k in ("targetMsl", "targetPriority", "AttackShellMaxRadius", "forestallTime",
               "shellGroundRangeMax", "targetPriorityDefault", "targetPriorityMin"):
         v = aw.get(k)
@@ -878,6 +925,27 @@ def _radar_aa_fields(tree, src):
         if W.first(w, k) is None:
             w[Name.of(k)] = [copy.deepcopy(v)]
             out.append(k)
+            wkeys.append(k)
+    if wkeys:
+        out += _sync_weapon_keys_to_effects(tree, w, wkeys)
+    # 原生可用雷达车（Gepard/PRTL/铠甲/道尔…）都有 commonWeapons/animatedBones（列出雷达天线节点）；
+    # 虎王没有它、只有 stat 卡证据。给 AA 车补上：优先 donor 里目标模型真实存在的节点，否则用
+    # 目标模型现有天线节点（Wiesel：antenna_01/antenna_02），不挂空名。
+    ab = src.get("anim_bones")
+    if isinstance(ab, dict) and W.first(tree, "antiAirComplexMenu") is not None:
+        cw = W.first(tree, "commonWeapons")
+        if isinstance(cw, dict) and W.first(cw, "animatedBones") is None:
+            nodes = _model_nodes(tree) or set()
+            dn = [str(x) for x in (ab.get(Name.of("node")) or [])]
+            keep = [x for x in dn if x.lower() in nodes]
+            if not keep:
+                keep = sorted(n for n in nodes
+                              if n.startswith("antenna") and "target" not in n
+                              and not n.startswith("bone_"))[:2]
+            if keep:
+                cw[Name.of("animatedBones")] = [
+                    W.mk_section({Name.of("node"): [W.Str(x) for x in keep]})]
+                out.append("animatedBones(%s)" % ",".join(keep[:2]))
     return out
 
 
@@ -1177,7 +1245,7 @@ def _inj_radar(tree, src, params):
         _anim_out = _radar_anim_sync(tree, src, has_anim, add=_gep)
         added += _anim_out
         dirty = bool(fx) or bool(_anim_out) or bool(_rst)
-        if dirty:
+        if dirty or (_gep and W.first(tree, "antiAirComplexMenu") is not None):
             added += _radar_aa_fields(tree, src)
         added.append("目标已有雷达(%s)，跳过追加（修复已有条目）"
                      % ", ".join(_radarish[:3]))
@@ -2094,16 +2162,19 @@ def _residual_cleanup(tree, snap_b64):
 
 def _heal_polluted_stab(tree):
     """旧版稳定器 effects 把整把 M1A2T 武器盖到目标车上（单发/备弹42/装填8s/仰角-10~20，
-    且会盖掉顶层 AA 字段/炮塔参数）→ 任意设备重新勾选时顺手改回最小覆写（只 gunStabilizer）。"""
+    还盖掉顶层 AA 字段/炮塔参数/弹药）→ 任意设备重新勾选时同步成目标顶层 Weapon 的完整快照。"""
     try:
         if not _stab_effects_polluted(tree):
             return []
         w = main_weapon(tree)
         if not isinstance(w, dict) or W.first(w, "gunStabilizer") is None:
             return []
-        out = []
-        _sync_stabilizer_to_effects(tree, w, out, create_mod=False)
-        return ["修复旧稳定器覆写:" + x for x in out]
+        mods = W.first(tree, "modifications")
+        m = W.first(mods, "tank_stabilizer_system_mod")
+        eff = W.first(m, "effects")
+        cw = W.first(eff, "commonWeapons")
+        cw[Name.of("Weapon")] = [_stab_full_snapshot(w)]
+        return ["修复旧稳定器覆写:effects/tank_stabilizer_system_mod/Weapon=同步顶层整把武器快照"]
     except Exception:
         return []
 
