@@ -941,9 +941,10 @@ td input:not([data-f="class"]):not([data-f="name"]){text-align:right}
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ee-item select{min-width:0;max-width:100%;flex:1 1 120px;box-sizing:border-box}
 .ee-item .ee-gen{margin-left:auto;font-size:11px;padding:2px 4px}
-/* 雷达源下拉：两个 select 单独占一行、限宽换行，避免长选项撑爆后压住「雷达（搜索/跟踪）」标签（fix271） */
-.ee-item .ee-radar-src{display:flex;flex-wrap:wrap;gap:6px;flex:1 1 100%;min-width:0;width:100%;max-width:100%;margin-top:2px;overflow:hidden}
-.ee-item .ee-radar-src select{flex:1 1 150px;min-width:0;max-width:100%;width:0;font-size:11.5px;padding:3px 6px;
+/* 雷达源下拉：默认收起（不勾雷达不显示），勾选后作为紧凑行内组靠右显示，不再整行大长条（fix278） */
+.ee-item input[data-dv="radar"]:not(:checked) ~ .ee-radar-src{display:none}
+.ee-item .ee-radar-src{display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center;margin-left:auto;flex:0 1 auto;min-width:0;max-width:100%}
+.ee-item .ee-radar-src select{flex:0 1 150px;min-width:0;max-width:150px;width:auto;font-size:11.5px;padding:2px 5px;
   box-sizing:border-box;background:var(--card);color:var(--color-text-primary);overflow:hidden;text-overflow:ellipsis}
 /* RWR 参数：紧凑频段 chip + 开关行（避免大块 chip 挤满版面） */
 .rwr-bands{display:inline-flex;gap:6px;flex-wrap:wrap;margin-top:3px}
