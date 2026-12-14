@@ -16,6 +16,46 @@ from .routes import _WT_CONT, _WT_STOP
 class GetRoutesMixin:
     """do_GET 的分支实现（机械搬运，语义未改）。"""
 
+
+    # 原 do_GET：雷达可选源目录
+    def _route_get_radar_sources(self, p):
+        from urllib.parse import urlparse, parse_qs
+        import json as _json
+        from pathlib import Path as _P
+        _url = p
+        try:
+            _sp = getattr(self, "path", None)
+            if _sp and "?" in _sp:
+                _url = _sp
+        except Exception:
+            pass
+        q = parse_qs(urlparse(_url).query)
+        kind = (q.get("kind") or [""])[0].lower()
+        role = (q.get("role") or [""])[0].lower()
+        try:
+            from ..core import PROGRAM_DIR
+            fp = _P(PROGRAM_DIR) / "data" / "radar-sources.json"
+            doc = _json.loads(fp.read_text(encoding="utf-8")) if fp.is_file() else {}
+        except Exception as exc:
+            return self._send(500, {"ok": False, "error": repr(exc)})
+        rows = []
+        for blk, rec in (doc.get("sensors") or {}).items():
+            if not isinstance(rec, dict):
+                continue
+            is_air = bool(rec.get("air"))
+            if kind == "air" and not is_air:
+                continue
+            if kind == "ground" and is_air:
+                continue
+            if role and str(rec.get("role") or "") != role:
+                continue
+            _b = str(rec.get("blk") or "").lower()
+            if not any(k in _b for k in ("radar", "_sr.", "_fr.", "search", "track")):
+                continue
+            rows.append(rec)
+        rows.sort(key=lambda r: (str(r.get("role") or ""), str(r.get("blk") or "")))
+        return self._send(200, {"ok": True, "count": len(rows), "sensors": rows})
+
     # 原 do_GET L612：p in ('/', '/index.html')
     def _route_get_1(self, p):
         # index.html 必须 no-cache：否则浏览器强缓存旧版页面（旧 badge + 旧 ?v= 脚本），

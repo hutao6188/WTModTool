@@ -22,6 +22,8 @@
 （分辨率 Int2、布尔）用 set_* 原地写。
 """
 import copy
+import json
+from pathlib import Path
 
 from blk.types import Name, Int2, Int, Float, Bool
 
@@ -595,6 +597,42 @@ def _model_has_radar_bone(tree):
         return None
     return any(("radar" in n) or ("antenna" in n) or ("antena" in n) for n in bones)
 
+
+_RADAR_CATALOG = None
+
+
+def _radar_catalog():
+    global _RADAR_CATALOG
+    if _RADAR_CATALOG is not None:
+        return _RADAR_CATALOG
+    doc = {}
+    try:
+        from app.core import PROGRAM_DIR
+        p = Path(PROGRAM_DIR) / "data" / "radar-sources.json"
+        if p.is_file():
+            doc = json.loads(p.read_text(encoding="utf-8"))
+    except Exception:
+        doc = {}
+    _RADAR_CATALOG = (doc.get("sensors") if isinstance(doc, dict) else {}) or {}
+    return _RADAR_CATALOG
+
+
+def _radar_sensor_block(rec):
+    blk = str(rec.get("blk") or "")
+    d = {Name.of("blk"): [W.Str(blk)]}
+    dm = rec.get("dmPart") or []
+    if dm:
+        d[Name.of("dmPart")] = [W.Str(str(x)) for x in dm if x]
+    ti = rec.get("turretIndex")
+    if isinstance(ti, int):
+        d[Name.of("turretIndex")] = [Int(ti)]
+    return d
+
+
+def _is_radar_blk(b):
+    b = str(b or "").lower()
+    return any(k in b for k in ("radar", "_sr.", "_fr.", "search", "track"))
+
 def _merge_radar_into_effects(tree, sens_src, remove=False):
     """把雷达 sensor 条目按 blk 去重合并进所有带 sensors 的 modifications/*/effects。
 
@@ -641,6 +679,36 @@ def _inj_radar(tree, src, params):
     sens_src = src.get("sensors")
     if not isinstance(sens_src, dict):
         raise KeyError("找不到雷达源块（Gepard sensors）")
+    _sel = (params or {}).get("sensors") or (params or {}).get("source") or []
+    if isinstance(_sel, str):
+        _sel = [_sel]
+    if _sel:
+        _cat = _radar_catalog()
+        _cur = W.first(tree, "sensors")
+        _new = []
+        for _b in _sel:
+            _rec = _cat.get(str(_b)) or {"blk": str(_b)}
+            _blk = _radar_sensor_block(_rec)
+            _adapt_radar_sensor(tree, _blk)
+            _new.append(_blk)
+            if _rec.get("onRadarAs") and W.gvt(tree, "onRadarAs") in (None, ""):
+                W.set_str(tree, "onRadarAs", str(_rec["onRadarAs"]))
+                added.append("onRadarAs=" + str(_rec["onRadarAs"]))
+        if not isinstance(_cur, dict):
+            tree[Name.of("sensors")] = [{Name.of("sensor"): _new}]
+            added.append("sensors(自选×%d)" % len(_new))
+        else:
+            if (params or {}).get("replace"):
+                _keep = [x for x in (W.all_of(_cur, "sensor") or [])
+                         if isinstance(x, dict) and not _is_radar_blk(W.gvt(x, "blk"))]
+                _cur[Name.of("sensor")] = _keep
+                added.append("替换：移除原雷达 sensor")
+            _have = {str(W.gvt(x, "blk") or "").lower()
+                     for x in (W.all_of(_cur, "sensor") or []) if isinstance(x, dict)}
+            _add = [x for x in _new if str(W.gvt(x, "blk") or "").lower() not in _have]
+            _cur[Name.of("sensor")] = list(W.all_of(_cur, "sensor") or []) + _add
+            added.append("sensors(自选+%d)" % len(_add))
+        sens_src = {Name.of("sensor"): _new}
     # 目标车**本来就有雷达**时不要再追加 donor 传感器：多套 search/track 雷达会
     # 让雷达 UI 的 C/R 标记错乱/消失（用户实测）。改雷达源应走「替换」而不是合并。
     cur0 = W.first(tree, "sensors")
@@ -649,7 +717,7 @@ def _inj_radar(tree, src, params):
                      if isinstance(x, dict)]
         _radarish = [b for b in _existing
                      if any(k in b.lower() for k in ("radar", "_sr.", "_fr.", "search", "track"))]
-        if _radarish:
+        if _radarish and not _sel:
             added.append("目标已有雷达(%s)，跳过注入（避免 C/R 标记错乱）"
                          % ", ".join(_radarish[:3]))
             return {"added": added}

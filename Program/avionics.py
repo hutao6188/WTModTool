@@ -285,7 +285,8 @@ def radar_catalog(meta, air):
     """飞机机载雷达 → 按子类型分组（给注入下拉）。"""
     by_cat = {}
     for stem, m in meta.items():
-        if m["type"] != "radar" or stem not in air:
+        # 放开同类限制：列出全部机载/地面雷达 sensor（跨代/跨机型可选）
+        if m["type"] != "radar":
             continue
         cat = radar_category(m["stem"], m["name"]) or \
             radar_category_by_content(m["tree"], "other")

@@ -44,6 +44,20 @@ export async function restoreSensors(){
   else toast(I18N.t('ui.text.10957',{t1:esc(it.error||'未知错误')}),10000,true);
 }
 
+async function fillRadarSources(){
+  const sels=[...document.querySelectorAll('#tabbox [data-dvradar]')];
+  if(!sels.length) return;
+  try{
+    const j=await api('/api/radar-sources?kind=ground');
+    const rows=(j&&j.sensors)||[];
+    sels.forEach(sel=>{
+      const role=sel.dataset.dvradar;
+      const list=rows.filter(r=>role==='search'? (r.role==='search'||r.role==='combined') : (r.role==='track'||r.role==='combined'));
+      list.forEach(r=>{ const o=document.createElement('option'); o.value=r.blk;
+        o.textContent=(r.units&&r.units[0]?r.units[0]+' · ':'')+String(r.blk).split('/').pop(); sel.appendChild(o); });
+    });
+  }catch(e){}
+}
 export function devicesHtml(d){
   if(!d || d.error) return `<div class="alert">${esc((d&&d.error)||'读取失败')}</div>`;
   const groups=(d.groups||[]).map(g=>{
@@ -56,6 +70,11 @@ export function devicesHtml(d){
             return `<option value="${v}" data-noise="${gn.noise}"${sel}>${esc(gn.label)}</option>`;
           }).join('')}
         </select>` : '';
+      const radarSel = it.key==='radar' ? `
+        <span class="ee-radar-src">
+          <select data-dvradar="search" title="搜索雷达（C）"><option value="">搜索雷达（默认 Gepard）</option></select>
+          <select data-dvradar="track" title="跟踪雷达（R）"><option value="">跟踪雷达（默认 Gepard）</option></select>
+        </span>` : '';
       // 雷达：参数不在载具 blk，而在引用的 gamedata/sensors/<雷达>.blk（全局共享）
       const radarPar = (it.fields && it.fields.length) ? `
         <div class="ee-radar-fields">
@@ -76,7 +95,7 @@ export function devicesHtml(d){
         <input type="checkbox" data-dv="${esc(it.key)}" ${it.equipped?'checked':''}>
         <span class="ee-label">${esc(it.label)}</span>${srcTag}
         <span class="ee-detail">${esc(it.detail||'')}</span>
-        ${genSel}${restoreBtn}
+        ${genSel}${radarSel}${restoreBtn}
       </label>${radarPar}`;
     }).join('');
     return `<div class="card"><h3>${esc(g.category)}</h3><div class="ee-grid">${rows}</div></div>`;
@@ -208,6 +227,7 @@ export async function renderElectronics(){
     return `<div class="alert">${esc(label)}渲染失败：${esc(String((e&&e.message)||e))}（其它区块不受影响，可继续使用）</div>`; } };
   $('#tabbox').innerHTML=safe(electronicsHtml,d,'电子设备')+safe(devicesHtml,dv,'设备块')+
     (avKind?safe(avionicsHtml,av,'航电'):'')+(tankKind?safe(apsHtml,ap,'APS'):'');
+  fillRadarSources();
 
   // —— wpcost 改装件开关（原有）——
   $$('#tabbox input[data-ee]').forEach(cb=>{
@@ -229,6 +249,10 @@ export async function renderElectronics(){
     });
   });
   const dvParams=key=>{
+    if(key==='radar'){
+      const sels=[...document.querySelectorAll('#tabbox [data-dvradar]')].map(x=>x.value).filter(Boolean);
+      return sels.length?{sensors:sels, replace:true}:{};
+    }
     if(key!=='thermal') return null;
     const sel=document.querySelector(`select[data-dvgen="${cssq(key)}"]`);
     if(!sel) return null;
