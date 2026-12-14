@@ -59,3 +59,9 @@ write_with_effects(path, value, drop=False, must=True)
 - `_sync_stabilizer_to_effects` 新建 `modifications/tank_stabilizer_system_mod` 时写的是普通 Python dict `modblock={...}` → `serialize_fat` 只认 `DictSection`/`Parameter`，普通 dict/裸 bool 被静默丢弃 → 内存正常、打包后整个块消失；装机往返校验报 57 处 `('dict',None)`。
 - 修：`wtlib.mk_section(obj)` 递归转 `DictSection`+`Parameter`；稳定器 effects 载体、自选雷达 sensors、`config/modifications.blk` 全局 `tank_stabilizer_system_mod` 定义（含 `[W.Bool(True)]`）、wpcost 兜底 `node={}`、wpcost 全局定义都用它。
 - 规则：所有「新建块」(`tree[key]=[{...}]`、`mods[key]=[{...}]`、`apply_block(create=lambda: [{...}])`) 必须 `W.mk_section(...)` 或 deepcopy 真实块。详见 `序列化与块类型.md`。
+
+## 补记 fix280（2026-12-15，commit 873b1ee）：稳定器 effects 覆写整把武器 → 鼬鼠变单发
+- 用户反馈：装完工具后「鼬鼠变成单发的了」。
+- 根因：`_sync_stabilizer_to_effects` 给没有 effects 副本的老车新建 `tank_stabilizer_system_mod` 时，`wep = deepcopy(donor_weapon)` 抄的是 **M1A2T 的 effects Weapon 整块**（含 `shotFreq=0.2`、`bullets=42`、`ChainfireTime=0`、`salvoAmount`、`DelayAfterShoot=5`、`turret/limitsTable`…）→ effects 覆写把鼬鼠 20mm 自动炮（`bullets=400`、`salvoAmount=100`）整把盖成 0.2 发/秒 = 单发。
+- 修：effects 里的稳定器覆写改成**最小 Weapon**：只带 `trigger` + `blk`（目标自己的）+ `gunStabilizer`（donor 的）；新建与修复都走 `_stab_min_weapon`；`_stab_effects_polluted()` 识别旧版专用改装件 effects Weapon 含非白名单字段 → `equipped('stabilizer')=False`、detail「已装但 effects 覆写带了整把武器参数（会变单发/弹药数）→ 重新勾选稳定器可修复」→ 重新勾选触发 `_sync_stabilizer_to_effects` 把旧块换回最小覆写。
+- 实测：当前装机 Wiesel stabilizer 判未装（polluted=True）→ `_inj_stabilizer` 后 effects Weapon keys=`trigger/gunStabilizer/blk`，top Weapon 的 `bullets=400/salvoAmount=100/ChainfireTime=0/DelayAfterShoot=5` 不再被盖，roundtrip 0；原生带 smoke 效果的车不受影响（只对专用 `tank_stabilizer_system_mod` 做最小化）。
