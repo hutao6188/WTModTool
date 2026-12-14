@@ -342,11 +342,31 @@ def _part_index(tank_page):
     return idx
 
 
-def _match_part(node_name, idx):
+def _family_pick(node_name, fam):
+    """节点名 → DamageParts 部件（family 反查；与装甲页 part_in3d 同一套规则）。
+    直升机/飞机的模型节点名常和 DamageParts 不同词：prop01_1 ↔ propeller_shaft1_dm、
+    blister1 ↔ armor1_dm、gun1 ↔ cannon1_dm、optic1_gun ↔ optic_block1_dm…
+    只做精确匹配会把这些部件判成「没有对应 DamageParts」→ 3D 面板只读、hp 不让调。"""
+    if not fam:
+        return None
+    base = strip_suffix(str(node_name or "").lower())
+    cands = fam.get(base)
+    if not cands:
+        return None
+    def _score(p):
+        z = str(p.get("zone") or "")
+        return (0 if (z and z != "其他") else 1, len(str(p.get("name") or "")))
+    return sorted(cands, key=_score)[0]
+
+
+def _match_part(node_name, idx, fam=None):
     for k in part_key(node_name):
         hit = idx.get(k)
         if hit:
             return hit
+    fp = _family_pick(node_name, fam)
+    if fp is not None:
+        return fp
     return None
 
 
@@ -508,6 +528,42 @@ _PART3D_FAMILY = {
     "turret": ("turret",),
     "gun": ("gun",),
 }
+
+
+def parts_family_reverse(unit, model, kind, tank_page):
+    """{3D 节点基名: [DamageParts 部件 dict, ...]} —— 与装甲页 part_in3d 的 family 结果一致，
+    按单位缓存。3D _decorate 用它把 prop01_1/blister1/gun1/optic1_* 这类节点接回 DamageParts。"""
+    key = "fam|%s|%s" % (str(unit or "").lower(), str(model or "").lower())
+    with _PARTS3D_LOCK:
+        hit = _PARTS3D_CACHE.get(key)
+        if hit is not None:
+            _PARTS3D_CACHE.move_to_end(key)
+            return hit
+    p3 = parts3d_map(unit, model, kind)
+    rev = {}
+    if p3:
+        for p in (tank_page or {}).get("parts") or []:
+            try:
+                _ok, where, how = part_in3d(p.get("name"), p3)
+            except Exception:
+                continue
+            if how != "family":
+                continue
+            for tok in where:
+                if not str(tok).startswith("family:"):
+                    continue
+                for n in str(tok)[7:].split(","):
+                    n = n.strip().lower()
+                    if not n:
+                        continue
+                    rev.setdefault(n, {})[str(p.get("name"))] = p
+    val = {k: list(v.values()) for k, v in rev.items()}
+    with _PARTS3D_LOCK:
+        _PARTS3D_CACHE[key] = val
+        _PARTS3D_CACHE.move_to_end(key)
+        while len(_PARTS3D_CACHE) > _PARTS3D_MAX:
+            _PARTS3D_CACHE.popitem(last=False)
+    return val
 
 
 # ------------------------------------------------------------------ 网格
@@ -918,6 +974,14 @@ def _stats(merged):
 def _decorate(geom, stats, tank_page, warnings):
     """把装箱值/中文名/装甲字段/分层挂到每个子块上（每次请求都重算，改动后立刻生效）。"""
     idx = _part_index(tank_page)
+    _kind = str((tank_page or {}).get("kind") or "")
+    _fam = None
+    if _kind in ("air", "helicopter"):
+        try:
+            _fam = parts_family_reverse(tank_page.get("unit"), tank_page.get("model"),
+                                        _kind, tank_page)
+        except Exception:
+            _fam = None
     has_turret = _has_turret_group(tank_page)
     subs = []
     matched = 0
@@ -928,7 +992,7 @@ def _decorate(geom, stats, tank_page, warnings):
     only_destroyed = 0
     hidden_default = 0
     for s in geom["submeshes"]:
-        p = _match_part(s["name"], idx)
+        p = _match_part(s["name"], idx, _fam)
         layer, layer_why = classify_layer(s["name"], p, s.get("source") or "dmg")
         bucket, bucket_why = classify_bucket(s["name"], p, has_turret)
         cn = cn_name(p.get("leaf") or p["name"] if p else s["name"])
@@ -1259,8 +1323,17 @@ def air_structure(unit, tank_page):
                 if arm:
                     pinfo[str(pk)] = {"group": str(gk), "armor": arm}
 
+    _fa = {}
+    try:
+        _ak = str((tank_page or {}).get("kind") or "air")
+        if (tank_page or {}).get("parts"):
+            _fa = parts_family_reverse(unit, model, _ak, tank_page)
+    except Exception:
+        _fa = {}
+
     def _match_part(nm):
-        """xray/骨架名 → DamageParts 名：`engine1_xray` → `engine1_dm`；数字归一兜底。"""
+        """xray/骨架名 → DamageParts 名：`engine1_xray` → `engine1_dm`；数字归一兜底；
+        再不行走 family（直升机/飞机的 prop01_1/blister1/gun1/optic1_* ↔ DamageParts）。"""
         cands = [nm]
         if nm.endswith("_xray"):
             cands.append(nm[:-5] + "_dm")
@@ -1268,6 +1341,11 @@ def air_structure(unit, tank_page):
         for c in cands:
             if c in parts:
                 return c
+        fp = _family_pick(nm, _fa)
+        if fp is not None:
+            nm2 = str(fp.get("name") or "")
+            if nm2 in parts:
+                return nm2
         return None
     # 类别规则（按顺序匹配；决定 3D 分色与图例）
     _CAT = (
