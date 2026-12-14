@@ -80,8 +80,8 @@ export function devicesHtml(d){
         </select>` : '';
       const radarSel = it.key==='radar' ? `
         <span class="ee-radar-src">
-          <select data-dvradar="search" title="搜索雷达（C）"><option value="">搜索雷达（默认 Gepard）</option></select>
-          <select data-dvradar="track" title="跟踪雷达（R）"><option value="">跟踪雷达（默认 Gepard）</option></select>
+          <select data-dvradar="search" title="搜索雷达（C）"><option value="">搜索雷达（默认 Wiesel 2）</option></select>
+          <select data-dvradar="track" title="跟踪雷达（R）"><option value="">跟踪雷达（默认 Wiesel 2）</option></select>
         </span>` : '';
       // 雷达：参数不在载具 blk，而在引用的 gamedata/sensors/<雷达>.blk（全局共享）
       const radarPar = (it.fields && it.fields.length) ? `

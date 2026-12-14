@@ -965,6 +965,19 @@ def _has_gepard_radar(tree):
         return False
 
 
+_GEPARD_RADAR_BLKS = ("gamedata/sensors/de_gepard_sr.blk", "gamedata/sensors/de_gepard_fr.blk")
+_W2_RADAR_BLKS = ("gamedata/sensors/uk_thales_adad_search.blk", "gamedata/sensors/uk_thales_adad_track.blk")
+
+
+def _has_w2_radar(tree):
+    try:
+        return any(str(W.gvt(x, "blk") or "").lower() in _W2_RADAR_BLKS
+                   for x in (W.all_of(W.first(tree, "sensors"), "sensor") or [])
+                   if isinstance(x, dict))
+    except Exception:
+        return False
+
+
 def _restore_donor_dmparts(tree, src):
     """把已注入 GPS 雷达 sensor 条目的 dmPart 还原成 Gepard 原版（天线部件）。
     虎王/鼠式就是 antenna_target_location_dm/antenna_target_tagging_dm（不在模型、但在 DamageParts/sensor 里）
@@ -1058,8 +1071,21 @@ def _radar_issues(tree):
         # 原版个别车（sw_lvkv_90c）有一个 sensor dmPart 悬空但另一个正常 → 不打扰
         if missing and len(missing) >= len(radars):
             out += missing
-    # Gepard 系传感器要配齐「身份 + 展开/动画 + AA 面板」：缺任一项引擎不把雷达当 AA 雷达
-    if _has_gepard_radar(tree):
+    # 雷达源配置检查（fix285）：Wiesel 1A4 模型没有雷达天线节点；猎豹 de_gepard_sr 的 FSM 带
+    # parkAntenna（依赖雷达天线展开动画）→ 换成 Wiesel 2 的 uk_thales_adad_search/track
+    # （FSM 只有 main/search 与 main/lock/track，无 parkAntenna；Wiesel2 同底盘原生雷达）。
+    _is_old_gep = _has_gepard_radar(tree)
+    if _is_old_gep and _is_aa and _model_has_radar_anim(tree) is False:
+        out.append("旧猎豹雷达源带 parkAntenna（靠雷达天线展开动画），本车模型没有雷达节点 → 重新勾选雷达可换成 Wiesel 2 雷达源（无 parkAntenna/无展开动画）")
+    elif _has_w2_radar(tree):
+        miss = []
+        if W.first(tree, "radarAnimVar") is None:
+            miss.append("radarAnimVar")
+        if W.first(tree, "antiAirComplexMenu") is None:
+            miss.append("antiAirComplexMenu")
+        if miss:
+            out.append("Wiesel2 雷达配置不全（缺 %s）" % "/".join(miss))
+    elif _is_old_gep:
         miss = []
         if W.first(tree, "radarDeployTime") is None:
             miss.append("radarDeployTime")
@@ -1167,6 +1193,52 @@ def _merge_radar_into_effects(tree, sens_src, remove=False):
                 added.append("effects/%s/sensors+%d" % (mk, len(new)))
     return added
 
+def _migrate_to_w2_radar(tree, src, added):
+    """把已注入的猎豹雷达（de_gepard_sr/fr，FSM 带 parkAntenna）换成 Wiesel 2 的
+    uk_thales_adad_search/track（无 parkAntenna；Wiesel2 同底盘原生雷达）。同步 W2 的
+    radarAnimVar=radar_drive / radarAntenaSpeed=7200（删 radarDeployTime）、onRadarAs=sam、
+    antiAirComplexMenu=W2；sensors 的 dmPart 随后由 _repair_radar_sensors 回退到模型已有的 optic 命中部件。"""
+    new = [copy.deepcopy(x) for x in (W.all_of(src.get("sensors"), "sensor") or []) if isinstance(x, dict)]
+    if not new:
+        return
+
+    def _swap(sens):
+        if not isinstance(sens, dict):
+            return
+        keep = [x for x in (W.all_of(sens, "sensor") or [])
+                if isinstance(x, dict) and not _is_radar_blk(W.gvt(x, "blk"))]
+        sens[Name.of("sensor")] = keep + [copy.deepcopy(x) for x in new]
+
+    _swap(W.first(tree, "sensors"))
+    mods = W.first(tree, "modifications")
+    if isinstance(mods, dict):
+        for mk in list(mods.keys()):
+            m = W.first(mods, str(mk))
+            eff = W.first(m, "effects") if isinstance(m, dict) else None
+            es = W.first(eff, "sensors") if isinstance(eff, dict) else None
+            if isinstance(es, dict) and any(isinstance(x, dict) and _is_radar_blk(W.gvt(x, "blk"))
+                                            for x in (W.all_of(es, "sensor") or [])):
+                _swap(es)
+    added.append("换雷达源→Wiesel2(%s)" % ",".join(str(W.gvt(x, "blk")).split("/")[-1] for x in new))
+    v = src.get("radarAnimVar")
+    if v:
+        W.set_str(tree, "radarAnimVar", str(v))
+    v = src.get("radarAntenaSpeed")
+    if v is not None:
+        W.set_float(tree, "radarAntenaSpeed", float(v))
+    if src.get("radarDeployTime") is None and Name.of("radarDeployTime") in tree:
+        del tree[Name.of("radarDeployTime")]
+        added.append("删radarDeployTime(无展开)")
+    onr = src.get("onRadarAs")
+    if onr and W.gvt(tree, "onRadarAs") != str(onr):
+        W.set_str(tree, "onRadarAs", str(onr))
+        added.append("onRadarAs")
+    am = src.get("aa_menu")
+    if isinstance(am, dict):
+        tree[Name.of("antiAirComplexMenu")] = [copy.deepcopy(am)]
+        added.append("antiAirComplexMenu=Wiesel2")
+
+
 def _inj_radar(tree, src, params):
     """防空车雷达：sensors 块（搜索+跟踪雷达）+ DamageParts/sensor 组（天线部件）
     + 雷达动画字段（radarAnimVar/radarDeployTime/radarAntenaSpeed）
@@ -1225,19 +1297,27 @@ def _inj_radar(tree, src, params):
     if _radarish and not _sel:
         # 目标已有雷达：不追加 donor（多套 search/track 会让 C/R 标记错乱）；只修复旧注入
         _gep = _has_gepard_radar(tree)
-        if _gep:
+        _is_aa = W.first(tree, "antiAirComplexMenu") is not None
+        # 换源（fix285）：AA 车且模型没有雷达节点、当前还是猎豹雷达（带 parkAntenna）→ Wiesel2 雷达
+        _mig = bool(_gep and _is_aa and _model_has_radar_anim(tree) is False)
+        if _mig:
+            _migrate_to_w2_radar(tree, src, added)
+        if _gep or _mig:
             _add_sensor_group(tree, src, added)
-        # 门控假设（A_radar.md）：dmPart 必须在**模型命中部件**里。鼬鼠/虎王/鼠式模型没有
-        # antenna_target_*_dm → 把雷达 sensor.dmPart 回退到模型已有的 optic_gun_dm/optic_turret_dm
-        # （DamageParts/sensor 天线组继续保留，供 stat 卡/部件表识别）。这是此前唯一没同时测过的组合：
-        # 完整猎豹配置（anim 三字段/onRadarAs/aac/AA7/DamageParts·sensor）+ 模型内存在的 dmPart。
-        pool = set(hb or set())
-        fx = _repair_radar_sensors(tree, pool)
+        # AA 车：dmPart 要求在模型命中部件里（Wiesel 天线 dmPart → optic 回退）；非 AA 车不 remap（虎王/鼠式不动）
+        pool = set(hb or set()) | (set() if _is_aa else _damage_part_names(tree))
+        if _gep or _mig or _has_w2_radar(tree):
+            _blks = {str(W.gvt(x, "blk") or "").lower()
+                     for x in (W.all_of(W.first(tree, "sensors"), "sensor") or [])
+                     if isinstance(x, dict) and _is_radar_blk(W.gvt(x, "blk"))}
+            fx = _repair_radar_sensors(tree, pool, _blks)
+        else:
+            fx = _repair_radar_sensors(tree, pool)
         added += ["修复sensor.dmPart:%s→%s" % (f["from"], f["to"] or "(删)") for f in fx]
         # 旧注入（Gepard 系传感器、缺身份/展开/动画/AA 配置）→ 整套补齐；原生雷达车（Falcon/Lvkv 等）不动
-        _anim_out = _radar_anim_sync(tree, src, has_anim, add=_gep)
+        _anim_out = _radar_anim_sync(tree, src, has_anim, add=bool(_gep and not _mig))
         added += _anim_out
-        dirty = bool(fx) or bool(_anim_out)
+        dirty = bool(fx) or bool(_anim_out) or _mig
         if dirty:
             added += _radar_aa_fields(tree, src)
         added.append("目标已有雷达(%s)，跳过追加（修复已有条目）"
@@ -1293,6 +1373,7 @@ def _rm_radar(tree, aces=None, src=None):
                     donor.add(b)
     except Exception:
         donor = set()
+    donor |= set(_GEPARD_RADAR_BLKS) | set(_W2_RADAR_BLKS)
     try:
         src_radar_sens = None
         if isinstance(src, dict):
@@ -1348,11 +1429,12 @@ def _rm_radar(tree, aces=None, src=None):
                         del w[Name.of(k)]
                         removed.append(k)
         am = _rsrc.get("aa_menu")
-        if isinstance(am, dict):
-            cur = W.first(tree, "antiAirComplexMenu")
-            if cur is not None and _same_node(cur, am):
-                del tree[Name.of("antiAirComplexMenu")]
-                removed.append("antiAirComplexMenu")
+        am_old = _rsrc.get("aa_menu_old")
+        cur = W.first(tree, "antiAirComplexMenu")
+        if cur is not None and ((isinstance(am, dict) and _same_node(cur, am))
+                                or (isinstance(am_old, dict) and _same_node(cur, am_old))):
+            del tree[Name.of("antiAirComplexMenu")]
+            removed.append("antiAirComplexMenu")
         onr = _rsrc.get("onRadarAs")
         if onr and W.gvt(tree, "onRadarAs") == str(onr):
             del tree[Name.of("onRadarAs")]
@@ -2733,6 +2815,17 @@ def source_pieces(aces):
         pantsir = aces.load(aces.resolve("gamedata/units/tankmodels/ussr_pantsyr_s1.blk"))
     except Exception:
         pantsir = None
+    try:
+        w2 = aces.load(aces.resolve("gamedata/units/tankmodels/germ_wiesel_2_adwc.blk"))
+    except Exception:
+        w2 = None
+    w2_dmg = W.first(w2, "DamageParts") if isinstance(w2, dict) else None
+    w2_aa_menu = None
+    try:
+        if isinstance(w2, dict):
+            w2_aa_menu = W.first(w2, "antiAirComplexMenu")
+    except Exception:
+        w2_aa_menu = None
     gepard_dmg = W.first(gepard, "DamageParts") if isinstance(gepard, dict) else None
     gepard_wep = None
     gepard_aa_menu = None
@@ -2811,23 +2904,24 @@ def source_pieces(aces):
             "tank_crew": W.first(t90, "tank_crew") if isinstance(t90, dict) else None,
         },
         "radar": {
-            "sensors": W.first(gepard, "sensors") if isinstance(gepard, dict) else None,
-            "onRadarAs": W.gvt(gepard, "onRadarAs") if isinstance(gepard, dict) else None,
-            "sensor_group": W.first(gepard_dmg, "sensor") if isinstance(gepard_dmg, dict) else None,
+            # fix285：雷达源换 Wiesel 2 ADWC 的 uk_thales_adad_search/track（FSM 无 parkAntenna；
+            # 猎豹 de_gepard_sr 带 parkAntenna→靠雷达天线展开动画，Wiesel 1A4 模型没有雷达节点）。
+            "sensors": W.first(w2, "sensors") if isinstance(w2, dict) else None,
+            "onRadarAs": W.gvt(w2, "onRadarAs") if isinstance(w2, dict) else "sam",
+            "sensor_group": W.first(w2_dmg, "sensor") if isinstance(w2_dmg, dict) else None,
             "aa_weapon": ({k: copy.deepcopy(W.first(gepard_wep, k))
                            for k in ("targetMsl", "targetPriority", "AttackShellMaxRadius",
                                      "forestallTime", "shellGroundRangeMax",
                                      "targetPriorityDefault", "targetPriorityMin")
                            if isinstance(gepard_wep, dict) and W.first(gepard_wep, k) is not None}
                           if isinstance(gepard_wep, dict) else {}),
-            "aa_menu": copy.deepcopy(gepard_aa_menu) if isinstance(gepard_aa_menu, dict) else None,
-            "anim_bones": (copy.deepcopy(W.first(W.first(gepard, "commonWeapons"), "animatedBones"))
-                           if isinstance(gepard, dict) and isinstance(W.first(gepard, "commonWeapons"), dict) else None),
-            "radar_animations": (copy.deepcopy(W.first(pantsir, "radarAnimations"))
-                                 if isinstance(pantsir, dict) else None),
-            "radarAnimVar": W.gvt(gepard, "radarAnimVar") if isinstance(gepard, dict) else None,
-            "radarDeployTime": W.gv(gepard, "radarDeployTime") if isinstance(gepard, dict) else None,
-            "radarAntenaSpeed": W.gv(gepard, "radarAntenaSpeed") if isinstance(gepard, dict) else None,
+            "aa_menu": copy.deepcopy(w2_aa_menu) if isinstance(w2_aa_menu, dict) else None,
+            "aa_menu_old": copy.deepcopy(gepard_aa_menu) if isinstance(gepard_aa_menu, dict) else None,
+            "anim_bones": None,
+            "radar_animations": None,
+            "radarAnimVar": W.gvt(w2, "radarAnimVar") if isinstance(w2, dict) else None,
+            "radarDeployTime": W.gv(w2, "radarDeployTime") if isinstance(w2, dict) else None,
+            "radarAntenaSpeed": W.gv(w2, "radarAntenaSpeed") if isinstance(w2, dict) else None,
         },
         "ballistic_computer": {},
     }
