@@ -54,8 +54,13 @@ class GetRoutesMixin:
                 pass
             if role and str(rec.get("role") or "") != role:
                 continue
-            _b = str(rec.get("blk") or "").lower()
-            if not any(k in _b for k in ("radar", "_sr.", "_fr.", "search", "track")):
+            # fix272：是不是雷达按 sensor blk 顶层 type=='radar' 判定（文件名校验会漏掉
+            # 大量真雷达：Pantsir 1RS1/1RS2、NASAMS AN/MPQ-64、Giraffe、ARABEL、9S86…）
+            _isradar = rec.get("isRadar")
+            if _isradar is None:
+                _isradar = any(k in str(rec.get("blk") or "").lower()
+                               for k in ("radar", "_sr.", "_fr.", "search", "track"))
+            if not _isradar:
                 continue
             rows.append(rec)
         rows.sort(key=lambda r: (str(r.get("role") or ""), str(r.get("blk") or "")))

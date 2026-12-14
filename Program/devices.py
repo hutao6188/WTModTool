@@ -255,14 +255,14 @@ def _sync_stabilizer_to_effects(tree, w, added, remove=False, donor_weapon=None,
     if blk:
         W.set_str(wep, "blk", blk)
     wep[Name.of("gunStabilizer")] = [copy.deepcopy(src_gs)]
-    modblock = {
+    modblock = W.mk_section({
         Name.of("tier"): [Int(3)],
         Name.of("effects"): [{
             Name.of("commonWeapons"): [{
                 Name.of("Weapon"): [wep],
             }],
         }],
-    }
+    })
     mods[Name.of("tank_stabilizer_system_mod")] = [modblock]
     added.append("modifications/tank_stabilizer_system_mod（新建 effects 载体）")
     return added
@@ -641,15 +641,26 @@ def _radar_sensor_block(rec):
             elif typ == "f":
                 d[Name.of(key)] = [Float(float(v))]
             else:
-                d[Name.of(key)] = [bool(v)]
+                d[Name.of(key)] = [W.Bool(bool(v))]
         except Exception:
             continue
-    return d
+    return W.mk_section(d)
 
 
 def _is_radar_blk(b):
-    b = str(b or "").lower()
-    return any(k in b for k in ("radar", "_sr.", "_fr.", "search", "track"))
+    """是不是雷达 sensor：优先查 catalog 的 isRadar（按 sensor blk type=='radar'）；
+    查不到再退回文件名关键字（fix272）。"""
+    b = str(b or "").strip()
+    if not b:
+        return False
+    try:
+        rec = _radar_catalog().get(b) or {}
+        if rec.get("isRadar") is not None:
+            return bool(rec.get("isRadar"))
+    except Exception:
+        pass
+    bb = b.lower()
+    return any(k in bb for k in ("radar", "_sr.", "_fr.", "search", "track"))
 
 def _merge_radar_into_effects(tree, sens_src, remove=False):
     """把雷达 sensor 条目按 blk 去重合并进所有带 sensors 的 modifications/*/effects。
@@ -709,7 +720,7 @@ def _inj_radar(tree, src, params):
             _blk = _radar_sensor_block(_rec)
             _new.append(_blk)
         if not isinstance(_cur, dict):
-            tree[Name.of("sensors")] = [{Name.of("sensor"): _new}]
+            tree[Name.of("sensors")] = [W.mk_section({Name.of("sensor"): _new})]
             added.append("sensors(自选×%d)" % len(_new))
         else:
             if (params or {}).get("replace"):
@@ -722,15 +733,14 @@ def _inj_radar(tree, src, params):
             _add = [x for x in _new if str(W.gvt(x, "blk") or "").lower() not in _have]
             _cur[Name.of("sensor")] = list(W.all_of(_cur, "sensor") or []) + _add
             added.append("sensors(自选+%d)" % len(_add))
-        sens_src = {Name.of("sensor"): _new}
+        sens_src = W.mk_section({Name.of("sensor"): _new})
     # 目标车**本来就有雷达**时不要再追加 donor 传感器：多套 search/track 雷达会
     # 让雷达 UI 的 C/R 标记错乱/消失（用户实测）。改雷达源应走「替换」而不是合并。
     cur0 = W.first(tree, "sensors")
     if isinstance(cur0, dict):
         _existing = [str(W.gvt(x, "blk") or "") for x in (W.all_of(cur0, "sensor") or [])
                      if isinstance(x, dict)]
-        _radarish = [b for b in _existing
-                     if any(k in b.lower() for k in ("radar", "_sr.", "_fr.", "search", "track"))]
+        _radarish = [b for b in _existing if _is_radar_blk(b)]
         if _radarish and not _sel:
             added.append("目标已有雷达(%s)，跳过注入（避免 C/R 标记错乱）"
                          % ", ".join(_radarish[:3]))

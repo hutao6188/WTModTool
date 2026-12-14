@@ -216,7 +216,7 @@ def _sync_stab_visibility(svc, unit, on, store=None):
             if on and node is None:
                 tpl = (W.first(mods, "tank_smoke_screen_system_mod")
                        or W.first(mods, "modern_tank_laser_rangefinder"))
-                node = W.copy.deepcopy(tpl) if isinstance(tpl, dict) else {}
+                node = W.copy.deepcopy(tpl) if isinstance(tpl, dict) else W.mk_section({})
                 for f, v in (("tier", 3), ("reqExp", 0), ("silver", 0),
                              ("value", 0), ("costGold", 0), ("openCostGold", 0)):
                     try:
@@ -241,12 +241,12 @@ def _sync_stab_visibility(svc, unit, on, store=None):
         mb = svc.pkg.char.load("config/modifications.blk")
         gm = W.first(mb, "modifications") or mb
         if on and isinstance(gm, dict) and W.first(gm, _STAB_MOD) is None:
-            gm[Name.of(_STAB_MOD)] = [{
+            gm[Name.of(_STAB_MOD)] = [W.mk_section({
                 Name.of("modClass"): [W.Str("firepower")],
                 Name.of("tier"): [W.Int(3)],
                 Name.of("image"): [W.Str("!#ui/gameuiskin#tank_laser_rangefinder.avif")],
-                Name.of("requiresModelReload"): [True],
-            }]
+                Name.of("requiresModelReload"): [W.Bool(True)],
+            })]
             svc.pkg.char.put("config/modifications.blk", mb)
             out["globalMod"] = _STAB_MOD
     except Exception as exc:

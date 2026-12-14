@@ -55,9 +55,13 @@ async function fillRadarSources(){
       const list=rows.filter(r=>role==='search'? (r.role==='search'||r.role==='combined') : (r.role==='track'||r.role==='combined'));
       const rl={search:'搜索',track:'跟踪',combined:'搜索/跟踪'};
       list.forEach(r=>{ const o=document.createElement('option'); o.value=r.blk;
-        const unit=(r.units&&r.units[0])?r.units[0]+' · ':'';
-        o.textContent='['+(rl[r.role]||r.role||'雷达')+'] '+unit+String(r.blk).split('/').pop();
-        o.title=String(r.blk)+(r.units&&r.units.length?'\n载具: '+r.units.slice(0,6).join(', '):'');
+        const unit=(r.units&&r.units[0])?r.units[0]:'';
+        const stem=String(r.blk).split('/').pop().replace(/\.blk$/i,'');
+        // 只显示短名（避免原生下拉被长选项撑出表格）；完整路径/载具/角色放 title
+        let txt='['+(rl[r.role]||r.role||'雷达')+'] '+stem;
+        if(txt.length>28) txt=txt.slice(0,27)+'…';
+        o.textContent=txt;
+        o.title=String(r.blk)+'\n类型: '+(r.sensorType||'')+(unit?'\n载具: '+unit:'')+(r.units&&r.units.length>1?' 等 '+r.units.length+' 台':'');
         sel.appendChild(o); });
     });
   }catch(e){}

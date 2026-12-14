@@ -61,6 +61,18 @@ def _sensor_params(aces, blk):
     return out
 
 
+def _sensor_type(pk, blk):
+    """sensor blk 顶层 type：radar / lds / lws / mlws …（用来判定是不是雷达，别靠文件名猜）。"""
+    try:
+        rel = pk.resolve(blk)
+        if not rel:
+            return ""
+        tree = pk.load(rel)
+        return str(W.gvt(tree, "type") or "").strip().lower()
+    except Exception:
+        return ""
+
+
 def _role(blk):
     b = blk.lower()
     if "_sr." in b or "search" in b or "_sr_" in b:
@@ -139,6 +151,9 @@ def main():
             n_units += 1
     finally:
         pk.close()
+    for blk, rec in out.items():
+        rec["sensorType"] = _sensor_type(pk, blk)
+        rec["isRadar"] = (rec["sensorType"] == "radar")
     for rec in out.values():
         rec["units"] = sorted(set(rec["units"]))[:40]
         doms = rec.get("domains") or []

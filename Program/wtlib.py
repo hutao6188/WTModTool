@@ -53,7 +53,8 @@ from vromfs.vromfs import VromfsFile
 from blk.binary import (BlkType, compose_partial_fat, compose_partial_fat_zst,
                         compose_partial_slim, compose_partial_slim_zst, serialize_fat)
 from blk.types import (Name, Float, Int, Str, Bool, Float2, Int2, Color,
-                        DictSection, Float3, Float4, Float12, Int3, Int4, Long)
+                        DictSection, Float3, Float4, Float12, Int3, Int4, Long,
+                        Parameter)
 
 __all__ = [
     "GAME", "ACES", "CHAR", "LANG", "BASE_ACES", "MANIFEST", "VERSION",
@@ -983,6 +984,53 @@ def all_of(node, key):
     if v is None:
         return []
     return list(v) if isinstance(v, (list, tuple)) else [v]
+
+
+def mk_section(obj=None):
+    """普通 dict → DictSection（blk 块），递归转换嵌套 dict/列表里的 dict。
+
+    fix272：`serialize_fat` 只把 `Section`（DictSection）当块、把 `Parameter` 当叶子；
+    普通 Python dict/裸 bool 会被**静默丢弃**（内存回读正常，打包后整个块消失 →
+    往返校验失败 / 游戏读不到）。所有「新建块」都必须用它。
+    """
+    if isinstance(obj, DictSection):
+        return obj
+    sec = DictSection()
+    for k, v in (obj or {}).items():
+        key = k if isinstance(k, Name) else Name.of(str(k))
+        if isinstance(v, dict):
+            sec[key] = [mk_section(v)]
+        elif isinstance(v, (list, tuple)):
+            items = []
+            for x in v:
+                if isinstance(x, dict):
+                    items.append(mk_section(x))
+                elif isinstance(x, Parameter):
+                    items.append(x)
+                elif isinstance(x, bool):
+                    items.append(Bool(int(x)))
+                elif isinstance(x, str):
+                    items.append(Str(x))
+                elif isinstance(x, int):
+                    items.append(Int(x))
+                elif isinstance(x, float):
+                    items.append(Float(x))
+                else:
+                    items.append(x)
+            sec[key] = items
+        elif isinstance(v, Parameter):
+            sec[key] = [v]
+        elif isinstance(v, bool):
+            sec[key] = [Bool(int(v))]
+        elif isinstance(v, str):
+            sec[key] = [Str(v)]
+        elif isinstance(v, int):
+            sec[key] = [Int(v)]
+        elif isinstance(v, float):
+            sec[key] = [Float(v)]
+        else:
+            sec[key] = [v]
+    return sec
 
 
 def gv(node, key):
