@@ -54,3 +54,8 @@ write_with_effects(path, value, drop=False, must=True)
 4. **顶层与 effects 恰好相等时是"定时炸弹"**：看着没事，一改就事故——审计时要主动检查 effects 是否存在。
 5. **"空写成功"要报错**：字段名不匹配时 `if not wrote: raise`，别 ok:true 还让容器进 dirty。
 6. 双存储语义：`Weapon.bullets`（总携弹上限）vs `ammoStowages`（首发弹架）vs `wpcost maxCount`（补给口径）——三者不同，别混。
+
+## 补记（2026-12-14，fix272/16e981c）：新建 effects 载体必须是 DictSection
+- `_sync_stabilizer_to_effects` 新建 `modifications/tank_stabilizer_system_mod` 时写的是普通 Python dict `modblock={...}` → `serialize_fat` 只认 `DictSection`/`Parameter`，普通 dict/裸 bool 被静默丢弃 → 内存正常、打包后整个块消失；装机往返校验报 57 处 `('dict',None)`。
+- 修：`wtlib.mk_section(obj)` 递归转 `DictSection`+`Parameter`；稳定器 effects 载体、自选雷达 sensors、`config/modifications.blk` 全局 `tank_stabilizer_system_mod` 定义（含 `[W.Bool(True)]`）、wpcost 兜底 `node={}`、wpcost 全局定义都用它。
+- 规则：所有「新建块」(`tree[key]=[{...}]`、`mods[key]=[{...}]`、`apply_block(create=lambda: [{...}])`) 必须 `W.mk_section(...)` 或 deepcopy 真实块。详见 `序列化与块类型.md`。
