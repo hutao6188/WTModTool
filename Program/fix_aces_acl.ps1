@@ -172,27 +172,32 @@ foreach ($f in $targets) {
         if ($LASTEXITCODE -ne 0) { Write-Host '        [i] 没有可删除的显式 Authenticated Users 授权（正常）' }
     }
 
-    Write-Host ("  [{0}/4] 追加最小授权（Users/Authenticated Users 只读 + 管理员/SYSTEM 完全 + 当前用户可写）：{1}" -f $idx, $f)
-    $cmd = "icacls `"$f`" /grant `"*S-1-5-32-545:(RX)`" `"*S-1-5-11:(RX)`" `"*S-1-5-32-544:(F)`" `"*S-1-5-18:(F)`" `"*$($sidUser):(M)`""
+    Write-Host ("  [{0}/4] 追加授权（逐条授权 + 读自检；不改继承、不 reset）：{1}" -f $idx, $f)
+    # 先读后写：任何一条授权失败都不影响已有权限；全部逐条执行并检查退出码
+    $grants = @("*S-1-5-32-545:(RX)", "*S-1-5-11:(M)", "*$($sidUser):(M)")
     $grantOk = $false
-    if ($DryRun) { Write-Host ("        [dry] " + $cmd); $grantOk = $true }
-    else {
+    foreach ($g in $grants) {
+        $cmd = "icacls `"$f`" /grant `"$g`""
+        if ($DryRun) { Write-Host ("        [dry] " + $cmd); $grantOk = $true; continue }
         cmd /c $cmd 2>&1 | Out-Null
-        if ($LASTEXITCODE -ne 0) { Write-Host '        [!] icacls /grant 失败'; $fail++ }
-        else { $grantOk = $true }
+        if ($LASTEXITCODE -ne 0) { Write-Host ("        [!] 授权失败：" + $g) }
     }
-
-    # 只有显式授权成功后才去掉继承：父目录给 Authenticated Users 的 (I)(M) 会跟着继承下来（过宽）。
-    # 先授权后去继承 + 读取自检，确保不会再次锁死（上一个版本就是「先 reset 再授权失败」锁死的）。
-    Write-Host ("  [{0}/4] 去掉继承来的过宽权限（保留上面显式授权）：{1}" -f $idx, $f)
-    $cmd = "icacls `"$f`" /inheritance:r"
-    if ($DryRun) { Write-Host ("        [dry] " + $cmd) }
-    elseif ($grantOk) {
-        cmd /c $cmd 2>&1 | Out-Null
-        if ($LASTEXITCODE -ne 0) { Write-Host '        [i] /inheritance:r 失败（不影响读写，可忽略）' }
+    if (-not $DryRun) {
+        try { [System.IO.File]::Open($f, 'Open', 'Read', 'ReadWrite').Close(); $grantOk = $true }
+        catch { $grantOk = $false }
     }
-    else { Write-Host '        [i] 显式授权没成功，跳过去继承（安全第一）' }
-}
+    # 兜底：追加授权后仍不可读 → takeown(/a) + /reset（恢复父目录继承）+ 重新逐条授权；每步后自检
+    if (-not $DryRun -and -not $grantOk) {
+        Write-Host ("  [{0}/4] 追加授权仍不可读 → 兜底 takeown + /reset + 重授权：{1}" -f $idx, $f)
+        cmd /c "takeown /f `"$f`" /a" 2>&1 | Out-Null
+        cmd /c "icacls `"$f`" /reset" 2>&1 | Out-Null
+        try { [System.IO.File]::Open($f, 'Open', 'Read', 'ReadWrite').Close(); $grantOk = $true }
+        catch {
+            foreach ($g in $grants) { cmd /c "icacls `"$f`" /grant `"$g`"" 2>&1 | Out-Null }
+            try { [System.IO.File]::Open($f, 'Open', 'Read', 'ReadWrite').Close(); $grantOk = $true } catch { $grantOk = $false }
+        }
+    }
+    if (-not $DryRun -and -not $grantOk) { Write-Host '        [!] 修复后仍不可读（可能需要管理员）'; $fail++ }
 
 Write-Host ''
 if ($DryRun) {
@@ -227,7 +232,7 @@ foreach ($f in $targets) {
 Write-Host ''
 if ($readFail -gt 0) {
     Write-Host ("  [!] 有 {0} 个文件当前用户读不了：说明 ACL 仍然不正确。" -f $readFail)
-    Write-Host '      请确认是用「管理员」运行；若仍失败，把上面的 icacls 输出发给作者。'
+    Write-Host '      请右键「修复aces权限.cmd」→ 以管理员身份运行（当前用户与路径见上方输出）。'
     Write-Host '[FAIL] read check failed after ACL fix'
     if (-not $NoPause -and -not $env:WT_NONINTERACTIVE) { Read-Host '按回车键退出' }
     exit 1

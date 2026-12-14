@@ -291,6 +291,9 @@ function showNotReadyBanner(j){
     try{
       const j=await post('/api/fix_acl',{});
       if(j && (j.ready || j.reloaded)){ toast('权限已修复，正在重新加载…',6000); setTimeout(()=>location.reload(),800); }
+      else if(j && j.needAdmin){
+        toast('aces 无法读取：'+String(j.path||'aces.vromfs.bin')+'（当前用户 '+String(j.user||'?')+'）→ 需要管理员：右键「修复aces权限.cmd」→ 以管理员身份运行',16000,true);
+      }
       else { toast('修复未成功：'+String((j&&(j.reopenError||j.msg))||'请用管理员运行「修复aces权限.cmd」'),12000,true); }
     }catch(e){ toast('修复失败：'+esc(String(e)),8000,true); }
     fx.disabled=false; fx.textContent=old;

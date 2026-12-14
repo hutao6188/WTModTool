@@ -577,6 +577,22 @@ class Handler(GetRoutesMixin, PostRoutesMixin, BaseHTTPRequestHandler):
         return (self.headers.get("X-Debug") or "").strip() in ("1", "true")
 
     def _internal_error(self, e):
+        try:
+            _acl = isinstance(e, getattr(W, "ContainerAclError", ()))
+            if not _acl:
+                _acl = isinstance(e, PermissionError) and "aces.vromfs.bin" in str(e).lower()
+            if _acl:
+                _p = str(getattr(e, "path", "") or getattr(W, "ACES", ""))
+                _u = str(getattr(e, "user", "") or "?")
+                return self._send(503, {
+                    "ok": False, "error": "aces 无法读取：%s（当前用户 %s）" % (_p, _u),
+                    "reason": "acl_denied", "path": _p, "user": _u,
+                    "message": "aces 无法读取：%s（当前用户 %s）" % (_p, _u),
+                    "action": "点「修复权限」（管理员运行「修复aces权限.cmd」）或授予当前用户读写后重试",
+                    "detail": str(e)[:300],
+                })
+        except Exception:
+            pass
         return self._send(500, api_error_payload(e, where=self.path, debug=self._wants_debug()))
 
     # 服务未就绪时放行的接口（不影响启动排障；其它 /api/ 读接口统一 503 结构化说明）

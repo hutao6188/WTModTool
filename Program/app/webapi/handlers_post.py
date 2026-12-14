@@ -22,6 +22,20 @@ class PostRoutesMixin:
             acl = self._repair_aces_acl_now() if hasattr(self, "_repair_aces_acl_now") else {}
         except Exception as e:
             acl = {"error": repr(e)}
+        _fix = None
+        try:
+            _acl_ok = True
+            with open(W.ACES, "rb") as _f:
+                _f.read(16)
+        except Exception:
+            _acl_ok = False
+        if not _acl_ok:
+            try:
+                _fix = _try_fix_acl()
+            except Exception as _fe:
+                _fix = {"tried": True, "ok": False, "needAdmin": True, "detail": repr(_fe)}
+            if isinstance(_fix, dict):
+                acl["fix"] = _fix
         reloaded = None
         reopen_err = None
         if not _rt.STORE.ready:
@@ -31,10 +45,16 @@ class PostRoutesMixin:
             except Exception as e:
                 reloaded = False
                 reopen_err = repr(e)
+        _need = bool(isinstance(_fix, dict) and _fix.get("needAdmin"))
+        _user = (os.environ.get("USERDOMAIN", "") + "\\" + os.environ.get("USERNAME", "")).strip("\\")
+        _path = str(getattr(W, "ACES", ""))
         return self._send(200, {"ok": bool(_rt.STORE.ready), "acl": acl,
+                                "needAdmin": _need, "path": _path, "user": _user or "?",
                                 "reloaded": reloaded, "reopenError": reopen_err,
                                 "ready": _rt.STORE.ready,
+                                "action": ("右键「修复aces权限.cmd」→ 以管理员身份运行（当前用户 %s）" % (_user or "?")) if _need else "",
                                 "msg": ("已修复权限并重开归档" if _rt.STORE.ready
+                                        else ("aces 无法读取：%s（当前用户 %s）→ 右键「修复aces权限.cmd」以管理员运行" % (_path, _user or "?")) if _need
                                         else "权限已尝试修复，但归档仍打不开（见 reopenError）")})
         return _WT_CONT
 

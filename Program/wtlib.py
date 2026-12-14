@@ -1048,11 +1048,26 @@ def num_plain(x):
 
 
 # ------------------------------------------------------------------ 包（容器）
+class ContainerAclError(PermissionError):
+    """归档文件当前用户读不了（ACL/权限问题）。带 path + user，供 API 返回 503 acl_denied。"""
+    def __init__(self, path, exc=None):
+        import os as _os
+        user = (_os.environ.get("USERDOMAIN", "") + "\\" + _os.environ.get("USERNAME", "")).strip("\\")
+        self.path = str(path)
+        self.user = user or "?"
+        self.original = repr(exc) if exc is not None else ""
+        super().__init__("无法读取归档 %s（当前用户 %s）：权限被拒绝；请点「修复权限」或授予当前用户读写"
+                         % (self.path, self.user))
+
+
 def _read_container_bytes(container):
     """把整个 .vromfs.bin 一次性读进内存并立刻释放文件句柄。
     这样工具不锁 aces.vromfs.bin，游戏启动重建时随时 os.replace，不用手动关工具。"""
-    with open(container, 'rb') as f:
-        return f.read()
+    try:
+        with open(container, 'rb') as f:
+            return f.read()
+    except PermissionError as exc:
+        raise ContainerAclError(container, exc) from exc
 
 
 class Package:

@@ -476,6 +476,29 @@ def _repair_aces_acl(project, target):
         except OSError:
             return False
 
+    # 当前用户 token SID（用于逐条授权；避免域/用户名解析失败）
+    try:
+        _w = subprocess.run(['whoami', '/user', '/fo', 'csv', '/nh'], capture_output=True,
+                            creationflags=flags, timeout=10)
+        _out = (_w.stdout or b'').decode('utf-8', 'replace')
+        _sid = _out.split(',')[-1].strip().strip('"').strip()
+        if not _sid.upper().startswith('S-1-'):
+            _sid = ''
+    except Exception:
+        _sid = ''
+
+    def _grants(name):
+        # 逐条授权并检查退出码（一条失败不影响其它条）；不 /reset、不改继承
+        gs = ['*S-1-5-32-545:(RX)', '*S-1-5-11:(M)']
+        if _sid:
+            gs.append('*%s:(M)' % _sid)
+        ok_n = 0
+        for g in gs:
+            r = run('icacls', name, '/grant', g)
+            if r is not None and getattr(r, 'returncode', 1) == 0:
+                ok_n += 1
+        return ok_n
+
     result = {}
     for path in files:
         name = str(path)
@@ -483,15 +506,16 @@ def _repair_aces_acl(project, target):
             if readable(path):
                 result[name] = 'readable'
                 continue
-            # 先试「只补读权限」：不动所有者，最不容易误伤
-            run('icacls', name, '/grant', '*S-1-5-32-545:(RX)', '*S-1-5-11:(M)')
+            # 1) 只追加授权（Users 读、Authenticated Users 改、当前用户改）
+            _grants(name)
             if readable(path):
                 result[name] = 'granted'
                 continue
-            # 权限不足（文件归管理员/SYSTEM）才拿回所有权再按父目录重置
+            # 2) 兜底：takeown(/a) + /reset（恢复父目录继承）+ 重授权；每步后自检
             run('takeown', '/F', name, '/A')
             run('icacls', name, '/reset')
-            run('icacls', name, '/grant', '*S-1-5-32-545:(RX)', '*S-1-5-11:(M)')
+            if not readable(path):
+                _grants(name)
             result[name] = 'reset' if readable(path) else 'failed'
         except Exception as exc:
             result[name] = 'error: %s' % exc
@@ -714,10 +738,25 @@ def _try_fix_acl():
              "-File", str(script), "-NoPause"],
             capture_output=True, timeout=180, encoding="utf-8", errors="replace",
             env=env, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        return {"tried": True, "ok": proc.returncode == 0,
+        _ok = proc.returncode == 0
+        _read = False
+        try:
+            with open(W.ACES, "rb") as _f:
+                _f.read(16)
+            _read = True
+        except Exception:
+            _read = False
+        _user = (os.environ.get("USERDOMAIN", "") + "\\" + os.environ.get("USERNAME", "")).strip("\\")
+        return {"tried": True, "ok": bool(_ok and _read),
+                "needAdmin": not bool(_ok and _read),
+                "path": str(W.ACES), "user": _user or "?",
+                "action": "右键「修复aces权限.cmd」→ 以管理员身份运行（或管理员 PowerShell 给当前用户加读写）",
                 "detail": ((proc.stdout or "") + (proc.stderr or ""))[-800:]}
     except Exception as e:
-        return {"tried": True, "ok": False, "detail": repr(e)}
+        _user = (os.environ.get("USERDOMAIN", "") + "\\" + os.environ.get("USERNAME", "")).strip("\\")
+        return {"tried": True, "ok": False, "needAdmin": True, "path": str(W.ACES),
+                "user": _user or "?", "detail": repr(e),
+                "action": "右键「修复aces权限.cmd」→ 以管理员身份运行"}
 
 
 # ---------------------------------------------------------------- 内联 favicon（P2-12）
