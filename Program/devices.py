@@ -780,6 +780,43 @@ def _radar_anim_sync(tree, src, has_anim, add=True):
     return out
 
 
+def _strip_radar_parking(tree, has_anim):
+    """无雷达天线动画节点的车：删掉 sensor 条目里的 radarParkingAzimuth。
+
+    实测全库规律：写 radarParkingAzimuth=180 的原生雷达车（Gepard I/II、PRTL）**都配了**
+    radarAnimVar+radarDeployTime+radarAntenaSpeed（且模型有雷达天线节点）；没有动画字段的
+    原生雷达车要么不写 radarParkingAzimuth（Lvkv 90C/Chaparral/Tor/风暴者），要么写 0
+    （Pantsir，且带 radarDeployTime=3）。Wiesel 模型没有 radar 天线节点、又不写动画三字段，
+    却留了 180 → 天线一直停在停放位，搜索雷达永不扫描（fix277）。
+    返回被删条目的 blk 列表。"""
+    if has_anim is not False:
+        return []
+    out = []
+
+    def _one(sens):
+        for x in (W.all_of(sens, "sensor") or []):
+            if not (isinstance(x, dict) and _is_radar_blk(W.gvt(x, "blk"))):
+                continue
+            v = W.gv(x, "radarParkingAzimuth")
+            if v is None or float(v) == 0:
+                continue      # 0 = 不用停放（Pantsir 原生就这样），不动
+            del x[Name.of("radarParkingAzimuth")]
+            out.append(str(W.gvt(x, "blk")))
+
+    sens = W.first(tree, "sensors")
+    if isinstance(sens, dict):
+        _one(sens)
+    mods = W.first(tree, "modifications")
+    if isinstance(mods, dict):
+        for mk in list(mods.keys()):
+            m = W.first(mods, mk)
+            eff = W.first(m, "effects") if isinstance(m, dict) else None
+            es = W.first(eff, "sensors") if isinstance(eff, dict) else None
+            if isinstance(es, dict):
+                _one(es)
+    return out
+
+
 def _radar_aa_fields(tree, src):
     """补 AA 炮的雷达目标跟踪配置：commonWeapons/Weapon 的 targetMsl + targetPriority。
     原生带雷达的 SPAA（Gepard/Wiesel2/PRTL/PGZ-88/M247…）都有；Wiesel 1A4 原版没有，
@@ -837,11 +874,16 @@ def _radar_issues(tree):
         # 原版个别车（sw_lvkv_90c）有一个 sensor dmPart 悬空但另一个正常 → 不打扰
         if missing and len(missing) >= len(radars):
             out += missing
-    if _model_has_radar_anim(tree) is False and W.first(tree, "antiAirComplexMenu") is None:
-        have = [f for f in ("radarAnimVar", "radarDeployTime", "radarAntenaSpeed")
-                if W.first(tree, f) is not None]
-        if have:
-            out.append("雷达动画字段(%s)指向模型里不存在的雷达节点" % "/".join(have))
+    if _model_has_radar_anim(tree) is False:
+        park = []
+        for x in (W.all_of(W.first(tree, "sensors"), "sensor") or []):
+            if isinstance(x, dict) and _is_radar_blk(W.gvt(x, "blk")):
+                v = W.gv(x, "radarParkingAzimuth")
+                if v is not None and float(v) != 0:
+                    park.append("%s=%s" % (str(W.gvt(x, "blk")).rsplit("/", 1)[-1], W.num_plain(v)))
+        if park:
+            out.append("无雷达天线动画字段却写了 radarParkingAzimuth（%s）→ 天线停在停放位，搜索雷达不扫描"
+                       % "/".join(park[:2]))
     return out
 
 
@@ -1003,7 +1045,10 @@ def _inj_radar(tree, src, params):
         added += ["修复sensor.dmPart:%s→%s" % (f["from"], f["to"] or "(删)") for f in fx]
         _anim_out = _radar_anim_sync(tree, src, has_anim, add=False)
         added += _anim_out
-        dirty = bool(fx) or bool(_anim_out)
+        _pk = _strip_radar_parking(tree, has_anim)
+        if _pk:
+            added.append("删radarParkingAzimuth(%s)" % ", ".join(sorted(set(_pk))[:3]))
+        dirty = bool(fx) or bool(_anim_out) or bool(_pk)
         if dirty:
             # 旧注入（原版没有雷达）才清理孤儿天线部件、补 AA 目标跟踪配置；原生雷达车（Falcon/Lvkv 等）不动
             n = _clean_orphan_radar_dm_parts(tree, hb)
@@ -1055,6 +1100,9 @@ def _inj_radar(tree, src, params):
     n = _clean_orphan_radar_dm_parts(tree, hb)
     if n:
         added.append("清理孤儿antenna_dm×%d" % n)
+    _pk = _strip_radar_parking(tree, has_anim)
+    if _pk:
+        added.append("删radarParkingAzimuth(%s)" % ", ".join(sorted(set(_pk))[:3]))
     added += _radar_anim_sync(tree, src, has_anim)
     added += _radar_aa_fields(tree, src)
     return {"added": added}
