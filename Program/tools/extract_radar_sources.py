@@ -115,6 +115,12 @@ def main():
                 ti = _plain(W.gv(s, "turretIndex"))
                 if ti is not None and rec["turretIndex"] is None:
                     rec["turretIndex"] = ti
+                _flds = rec.setdefault("fields", {})
+                for _f in ("turretIndex", "designationTurretIndex", "designationFromBody",
+                           "radarParkingAzimuth", "powerButtonIdx"):
+                    _v = _plain(W.gv(s, _f))
+                    if _v is not None and _f not in _flds:
+                        _flds[_f] = _v
                 if not rec["params"]:
                     rec["params"] = _sensor_params(pk, blk)
             n_units += 1

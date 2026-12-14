@@ -545,6 +545,16 @@ def restore_vehicle(store, ch):
     if isinstance(_spec, dict) and _spec.get("blkPath") and _spec.get("rawSha256"):
         try:
             import hashlib as _hl
+            # 先比「建表基线」与当前 BASE_ACES 整包 sha：不一致 = client-base 已被重建/换版本，
+            # rawSha 绑定旧基线，改用下一级数据源（原版快照/备份）并明确警告，不静默忽略。
+            _doc = _orig_spec_doc()
+            _tbase = str((((_doc.get("source") or {}).get("aces") or {}).get("sha256") or ""))
+            _bp0 = Path(W.BASE_ACES)
+            _bsha = _hl.sha256(_bp0.read_bytes()).hexdigest() if _bp0.is_file() else ""
+            if _tbase and _bsha and _tbase != _bsha:
+                note("原版性能表基线构建已变化（表 %s… / 当前 base %s…）：跳过表 rawSha 校验，"
+                     "改用原版快照/备份还原（%s）" % (_tbase[:12], _bsha[:12], unit))
+                raise ValueError("baseline-changed")
             _bp = W.Package("aces", W.BASE_ACES)
             _bp.open()
             try:

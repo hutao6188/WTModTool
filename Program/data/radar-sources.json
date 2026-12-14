@@ -1,7 +1,7 @@
 {
  "schema": 1,
  "source": "F:\\warrr\\WarThunderOffline_0.9.5\\WarThunderOffline\\WarThunderOffline\\data\\client-base\\2.61.0.11\\aces.vromfs.bin",
- "unitsScanned": 1279,
+ "unitsScanned": 1280,
  "sensors": {
   "gamedata/sensors/us_an_aps_19.blk": {
    "blk": "gamedata/sensors/us_an_aps_19.blk",
@@ -17,7 +17,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apr_39_v1.blk": {
    "blk": "gamedata/sensors/us_an_apr_39_v1.blk",
@@ -56,7 +57,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/ir_tracker.blk": {
    "blk": "gamedata/sensors/ir_tracker.blk",
@@ -112,7 +114,10 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {
+    "powerButtonIdx": -1
+   }
   },
   "gamedata/sensors/us_an_alr_69.blk": {
    "blk": "gamedata/sensors/us_an_alr_69.blk",
@@ -159,7 +164,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/LaserDesignatorSensor.blk": {
    "blk": "gamedata/sensors/LaserDesignatorSensor.blk",
@@ -214,7 +220,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/it_elt_156.blk": {
    "blk": "gamedata/sensors/it_elt_156.blk",
@@ -242,7 +249,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_flir.blk": {
    "blk": "gamedata/sensors/us_flir.blk",
@@ -297,7 +305,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/it_ralm-101.blk": {
    "blk": "gamedata/sensors/it_ralm-101.blk",
@@ -323,7 +332,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/LaserBeamRidingSensor.blk": {
    "blk": "gamedata/sensors/LaserBeamRidingSensor.blk",
@@ -381,7 +391,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_aar_60.blk": {
    "blk": "gamedata/sensors/us_an_aar_60.blk",
@@ -406,7 +417,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apr_25.blk": {
    "blk": "gamedata/sensors/us_an_apr_25.blk",
@@ -465,7 +477,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_alr_45f_v.blk": {
    "blk": "gamedata/sensors/us_an_alr_45f_v.blk",
@@ -497,7 +510,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/cn_kj_8602.blk": {
    "blk": "gamedata/sensors/cn_kj_8602.blk",
@@ -525,7 +539,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/ir_tracker_tgp.blk": {
    "blk": "gamedata/sensors/ir_tracker_tgp.blk",
@@ -581,7 +596,10 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {
+    "powerButtonIdx": -1
+   }
   },
   "gamedata/sensors/us_an_alr_67.blk": {
    "blk": "gamedata/sensors/us_an_alr_67.blk",
@@ -621,7 +639,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_alr_46_v.blk": {
    "blk": "gamedata/sensors/us_an_alr_46_v.blk",
@@ -646,7 +665,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_alr_46.blk": {
    "blk": "gamedata/sensors/us_an_alr_46.blk",
@@ -672,7 +692,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_avr-2.blk": {
    "blk": "gamedata/sensors/us_an_avr-2.blk",
@@ -697,7 +718,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_aar_47.blk": {
    "blk": "gamedata/sensors/us_an_aar_47.blk",
@@ -722,7 +744,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apr_39a_v2.blk": {
    "blk": "gamedata/sensors/us_an_apr_39a_v2.blk",
@@ -748,7 +771,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_aar_47a_v2_lws.blk": {
    "blk": "gamedata/sensors/us_an_aar_47a_v2_lws.blk",
@@ -768,7 +792,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apr_39b_v2.blk": {
    "blk": "gamedata/sensors/us_an_apr_39b_v2.blk",
@@ -793,7 +818,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apr_39a_v1.blk": {
    "blk": "gamedata/sensors/us_an_apr_39a_v1.blk",
@@ -831,7 +857,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_avr-2a_v1.blk": {
    "blk": "gamedata/sensors/us_an_avr-2a_v1.blk",
@@ -859,7 +886,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apg_78.blk": {
    "blk": "gamedata/sensors/us_an_apg_78.blk",
@@ -879,7 +907,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apr_39_v4_apr_48.blk": {
    "blk": "gamedata/sensors/us_an_apr_39_v4_apr_48.blk",
@@ -914,7 +943,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apg_78_v6.blk": {
    "blk": "gamedata/sensors/us_an_apg_78_v6.blk",
@@ -933,7 +963,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_avr-2b_v.blk": {
    "blk": "gamedata/sensors/us_an_avr-2b_v.blk",
@@ -956,7 +987,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/uk_sky_guardian_200d_apr_48.blk": {
    "blk": "gamedata/sensors/uk_sky_guardian_200d_apr_48.blk",
@@ -981,7 +1013,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/uk_s1223.blk": {
    "blk": "gamedata/sensors/uk_s1223.blk",
@@ -1000,7 +1033,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/ir_tracker_360.blk": {
    "blk": "gamedata/sensors/ir_tracker_360.blk",
@@ -1025,7 +1059,10 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {
+    "powerButtonIdx": -1
+   }
   },
   "gamedata/sensors/il_el_m_2001b.blk": {
    "blk": "gamedata/sensors/il_el_m_2001b.blk",
@@ -1046,7 +1083,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apg_65q.blk": {
    "blk": "gamedata/sensors/us_an_apg_65q.blk",
@@ -1068,7 +1106,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/uk_sky_guardian_200.blk": {
    "blk": "gamedata/sensors/uk_sky_guardian_200.blk",
@@ -1097,7 +1136,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/uk_seaspray_7400e.blk": {
    "blk": "gamedata/sensors/uk_seaspray_7400e.blk",
@@ -1114,7 +1154,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/it_elt_162.blk": {
    "blk": "gamedata/sensors/it_elt_162.blk",
@@ -1139,7 +1180,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/it_mair.blk": {
    "blk": "gamedata/sensors/it_mair.blk",
@@ -1162,7 +1204,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/it_aw_249_lws.blk": {
    "blk": "gamedata/sensors/it_aw_249_lws.blk",
@@ -1181,7 +1224,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_aps_54.blk": {
    "blk": "gamedata/sensors/us_an_aps_54.blk",
@@ -1207,7 +1251,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_alr_46_v4.blk": {
    "blk": "gamedata/sensors/us_an_alr_46_v4.blk",
@@ -1233,7 +1278,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/de_fug_220.blk": {
    "blk": "gamedata/sensors/de_fug_220.blk",
@@ -1252,7 +1298,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apr_36.blk": {
    "blk": "gamedata/sensors/us_an_apr_36.blk",
@@ -1280,7 +1327,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/uk_ari_5390.blk": {
    "blk": "gamedata/sensors/uk_ari_5390.blk",
@@ -1298,7 +1346,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/uk_ari_18228.blk": {
    "blk": "gamedata/sensors/uk_ari_18228.blk",
@@ -1325,7 +1374,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/uk_ari_18228_10.blk": {
    "blk": "gamedata/sensors/uk_ari_18228_10.blk",
@@ -1352,7 +1402,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/tv_tracker_tgp.blk": {
    "blk": "gamedata/sensors/tv_tracker_tgp.blk",
@@ -1379,7 +1430,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apg_501.blk": {
    "blk": "gamedata/sensors/us_an_apg_501.blk",
@@ -1400,7 +1452,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apg_65.blk": {
    "blk": "gamedata/sensors/us_an_apg_65.blk",
@@ -1423,7 +1476,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/uk_ai_mk18.blk": {
    "blk": "gamedata/sensors/uk_ai_mk18.blk",
@@ -1439,7 +1493,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/de_fug_202.blk": {
    "blk": "gamedata/sensors/de_fug_202.blk",
@@ -1457,7 +1512,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/uk_captor_ecrs_1_pirate.blk": {
    "blk": "gamedata/sensors/uk_captor_ecrs_1_pirate.blk",
@@ -1479,7 +1535,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_harm_c_esm.blk": {
    "blk": "gamedata/sensors/us_harm_c_esm.blk",
@@ -1502,7 +1559,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/uk_praetorian_rwr.blk": {
    "blk": "gamedata/sensors/uk_praetorian_rwr.blk",
@@ -1533,7 +1591,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/optic_tracker_tgp.blk": {
    "blk": "gamedata/sensors/optic_tracker_tgp.blk",
@@ -1550,7 +1609,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/uk_captor_m.blk": {
    "blk": "gamedata/sensors/uk_captor_m.blk",
@@ -1572,7 +1632,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/uk_captor_m_pirate.blk": {
    "blk": "gamedata/sensors/uk_captor_m_pirate.blk",
@@ -1595,7 +1656,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/uk_praetorian_lws.blk": {
    "blk": "gamedata/sensors/uk_praetorian_lws.blk",
@@ -1616,7 +1678,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/uk_captor_ecrs_2_pirate.blk": {
    "blk": "gamedata/sensors/uk_captor_ecrs_2_pirate.blk",
@@ -1639,7 +1702,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/fr_draa_3d.blk": {
    "blk": "gamedata/sensors/fr_draa_3d.blk",
@@ -1655,7 +1719,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apg_30.blk": {
    "blk": "gamedata/sensors/us_an_apg_30.blk",
@@ -1711,7 +1776,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_asg_14.blk": {
    "blk": "gamedata/sensors/us_an_asg_14.blk",
@@ -1729,7 +1795,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_nasarr.blk": {
    "blk": "gamedata/sensors/us_nasarr.blk",
@@ -1752,7 +1819,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/jp_j_apr_1.blk": {
    "blk": "gamedata/sensors/jp_j_apr_1.blk",
@@ -1773,7 +1841,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_r21g_m1.blk": {
    "blk": "gamedata/sensors/us_r21g_m1.blk",
@@ -1790,7 +1859,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_alq_73.blk": {
    "blk": "gamedata/sensors/us_an_alq_73.blk",
@@ -1812,7 +1882,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_asg_19.blk": {
    "blk": "gamedata/sensors/us_an_asg_19.blk",
@@ -1830,7 +1901,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apq_100.blk": {
    "blk": "gamedata/sensors/us_an_apq_100.blk",
@@ -1847,7 +1919,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apq_120.blk": {
    "blk": "gamedata/sensors/us_an_apq_120.blk",
@@ -1872,7 +1945,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_alr_46_v3.blk": {
    "blk": "gamedata/sensors/us_an_alr_46_v3.blk",
@@ -1906,7 +1980,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apg_76_an_asx_1.blk": {
    "blk": "gamedata/sensors/us_an_apg_76_an_asx_1.blk",
@@ -1923,7 +1998,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/jp_j_apr_2.blk": {
    "blk": "gamedata/sensors/jp_j_apr_2.blk",
@@ -1949,7 +2025,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/jp_an_apg_66j.blk": {
    "blk": "gamedata/sensors/jp_an_apg_66j.blk",
@@ -1967,7 +2044,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/jp_j_apr_6.blk": {
    "blk": "gamedata/sensors/jp_j_apr_6.blk",
@@ -1992,7 +2070,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_alr_46_v2.blk": {
    "blk": "gamedata/sensors/us_an_alr_46_v2.blk",
@@ -2017,7 +2096,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apg_65gy.blk": {
    "blk": "gamedata/sensors/us_an_apg_65gy.blk",
@@ -2040,7 +2120,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_alr_68_v_3.blk": {
    "blk": "gamedata/sensors/us_an_alr_68_v_3.blk",
@@ -2067,7 +2148,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_alr_68_v.blk": {
    "blk": "gamedata/sensors/us_an_alr_68_v.blk",
@@ -2092,7 +2174,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apg_59_f_4j.blk": {
    "blk": "gamedata/sensors/us_an_apg_59_f_4j.blk",
@@ -2110,7 +2193,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_alr_45v.blk": {
    "blk": "gamedata/sensors/us_an_alr_45v.blk",
@@ -2137,7 +2221,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apg_59u.blk": {
    "blk": "gamedata/sensors/us_an_apg_59u.blk",
@@ -2154,7 +2239,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_alr_66.blk": {
    "blk": "gamedata/sensors/us_an_alr_66.blk",
@@ -2179,7 +2265,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apg_60.blk": {
    "blk": "gamedata/sensors/us_an_apg_60.blk",
@@ -2196,7 +2283,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apg_61.blk": {
    "blk": "gamedata/sensors/us_an_apg_61.blk",
@@ -2213,7 +2301,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apq_159.blk": {
    "blk": "gamedata/sensors/us_an_apq_159.blk",
@@ -2232,7 +2321,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apq_159_v.blk": {
    "blk": "gamedata/sensors/us_an_apq_159_v.blk",
@@ -2249,7 +2339,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_alr_87.blk": {
    "blk": "gamedata/sensors/us_an_alr_87.blk",
@@ -2275,7 +2366,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apq_159_hms.blk": {
    "blk": "gamedata/sensors/us_an_apq_159_hms.blk",
@@ -2292,7 +2384,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/il_el_m_2032.blk": {
    "blk": "gamedata/sensors/il_el_m_2032.blk",
@@ -2314,7 +2407,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_alr_46_v3_f_5th.blk": {
    "blk": "gamedata/sensors/us_an_alr_46_v3_f_5th.blk",
@@ -2339,7 +2433,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_aps_21.blk": {
    "blk": "gamedata/sensors/us_an_aps_21.blk",
@@ -2360,7 +2455,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apg_33.blk": {
    "blk": "gamedata/sensors/us_an_apg_33.blk",
@@ -2379,7 +2475,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apq_94.blk": {
    "blk": "gamedata/sensors/us_an_apq_94.blk",
@@ -2396,7 +2493,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apr_27.blk": {
    "blk": "gamedata/sensors/us_an_apr_27.blk",
@@ -2422,7 +2520,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apq_104.blk": {
    "blk": "gamedata/sensors/us_an_apq_104.blk",
@@ -2439,7 +2538,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/jp_awg_12.blk": {
    "blk": "gamedata/sensors/jp_awg_12.blk",
@@ -2456,7 +2556,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/jp_j_apr_3.blk": {
    "blk": "gamedata/sensors/jp_j_apr_3.blk",
@@ -2481,7 +2582,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apg_26.blk": {
    "blk": "gamedata/sensors/us_an_apg_26.blk",
@@ -2498,7 +2600,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apq_51.blk": {
    "blk": "gamedata/sensors/us_an_apq_51.blk",
@@ -2515,7 +2618,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apq_50.blk": {
    "blk": "gamedata/sensors/us_an_apq_50.blk",
@@ -2532,7 +2636,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_aps_6.blk": {
    "blk": "gamedata/sensors/us_an_aps_6.blk",
@@ -2549,7 +2654,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_aps_67.blk": {
    "blk": "gamedata/sensors/us_an_aps_67.blk",
@@ -2565,7 +2671,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apg_30a.blk": {
    "blk": "gamedata/sensors/us_an_apg_30a.blk",
@@ -2581,7 +2688,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apg_37.blk": {
    "blk": "gamedata/sensors/us_an_apg_37.blk",
@@ -2598,7 +2706,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_mg_10.blk": {
    "blk": "gamedata/sensors/us_mg_10.blk",
@@ -2615,7 +2724,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_mg_10_irst.blk": {
    "blk": "gamedata/sensors/us_mg_10_irst.blk",
@@ -2632,7 +2742,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_ma_1.blk": {
    "blk": "gamedata/sensors/us_ma_1.blk",
@@ -2649,7 +2760,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apq_113.blk": {
    "blk": "gamedata/sensors/us_an_apq_113.blk",
@@ -2665,7 +2777,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_aps_109.blk": {
    "blk": "gamedata/sensors/us_an_aps_109.blk",
@@ -2690,7 +2803,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_aar_32.blk": {
    "blk": "gamedata/sensors/us_an_aar_32.blk",
@@ -2715,7 +2829,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apq_169.blk": {
    "blk": "gamedata/sensors/us_an_apq_169.blk",
@@ -2736,7 +2851,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_alr_2002_rwr.blk": {
    "blk": "gamedata/sensors/us_an_alr_2002_rwr.blk",
@@ -2765,7 +2881,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_alr_2002_mlws.blk": {
    "blk": "gamedata/sensors/us_an_alr_2002_mlws.blk",
@@ -2794,7 +2911,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_awg_9.blk": {
    "blk": "gamedata/sensors/us_an_awg_9.blk",
@@ -2814,7 +2932,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_awg_9_tiseo.blk": {
    "blk": "gamedata/sensors/us_an_awg_9_tiseo.blk",
@@ -2834,7 +2953,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apg_71.blk": {
    "blk": "gamedata/sensors/us_an_apg_71.blk",
@@ -2857,7 +2977,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apg_63_psp.blk": {
    "blk": "gamedata/sensors/us_an_apg_63_psp.blk",
@@ -2877,7 +2998,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_alr_56c.blk": {
    "blk": "gamedata/sensors/us_an_alr_56c.blk",
@@ -2907,7 +3029,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apg_63.blk": {
    "blk": "gamedata/sensors/us_an_apg_63.blk",
@@ -2926,7 +3049,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_alr_56a.blk": {
    "blk": "gamedata/sensors/us_an_alr_56a.blk",
@@ -2951,7 +3075,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apg_63_baz.blk": {
    "blk": "gamedata/sensors/us_an_apg_63_baz.blk",
@@ -2972,7 +3097,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apg_63_v_3.blk": {
    "blk": "gamedata/sensors/us_an_apg_63_v_3.blk",
@@ -2994,7 +3120,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apg_63_v_1.blk": {
    "blk": "gamedata/sensors/us_an_apg_63_v_1.blk",
@@ -3016,7 +3143,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apg_70.blk": {
    "blk": "gamedata/sensors/us_an_apg_70.blk",
@@ -3038,7 +3166,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apg_82_v_1.blk": {
    "blk": "gamedata/sensors/us_an_apg_82_v_1.blk",
@@ -3061,7 +3190,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_harm_a_esm.blk": {
    "blk": "gamedata/sensors/us_harm_a_esm.blk",
@@ -3086,7 +3216,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_epawss.blk": {
    "blk": "gamedata/sensors/us_epawss.blk",
@@ -3111,7 +3242,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apg_70i.blk": {
    "blk": "gamedata/sensors/us_an_apg_70i.blk",
@@ -3133,7 +3265,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/il_uews.blk": {
    "blk": "gamedata/sensors/il_uews.blk",
@@ -3158,7 +3291,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/jp_j_apr_4.blk": {
    "blk": "gamedata/sensors/jp_j_apr_4.blk",
@@ -3184,7 +3318,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apg_66.blk": {
    "blk": "gamedata/sensors/us_an_apg_66.blk",
@@ -3206,7 +3341,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apg_66_v_3.blk": {
    "blk": "gamedata/sensors/us_an_apg_66_v_3.blk",
@@ -3237,7 +3373,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apg_66_v_1.blk": {
    "blk": "gamedata/sensors/us_an_apg_66_v_1.blk",
@@ -3256,7 +3393,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apg_66s.blk": {
    "blk": "gamedata/sensors/us_an_apg_66s.blk",
@@ -3277,7 +3415,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_alr_56m.blk": {
    "blk": "gamedata/sensors/us_an_alr_56m.blk",
@@ -3313,7 +3452,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apg_83.blk": {
    "blk": "gamedata/sensors/us_an_apg_83.blk",
@@ -3336,7 +3476,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_asq_213_esm.blk": {
    "blk": "gamedata/sensors/us_an_asq_213_esm.blk",
@@ -3354,7 +3495,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apg_66_v_3_hms.blk": {
    "blk": "gamedata/sensors/us_an_apg_66_v_3_hms.blk",
@@ -3375,7 +3517,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/bl_carapace.blk": {
    "blk": "gamedata/sensors/bl_carapace.blk",
@@ -3400,7 +3543,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apg_66_v_2_hms.blk": {
    "blk": "gamedata/sensors/us_an_apg_66_v_2_hms.blk",
@@ -3422,7 +3566,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apg_68_v_9.blk": {
    "blk": "gamedata/sensors/us_an_apg_68_v_9.blk",
@@ -3444,7 +3589,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apg_68_v_5.blk": {
    "blk": "gamedata/sensors/us_an_apg_68_v_5.blk",
@@ -3468,7 +3614,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apg_68_v_7.blk": {
    "blk": "gamedata/sensors/us_an_apg_68_v_7.blk",
@@ -3490,7 +3637,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_alr_69a_v.blk": {
    "blk": "gamedata/sensors/us_an_alr_69a_v.blk",
@@ -3515,7 +3663,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/il_elisra_sps_3000.blk": {
    "blk": "gamedata/sensors/il_elisra_sps_3000.blk",
@@ -3540,7 +3689,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/il_paws_2.blk": {
    "blk": "gamedata/sensors/il_paws_2.blk",
@@ -3563,7 +3713,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apg_68.blk": {
    "blk": "gamedata/sensors/us_an_apg_68.blk",
@@ -3584,7 +3735,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apg_67.blk": {
    "blk": "gamedata/sensors/us_an_apg_67.blk",
@@ -3602,7 +3754,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/jp_j_apg_2.blk": {
    "blk": "gamedata/sensors/jp_j_apg_2.blk",
@@ -3626,7 +3779,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/jp_j_asq_2.blk": {
    "blk": "gamedata/sensors/jp_j_asq_2.blk",
@@ -3653,7 +3807,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apg_81.blk": {
    "blk": "gamedata/sensors/us_an_apg_81.blk",
@@ -3682,7 +3837,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apg_81_esm.blk": {
    "blk": "gamedata/sensors/us_an_apg_81_esm.blk",
@@ -3703,7 +3859,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_asq_239.blk": {
    "blk": "gamedata/sensors/us_an_asq_239.blk",
@@ -3735,7 +3892,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_spo-2.blk": {
    "blk": "gamedata/sensors/su_spo-2.blk",
@@ -3780,7 +3938,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apg_73_hms.blk": {
    "blk": "gamedata/sensors/us_an_apg_73_hms.blk",
@@ -3806,7 +3965,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_alr_67_v_3.blk": {
    "blk": "gamedata/sensors/us_an_alr_67_v_3.blk",
@@ -3838,7 +3998,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apg_73.blk": {
    "blk": "gamedata/sensors/us_an_apg_73.blk",
@@ -3860,7 +4021,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apg_79.blk": {
    "blk": "gamedata/sensors/us_an_apg_79.blk",
@@ -3883,7 +4045,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/uk_ferranti_blue_fox.blk": {
    "blk": "gamedata/sensors/uk_ferranti_blue_fox.blk",
@@ -3901,7 +4064,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/uk_ari_18223.blk": {
    "blk": "gamedata/sensors/uk_ari_18223.blk",
@@ -3928,7 +4092,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/uk_ari_23333.blk": {
    "blk": "gamedata/sensors/uk_ari_23333.blk",
@@ -3954,7 +4119,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/uk_pvs2000_maw.blk": {
    "blk": "gamedata/sensors/uk_pvs2000_maw.blk",
@@ -3977,7 +4143,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apg_66h.blk": {
    "blk": "gamedata/sensors/us_an_apg_66h.blk",
@@ -3996,7 +4163,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/uk_ari_5820.blk": {
    "blk": "gamedata/sensors/uk_ari_5820.blk",
@@ -4014,7 +4182,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_spo-10.blk": {
    "blk": "gamedata/sensors/su_spo-10.blk",
@@ -4068,7 +4237,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/cn_type_1473.blk": {
    "blk": "gamedata/sensors/cn_type_1473.blk",
@@ -4090,7 +4260,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/cn_rwr_esm.blk": {
    "blk": "gamedata/sensors/cn_rwr_esm.blk",
@@ -4116,7 +4287,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/cn_kj8602a.blk": {
    "blk": "gamedata/sensors/cn_kj8602a.blk",
@@ -4151,7 +4323,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/cn_klj_10a.blk": {
    "blk": "gamedata/sensors/cn_klj_10a.blk",
@@ -4173,7 +4346,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/cn_krkz2200.blk": {
    "blk": "gamedata/sensors/cn_krkz2200.blk",
@@ -4200,7 +4374,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/cn_s740.blk": {
    "blk": "gamedata/sensors/cn_s740.blk",
@@ -4226,7 +4401,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_n_001.blk": {
    "blk": "gamedata/sensors/su_n_001.blk",
@@ -4248,7 +4424,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_spo-15lm.blk": {
    "blk": "gamedata/sensors/su_spo-15lm.blk",
@@ -4303,7 +4480,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/cn_type_1493_pd.blk": {
    "blk": "gamedata/sensors/cn_type_1493_pd.blk",
@@ -4325,7 +4503,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/cn_krkz2200_j_15t.blk": {
    "blk": "gamedata/sensors/cn_krkz2200_j_15t.blk",
@@ -4350,7 +4529,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/cn_j_16_mlws.blk": {
    "blk": "gamedata/sensors/cn_j_16_mlws.blk",
@@ -4376,7 +4556,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/cn_klj_j16.blk": {
    "blk": "gamedata/sensors/cn_klj_j16.blk",
@@ -4397,7 +4578,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_spo-150-16m.blk": {
    "blk": "gamedata/sensors/su_spo-150-16m.blk",
@@ -4423,7 +4605,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/cn_klj_j35.blk": {
    "blk": "gamedata/sensors/cn_klj_j35.blk",
@@ -4445,7 +4628,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_mig_35_lws.blk": {
    "blk": "gamedata/sensors/su_mig_35_lws.blk",
@@ -4466,7 +4650,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_srd-5.blk": {
    "blk": "gamedata/sensors/su_srd-5.blk",
@@ -4489,7 +4674,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/cn_jl_7a.blk": {
    "blk": "gamedata/sensors/cn_jl_7a.blk",
@@ -4506,7 +4692,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/cn_type_930_4.blk": {
    "blk": "gamedata/sensors/cn_type_930_4.blk",
@@ -4530,7 +4717,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/uk_marconi_type_226.blk": {
    "blk": "gamedata/sensors/uk_marconi_type_226.blk",
@@ -4546,7 +4734,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/cn_type_208a.blk": {
    "blk": "gamedata/sensors/cn_type_208a.blk",
@@ -4563,7 +4752,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/cn_type_1492.blk": {
    "blk": "gamedata/sensors/cn_type_1492.blk",
@@ -4585,7 +4775,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_tarang.blk": {
    "blk": "gamedata/sensors/su_tarang.blk",
@@ -4611,7 +4802,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/cn_klj_7.blk": {
    "blk": "gamedata/sensors/cn_klj_7.blk",
@@ -4632,7 +4824,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_alr_400.blk": {
    "blk": "gamedata/sensors/us_an_alr_400.blk",
@@ -4663,7 +4856,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/cn_se_2_mlws.blk": {
    "blk": "gamedata/sensors/cn_se_2_mlws.blk",
@@ -4688,7 +4882,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/cn_jl_10a.blk": {
    "blk": "gamedata/sensors/cn_jl_10a.blk",
@@ -4711,7 +4906,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/cn_jl_10ag.blk": {
    "blk": "gamedata/sensors/cn_jl_10ag.blk",
@@ -4731,7 +4927,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/tv_tracker.blk": {
    "blk": "gamedata/sensors/tv_tracker.blk",
@@ -4749,7 +4946,10 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {
+    "powerButtonIdx": -1
+   }
   },
   "gamedata/sensors/su_spo-15.blk": {
    "blk": "gamedata/sensors/su_spo-15.blk",
@@ -4775,7 +4975,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_l-140.blk": {
    "blk": "gamedata/sensors/su_l-140.blk",
@@ -4799,7 +5000,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_rn_01_arbalet.blk": {
    "blk": "gamedata/sensors/su_rn_01_arbalet.blk",
@@ -4816,7 +5018,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_spo-150.blk": {
    "blk": "gamedata/sensors/su_spo-150.blk",
@@ -4856,7 +5059,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/il_el_m_2052.blk": {
    "blk": "gamedata/sensors/il_el_m_2052.blk",
@@ -4877,7 +5081,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/il_elisra_sps_200.blk": {
    "blk": "gamedata/sensors/il_elisra_sps_200.blk",
@@ -4904,7 +5109,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_thorium.blk": {
    "blk": "gamedata/sensors/su_thorium.blk",
@@ -4920,7 +5126,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/uk_ai.blk": {
    "blk": "gamedata/sensors/uk_ai.blk",
@@ -4937,7 +5144,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/it_grifo_346.blk": {
    "blk": "gamedata/sensors/it_grifo_346.blk",
@@ -4957,7 +5165,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/uk_praetorian_maw.blk": {
    "blk": "gamedata/sensors/uk_praetorian_maw.blk",
@@ -4982,7 +5191,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/de_fug_200.blk": {
    "blk": "gamedata/sensors/de_fug_200.blk",
@@ -4998,7 +5208,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_mk_x.blk": {
    "blk": "gamedata/sensors/us_mk_x.blk",
@@ -5018,7 +5229,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_n_025.blk": {
    "blk": "gamedata/sensors/su_n_025.blk",
@@ -5034,7 +5246,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_vn_001.blk": {
    "blk": "gamedata/sensors/su_vn_001.blk",
@@ -5050,7 +5263,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_spo-150-28m.blk": {
    "blk": "gamedata/sensors/su_spo-150-28m.blk",
@@ -5075,7 +5289,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_rp-5_search.blk": {
    "blk": "gamedata/sensors/su_rp-5_search.blk",
@@ -5094,7 +5309,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_rp-5_track.blk": {
    "blk": "gamedata/sensors/su_rp-5_track.blk",
@@ -5114,7 +5330,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_srd-1.blk": {
    "blk": "gamedata/sensors/su_srd-1.blk",
@@ -5131,7 +5348,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_sapphire_21.blk": {
    "blk": "gamedata/sensors/su_sapphire_21.blk",
@@ -5158,7 +5376,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_kopio.blk": {
    "blk": "gamedata/sensors/su_kopio.blk",
@@ -5180,7 +5399,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_sapphire_23.blk": {
    "blk": "gamedata/sensors/su_sapphire_23.blk",
@@ -5197,7 +5417,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_sapphire_23e.blk": {
    "blk": "gamedata/sensors/su_sapphire_23e.blk",
@@ -5215,7 +5436,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_sapphire_23ml.blk": {
    "blk": "gamedata/sensors/su_sapphire_23ml.blk",
@@ -5232,7 +5454,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_sapphire_23mla.blk": {
    "blk": "gamedata/sensors/su_sapphire_23mla.blk",
@@ -5249,7 +5472,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_sapphire_23mla_2.blk": {
    "blk": "gamedata/sensors/su_sapphire_23mla_2.blk",
@@ -5267,7 +5491,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_sapphire_25.blk": {
    "blk": "gamedata/sensors/su_sapphire_25.blk",
@@ -5284,7 +5509,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_kh_27ps_viuga_esm.blk": {
    "blk": "gamedata/sensors/su_kh_27ps_viuga_esm.blk",
@@ -5299,7 +5525,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_kh_31p_111_esm.blk": {
    "blk": "gamedata/sensors/su_kh_31p_111_esm.blk",
@@ -5314,7 +5541,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_kh_31p_112_esm.blk": {
    "blk": "gamedata/sensors/su_kh_31p_112_esm.blk",
@@ -5329,7 +5557,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_kh_31p_113_esm.blk": {
    "blk": "gamedata/sensors/su_kh_31p_113_esm.blk",
@@ -5344,7 +5573,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_n_019e.blk": {
    "blk": "gamedata/sensors/su_n_019e.blk",
@@ -5367,7 +5597,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/il_sps_20v.blk": {
    "blk": "gamedata/sensors/il_sps_20v.blk",
@@ -5392,7 +5623,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_n_019.blk": {
    "blk": "gamedata/sensors/su_n_019.blk",
@@ -5411,7 +5643,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_n_010m_ols_ue.blk": {
    "blk": "gamedata/sensors/su_n_010m_ols_ue.blk",
@@ -5435,7 +5668,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_spo_150_esm.blk": {
    "blk": "gamedata/sensors/su_spo_150_esm.blk",
@@ -5468,7 +5702,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_spo-150m_02.blk": {
    "blk": "gamedata/sensors/su_spo-150m_02.blk",
@@ -5494,7 +5729,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_n_010m.blk": {
    "blk": "gamedata/sensors/su_n_010m.blk",
@@ -5519,7 +5755,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_n_019me.blk": {
    "blk": "gamedata/sensors/su_n_019me.blk",
@@ -5538,7 +5775,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_n_010a.blk": {
    "blk": "gamedata/sensors/su_n_010a.blk",
@@ -5560,7 +5798,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/fr_thales_rdy.blk": {
    "blk": "gamedata/sensors/fr_thales_rdy.blk",
@@ -5585,7 +5824,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/fr_serval_rwr.blk": {
    "blk": "gamedata/sensors/fr_serval_rwr.blk",
@@ -5619,7 +5859,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/fr_thomson-csf_rdi.blk": {
    "blk": "gamedata/sensors/fr_thomson-csf_rdi.blk",
@@ -5637,7 +5878,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/fr_as37_armat_esm.blk": {
    "blk": "gamedata/sensors/fr_as37_armat_esm.blk",
@@ -5655,7 +5897,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/fr_antilope_5.blk": {
    "blk": "gamedata/sensors/fr_antilope_5.blk",
@@ -5673,7 +5916,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/fr_antilope_5_hmd.blk": {
    "blk": "gamedata/sensors/fr_antilope_5_hmd.blk",
@@ -5691,7 +5935,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/fr_cyrano.blk": {
    "blk": "gamedata/sensors/fr_cyrano.blk",
@@ -5709,7 +5954,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/fr_mirage_3e_detecteur.blk": {
    "blk": "gamedata/sensors/fr_mirage_3e_detecteur.blk",
@@ -5736,7 +5982,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/fr_cyrano_ii.blk": {
    "blk": "gamedata/sensors/fr_cyrano_ii.blk",
@@ -5753,7 +6000,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/fr_taran_18.blk": {
    "blk": "gamedata/sensors/fr_taran_18.blk",
@@ -5770,7 +6018,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/fr_thomson-csf_rdm.blk": {
    "blk": "gamedata/sensors/fr_thomson-csf_rdm.blk",
@@ -5787,7 +6036,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/fr_cyrano_iv.blk": {
    "blk": "gamedata/sensors/fr_cyrano_iv.blk",
@@ -5806,7 +6056,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/fr_cyrano_ivmr.blk": {
    "blk": "gamedata/sensors/fr_cyrano_ivmr.blk",
@@ -5825,7 +6076,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/fr_sherloc.blk": {
    "blk": "gamedata/sensors/fr_sherloc.blk",
@@ -5852,7 +6104,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/fr_aida_2.blk": {
    "blk": "gamedata/sensors/fr_aida_2.blk",
@@ -5868,7 +6121,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_aps_4.blk": {
    "blk": "gamedata/sensors/us_an_aps_4.blk",
@@ -5885,7 +6139,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/sw_ps_20.blk": {
    "blk": "gamedata/sensors/sw_ps_20.blk",
@@ -5901,7 +6156,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/uk_ai_mk_4.blk": {
    "blk": "gamedata/sensors/uk_ai_mk_4.blk",
@@ -5917,7 +6173,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_orion.blk": {
    "blk": "gamedata/sensors/su_orion.blk",
@@ -5936,7 +6193,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_spo-15s.blk": {
    "blk": "gamedata/sensors/su_spo-15s.blk",
@@ -5964,7 +6222,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_avr-2a.blk": {
    "blk": "gamedata/sensors/us_an_avr-2a.blk",
@@ -5984,7 +6243,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_aps_31.blk": {
    "blk": "gamedata/sensors/us_an_aps_31.blk",
@@ -6000,7 +6260,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/cn_type_930.blk": {
    "blk": "gamedata/sensors/cn_type_930.blk",
@@ -6020,7 +6281,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/fr_thales_rbe2.blk": {
    "blk": "gamedata/sensors/fr_thales_rbe2.blk",
@@ -6044,7 +6306,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/fr_spectra_rwr.blk": {
    "blk": "gamedata/sensors/fr_spectra_rwr.blk",
@@ -6071,7 +6334,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/fr_spectra_lws.blk": {
    "blk": "gamedata/sensors/fr_spectra_lws.blk",
@@ -6092,7 +6356,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_comanche_fcr.blk": {
    "blk": "gamedata/sensors/us_comanche_fcr.blk",
@@ -6108,7 +6373,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apr_39a_v1_apr_48.blk": {
    "blk": "gamedata/sensors/us_an_apr_39a_v1_apr_48.blk",
@@ -6133,7 +6399,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/sw_ps-42_search.blk": {
    "blk": "gamedata/sensors/sw_ps-42_search.blk",
@@ -6151,7 +6418,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/sw_ps-42_track.blk": {
    "blk": "gamedata/sensors/sw_ps-42_track.blk",
@@ -6169,7 +6437,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/sw_app_f9_5.blk": {
    "blk": "gamedata/sensors/sw_app_f9_5.blk",
@@ -6191,7 +6460,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/sw_ps-37a.blk": {
    "blk": "gamedata/sensors/sw_ps-37a.blk",
@@ -6210,7 +6480,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/swd_app_27.blk": {
    "blk": "gamedata/sensors/swd_app_27.blk",
@@ -6237,7 +6508,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/sw_ps-03.blk": {
    "blk": "gamedata/sensors/sw_ps-03.blk",
@@ -6254,7 +6526,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/sw_ps-011a_71h_ir.blk": {
    "blk": "gamedata/sensors/sw_ps-011a_71h_ir.blk",
@@ -6272,7 +6545,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/sw_ps-46a.blk": {
    "blk": "gamedata/sensors/sw_ps-46a.blk",
@@ -6295,7 +6569,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/swd_app_73.blk": {
    "blk": "gamedata/sensors/swd_app_73.blk",
@@ -6320,7 +6595,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/sw_ps_05a.blk": {
    "blk": "gamedata/sensors/sw_ps_05a.blk",
@@ -6348,7 +6624,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/swd_ar830.blk": {
    "blk": "gamedata/sensors/swd_ar830.blk",
@@ -6374,7 +6651,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/swd_bow_21.blk": {
    "blk": "gamedata/sensors/swd_bow_21.blk",
@@ -6406,7 +6684,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/sw_es_05.blk": {
    "blk": "gamedata/sensors/sw_es_05.blk",
@@ -6428,7 +6707,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/swd_paws_2_jas_39e.blk": {
    "blk": "gamedata/sensors/swd_paws_2_jas_39e.blk",
@@ -6453,7 +6733,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_apq_65.blk": {
    "blk": "gamedata/sensors/us_an_apq_65.blk",
@@ -6470,7 +6751,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/uk_ferranti_blue_vixen.blk": {
    "blk": "gamedata/sensors/uk_ferranti_blue_vixen.blk",
@@ -6491,7 +6773,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/uk_ari_18228_19.blk": {
    "blk": "gamedata/sensors/uk_ari_18228_19.blk",
@@ -6516,7 +6799,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/fr_drac_25.blk": {
    "blk": "gamedata/sensors/fr_drac_25.blk",
@@ -6534,7 +6818,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/fr_drac_32a.blk": {
    "blk": "gamedata/sensors/fr_drac_32a.blk",
@@ -6551,7 +6836,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_rp_26m.blk": {
    "blk": "gamedata/sensors/su_rp_26m.blk",
@@ -6568,7 +6854,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_n_001vep.blk": {
    "blk": "gamedata/sensors/su_n_001vep.blk",
@@ -6590,7 +6877,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_spo-150-14.blk": {
    "blk": "gamedata/sensors/su_spo-150-14.blk",
@@ -6616,7 +6904,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_n_001ve.blk": {
    "blk": "gamedata/sensors/su_n_001ve.blk",
@@ -6637,7 +6926,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_n_011m.blk": {
    "blk": "gamedata/sensors/su_n_011m.blk",
@@ -6659,7 +6949,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_spo-150-30.blk": {
    "blk": "gamedata/sensors/su_spo-150-30.blk",
@@ -6684,7 +6975,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_an_aar_57_maw_300.blk": {
    "blk": "gamedata/sensors/us_an_aar_57_maw_300.blk",
@@ -6709,7 +7001,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/us_lws_310.blk": {
    "blk": "gamedata/sensors/us_lws_310.blk",
@@ -6728,7 +7021,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_n_011r.blk": {
    "blk": "gamedata/sensors/su_n_011r.blk",
@@ -6750,7 +7044,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_spo-150-30sm.blk": {
    "blk": "gamedata/sensors/su_spo-150-30sm.blk",
@@ -6775,7 +7070,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_n_035e.blk": {
    "blk": "gamedata/sensors/su_n_035e.blk",
@@ -6798,7 +7094,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_spo-150-30m.blk": {
    "blk": "gamedata/sensors/su_spo-150-30m.blk",
@@ -6823,7 +7120,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_n_001k.blk": {
    "blk": "gamedata/sensors/su_n_001k.blk",
@@ -6843,7 +7141,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_v_004.blk": {
    "blk": "gamedata/sensors/su_v_004.blk",
@@ -6865,7 +7164,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/tv_tracker_tgp_platan.blk": {
    "blk": "gamedata/sensors/tv_tracker_tgp_platan.blk",
@@ -6882,7 +7182,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_spo-150-30m1.blk": {
    "blk": "gamedata/sensors/su_spo-150-30m1.blk",
@@ -6907,7 +7208,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_spo-150-35.blk": {
    "blk": "gamedata/sensors/su_spo-150-35.blk",
@@ -6932,7 +7234,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_su_35s_lws.blk": {
    "blk": "gamedata/sensors/su_su_35s_lws.blk",
@@ -6951,7 +7254,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/fr_anemone.blk": {
    "blk": "gamedata/sensors/fr_anemone.blk",
@@ -6968,7 +7272,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/sa_d_36.blk": {
    "blk": "gamedata/sensors/sa_d_36.blk",
@@ -6993,7 +7298,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/uk_ari_5857.blk": {
    "blk": "gamedata/sensors/uk_ari_5857.blk",
@@ -7009,7 +7315,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/jp_awg_11.blk": {
    "blk": "gamedata/sensors/jp_awg_11.blk",
@@ -7027,7 +7334,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/uk_marconi_ai_mk24_stage_2g.blk": {
    "blk": "gamedata/sensors/uk_marconi_ai_mk24_stage_2g.blk",
@@ -7048,7 +7356,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/uk_ari_18241_1.blk": {
    "blk": "gamedata/sensors/uk_ari_18241_1.blk",
@@ -7075,7 +7384,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/uk_marconi_ai_mk24_stage_3g.blk": {
    "blk": "gamedata/sensors/uk_marconi_ai_mk24_stage_3g.blk",
@@ -7096,7 +7406,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/uk_ari_23274_ids.blk": {
    "blk": "gamedata/sensors/uk_ari_23274_ids.blk",
@@ -7127,7 +7438,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/uk_ari_23284.blk": {
    "blk": "gamedata/sensors/uk_ari_23284.blk",
@@ -7165,7 +7477,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/uk_alarm_esm.blk": {
    "blk": "gamedata/sensors/uk_alarm_esm.blk",
@@ -7179,7 +7492,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_gneys_5s.blk": {
    "blk": "gamedata/sensors/su_gneys_5s.blk",
@@ -7195,7 +7509,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/su_n_010.blk": {
    "blk": "gamedata/sensors/su_n_010.blk",
@@ -7214,7 +7529,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/cn_helicopter_z_late_rwr.blk": {
    "blk": "gamedata/sensors/cn_helicopter_z_late_rwr.blk",
@@ -7243,7 +7559,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/cn_helicopter_z_lws.blk": {
    "blk": "gamedata/sensors/cn_helicopter_z_lws.blk",
@@ -7267,7 +7584,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/cn_z10_fcr.blk": {
    "blk": "gamedata/sensors/cn_z10_fcr.blk",
@@ -7283,7 +7601,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/cn_rn_01_ii.blk": {
    "blk": "gamedata/sensors/cn_rn_01_ii.blk",
@@ -7299,7 +7618,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/cn_helicopter_z_rwr.blk": {
    "blk": "gamedata/sensors/cn_helicopter_z_rwr.blk",
@@ -7325,7 +7645,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/cn_helicopter_z_mlws.blk": {
    "blk": "gamedata/sensors/cn_helicopter_z_mlws.blk",
@@ -7350,7 +7671,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": true
+   "air": true,
+   "fields": {}
   },
   "gamedata/sensors/naval/us_an_sps_48.blk": {
    "blk": "gamedata/sensors/naval/us_an_sps_48.blk",
@@ -7372,7 +7694,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/us_an_spy_1_ai.blk": {
    "blk": "gamedata/sensors/naval/us_an_spy_1_ai.blk",
@@ -7394,7 +7719,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": "missile_destroyer",
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/us_an_sps_49.blk": {
    "blk": "gamedata/sensors/naval/us_an_sps_49.blk",
@@ -7413,7 +7741,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": "missile_destroyer",
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/us_an_spg_51_ec.blk": {
    "blk": "gamedata/sensors/naval/us_an_spg_51_ec.blk",
@@ -7434,7 +7765,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": "missile_destroyer",
-   "air": false
+   "air": false,
+   "fields": {}
   },
   "gamedata/sensors/naval/cn_hljp_345_ai.blk": {
    "blk": "gamedata/sensors/naval/cn_hljp_345_ai.blk",
@@ -7451,7 +7783,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": "missile_frigate",
-   "air": false
+   "air": false,
+   "fields": {}
   },
   "gamedata/sensors/naval/fr_drbv15.blk": {
    "blk": "gamedata/sensors/naval/fr_drbv15.blk",
@@ -7468,7 +7801,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/fr_drbi10.blk": {
    "blk": "gamedata/sensors/naval/fr_drbi10.blk",
@@ -7486,7 +7822,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/fr_drbv23b.blk": {
    "blk": "gamedata/sensors/naval/fr_drbv23b.blk",
@@ -7503,7 +7842,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/us_sa_radar.blk": {
    "blk": "gamedata/sensors/naval/us_sa_radar.blk",
@@ -7522,7 +7864,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/fr_me140_mr126.blk": {
    "blk": "gamedata/sensors/naval/fr_me140_mr126.blk",
@@ -7540,7 +7885,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/fr_drbv20a.blk": {
    "blk": "gamedata/sensors/naval/fr_drbv20a.blk",
@@ -7558,7 +7906,11 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1,
+    "designationTurretIndex": 0
+   }
   },
   "gamedata/sensors/naval/fr_drbv11.blk": {
    "blk": "gamedata/sensors/naval/fr_drbv11.blk",
@@ -7574,7 +7926,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/uk_type_293q.blk": {
    "blk": "gamedata/sensors/naval/uk_type_293q.blk",
@@ -7596,7 +7951,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/uk_type_281.blk": {
    "blk": "gamedata/sensors/naval/uk_type_281.blk",
@@ -7615,7 +7973,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/uk_type_291.blk": {
    "blk": "gamedata/sensors/naval/uk_type_291.blk",
@@ -7634,7 +7995,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/us_sonar_qc.blk": {
    "blk": "gamedata/sensors/naval/us_sonar_qc.blk",
@@ -7660,7 +8024,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {}
   },
   "gamedata/sensors/naval/us_sonar_qc_passive.blk": {
    "blk": "gamedata/sensors/naval/us_sonar_qc_passive.blk",
@@ -7686,7 +8051,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {}
   },
   "gamedata/sensors/naval/uk_type_277.blk": {
    "blk": "gamedata/sensors/naval/uk_type_277.blk",
@@ -7703,7 +8069,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/de_fumo_22.blk": {
    "blk": "gamedata/sensors/naval/de_fumo_22.blk",
@@ -7720,7 +8089,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {}
   },
   "gamedata/sensors/naval/de_fumo_24_25.blk": {
    "blk": "gamedata/sensors/naval/de_fumo_24_25.blk",
@@ -7742,7 +8112,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {}
   },
   "gamedata/sensors/naval/de_fumo_63.blk": {
    "blk": "gamedata/sensors/naval/de_fumo_63.blk",
@@ -7768,7 +8139,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {}
   },
   "gamedata/sensors/naval/de_fumo_21.blk": {
    "blk": "gamedata/sensors/naval/de_fumo_21.blk",
@@ -7790,7 +8162,11 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationTurretIndex": 1,
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/de_fumo_33.blk": {
    "blk": "gamedata/sensors/naval/de_fumo_33.blk",
@@ -7807,7 +8183,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {}
   },
   "gamedata/sensors/naval/us_an_sps_6.blk": {
    "blk": "gamedata/sensors/naval/us_an_sps_6.blk",
@@ -7834,7 +8211,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/us_an_sps_10.blk": {
    "blk": "gamedata/sensors/naval/us_an_sps_10.blk",
@@ -7854,7 +8234,11 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1,
+    "designationTurretIndex": 1
+   }
   },
   "gamedata/sensors/naval/us_mk25_radar.blk": {
    "blk": "gamedata/sensors/naval/us_mk25_radar.blk",
@@ -7886,7 +8270,12 @@
    ],
    "turretIndex": 1,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 1,
+    "designationFromBody": 1,
+    "designationTurretIndex": 1
+   }
   },
   "gamedata/sensors/naval/us_an_sps_12.blk": {
    "blk": "gamedata/sensors/naval/us_an_sps_12.blk",
@@ -7903,7 +8292,11 @@
    ],
    "turretIndex": null,
    "onRadarAs": "missile_destroyer",
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1,
+    "designationTurretIndex": 1
+   }
   },
   "gamedata/sensors/naval/us_an_sps_52.blk": {
    "blk": "gamedata/sensors/naval/us_an_sps_52.blk",
@@ -7921,7 +8314,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": "missile_destroyer",
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/us_an_spg_51.blk": {
    "blk": "gamedata/sensors/naval/us_an_spg_51.blk",
@@ -7943,7 +8339,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": "missile_destroyer",
-   "air": false
+   "air": false,
+   "fields": {}
   },
   "gamedata/sensors/naval/de_fumo_61.blk": {
    "blk": "gamedata/sensors/naval/de_fumo_61.blk",
@@ -7959,7 +8356,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {}
   },
   "gamedata/sensors/naval/de_sgr_103_02.blk": {
    "blk": "gamedata/sensors/naval/de_sgr_103_02.blk",
@@ -7976,7 +8374,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/de_sgr_108.blk": {
    "blk": "gamedata/sensors/naval/de_sgr_108.blk",
@@ -7995,7 +8396,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {}
   },
   "gamedata/sensors/naval/de_trs_3000_search.blk": {
    "blk": "gamedata/sensors/naval/de_trs_3000_search.blk",
@@ -8011,7 +8413,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/de_polux_track.blk": {
    "blk": "gamedata/sensors/naval/de_polux_track.blk",
@@ -8027,7 +8432,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/su_mr_302_rubka.blk": {
    "blk": "gamedata/sensors/naval/su_mr_302_rubka.blk",
@@ -8046,7 +8454,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/su_mr_103_bars.blk": {
    "blk": "gamedata/sensors/naval/su_mr_103_bars.blk",
@@ -8068,7 +8479,10 @@
    ],
    "turretIndex": 1,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 1
+   }
   },
   "gamedata/sensors/naval/su_mr_102_baklan.blk": {
    "blk": "gamedata/sensors/naval/su_mr_102_baklan.blk",
@@ -8086,7 +8500,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/su_mr_104_rys.blk": {
    "blk": "gamedata/sensors/naval/su_mr_104_rys.blk",
@@ -8108,7 +8525,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {}
   },
   "gamedata/sensors/naval/su_foot_n.blk": {
    "blk": "gamedata/sensors/naval/su_foot_n.blk",
@@ -8134,7 +8552,11 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1,
+    "designationTurretIndex": 1
+   }
   },
   "gamedata/sensors/naval/su_yakor_m.blk": {
    "blk": "gamedata/sensors/naval/su_yakor_m.blk",
@@ -8152,7 +8574,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {}
   },
   "gamedata/sensors/naval/de_hydrophone_ghg.blk": {
    "blk": "gamedata/sensors/naval/de_hydrophone_ghg.blk",
@@ -8177,7 +8600,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {}
   },
   "gamedata/sensors/naval/sonar_detector_sub_standart.blk": {
    "blk": "gamedata/sensors/naval/sonar_detector_sub_standart.blk",
@@ -8196,7 +8620,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {}
   },
   "gamedata/sensors/naval/de_hydrophone_sub_standart.blk": {
    "blk": "gamedata/sensors/naval/de_hydrophone_sub_standart.blk",
@@ -8222,7 +8647,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {}
   },
   "gamedata/sensors/naval/de_sonar_detector_sub_standart.blk": {
    "blk": "gamedata/sensors/naval/de_sonar_detector_sub_standart.blk",
@@ -8240,7 +8666,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {}
   },
   "gamedata/sensors/naval/de_wm_27_search.blk": {
    "blk": "gamedata/sensors/naval/de_wm_27_search.blk",
@@ -8257,7 +8684,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/de_wm_27_track.blk": {
    "blk": "gamedata/sensors/naval/de_wm_27_track.blk",
@@ -8274,7 +8704,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {}
   },
   "gamedata/sensors/naval/it_mln_1a.blk": {
    "blk": "gamedata/sensors/naval/it_mln_1a.blk",
@@ -8291,7 +8722,11 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationTurretIndex": 1,
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/uk_type_903.blk": {
    "blk": "gamedata/sensors/naval/uk_type_903.blk",
@@ -8312,7 +8747,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {}
   },
   "gamedata/sensors/naval/it_ec3_ter_gufo_radar.blk": {
    "blk": "gamedata/sensors/naval/it_ec3_ter_gufo_radar.blk",
@@ -8334,7 +8770,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/it_mm_sps_702.blk": {
    "blk": "gamedata/sensors/naval/it_mm_sps_702.blk",
@@ -8351,7 +8790,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/us_an_spg_70.blk": {
    "blk": "gamedata/sensors/naval/us_an_spg_70.blk",
@@ -8367,7 +8809,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {}
   },
   "gamedata/sensors/naval/uk_type_286.blk": {
    "blk": "gamedata/sensors/naval/uk_type_286.blk",
@@ -8383,7 +8826,11 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationTurretIndex": 1,
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/it_rtn_10x.blk": {
    "blk": "gamedata/sensors/naval/it_rtn_10x.blk",
@@ -8402,7 +8849,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/us_mk12_radar.blk": {
    "blk": "gamedata/sensors/naval/us_mk12_radar.blk",
@@ -8422,7 +8872,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {}
   },
   "gamedata/sensors/naval/us_mk34_radar.blk": {
    "blk": "gamedata/sensors/naval/us_mk34_radar.blk",
@@ -8443,7 +8894,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {}
   },
   "gamedata/sensors/naval/uk_lws_type6.blk": {
    "blk": "gamedata/sensors/naval/uk_lws_type6.blk",
@@ -8459,7 +8911,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/ship_optical_sight.blk": {
    "blk": "gamedata/sensors/naval/ship_optical_sight.blk",
@@ -8485,7 +8940,10 @@
    ],
    "turretIndex": 0,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0
+   }
   },
   "gamedata/sensors/naval/it_spq_701.blk": {
    "blk": "gamedata/sensors/naval/it_spq_701.blk",
@@ -8501,7 +8959,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/it_3st_7_250.blk": {
    "blk": "gamedata/sensors/naval/it_3st_7_250.blk",
@@ -8518,7 +8979,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/it_rtn_150.blk": {
    "blk": "gamedata/sensors/naval/it_rtn_150.blk",
@@ -8535,7 +8999,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {}
   },
   "gamedata/sensors/naval/us_an_sps_5.blk": {
    "blk": "gamedata/sensors/naval/us_an_sps_5.blk",
@@ -8552,7 +9017,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/jp_ops_1_radar.blk": {
    "blk": "gamedata/sensors/naval/jp_ops_1_radar.blk",
@@ -8571,7 +9039,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/jp_type_21.blk": {
    "blk": "gamedata/sensors/naval/jp_type_21.blk",
@@ -8592,7 +9063,11 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1,
+    "designationTurretIndex": 1
+   }
   },
   "gamedata/sensors/naval/jp_type_22.blk": {
    "blk": "gamedata/sensors/naval/jp_type_22.blk",
@@ -8620,7 +9095,11 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1,
+    "designationTurretIndex": 1
+   }
   },
   "gamedata/sensors/naval/jp_type_13.blk": {
    "blk": "gamedata/sensors/naval/jp_type_13.blk",
@@ -8646,7 +9125,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/jp_ops_2_radar.blk": {
    "blk": "gamedata/sensors/naval/jp_ops_2_radar.blk",
@@ -8667,7 +9149,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/jp_ops_16_radar.blk": {
    "blk": "gamedata/sensors/naval/jp_ops_16_radar.blk",
@@ -8685,7 +9170,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/jp_ops_14_radar.blk": {
    "blk": "gamedata/sensors/naval/jp_ops_14_radar.blk",
@@ -8701,7 +9189,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/us_an_spg_34.blk": {
    "blk": "gamedata/sensors/naval/us_an_spg_34.blk",
@@ -8719,7 +9210,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {}
   },
   "gamedata/sensors/naval/uk_type_79y.blk": {
    "blk": "gamedata/sensors/naval/uk_type_79y.blk",
@@ -8740,7 +9232,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {}
   },
   "gamedata/sensors/naval/uk_type_293.blk": {
    "blk": "gamedata/sensors/naval/uk_type_293.blk",
@@ -8758,7 +9251,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {}
   },
   "gamedata/sensors/naval/uk_type_960.blk": {
    "blk": "gamedata/sensors/naval/uk_type_960.blk",
@@ -8779,7 +9273,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/uk_type_1006.blk": {
    "blk": "gamedata/sensors/naval/uk_type_1006.blk",
@@ -8796,7 +9293,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/uk_type_279.blk": {
    "blk": "gamedata/sensors/naval/uk_type_279.blk",
@@ -8815,7 +9315,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/uk_type_992q.blk": {
    "blk": "gamedata/sensors/naval/uk_type_992q.blk",
@@ -8831,7 +9334,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/uk_type_278.blk": {
    "blk": "gamedata/sensors/naval/uk_type_278.blk",
@@ -8849,7 +9355,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {}
   },
   "gamedata/sensors/naval/uk_type_275.blk": {
    "blk": "gamedata/sensors/naval/uk_type_275.blk",
@@ -8872,7 +9379,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/us_an_spg_48.blk": {
    "blk": "gamedata/sensors/naval/us_an_spg_48.blk",
@@ -8888,7 +9398,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {}
   },
   "gamedata/sensors/naval/uk_type_262.blk": {
    "blk": "gamedata/sensors/naval/uk_type_262.blk",
@@ -8904,7 +9415,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {}
   },
   "gamedata/sensors/naval/us_an_spg_50.blk": {
    "blk": "gamedata/sensors/naval/us_an_spg_50.blk",
@@ -8921,7 +9433,10 @@
    ],
    "turretIndex": 1,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 1
+   }
   },
   "gamedata/sensors/naval/us_sk.blk": {
    "blk": "gamedata/sensors/naval/us_sk.blk",
@@ -8945,7 +9460,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/us_sg_radar.blk": {
    "blk": "gamedata/sensors/naval/us_sg_radar.blk",
@@ -8967,7 +9485,11 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1,
+    "designationTurretIndex": 1
+   }
   },
   "gamedata/sensors/naval/us_mk8_radar.blk": {
    "blk": "gamedata/sensors/naval/us_mk8_radar.blk",
@@ -8991,7 +9513,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {}
   },
   "gamedata/sensors/naval/us_sc_radar.blk": {
    "blk": "gamedata/sensors/naval/us_sc_radar.blk",
@@ -9014,7 +9537,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/us_mk28_radar.blk": {
    "blk": "gamedata/sensors/naval/us_mk28_radar.blk",
@@ -9032,7 +9558,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {}
   },
   "gamedata/sensors/naval/us_sc2_radar.blk": {
    "blk": "gamedata/sensors/naval/us_sc2_radar.blk",
@@ -9048,7 +9575,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/us_mk19_radar.blk": {
    "blk": "gamedata/sensors/naval/us_mk19_radar.blk",
@@ -9065,7 +9595,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {}
   },
   "gamedata/sensors/naval/us_hydrophone_jt.blk": {
    "blk": "gamedata/sensors/naval/us_hydrophone_jt.blk",
@@ -9090,7 +9621,8 @@
    "dmPart": [],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {}
   },
   "gamedata/sensors/naval/us_an_sps_8a.blk": {
    "blk": "gamedata/sensors/naval/us_an_sps_8a.blk",
@@ -9111,7 +9643,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/us_sp_radar.blk": {
    "blk": "gamedata/sensors/naval/us_sp_radar.blk",
@@ -9131,7 +9666,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/us_sk2_radar.blk": {
    "blk": "gamedata/sensors/naval/us_sk2_radar.blk",
@@ -9152,7 +9690,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/us_an_sps_40.blk": {
    "blk": "gamedata/sensors/naval/us_an_sps_40.blk",
@@ -9168,7 +9709,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": "missile_light_cruiser",
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/us_sr6_radar.blk": {
    "blk": "gamedata/sensors/naval/us_sr6_radar.blk",
@@ -9184,7 +9728,11 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationTurretIndex": 1,
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/us_sp2_radar.blk": {
    "blk": "gamedata/sensors/naval/us_sp2_radar.blk",
@@ -9200,7 +9748,11 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationTurretIndex": 6,
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/us_rascar_3400c.blk": {
    "blk": "gamedata/sensors/naval/us_rascar_3400c.blk",
@@ -9216,7 +9768,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/us_an_sps_37.blk": {
    "blk": "gamedata/sensors/naval/us_an_sps_37.blk",
@@ -9233,7 +9788,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": "missile_destroyer",
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/us_an_sps_39.blk": {
    "blk": "gamedata/sensors/naval/us_an_sps_39.blk",
@@ -9250,7 +9808,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": "missile_destroyer",
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/us_an_sc2_radar.blk": {
    "blk": "gamedata/sensors/naval/us_an_sc2_radar.blk",
@@ -9267,7 +9828,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/us_an_sps_4.blk": {
    "blk": "gamedata/sensors/naval/us_an_sps_4.blk",
@@ -9284,7 +9848,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/su_mr_750_fregat_ma.blk": {
    "blk": "gamedata/sensors/naval/su_mr_750_fregat_ma.blk",
@@ -9303,7 +9870,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/su_mr_360_podkat.blk": {
    "blk": "gamedata/sensors/naval/su_mr_360_podkat.blk",
@@ -9320,7 +9890,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/su_3r95.blk": {
    "blk": "gamedata/sensors/naval/su_3r95.blk",
@@ -9337,7 +9910,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {}
   },
   "gamedata/sensors/naval/su_mr_105.blk": {
    "blk": "gamedata/sensors/naval/su_mr_105.blk",
@@ -9355,7 +9929,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {}
   },
   "gamedata/sensors/naval/uk_type_282.blk": {
    "blk": "gamedata/sensors/naval/uk_type_282.blk",
@@ -9371,7 +9946,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/uk_type_284b.blk": {
    "blk": "gamedata/sensors/naval/uk_type_284b.blk",
@@ -9387,7 +9965,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/su_guys_2.blk": {
    "blk": "gamedata/sensors/naval/su_guys_2.blk",
@@ -9404,7 +9985,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/su_rif.blk": {
    "blk": "gamedata/sensors/naval/su_rif.blk",
@@ -9420,7 +10004,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/su_guys_1b.blk": {
    "blk": "gamedata/sensors/naval/su_guys_1b.blk",
@@ -9436,7 +10023,11 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationTurretIndex": 1,
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/su_redan.blk": {
    "blk": "gamedata/sensors/naval/su_redan.blk",
@@ -9452,7 +10043,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {}
   },
   "gamedata/sensors/naval/su_mr_510_kil_u.blk": {
    "blk": "gamedata/sensors/naval/su_mr_510_kil_u.blk",
@@ -9468,7 +10060,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/su_p_10_volga_a.blk": {
    "blk": "gamedata/sensors/naval/su_p_10_volga_a.blk",
@@ -9486,7 +10081,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/su_foot_b.blk": {
    "blk": "gamedata/sensors/naval/su_foot_b.blk",
@@ -9512,7 +10110,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {}
   },
   "gamedata/sensors/naval/su_guys_1m.blk": {
    "blk": "gamedata/sensors/naval/su_guys_1m.blk",
@@ -9529,7 +10128,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/su_vympel_2.blk": {
    "blk": "gamedata/sensors/naval/su_vympel_2.blk",
@@ -9546,7 +10148,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {}
   },
   "gamedata/sensors/naval/su_redan_2.blk": {
    "blk": "gamedata/sensors/naval/su_redan_2.blk",
@@ -9562,7 +10165,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {}
   },
   "gamedata/sensors/naval/su_4r_90_yatagan.blk": {
    "blk": "gamedata/sensors/naval/su_4r_90_yatagan.blk",
@@ -9579,7 +10183,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": "missile_destroyer",
-   "air": false
+   "air": false,
+   "fields": {}
   },
   "gamedata/sensors/naval/su_mr_90_ai.blk": {
    "blk": "gamedata/sensors/naval/su_mr_90_ai.blk",
@@ -9596,7 +10201,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": "missile_destroyer",
-   "air": false
+   "air": false,
+   "fields": {}
   },
   "gamedata/sensors/naval/su_foot_n_search.blk": {
    "blk": "gamedata/sensors/naval/su_foot_n_search.blk",
@@ -9613,7 +10219,11 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationTurretIndex": 1,
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/su_mr_220_reyd.blk": {
    "blk": "gamedata/sensors/naval/su_mr_220_reyd.blk",
@@ -9631,7 +10241,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/naval/su_mr_123_176.blk": {
    "blk": "gamedata/sensors/naval/su_mr_123_176.blk",
@@ -9651,7 +10264,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {}
   },
   "gamedata/sensors/naval/su_mr_352_pozitiv.blk": {
    "blk": "gamedata/sensors/naval/su_mr_352_pozitiv.blk",
@@ -9667,7 +10281,10 @@
    ],
    "turretIndex": null,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/fr_leclerc_auto_target_tracker.blk": {
    "blk": "gamedata/sensors/fr_leclerc_auto_target_tracker.blk",
@@ -9722,7 +10339,11 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "tracked",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "designationTurretIndex": 0
+   }
   },
   "gamedata/sensors/cn_antelope_ads_track.blk": {
    "blk": "gamedata/sensors/cn_antelope_ads_track.blk",
@@ -9739,7 +10360,10 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0
+   }
   },
   "gamedata/sensors/su_bmp_auto_target_tracker.blk": {
    "blk": "gamedata/sensors/su_bmp_auto_target_tracker.blk",
@@ -9791,7 +10415,11 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "ifv",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "designationTurretIndex": 0
+   }
   },
   "gamedata/sensors/cn_fk_2000_search.blk": {
    "blk": "gamedata/sensors/cn_fk_2000_search.blk",
@@ -9808,7 +10436,12 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "designationTurretIndex": 0,
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/cn_fk_2000_track.blk": {
    "blk": "gamedata/sensors/cn_fk_2000_track.blk",
@@ -9825,7 +10458,11 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "powerButtonIdx": -1
+   }
   },
   "gamedata/sensors/cn_hq_11_search.blk": {
    "blk": "gamedata/sensors/cn_hq_11_search.blk",
@@ -9843,7 +10480,13 @@
    ],
    "turretIndex": -1,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": -1,
+    "designationTurretIndex": -1,
+    "designationFromBody": 1,
+    "radarParkingAzimuth": 0.0
+   }
   },
   "gamedata/sensors/cn_hq_11_search_ai.blk": {
    "blk": "gamedata/sensors/cn_hq_11_search_ai.blk",
@@ -9861,7 +10504,13 @@
    ],
    "turretIndex": -1,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": -1,
+    "designationTurretIndex": -1,
+    "designationFromBody": 1,
+    "radarParkingAzimuth": 0.0
+   }
   },
   "gamedata/sensors/cn_hq_17_search.blk": {
    "blk": "gamedata/sensors/cn_hq_17_search.blk",
@@ -9878,7 +10527,12 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "designationTurretIndex": 0,
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/cn_hq_17_track.blk": {
    "blk": "gamedata/sensors/cn_hq_17_track.blk",
@@ -9895,7 +10549,11 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "powerButtonIdx": -1
+   }
   },
   "gamedata/sensors/cn_clc_1_search.blk": {
    "blk": "gamedata/sensors/cn_clc_1_search.blk",
@@ -9911,7 +10569,12 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "designationTurretIndex": 0,
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/sam_tv_ir_track.blk": {
    "blk": "gamedata/sensors/sam_tv_ir_track.blk",
@@ -9929,7 +10592,10 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0
+   }
   },
   "gamedata/sensors/cn_pgz_09_search.blk": {
    "blk": "gamedata/sensors/cn_pgz_09_search.blk",
@@ -9946,7 +10612,13 @@
    ],
    "turretIndex": 0,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "designationTurretIndex": 0,
+    "designationFromBody": 1,
+    "radarParkingAzimuth": 180.0
+   }
   },
   "gamedata/sensors/cn_pgz_09_track.blk": {
    "blk": "gamedata/sensors/cn_pgz_09_track.blk",
@@ -9962,7 +10634,10 @@
    ],
    "turretIndex": 0,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0
+   }
   },
   "gamedata/sensors/cn_pgz_625_search.blk": {
    "blk": "gamedata/sensors/cn_pgz_625_search.blk",
@@ -9979,7 +10654,12 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "designationTurretIndex": 0,
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/cn_pgz_625_track.blk": {
    "blk": "gamedata/sensors/cn_pgz_625_track.blk",
@@ -9996,7 +10676,11 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "powerButtonIdx": -1
+   }
   },
   "gamedata/sensors/su_wa316ld.blk": {
    "blk": "gamedata/sensors/su_wa316ld.blk",
@@ -10012,7 +10696,12 @@
    ],
    "turretIndex": 0,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "designationTurretIndex": 0,
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/su_wg_319.blk": {
    "blk": "gamedata/sensors/su_wg_319.blk",
@@ -10028,7 +10717,10 @@
    ],
    "turretIndex": 0,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0
+   }
   },
   "gamedata/sensors/su_9k_330_search.blk": {
    "blk": "gamedata/sensors/su_9k_330_search.blk",
@@ -10047,7 +10739,12 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "designationTurretIndex": 0,
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/su_9k_330_track.blk": {
    "blk": "gamedata/sensors/su_9k_330_track.blk",
@@ -10066,7 +10763,11 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "powerButtonIdx": -1
+   }
   },
   "gamedata/sensors/fr_dr_vc_1a.blk": {
    "blk": "gamedata/sensors/fr_dr_vc_1a.blk",
@@ -10082,7 +10783,12 @@
    ],
    "turretIndex": 0,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "designationTurretIndex": 0,
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/de_roland_sr.blk": {
    "blk": "gamedata/sensors/de_roland_sr.blk",
@@ -10102,7 +10808,14 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "designationTurretIndex": 0,
+    "designationFromBody": 1,
+    "radarParkingAzimuth": 180.0,
+    "powerButtonIdx": 0
+   }
   },
   "gamedata/sensors/sam_tv_ir_track_rc.blk": {
    "blk": "gamedata/sensors/sam_tv_ir_track_rc.blk",
@@ -10118,7 +10831,11 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "powerButtonIdx": -1
+   }
   },
   "gamedata/sensors/fr_crotale_search.blk": {
    "blk": "gamedata/sensors/fr_crotale_search.blk",
@@ -10136,7 +10853,12 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "designationTurretIndex": 0,
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/fr_crotale_search_ai.blk": {
    "blk": "gamedata/sensors/fr_crotale_search_ai.blk",
@@ -10154,7 +10876,12 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "designationTurretIndex": 0,
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/fr_crotale_track.blk": {
    "blk": "gamedata/sensors/fr_crotale_track.blk",
@@ -10171,7 +10898,11 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "powerButtonIdx": -1
+   }
   },
   "gamedata/sensors/fr_crotale_track_ai.blk": {
    "blk": "gamedata/sensors/fr_crotale_track_ai.blk",
@@ -10188,7 +10919,11 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "powerButtonIdx": -1
+   }
   },
   "gamedata/sensors/fr_prtl_search.blk": {
    "blk": "gamedata/sensors/fr_prtl_search.blk",
@@ -10204,7 +10939,13 @@
    ],
    "turretIndex": 0,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "designationTurretIndex": 0,
+    "designationFromBody": 1,
+    "radarParkingAzimuth": 180.0
+   }
   },
   "gamedata/sensors/fr_prtl_track.blk": {
    "blk": "gamedata/sensors/fr_prtl_track.blk",
@@ -10220,7 +10961,11 @@
    ],
    "turretIndex": 0,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "powerButtonIdx": -1
+   }
   },
   "gamedata/sensors/fr_arabel.blk": {
    "blk": "gamedata/sensors/fr_arabel.blk",
@@ -10239,7 +10984,13 @@
    ],
    "turretIndex": -1,
    "onRadarAs": "radar",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": -1,
+    "designationTurretIndex": -1,
+    "designationFromBody": 1,
+    "radarParkingAzimuth": 0.0
+   }
   },
   "gamedata/sensors/fr_arabel_ai.blk": {
    "blk": "gamedata/sensors/fr_arabel_ai.blk",
@@ -10258,7 +11009,13 @@
    ],
    "turretIndex": -1,
    "onRadarAs": "radar",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": -1,
+    "designationTurretIndex": -1,
+    "designationFromBody": 1,
+    "radarParkingAzimuth": 0.0
+   }
   },
   "gamedata/sensors/fr_rodeo_2.blk": {
    "blk": "gamedata/sensors/fr_rodeo_2.blk",
@@ -10274,7 +11031,12 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "designationTurretIndex": 0,
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/su_9k_33m3_search.blk": {
    "blk": "gamedata/sensors/su_9k_33m3_search.blk",
@@ -10295,7 +11057,14 @@
    ],
    "turretIndex": 1,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 1,
+    "designationTurretIndex": 1,
+    "designationFromBody": 1,
+    "radarParkingAzimuth": 180.0,
+    "powerButtonIdx": 0
+   }
   },
   "gamedata/sensors/su_9k_33m3_search_ai.blk": {
    "blk": "gamedata/sensors/su_9k_33m3_search_ai.blk",
@@ -10316,7 +11085,14 @@
    ],
    "turretIndex": 1,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 1,
+    "designationTurretIndex": 1,
+    "designationFromBody": 1,
+    "radarParkingAzimuth": 180.0,
+    "powerButtonIdx": 0
+   }
   },
   "gamedata/sensors/su_9k_33m3_track.blk": {
    "blk": "gamedata/sensors/su_9k_33m3_track.blk",
@@ -10336,7 +11112,12 @@
    ],
    "turretIndex": 1,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 1,
+    "radarParkingAzimuth": 0.0,
+    "powerButtonIdx": -1
+   }
   },
   "gamedata/sensors/su_9k_33m3_track_ai.blk": {
    "blk": "gamedata/sensors/su_9k_33m3_track_ai.blk",
@@ -10356,7 +11137,12 @@
    ],
    "turretIndex": 1,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 1,
+    "radarParkingAzimuth": 0.0,
+    "powerButtonIdx": -1
+   }
   },
   "gamedata/sensors/su_9s86.blk": {
    "blk": "gamedata/sensors/su_9s86.blk",
@@ -10375,7 +11161,10 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0
+   }
   },
   "gamedata/sensors/de_gepard_sr.blk": {
    "blk": "gamedata/sensors/de_gepard_sr.blk",
@@ -10386,6 +11175,7 @@
    "units": [
     "germ_flakpz_1a2_gepard",
     "germ_flakpz_i_gepard",
+    "germ_pzkpfw_maus",
     "germ_pzkpfw_vi_ausf_b_tiger_iih"
    ],
    "dmPart": [
@@ -10393,7 +11183,13 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "designationTurretIndex": 0,
+    "designationFromBody": 1,
+    "radarParkingAzimuth": 180.0
+   }
   },
   "gamedata/sensors/de_gepard_fr.blk": {
    "blk": "gamedata/sensors/de_gepard_fr.blk",
@@ -10404,6 +11200,7 @@
    "units": [
     "germ_flakpz_1a2_gepard",
     "germ_flakpz_i_gepard",
+    "germ_pzkpfw_maus",
     "germ_pzkpfw_vi_ausf_b_tiger_iih"
    ],
    "dmPart": [
@@ -10411,7 +11208,12 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "powerButtonIdx": -1,
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/de_roland_fr.blk": {
    "blk": "gamedata/sensors/de_roland_fr.blk",
@@ -10428,7 +11230,12 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "radarParkingAzimuth": 0.0,
+    "powerButtonIdx": -1
+   }
   },
   "gamedata/sensors/de_flarakrad_fr.blk": {
    "blk": "gamedata/sensors/de_flarakrad_fr.blk",
@@ -10444,7 +11251,10 @@
    ],
    "turretIndex": 1,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 1
+   }
   },
   "gamedata/sensors/de_hensoldt_trml_4b.blk": {
    "blk": "gamedata/sensors/de_hensoldt_trml_4b.blk",
@@ -10462,7 +11272,13 @@
    ],
    "turretIndex": -1,
    "onRadarAs": "radar",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": -1,
+    "designationTurretIndex": -1,
+    "designationFromBody": 1,
+    "radarParkingAzimuth": 180.0
+   }
   },
   "gamedata/sensors/muss_msh.blk": {
    "blk": "gamedata/sensors/muss_msh.blk",
@@ -10489,7 +11305,8 @@
    ],
    "turretIndex": null,
    "onRadarAs": "ifv",
-   "air": false
+   "air": false,
+   "fields": {}
   },
   "gamedata/sensors/uk_thales_adad_search.blk": {
    "blk": "gamedata/sensors/uk_thales_adad_search.blk",
@@ -10506,7 +11323,12 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "designationTurretIndex": 0,
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/uk_thales_adad_track.blk": {
    "blk": "gamedata/sensors/uk_thales_adad_track.blk",
@@ -10523,7 +11345,10 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0
+   }
   },
   "gamedata/sensors/us_an_vps_2.blk": {
    "blk": "gamedata/sensors/us_an_vps_2.blk",
@@ -10542,7 +11367,10 @@
    ],
    "turretIndex": 0,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0
+   }
   },
   "gamedata/sensors/il_machbet_optics.blk": {
    "blk": "gamedata/sensors/il_machbet_optics.blk",
@@ -10558,7 +11386,10 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0
+   }
   },
   "gamedata/sensors/us_chaparral_track.blk": {
    "blk": "gamedata/sensors/us_chaparral_track.blk",
@@ -10575,7 +11406,10 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0
+   }
   },
   "gamedata/sensors/il_spyder_search.blk": {
    "blk": "gamedata/sensors/il_spyder_search.blk",
@@ -10593,7 +11427,13 @@
    ],
    "turretIndex": -1,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": -1,
+    "designationTurretIndex": -1,
+    "designationFromBody": 1,
+    "radarParkingAzimuth": 0.0
+   }
   },
   "gamedata/sensors/il_spyder_search_ai.blk": {
    "blk": "gamedata/sensors/il_spyder_search_ai.blk",
@@ -10611,7 +11451,13 @@
    ],
    "turretIndex": -1,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": -1,
+    "designationTurretIndex": -1,
+    "designationFromBody": 1,
+    "radarParkingAzimuth": 0.0
+   }
   },
   "gamedata/sensors/su_1rl33.blk": {
    "blk": "gamedata/sensors/su_1rl33.blk",
@@ -10629,7 +11475,12 @@
    ],
    "turretIndex": 0,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "designationTurretIndex": 0,
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/su_1rl33_ai.blk": {
    "blk": "gamedata/sensors/su_1rl33_ai.blk",
@@ -10647,7 +11498,12 @@
    ],
    "turretIndex": 0,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "designationTurretIndex": 0,
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/it_tv_tracker_3jb10.blk": {
    "blk": "gamedata/sensors/it_tv_tracker_3jb10.blk",
@@ -10664,7 +11520,10 @@
    ],
    "turretIndex": 0,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0
+   }
   },
   "gamedata/sensors/it_sma_vps-a05.blk": {
    "blk": "gamedata/sensors/it_sma_vps-a05.blk",
@@ -10680,7 +11539,12 @@
    ],
    "turretIndex": 0,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "designationTurretIndex": 0,
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/it_sma_vps-a05_ai.blk": {
    "blk": "gamedata/sensors/it_sma_vps-a05_ai.blk",
@@ -10696,7 +11560,12 @@
    ],
    "turretIndex": 0,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "designationTurretIndex": 0,
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/it_sma_vps-a06.blk": {
    "blk": "gamedata/sensors/it_sma_vps-a06.blk",
@@ -10712,7 +11581,11 @@
    ],
    "turretIndex": 0,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "powerButtonIdx": -1
+   }
   },
   "gamedata/sensors/jp_type_03_search.blk": {
    "blk": "gamedata/sensors/jp_type_03_search.blk",
@@ -10730,7 +11603,13 @@
    ],
    "turretIndex": -1,
    "onRadarAs": "radar",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": -1,
+    "designationTurretIndex": -1,
+    "designationFromBody": 1,
+    "radarParkingAzimuth": 0.0
+   }
   },
   "gamedata/sensors/us_lav_ad_track.blk": {
    "blk": "gamedata/sensors/us_lav_ad_track.blk",
@@ -10751,7 +11630,10 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0
+   }
   },
   "gamedata/sensors/jp_type_81_search.blk": {
    "blk": "gamedata/sensors/jp_type_81_search.blk",
@@ -10769,7 +11651,13 @@
    ],
    "turretIndex": -1,
    "onRadarAs": "radar",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": -1,
+    "designationTurretIndex": -1,
+    "designationFromBody": 1,
+    "radarParkingAzimuth": 0.0
+   }
   },
   "gamedata/sensors/us_an_apg_66_m_247.blk": {
    "blk": "gamedata/sensors/us_an_apg_66_m_247.blk",
@@ -10786,7 +11674,12 @@
    ],
    "turretIndex": 0,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "designationTurretIndex": 0,
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/jp_type_87_track.blk": {
    "blk": "gamedata/sensors/jp_type_87_track.blk",
@@ -10802,7 +11695,11 @@
    ],
    "turretIndex": 0,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "powerButtonIdx": -1
+   }
   },
   "gamedata/sensors/sw_asrad_search.blk": {
    "blk": "gamedata/sensors/sw_asrad_search.blk",
@@ -10818,7 +11715,12 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "designationTurretIndex": 0,
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/sw_giraffe_1x.blk": {
    "blk": "gamedata/sensors/sw_giraffe_1x.blk",
@@ -10836,7 +11738,12 @@
    ],
    "turretIndex": -1,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": -1,
+    "designationTurretIndex": -1,
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/uk_marconi_s_400.blk": {
    "blk": "gamedata/sensors/uk_marconi_s_400.blk",
@@ -10855,7 +11762,13 @@
    ],
    "turretIndex": 0,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "designationTurretIndex": 0,
+    "designationFromBody": 1,
+    "radarParkingAzimuth": 0.0
+   }
   },
   "gamedata/sensors/sw_triad_search.blk": {
    "blk": "gamedata/sensors/sw_triad_search.blk",
@@ -10871,7 +11784,12 @@
    ],
    "turretIndex": 0,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "designationTurretIndex": 0,
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/sw_utaas_track.blk": {
    "blk": "gamedata/sensors/sw_utaas_track.blk",
@@ -10887,7 +11805,10 @@
    ],
    "turretIndex": 0,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0
+   }
   },
   "gamedata/sensors/us_an_mpq_64.blk": {
    "blk": "gamedata/sensors/us_an_mpq_64.blk",
@@ -10907,7 +11828,13 @@
    ],
    "turretIndex": -1,
    "onRadarAs": "radar",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": -1,
+    "designationTurretIndex": -1,
+    "designationFromBody": 1,
+    "radarParkingAzimuth": 0.0
+   }
   },
   "gamedata/sensors/nw_xenta_m_5.blk": {
    "blk": "gamedata/sensors/nw_xenta_m_5.blk",
@@ -10925,7 +11852,12 @@
    ],
    "turretIndex": -1,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": -1,
+    "designationTurretIndex": -1,
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/us_adats_search.blk": {
    "blk": "gamedata/sensors/us_adats_search.blk",
@@ -10942,7 +11874,13 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "designationTurretIndex": 0,
+    "designationFromBody": 1,
+    "radarParkingAzimuth": 180.0
+   }
   },
   "gamedata/sensors/us_adats_track.blk": {
    "blk": "gamedata/sensors/us_adats_track.blk",
@@ -10959,7 +11897,10 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0
+   }
   },
   "gamedata/sensors/uk_rapier_sr.blk": {
    "blk": "gamedata/sensors/uk_rapier_sr.blk",
@@ -10977,7 +11918,12 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "designationTurretIndex": 0,
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/uk_rapier_fr.blk": {
    "blk": "gamedata/sensors/uk_rapier_fr.blk",
@@ -10994,7 +11940,11 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "powerButtonIdx": -1
+   }
   },
   "gamedata/sensors/uk_type_a14d.blk": {
    "blk": "gamedata/sensors/uk_type_a14d.blk",
@@ -11010,7 +11960,12 @@
    ],
    "turretIndex": 1,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 1,
+    "designationTurretIndex": 1,
+    "designationFromBody": 0
+   }
   },
   "gamedata/sensors/uk_rooikat_za_35_search_radar.blk": {
    "blk": "gamedata/sensors/uk_rooikat_za_35_search_radar.blk",
@@ -11026,7 +11981,13 @@
    ],
    "turretIndex": 0,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "designationTurretIndex": 0,
+    "designationFromBody": 1,
+    "radarParkingAzimuth": 180.0
+   }
   },
   "gamedata/sensors/rooikat_AA_EOT_track.blk": {
    "blk": "gamedata/sensors/rooikat_AA_EOT_track.blk",
@@ -11042,7 +12003,10 @@
    ],
    "turretIndex": 0,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0
+   }
   },
   "gamedata/sensors/sw_giraffe_amb.blk": {
    "blk": "gamedata/sensors/sw_giraffe_amb.blk",
@@ -11060,7 +12024,13 @@
    ],
    "turretIndex": -1,
    "onRadarAs": "radar",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": -1,
+    "designationTurretIndex": -1,
+    "designationFromBody": 1,
+    "radarParkingAzimuth": 0.0
+   }
   },
   "gamedata/sensors/sw_giraffe_amb_ai.blk": {
    "blk": "gamedata/sensors/sw_giraffe_amb_ai.blk",
@@ -11078,7 +12048,13 @@
    ],
    "turretIndex": -1,
    "onRadarAs": "radar",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": -1,
+    "designationTurretIndex": -1,
+    "designationFromBody": 1,
+    "radarParkingAzimuth": 0.0
+   }
   },
   "gamedata/sensors/uk_esd_ra_20_s_search.blk": {
    "blk": "gamedata/sensors/uk_esd_ra_20_s_search.blk",
@@ -11094,7 +12070,12 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "designationTurretIndex": 0,
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/us_tps_59.blk": {
    "blk": "gamedata/sensors/us_tps_59.blk",
@@ -11110,7 +12091,12 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "radar",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "designationTurretIndex": 0,
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/us_an_mpq_61.blk": {
    "blk": "gamedata/sensors/us_an_mpq_61.blk",
@@ -11127,7 +12113,10 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "radar",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0
+   }
   },
   "gamedata/sensors/us_an_mpq_50.blk": {
    "blk": "gamedata/sensors/us_an_mpq_50.blk",
@@ -11144,7 +12133,12 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "radar",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "designationTurretIndex": 0,
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/us_an_mpq_53_search_and_track.blk": {
    "blk": "gamedata/sensors/us_an_mpq_53_search_and_track.blk",
@@ -11160,7 +12154,10 @@
    ],
    "turretIndex": -1,
    "onRadarAs": "radar",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": -1
+   }
   },
   "gamedata/sensors/us_m_247_track.blk": {
    "blk": "gamedata/sensors/us_m_247_track.blk",
@@ -11176,7 +12173,11 @@
    ],
    "turretIndex": 0,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "powerButtonIdx": -1
+   }
   },
   "gamedata/sensors/us_phalanx_search.blk": {
    "blk": "gamedata/sensors/us_phalanx_search.blk",
@@ -11192,7 +12193,12 @@
    ],
    "turretIndex": 0,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "designationTurretIndex": 0,
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/us_phalanx_track.blk": {
    "blk": "gamedata/sensors/us_phalanx_track.blk",
@@ -11208,7 +12214,11 @@
    ],
    "turretIndex": 0,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "powerButtonIdx": -1
+   }
   },
   "gamedata/sensors/su_khrizantema.blk": {
    "blk": "gamedata/sensors/su_khrizantema.blk",
@@ -11224,7 +12234,11 @@
    ],
    "turretIndex": null,
    "onRadarAs": "tracked",
-   "air": false
+   "air": false,
+   "fields": {
+    "designationTurretIndex": 0,
+    "designationFromBody": 0
+   }
   },
   "gamedata/sensors/su_55zh6.blk": {
    "blk": "gamedata/sensors/su_55zh6.blk",
@@ -11240,7 +12254,12 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "radar",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "designationTurretIndex": 0,
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/su_9s35_search_and_track.blk": {
    "blk": "gamedata/sensors/su_9s35_search_and_track.blk",
@@ -11256,7 +12275,10 @@
    ],
    "turretIndex": 1,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 1
+   }
   },
   "gamedata/sensors/su_9s35m1_search_and_track.blk": {
    "blk": "gamedata/sensors/su_9s35m1_search_and_track.blk",
@@ -11272,7 +12294,10 @@
    ],
    "turretIndex": 1,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 1
+   }
   },
   "gamedata/sensors/su_5n63s_search_and_track.blk": {
    "blk": "gamedata/sensors/su_5n63s_search_and_track.blk",
@@ -11288,7 +12313,10 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "radar",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0
+   }
   },
   "gamedata/sensors/su_5n64s.blk": {
    "blk": "gamedata/sensors/su_5n64s.blk",
@@ -11304,7 +12332,12 @@
    ],
    "turretIndex": -1,
    "onRadarAs": "radar",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": -1,
+    "designationTurretIndex": -1,
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/su_9s18.blk": {
    "blk": "gamedata/sensors/su_9s18.blk",
@@ -11320,7 +12353,13 @@
    ],
    "turretIndex": -1,
    "onRadarAs": "radar",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": -1,
+    "designationTurretIndex": 1,
+    "designationFromBody": 1,
+    "radarParkingAzimuth": 180.0
+   }
   },
   "gamedata/sensors/su_9s18m1.blk": {
    "blk": "gamedata/sensors/su_9s18m1.blk",
@@ -11336,7 +12375,13 @@
    ],
    "turretIndex": -1,
    "onRadarAs": "radar",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": -1,
+    "designationTurretIndex": 1,
+    "designationFromBody": 1,
+    "radarParkingAzimuth": 180.0
+   }
   },
   "gamedata/sensors/su_p_12ma.blk": {
    "blk": "gamedata/sensors/su_p_12ma.blk",
@@ -11352,7 +12397,12 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "radar",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "designationTurretIndex": 0,
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/su_snr_75.blk": {
    "blk": "gamedata/sensors/su_snr_75.blk",
@@ -11368,7 +12418,10 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "radar",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0
+   }
   },
   "gamedata/sensors/su_9s18m3.blk": {
    "blk": "gamedata/sensors/su_9s18m3.blk",
@@ -11386,7 +12439,13 @@
    ],
    "turretIndex": -1,
    "onRadarAs": "radar",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": -1,
+    "designationTurretIndex": 1,
+    "designationFromBody": 1,
+    "radarParkingAzimuth": 180.0
+   }
   },
   "gamedata/sensors/su_9s18m3_ai.blk": {
    "blk": "gamedata/sensors/su_9s18m3_ai.blk",
@@ -11404,7 +12463,13 @@
    ],
    "turretIndex": -1,
    "onRadarAs": "radar",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": -1,
+    "designationTurretIndex": 1,
+    "designationFromBody": 1,
+    "radarParkingAzimuth": 180.0
+   }
   },
   "gamedata/sensors/su_viking.blk": {
    "blk": "gamedata/sensors/su_viking.blk",
@@ -11422,7 +12487,11 @@
    ],
    "turretIndex": 1,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 1,
+    "powerButtonIdx": -1
+   }
   },
   "gamedata/sensors/su_1rs1.blk": {
    "blk": "gamedata/sensors/su_1rs1.blk",
@@ -11439,7 +12508,13 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "designationTurretIndex": 0,
+    "designationFromBody": 1,
+    "radarParkingAzimuth": 0.0
+   }
   },
   "gamedata/sensors/su_1rs1_ai.blk": {
    "blk": "gamedata/sensors/su_1rs1_ai.blk",
@@ -11456,7 +12531,13 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "designationTurretIndex": 0,
+    "designationFromBody": 1,
+    "radarParkingAzimuth": 0.0
+   }
   },
   "gamedata/sensors/su_1rs2.blk": {
    "blk": "gamedata/sensors/su_1rs2.blk",
@@ -11473,7 +12554,11 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "powerButtonIdx": -1
+   }
   },
   "gamedata/sensors/su_1rs2_ai.blk": {
    "blk": "gamedata/sensors/su_1rs2_ai.blk",
@@ -11490,7 +12575,11 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "powerButtonIdx": -1
+   }
   },
   "gamedata/sensors/su_1rs1_4.blk": {
    "blk": "gamedata/sensors/su_1rs1_4.blk",
@@ -11507,7 +12596,13 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "designationTurretIndex": 0,
+    "designationFromBody": 1,
+    "radarParkingAzimuth": 0.0
+   }
   },
   "gamedata/sensors/su_1rs2_3.blk": {
    "blk": "gamedata/sensors/su_1rs2_3.blk",
@@ -11524,7 +12619,11 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "powerButtonIdx": -1
+   }
   },
   "gamedata/sensors/su_1rl144_search.blk": {
    "blk": "gamedata/sensors/su_1rl144_search.blk",
@@ -11541,7 +12640,13 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "designationTurretIndex": 0,
+    "designationFromBody": 1,
+    "radarParkingAzimuth": 180.0
+   }
   },
   "gamedata/sensors/su_1rl144_search_ai.blk": {
    "blk": "gamedata/sensors/su_1rl144_search_ai.blk",
@@ -11558,7 +12663,13 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "designationTurretIndex": 0,
+    "designationFromBody": 1,
+    "radarParkingAzimuth": 180.0
+   }
   },
   "gamedata/sensors/su_1rl144_track.blk": {
    "blk": "gamedata/sensors/su_1rl144_track.blk",
@@ -11574,7 +12685,12 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "radarParkingAzimuth": 180.0,
+    "powerButtonIdx": -1
+   }
   },
   "gamedata/sensors/su_1rl33rt.blk": {
    "blk": "gamedata/sensors/su_1rl33rt.blk",
@@ -11590,7 +12706,12 @@
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "designationTurretIndex": 0,
+    "designationFromBody": 1
+   }
   },
   "gamedata/sensors/su_1rl34.blk": {
    "blk": "gamedata/sensors/su_1rl34.blk",
@@ -11606,7 +12727,12 @@
    ],
    "turretIndex": 0,
    "onRadarAs": null,
-   "air": false
+   "air": false,
+   "fields": {
+    "turretIndex": 0,
+    "designationTurretIndex": 0,
+    "designationFromBody": 1
+   }
   }
  }
 }

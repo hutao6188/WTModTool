@@ -618,14 +618,32 @@ def _radar_catalog():
 
 
 def _radar_sensor_block(rec):
+    """按源条目完整字段重建 sensor 条目（保留 turretIndex/designationTurretIndex/
+    designationFromBody/radarParkingAzimuth/powerButtonIdx；不写 onRadarAs）。"""
     blk = str(rec.get("blk") or "")
     d = {Name.of("blk"): [W.Str(blk)]}
     dm = rec.get("dmPart") or []
     if dm:
         d[Name.of("dmPart")] = [W.Str(str(x)) for x in dm if x]
-    ti = rec.get("turretIndex")
-    if isinstance(ti, int):
-        d[Name.of("turretIndex")] = [Int(ti)]
+    flds = rec.get("fields") or {}
+    for key, typ in (("turretIndex", "i"), ("designationTurretIndex", "i"),
+                     ("designationFromBody", "b"), ("radarParkingAzimuth", "f"),
+                     ("powerButtonIdx", "i")):
+        v = flds.get(key)
+        if v is None:
+            if key == "turretIndex":
+                v = rec.get("turretIndex")
+            else:
+                continue
+        try:
+            if typ == "i":
+                d[Name.of(key)] = [Int(int(v))]
+            elif typ == "f":
+                d[Name.of(key)] = [Float(float(v))]
+            else:
+                d[Name.of(key)] = [bool(v)]
+        except Exception:
+            continue
     return d
 
 
@@ -689,11 +707,7 @@ def _inj_radar(tree, src, params):
         for _b in _sel:
             _rec = _cat.get(str(_b)) or {"blk": str(_b)}
             _blk = _radar_sensor_block(_rec)
-            _adapt_radar_sensor(tree, _blk)
             _new.append(_blk)
-            if _rec.get("onRadarAs") and W.gvt(tree, "onRadarAs") in (None, ""):
-                W.set_str(tree, "onRadarAs", str(_rec["onRadarAs"]))
-                added.append("onRadarAs=" + str(_rec["onRadarAs"]))
         if not isinstance(_cur, dict):
             tree[Name.of("sensors")] = [{Name.of("sensor"): _new}]
             added.append("sensors(自选×%d)" % len(_new))
@@ -724,14 +738,12 @@ def _inj_radar(tree, src, params):
     cur = W.first(tree, "sensors")
     if not isinstance(cur, dict):
         _blk = copy.deepcopy(sens_src)
-        for _s in (W.all_of(_blk, "sensor") or []):
-            _adapt_radar_sensor(tree, _s)
         tree[Name.of("sensors")] = [_blk]
         added.append("sensors")
     else:
         have = {str(W.gvt(s, "blk") or "").lower()
                 for s in (W.all_of(cur, "sensor") or []) if isinstance(s, dict)}
-        new_entries = [_adapt_radar_sensor(tree, copy.deepcopy(s))
+        new_entries = [copy.deepcopy(s)
                        for s in (W.all_of(sens_src, "sensor") or [])
                        if isinstance(s, dict)
                        and str(W.gvt(s, "blk") or "").lower() not in have]
@@ -739,9 +751,6 @@ def _inj_radar(tree, src, params):
             cur[Name.of("sensor")] = list(cur.get(Name.of("sensor")) or []) + new_entries
             added.append("sensor×%d" % len(new_entries))
     added += _merge_radar_into_effects(tree, sens_src)   # 雷达与激光共存：同步 effects 覆写
-    if src.get("onRadarAs") and W.gvt(tree, "onRadarAs") in (None, ""):
-        W.set_str(tree, "onRadarAs", str(src["onRadarAs"]))
-        added.append("onRadarAs")
     dmg = W.first(tree, "DamageParts")
     grp_src = src.get("sensor_group")
     if isinstance(dmg, dict) and isinstance(grp_src, dict):
@@ -760,23 +769,16 @@ def _inj_radar(tree, src, params):
                     n += 1
             if n:
                 added.append("antenna_dm×%d" % n)
-    # 动画字段只在模型确有雷达骨骼时写：鼬鼠这类无炮塔小车没有 radar_drive，
-    # 写了会让游戏一直等“雷达展开”而永远不工作。
-    _has_bone = _model_has_radar_bone(tree)
-    if _has_bone is None:
-        _has_bone = isinstance(W.first(tree, "turret"), dict)   # 查不到模型 → 退化为“有炮塔才写”
-    if _has_bone:
-        for f in ("radarAnimVar", "radarDeployTime", "radarAntenaSpeed"):
-            if W.first(tree, f) is not None or src.get(f) is None:
-                continue
-            v = src[f]
-            if isinstance(v, str):
-                W.set_str(tree, f, v)
-            else:
-                W.set_float(tree, f, float(v))
-            added.append(f)
-    else:
-        added.append("radarAnimVar/radarDeployTime/radarAntenaSpeed=跳过（模型无雷达骨骼）")
+    # 动画三字段照写（游戏雷达扫描不依赖模型骨骼；Ostwind II/Gepard 模型也无骨骼却正常）
+    for f in ("radarAnimVar", "radarDeployTime", "radarAntenaSpeed"):
+        if W.first(tree, f) is not None or src.get(f) is None:
+            continue
+        v = src[f]
+        if isinstance(v, str):
+            W.set_str(tree, f, v)
+        else:
+            W.set_float(tree, f, float(v))
+        added.append(f)
     return {"added": added}
 
 
