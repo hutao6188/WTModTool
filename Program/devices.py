@@ -576,26 +576,273 @@ def _adapt_radar_sensor(tree, sen):
     return sen
 
 
-def _model_bones(tree):
-    """目标车 grp 的节点名集合；查不到返回 None（不阻塞注入）。"""
+def _model_grp_raw(tree):
+    """目标车模型 grp 的原始字节（用来找模型里真实存在的节点/命中部件）；失败返回 b""。"""
     try:
         model = W.gvt(tree, "model")
         if not model:
-            return None
+            return b""
         import grp as _GRP
         g = _GRP.open_unit(str(model), str(model))
-        names = getattr(g, "names", None)
-        return {str(n).lower() for n in names} if names else None
+        raw = None
+        for attr in ("raw", "buf"):
+            v = getattr(g, attr, None)
+            if callable(v):
+                try:
+                    v = v()
+                except Exception:
+                    v = None
+            if isinstance(v, (bytes, bytearray)):
+                raw = bytes(v)
+                break
+        if raw is None and getattr(g, "path", None):
+            try:
+                raw = Path(g.path).read_bytes()
+            except Exception:
+                raw = None
+        return raw or b""
+    except Exception:
+        return b""
+
+
+def _model_nodes(tree):
+    """模型 grp 里的节点名集合（小写）；查不到模型返回 None。"""
+    raw = _model_grp_raw(tree)
+    if not raw:
+        return None
+    try:
+        import re as _re
+        return {m.decode("ascii", "ignore").lower()
+                for m in _re.findall(rb"[A-Za-z_][A-Za-z0-9_]{3,}", raw)}
     except Exception:
         return None
 
 
-def _model_has_radar_bone(tree):
-    """模型里有没有雷达骨骼（radar_drive / radar*）。None=查不到模型。"""
-    bones = _model_bones(tree)
-    if bones is None:
+def _model_hitboxes(tree):
+    """模型里真实存在的命中部件名（*_dm，去掉 _xray 变体）；None=查不到模型。"""
+    nodes = _model_nodes(tree)
+    if nodes is None:
         return None
-    return any(("radar" in n) or ("antenna" in n) or ("antena" in n) for n in bones)
+    return {n for n in nodes if n.endswith("_dm") and not n.endswith("_xray")}
+
+
+def _model_has_radar_anim(tree):
+    """模型里有没有雷达天线/动画节点（radar_drive/radar_deploy*/antenna_target_location*）。
+    None=查不到模型。没有这些节点却写 radarAnimVar/radarDeployTime，雷达停车状态会卡住，
+    引擎不进入扫描（Wiesel 1A4 模型只有无线电天线 antenna_01/02，无 radar_drive）。"""
+    nodes = _model_nodes(tree)
+    if nodes is None:
+        return None
+    return any(n == "radar_drive" or n.startswith("radar_deploy")
+               or n.startswith("antenna_target_location") for n in nodes)
+
+
+# sensor.dmPart 的回退表：目标模型没有 donor 的天线命中部件时，挂到目标已有的光学/炮手部件上
+# （Wiesel 1A4 没有 antenna_target_*_dm；Wiesel 2 的跟踪雷达本来就挂 optic_gun_dm）。
+_RADAR_DM_FALLBACK = {
+    "antenna_target_location_dm": ("optic_gun_dm", "optic_turret_dm", "optic_body_dm",
+                                    "gunner_dm", "commander_dm", "body_front_dm"),
+    "antenna_target_tagging_dm": ("optic_turret_dm", "optic_gun_dm", "optic_body_dm",
+                                   "gunner_dm", "commander_dm", "body_front_dm"),
+    "optic_gun_01_dm": ("optic_gun_dm", "optic_turret_dm", "optic_body_dm"),
+}
+
+
+def _fix_sensor_dmpart(sen, hb):
+    """把 sensor.dmPart 列表里目标模型没有的部件换掉/删掉；返回 [(旧, 新或None)] 或 None。
+    引擎按 dmPart 把传感器挂到伤害部件上；旧注入照抄 Gepard 的
+    [antenna_target_location_dm, electronic_equipment_dm]，而 Wiesel 模型两个都没有。
+    * 有回退候选（天线→目标的光学/炮手部件）就换；
+    * 没有候选（如 electronic_equipment_dm）就删掉该条；
+    * 全部删空时兜底挂一个目标真实存在的部件。"""
+    if not isinstance(sen, dict) or not hb:
+        return None
+    vals = [str(x) for x in (sen.get(Name.of("dmPart")) or [])]
+    if not vals:
+        return None
+    out = []
+    changes = []
+    for dm in vals:
+        if dm in hb:
+            if dm not in out:
+                out.append(dm)
+            continue
+        rep = None
+        for c in _RADAR_DM_FALLBACK.get(dm, ()):
+            if c in hb:
+                rep = c
+                break
+        if rep and rep not in out:
+            out.append(rep)
+        changes.append((dm, rep))
+    if not changes:
+        return None
+    if not out:
+        for c in ("optic_gun_dm", "optic_body_dm", "gunner_dm", "body_front_dm", "body_top_dm"):
+            if c in hb:
+                out = [c]
+                break
+        if not out:
+            out = [sorted(hb)[0]]
+    sen[Name.of("dmPart")] = [W.Str(x) for x in out]
+    return changes
+
+
+def _repair_radar_sensors(tree, hb, blks=None):
+    """修复雷达 sensor.dmPart。
+    blks=None：只修「全部雷达 sensor 的 dmPart 都悬空」的旧注入（Wiesel/Maus/Tiger 双雷达）；
+              原版个别悬空一条的车（sw_lvkv_90c）不动。
+    blks=set：只修 blk 在这些里的条目（本次注入/自选源），不与目标原版条目混。"""
+    fixes = []
+
+    def _one(sens):
+        radars = []
+        for x in (W.all_of(sens, "sensor") or []):
+            if isinstance(x, dict) and _is_radar_blk(W.gvt(x, "blk")):
+                radars.append(x)
+        if not radars:
+            return
+        bad = [x for x in radars
+               if hb is not None and str(W.gvt(x, "dmPart") or "")
+               and str(W.gvt(x, "dmPart")) not in hb]
+        if blks is None:
+            todo = bad if (bad and len(bad) >= len(radars)) else []
+        else:
+            todo = [x for x in bad
+                    if str(W.gvt(x, "blk") or "").lower() in blks]
+        for x in todo:
+            r = _fix_sensor_dmpart(x, hb)
+            if r:
+                for old_dm, new_dm in r:
+                    fixes.append({"blk": str(W.gvt(x, "blk")), "from": old_dm,
+                                  "to": new_dm})
+
+    sens = W.first(tree, "sensors")
+    if isinstance(sens, dict):
+        _one(sens)
+    mods = W.first(tree, "modifications")
+    if isinstance(mods, dict):
+        for mk in list(mods.keys()):
+            m = W.first(mods, mk)
+            eff = W.first(m, "effects") if isinstance(m, dict) else None
+            es = W.first(eff, "sensors") if isinstance(eff, dict) else None
+            if isinstance(es, dict):
+                _one(es)
+    return fixes
+
+
+def _clean_orphan_radar_dm_parts(tree, hb):
+    """删掉 DamageParts/sensor 里模型中没有命中部件的天线部件（旧注入留下的孤儿）；
+    组里只剩装甲/HP 标量时整组删掉（和 _rm_radar 一致）。返回删除数。"""
+    if not hb:
+        return 0
+    dmg = W.first(tree, "DamageParts")
+    g = W.first(dmg, "sensor") if isinstance(dmg, dict) else None
+    if not isinstance(g, dict):
+        return 0
+    n = 0
+    for pk in list(g.keys()):
+        s = str(pk)
+        if s.endswith("_dm") and s.lower() not in hb:
+            del g[Name.of(s)]
+            n += 1
+    left = [str(k) for k in g.keys()
+            if str(k) not in ("armorClass", "armorThickness", "hp")]
+    if not left:
+        del dmg[Name.of("sensor")]
+        n += 1
+    return n
+
+
+def _radar_anim_sync(tree, src, has_anim, add=True):
+    """雷达动画三字段：模型有雷达天线/动画节点才写；没有（且不是原生带 antiAirComplexMenu
+    的车）就确保不残留——radarAnimVar 指向不存在的节点会让雷达停车状态卡住。
+    has_anim: True/False/None(查不到模型)；add=False=只做清理不补字段（已有雷达的原生车）。"""
+    out = []
+    fields = ("radarAnimVar", "radarDeployTime", "radarAntenaSpeed")
+    if has_anim is False and W.first(tree, "antiAirComplexMenu") is None:
+        for f in fields:
+            if Name.of(f) in tree:
+                del tree[Name.of(f)]
+                out.append("清除+%s" % f)
+        return out
+    if has_anim is False or not add:
+        return out
+    for f in fields:
+        if W.first(tree, f) is not None or src.get(f) is None:
+            continue
+        v = src[f]
+        if isinstance(v, str):
+            W.set_str(tree, f, v)
+        else:
+            W.set_float(tree, f, float(v))
+        out.append(f)
+    return out
+
+
+def _radar_aa_fields(tree, src):
+    """补 AA 炮的雷达目标跟踪配置：commonWeapons/Weapon 的 targetMsl + targetPriority。
+    原生带雷达的 SPAA（Gepard/Wiesel2/PRTL/PGZ-88/M247…）都有；Wiesel 1A4 原版没有，
+    缺了引擎 hasTargetTrack()=false → AA 面板没有「目标锁定」按钮、雷达不跟踪。
+    （只增不删；_rm_radar 时若与 donor 相同再清掉。）"""
+    out = []
+    am = src.get("aa_menu") if isinstance(src, dict) else None
+    if isinstance(am, dict) and W.first(tree, "antiAirComplexMenu") is None:
+        tree[Name.of("antiAirComplexMenu")] = [copy.deepcopy(am)]
+        out.append("antiAirComplexMenu")
+    aw = src.get("aa_weapon") if isinstance(src, dict) else None
+    if not isinstance(aw, dict) or not aw:
+        return out
+    w = main_weapon(tree)
+    if not isinstance(w, dict):
+        return out
+    for k in ("targetMsl", "targetPriority"):
+        v = aw.get(k)
+        if v is None:
+            continue
+        if W.first(w, k) is None:
+            w[Name.of(k)] = [copy.deepcopy(v)]
+            out.append(k)
+    return out
+
+
+def _same_node(a, b):
+    try:
+        return W.flatten_tree(a) == W.flatten_tree(b)
+    except Exception:
+        return False
+
+
+def _radar_issues(tree):
+    """现有雷达为什么引擎不认（equipped/detail 用）：dmPart 不存在于模型 / 动画字段无节点。"""
+    out = []
+    hb = _model_hitboxes(tree)
+    sens = W.first(tree, "sensors")
+    if isinstance(sens, dict):
+        radars = []
+        missing = []
+        for x in (W.all_of(sens, "sensor") or []):
+            if not isinstance(x, dict):
+                continue
+            b = str(W.gvt(x, "blk") or "")
+            if not _is_radar_blk(b):
+                continue
+            radars.append(b)
+            dms = [str(v) for v in (x.get(Name.of("dmPart")) or [])]
+            bad = [v for v in dms if hb is not None and v not in hb]
+            if bad:
+                missing.append("%s 的 dmPart=%s 在模型里不存在"
+                               % (b.rsplit("/", 1)[-1], "/".join(bad)))
+        # 只有**全部**雷达 sensor 都挂空（旧注入的 Gepard 双雷达就是这样）才判引擎不认；
+        # 原版个别车（sw_lvkv_90c）有一个 sensor dmPart 悬空但另一个正常 → 不打扰
+        if missing and len(missing) >= len(radars):
+            out += missing
+    if _model_has_radar_anim(tree) is False and W.first(tree, "antiAirComplexMenu") is None:
+        have = [f for f in ("radarAnimVar", "radarDeployTime", "radarAntenaSpeed")
+                if W.first(tree, f) is not None]
+        if have:
+            out.append("雷达动画字段(%s)指向模型里不存在的雷达节点" % "/".join(have))
+    return out
 
 
 _RADAR_CATALOG = None
@@ -697,17 +944,27 @@ def _merge_radar_into_effects(tree, sens_src, remove=False):
 
 def _inj_radar(tree, src, params):
     """防空车雷达：sensors 块（搜索+跟踪雷达）+ DamageParts/sensor 组（天线部件）
-    + 雷达动画字段（radarAnimVar/radarDeployTime/radarAntenaSpeed）。
+    + 雷达动画字段（radarAnimVar/radarDeployTime/radarAntenaSpeed）
+    + AA 炮目标跟踪配置（commonWeapons/Weapon 的 targetMsl/targetPriority）。
 
-    实测坑：很多车**已经有 `sensors` 块**（车长周视/激光/自动跟踪传感器），
-    旧代码只在 sensors 不存在时才整块注入 → 这些车勾雷达等于什么都没写，
-    而 equipped() 又因为「sensors 存在」显示已装（= 玩家报的「雷达装载不生效」）。
-    现在：已有 sensors 就**按 sensor 条目合并**（按 blk 去重），DamageParts/sensor 组只补缺的天线部件。
+    2026-12-14 实测根因（Wiesel 1A4 依旧全黑，见 fix275）：
+    * 引擎按 sensor.dmPart 把传感器挂到伤害部件；Wiesel 模型没有
+      antenna_target_location_dm / antenna_target_tagging_dm → 两条雷达 sensor 不被创建
+      → PPI 全黑、目标列表空、无锁定/扫描模式按钮（sensors 里明明有）。
+      修：dmPart 不在模型命中部件里时回退到目标已有部件（optic_gun_dm/optic_turret_dm…），
+      并清掉 DamageParts/sensor 里模型没有的孤儿天线部件。
+    * radarAnimVar/radarDeployTime 指向不存在的雷达节点（Wiesel 无 radar_drive/radar_deploy）
+      → 雷达停车状态卡住；模型没有 radar 动画节点且不是原生带 antiAirComplexMenu 的车 → 不写/清掉。
+    * 原版没有 targetMsl/targetPriority → hasTargetTrack()=false（无目标锁定按钮/不跟踪）；
+      从 Gepard 的 Weapon 复制这两个字段（只在缺失时）。
+    已有雷达的车不追加 donor（避免多套 search/track），但仍执行上述修复。
     """
     added = []
     sens_src = src.get("sensors")
     if not isinstance(sens_src, dict):
         raise KeyError("找不到雷达源块（Gepard sensors）")
+    hb = _model_hitboxes(tree)
+    has_anim = _model_has_radar_anim(tree)
     _sel = (params or {}).get("sensors") or (params or {}).get("source") or []
     if isinstance(_sel, str):
         _sel = [_sel]
@@ -734,33 +991,49 @@ def _inj_radar(tree, src, params):
             _cur[Name.of("sensor")] = list(W.all_of(_cur, "sensor") or []) + _add
             added.append("sensors(自选+%d)" % len(_add))
         sens_src = W.mk_section({Name.of("sensor"): _new})
-    # 目标车**本来就有雷达**时不要再追加 donor 传感器：多套 search/track 雷达会
-    # 让雷达 UI 的 C/R 标记错乱/消失（用户实测）。改雷达源应走「替换」而不是合并。
     cur0 = W.first(tree, "sensors")
+    _existing = []
     if isinstance(cur0, dict):
         _existing = [str(W.gvt(x, "blk") or "") for x in (W.all_of(cur0, "sensor") or [])
                      if isinstance(x, dict)]
-        _radarish = [b for b in _existing if _is_radar_blk(b)]
-        if _radarish and not _sel:
-            added.append("目标已有雷达(%s)，跳过注入（避免 C/R 标记错乱）"
-                         % ", ".join(_radarish[:3]))
-            return {"added": added}
+    _radarish = [b for b in _existing if _is_radar_blk(b)]
+    if _radarish and not _sel:
+        # 目标已有雷达：不追加 donor（多套 search/track 会让 C/R 标记错乱）；只修复旧注入
+        fx = _repair_radar_sensors(tree, hb)
+        added += ["修复sensor.dmPart:%s→%s" % (f["from"], f["to"] or "(删)") for f in fx]
+        _anim_out = _radar_anim_sync(tree, src, has_anim, add=False)
+        added += _anim_out
+        dirty = bool(fx) or bool(_anim_out)
+        if dirty:
+            # 旧注入（原版没有雷达）才清理孤儿天线部件、补 AA 目标跟踪配置；原生雷达车（Falcon/Lvkv 等）不动
+            n = _clean_orphan_radar_dm_parts(tree, hb)
+            if n:
+                added.append("清理孤儿antenna_dm×%d" % n)
+            added += _radar_aa_fields(tree, src)
+        added.append("目标已有雷达(%s)，跳过追加（修复已有条目）"
+                     % ", ".join(_radarish[:3]))
+        return {"added": added}
     cur = W.first(tree, "sensors")
     if not isinstance(cur, dict):
         _blk = copy.deepcopy(sens_src)
         tree[Name.of("sensors")] = [_blk]
         added.append("sensors")
     else:
-        have = {str(W.gvt(s, "blk") or "").lower()
-                for s in (W.all_of(cur, "sensor") or []) if isinstance(s, dict)}
-        new_entries = [copy.deepcopy(s)
-                       for s in (W.all_of(sens_src, "sensor") or [])
-                       if isinstance(s, dict)
-                       and str(W.gvt(s, "blk") or "").lower() not in have]
+        have = {str(W.gvt(x, "blk") or "").lower()
+                for x in (W.all_of(cur, "sensor") or []) if isinstance(x, dict)}
+        new_entries = [copy.deepcopy(x)
+                       for x in (W.all_of(sens_src, "sensor") or [])
+                       if isinstance(x, dict)
+                       and str(W.gvt(x, "blk") or "").lower() not in have]
         if new_entries:
             cur[Name.of("sensor")] = list(cur.get(Name.of("sensor")) or []) + new_entries
             added.append("sensor×%d" % len(new_entries))
     added += _merge_radar_into_effects(tree, sens_src)   # 雷达与激光共存：同步 effects 覆写
+    # 注入后统一修复（顶层 + effects 里的雷达 sensor dmPart；只修本次 donor/自选条目）
+    _blks = {str(W.gvt(x, "blk") or "").lower()
+             for x in (W.all_of(sens_src, "sensor") or []) if isinstance(x, dict)}
+    fx = _repair_radar_sensors(tree, hb, _blks)
+    added += ["修复sensor.dmPart:%s→%s" % (f["from"], f["to"] or "(删)") for f in fx]
     dmg = W.first(tree, "DamageParts")
     grp_src = src.get("sensor_group")
     if isinstance(dmg, dict) and isinstance(grp_src, dict):
@@ -779,16 +1052,11 @@ def _inj_radar(tree, src, params):
                     n += 1
             if n:
                 added.append("antenna_dm×%d" % n)
-    # 动画三字段照写（游戏雷达扫描不依赖模型骨骼；Ostwind II/Gepard 模型也无骨骼却正常）
-    for f in ("radarAnimVar", "radarDeployTime", "radarAntenaSpeed"):
-        if W.first(tree, f) is not None or src.get(f) is None:
-            continue
-        v = src[f]
-        if isinstance(v, str):
-            W.set_str(tree, f, v)
-        else:
-            W.set_float(tree, f, float(v))
-        added.append(f)
+    n = _clean_orphan_radar_dm_parts(tree, hb)
+    if n:
+        added.append("清理孤儿antenna_dm×%d" % n)
+    added += _radar_anim_sync(tree, src, has_anim)
+    added += _radar_aa_fields(tree, src)
     return {"added": added}
 
 
@@ -856,6 +1124,29 @@ def _rm_radar(tree, aces=None, src=None):
         if Name.of(f) in tree:
             del tree[Name.of(f)]
             removed.append(f)
+    # 注入时补的 AA 目标跟踪配置：与 donor 完全相同才删（不动原版自带的值）
+    try:
+        aw = None
+        if isinstance(src, dict):
+            aw = src.get("aa_weapon") or (src.get("radar") or {}).get("aa_weapon")
+        if isinstance(aw, dict) and aw:
+            w = main_weapon(tree)
+            if isinstance(w, dict):
+                for k, v in aw.items():
+                    cur = W.first(w, k)
+                    if cur is not None and _same_node(cur, v):
+                        del w[Name.of(k)]
+                        removed.append(k)
+        am = None
+        if isinstance(src, dict):
+            am = src.get("aa_menu") or (src.get("radar") or {}).get("aa_menu")
+        if isinstance(am, dict):
+            cur = W.first(tree, "antiAirComplexMenu")
+            if cur is not None and _same_node(cur, am):
+                del tree[Name.of("antiAirComplexMenu")]
+                removed.append("antiAirComplexMenu")
+    except Exception:
+        pass
     return {"removed": removed}
 
 
@@ -1295,7 +1586,11 @@ def equipped(tree, key, aces=None):
         # 防空车雷达 = sensors 里**真的有一条 type=radar** 的 sensor。
         # 旧判定只看「有没有 sensors 块」，很多车本来就有车长周视/激光传感器 →
         # 永远显示已装、注入也被跳过（玩家报的「雷达装载不生效」）。
-        return bool(_search_radar_entries(tree, aces))
+        rs = _search_radar_entries(tree, aces)
+        if not rs:
+            return False
+        # 有雷达 sensor ≠ 引擎会用：dmPart 不在模型/动画字段无节点 → 视为未装，让用户重新勾选触发修复
+        return not _radar_issues(tree)
     return False
 
 
@@ -1365,6 +1660,9 @@ def detail(tree, key, aces=None):
         rs = _search_radar_entries(tree, aces)
         if not rs:
             return "未装"
+        iss = _radar_issues(tree)
+        if iss:
+            return "已注入但引擎不认（重新勾选一次雷达可修复）：" + "；".join(iss[:2])
         names = []
         for ent in rs:
             nm = ""
@@ -2176,6 +2474,14 @@ def source_pieces(aces):
     except Exception:
         gepard = None
     gepard_dmg = W.first(gepard, "DamageParts") if isinstance(gepard, dict) else None
+    gepard_wep = None
+    gepard_aa_menu = None
+    try:
+        if isinstance(gepard, dict):
+            gepard_wep = W.first(W.first(gepard, "commonWeapons"), "Weapon")
+            gepard_aa_menu = W.first(gepard, "antiAirComplexMenu")
+    except Exception:
+        gepard_wep = None
     m1w = main_weapon(m1)
     m1g = dm_group(m1)
     t80g = dm_group(t80)
@@ -2248,6 +2554,11 @@ def source_pieces(aces):
             "sensors": W.first(gepard, "sensors") if isinstance(gepard, dict) else None,
             "onRadarAs": W.gvt(gepard, "onRadarAs") if isinstance(gepard, dict) else None,
             "sensor_group": W.first(gepard_dmg, "sensor") if isinstance(gepard_dmg, dict) else None,
+            "aa_weapon": ({k: copy.deepcopy(W.first(gepard_wep, k))
+                           for k in ("targetMsl", "targetPriority")
+                           if isinstance(gepard_wep, dict) and W.first(gepard_wep, k) is not None}
+                          if isinstance(gepard_wep, dict) else {}),
+            "aa_menu": copy.deepcopy(gepard_aa_menu) if isinstance(gepard_aa_menu, dict) else None,
             "radarAnimVar": W.gvt(gepard, "radarAnimVar") if isinstance(gepard, dict) else None,
             "radarDeployTime": W.gv(gepard, "radarDeployTime") if isinstance(gepard, dict) else None,
             "radarAntenaSpeed": W.gv(gepard, "radarAntenaSpeed") if isinstance(gepard, dict) else None,

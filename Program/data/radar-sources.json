@@ -1,7 +1,7 @@
 {
  "schema": 2,
  "source": "F:\\warrr\\WarThunderOffline_0.9.5\\WarThunderOffline\\WarThunderOffline\\data\\client-base\\2.61.0.11\\aces.vromfs.bin",
- "unitsScanned": 1280,
+ "unitsScanned": 1281,
  "sensors": {
   "gamedata/sensors/us_an_aps_19.blk": {
    "blk": "gamedata/sensors/us_an_aps_19.blk",
@@ -370,7 +370,8 @@
     "t_129_atak"
    ],
    "dmPart": [
-    "fire_control_system_dm"
+    "fire_control_system_dm",
+    "fire_control_system_01_dm"
    ],
    "turretIndex": null,
    "onRadarAs": null,
@@ -9576,7 +9577,9 @@
     "us_cruiser_rckt_california"
    ],
    "dmPart": [
-    "antenna_target_location_01_dm"
+    "antenna_target_location_01_dm",
+    "antenna_target_location_02_dm",
+    "antenna_target_location_03_dm"
    ],
    "turretIndex": null,
    "onRadarAs": null,
@@ -9607,7 +9610,12 @@
    ],
    "dmPart": [
     "antenna_target_location_01_dm",
-    "radar_01_dm"
+    "antenna_target_location_02_dm",
+    "antenna_target_location_03_dm",
+    "antenna_target_location_04_dm",
+    "radar_01_dm",
+    "radar_02_dm",
+    "radar_03_dm"
    ],
    "turretIndex": null,
    "onRadarAs": "missile_destroyer",
@@ -9665,7 +9673,12 @@
    ],
    "dmPart": [
     "antenna_target_tagging_01_dm",
-    "antenna_target_tagging_mount_01_dm"
+    "antenna_target_tagging_mount_01_dm",
+    "antenna_target_tagging_mount_02_dm",
+    "antenna_target_tagging_mount_03_dm",
+    "antenna_target_tagging_mount_04_dm",
+    "antenna_target_tagging_02_dm",
+    "antenna_target_tagging_03_dm"
    ],
    "turretIndex": null,
    "onRadarAs": "missile_destroyer",
@@ -9689,7 +9702,8 @@
     "cn_frigate_type054a"
    ],
    "dmPart": [
-    "antenna_target_tagging_01_dm"
+    "antenna_target_tagging_01_dm",
+    "antenna_target_tagging_mount_01_dm"
    ],
    "turretIndex": null,
    "onRadarAs": "missile_frigate",
@@ -9821,7 +9835,10 @@
     "fr_cruiser_suffren_class_colbert"
    ],
    "dmPart": [
-    "antenna_target_location_01_dm"
+    "antenna_target_location_01_dm",
+    "antenna_target_location_02_dm",
+    "antenna_target_location_03_dm",
+    "antenna_target_location_04_dm"
    ],
    "turretIndex": null,
    "onRadarAs": null,
@@ -10389,7 +10406,10 @@
     "us_destroyer_mitscher_wilkinson"
    ],
    "dmPart": [
-    "antenna_target_tagging_01_dm"
+    "antenna_target_tagging_01_dm",
+    "antenna_target_tagging_02_dm",
+    "antenna_target_tagging_mount_01_dm",
+    "antenna_target_tagging_mount_02_dm"
    ],
    "turretIndex": null,
    "onRadarAs": "missile_destroyer",
@@ -10463,8 +10483,11 @@
    ],
    "dmPart": [
     "antenna_target_tagging_01_dm",
+    "antenna_target_tagging_mount_01_dm",
     "antenna_target_tagging_02_dm",
-    "antenna_target_tagging_03_dm"
+    "antenna_target_tagging_mount_02_dm",
+    "antenna_target_tagging_03_dm",
+    "antenna_target_tagging_mount_03_dm"
    ],
    "turretIndex": null,
    "onRadarAs": null,
@@ -10690,7 +10713,8 @@
     "ussr_skr_pr50plo_rosomacha"
    ],
    "dmPart": [
-    "antenna_target_tagging_01_dm"
+    "antenna_target_tagging_01_dm",
+    "fire_director_01_dm"
    ],
    "turretIndex": null,
    "onRadarAs": null,
@@ -10911,7 +10935,11 @@
    "dmPart": [
     "fire_director_01_dm",
     "antenna_target_tagging_01_dm",
-    "antenna_target_tagging_02_dm"
+    "antenna_target_tagging_02_dm",
+    "antenna_target_tagging_03_dm",
+    "antenna_target_tagging_04_dm",
+    "antenna_target_tagging_05_dm",
+    "antenna_target_tagging_06_dm"
    ],
    "turretIndex": null,
    "onRadarAs": null,
@@ -11042,8 +11070,13 @@
    ],
    "dmPart": [
     "antenna_target_tagging_03_dm",
+    "antenna_target_tagging_mount_03_dm",
     "antenna_target_tagging_04_dm",
-    "antenna_target_tagging_01_dm"
+    "antenna_target_tagging_05_dm",
+    "antenna_target_tagging_mount_04_dm",
+    "antenna_target_tagging_mount_05_dm",
+    "antenna_target_tagging_01_dm",
+    "antenna_target_tagging_mount_01_dm"
    ],
    "turretIndex": null,
    "onRadarAs": null,
@@ -11157,6 +11190,7 @@
    ],
    "dmPart": [
     "fire_director_01_dm",
+    "fire_director_02_dm",
     "antenna_target_tagging_01_dm",
     "fire_director_mount_01_dm"
    ],
@@ -11235,7 +11269,8 @@
     "it_p494_saetta"
    ],
    "dmPart": [
-    "antenna_target_tagging_01_dm"
+    "antenna_target_tagging_01_dm",
+    "antenna_target_tagging_mount_01_dm"
    ],
    "turretIndex": null,
    "onRadarAs": null,
@@ -11353,9 +11388,10 @@
    "dmPart": [
     "antenna_target_location_01_dm",
     "antenna_target_location_02_dm",
-    "antenna_target_location_04_dm",
     "antenna_target_location_03_dm",
-    "antenna_target_location_05_dm"
+    "antenna_target_location_04_dm",
+    "antenna_target_location_05_dm",
+    "antenna_target_location_06_dm"
    ],
    "turretIndex": null,
    "onRadarAs": null,
@@ -11388,6 +11424,7 @@
    ],
    "dmPart": [
     "antenna_target_location_06_dm",
+    "antenna_target_location_07_dm",
     "antenna_target_location_02_dm",
     "antenna_target_location_05_dm",
     "antenna_target_location_03_dm",
@@ -11607,7 +11644,8 @@
     "uk_corvette_peacock"
    ],
    "dmPart": [
-    "antenna_target_location_01_dm"
+    "antenna_target_location_01_dm",
+    "antenna_target_location_02_dm"
    ],
    "turretIndex": null,
    "onRadarAs": null,
@@ -11687,7 +11725,8 @@
     "uk_frigate_whitby_blackpool"
    ],
    "dmPart": [
-    "antenna_target_tagging_01_dm"
+    "antenna_target_tagging_01_dm",
+    "antenna_target_tagging_mount_01_dm"
    ],
    "turretIndex": null,
    "onRadarAs": null,
@@ -11717,7 +11756,8 @@
    "dmPart": [
     "fire_director_01_dm",
     "antenna_target_tagging_01_dm",
-    "antenna_target_tagging_02_dm"
+    "antenna_target_tagging_02_dm",
+    "antenna_target_tagging_mount_02_dm"
    ],
    "turretIndex": null,
    "onRadarAs": null,
@@ -12372,7 +12412,8 @@
     "ussr_aircraftcarrier_admiral_kuznetsov_ai"
    ],
    "dmPart": [
-    "antenna_target_location_01_dm"
+    "antenna_target_location_01_dm",
+    "antenna_target_location_03_dm"
    ],
    "turretIndex": null,
    "onRadarAs": null,
@@ -12398,7 +12439,8 @@
     "ussr_aircraftcarrier_admiral_kuznetsov_ai"
    ],
    "dmPart": [
-    "antenna_target_tagging_01_dm"
+    "antenna_target_tagging_01_dm",
+    "antenna_target_tagging_02_dm"
    ],
    "turretIndex": null,
    "onRadarAs": null,
@@ -12423,7 +12465,12 @@
     "ussr_skr_pr35"
    ],
    "dmPart": [
-    "antenna_target_tagging_01_dm"
+    "antenna_target_tagging_01_dm",
+    "antenna_target_tagging_mount_01_dm",
+    "antenna_target_tagging_02_dm",
+    "antenna_target_tagging_mount_02_dm",
+    "antenna_target_tagging_03_dm",
+    "antenna_target_tagging_mount_03_dm"
    ],
    "turretIndex": null,
    "onRadarAs": null,
@@ -12547,7 +12594,8 @@
     "ussr_cruiser_kerch"
    ],
    "dmPart": [
-    "antenna_target_location_01_dm"
+    "antenna_target_location_01_dm",
+    "antenna_target_location_02_dm"
    ],
    "turretIndex": null,
    "onRadarAs": null,
@@ -12779,7 +12827,12 @@
     "ussr_destroyer_rckt_pr956"
    ],
    "dmPart": [
-    "antenna_target_tagging_01_dm"
+    "antenna_target_tagging_01_dm",
+    "antenna_target_tagging_02_dm",
+    "antenna_target_tagging_03_dm",
+    "antenna_target_tagging_04_dm",
+    "antenna_target_tagging_05_dm",
+    "antenna_target_tagging_06_dm"
    ],
    "turretIndex": null,
    "onRadarAs": "missile_destroyer",
@@ -12947,7 +13000,9 @@
     "ussr_t_90m_arena_m"
    ],
    "dmPart": [
-    "optic_gun_dm"
+    "optic_gun_dm",
+    "fire_control_system_dm",
+    "fire_control_system_01_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": "tracked",
@@ -13035,7 +13090,11 @@
    ],
    "dmPart": [
     "optic_gun_dm",
-    "optic_gun_01_dm"
+    "electronic_equipment_dm",
+    "optic_gun_01_dm",
+    "power_system_dm",
+    "fire_control_system_dm",
+    "fire_control_system_01_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": "ifv",
@@ -13062,7 +13121,8 @@
     "cn_fk_2000"
    ],
    "dmPart": [
-    "antenna_target_location_dm"
+    "antenna_target_location_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
@@ -13090,7 +13150,8 @@
     "cn_fk_2000"
    ],
    "dmPart": [
-    "antenna_target_tagging_dm"
+    "antenna_target_tagging_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
@@ -13118,7 +13179,8 @@
     "cn_hq_11"
    ],
    "dmPart": [
-    "antenna_target_location_dm"
+    "antenna_target_location_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": -1,
    "onRadarAs": "sam",
@@ -13148,7 +13210,8 @@
     "cn_hq_11"
    ],
    "dmPart": [
-    "antenna_target_location_dm"
+    "antenna_target_location_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": -1,
    "onRadarAs": "sam",
@@ -13177,7 +13240,8 @@
     "cn_hq_17"
    ],
    "dmPart": [
-    "antenna_target_location_dm"
+    "antenna_target_location_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
@@ -13205,7 +13269,8 @@
     "cn_hq_17"
    ],
    "dmPart": [
-    "antenna_target_tagging_dm"
+    "antenna_target_tagging_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
@@ -13231,7 +13296,8 @@
     "cn_pgz_04a"
    ],
    "dmPart": [
-    "antenna_target_location_dm"
+    "antenna_target_location_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
@@ -13260,7 +13326,8 @@
     "uk_stormer_air_defence"
    ],
    "dmPart": [
-    "optic_gun_dm"
+    "optic_gun_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
@@ -13286,7 +13353,8 @@
     "cn_pgz_09"
    ],
    "dmPart": [
-    "antenna_target_location_dm"
+    "antenna_target_location_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": null,
@@ -13314,7 +13382,8 @@
     "cn_pgz_09"
    ],
    "dmPart": [
-    "antenna_target_tagging_dm"
+    "antenna_target_tagging_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": null,
@@ -13340,7 +13409,8 @@
     "cn_pgz_625_fb10"
    ],
    "dmPart": [
-    "antenna_target_location_dm"
+    "antenna_target_location_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
@@ -13368,7 +13438,8 @@
     "cn_pgz_625_fb10"
    ],
    "dmPart": [
-    "antenna_target_tagging_dm"
+    "antenna_target_tagging_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
@@ -13394,7 +13465,8 @@
     "cn_pgz_88"
    ],
    "dmPart": [
-    "antenna_target_location_dm"
+    "antenna_target_location_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": null,
@@ -13449,7 +13521,8 @@
     "ussr_tor_m1"
    ],
    "dmPart": [
-    "antenna_target_location_dm"
+    "antenna_target_location_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
@@ -13479,7 +13552,8 @@
     "ussr_tor_m1"
    ],
    "dmPart": [
-    "antenna_target_tagging_dm"
+    "antenna_target_tagging_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
@@ -13536,7 +13610,8 @@
     "us_xm_975_roland"
    ],
    "dmPart": [
-    "antenna_target_location_dm"
+    "antenna_target_location_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
@@ -13565,7 +13640,8 @@
     "fr_amx_30_roland"
    ],
    "dmPart": [
-    "optic_gun_dm"
+    "optic_gun_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
@@ -13593,7 +13669,8 @@
     "sw_crotale_ng"
    ],
    "dmPart": [
-    "antenna_target_location_dm"
+    "antenna_target_location_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
@@ -13622,7 +13699,8 @@
     "sw_crotale_ng"
    ],
    "dmPart": [
-    "antenna_target_location_dm"
+    "antenna_target_location_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
@@ -13650,7 +13728,8 @@
     "sw_crotale_ng"
    ],
    "dmPart": [
-    "antenna_target_tagging_dm"
+    "antenna_target_tagging_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
@@ -13677,7 +13756,8 @@
     "sw_crotale_ng"
    ],
    "dmPart": [
-    "antenna_target_tagging_dm"
+    "antenna_target_tagging_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
@@ -13703,7 +13783,8 @@
     "fr_prtl"
    ],
    "dmPart": [
-    "antenna_target_location_dm"
+    "antenna_target_location_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": null,
@@ -13731,7 +13812,8 @@
     "fr_prtl"
    ],
    "dmPart": [
-    "antenna_target_tagging_dm"
+    "antenna_target_tagging_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": null,
@@ -13760,7 +13842,8 @@
     "it_samp_t_fcs"
    ],
    "dmPart": [
-    "antenna_target_location_dm"
+    "antenna_target_location_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": -1,
    "onRadarAs": "radar",
@@ -13791,7 +13874,8 @@
     "it_samp_t_fcs"
    ],
    "dmPart": [
-    "antenna_target_location_dm"
+    "antenna_target_location_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": -1,
    "onRadarAs": "radar",
@@ -13851,7 +13935,9 @@
     "ussr_9a33bm3"
    ],
    "dmPart": [
-    "antenna_target_location_dm"
+    "antenna_target_location_dm",
+    "electronic_equipment_dm",
+    "electronic_equipment_01_dm"
    ],
    "turretIndex": 1,
    "onRadarAs": "sam",
@@ -13885,7 +13971,9 @@
     "ussr_9a33bm3"
    ],
    "dmPart": [
-    "antenna_target_location_dm"
+    "antenna_target_location_dm",
+    "electronic_equipment_dm",
+    "electronic_equipment_01_dm"
    ],
    "turretIndex": 1,
    "onRadarAs": "sam",
@@ -13918,7 +14006,9 @@
     "ussr_9a33bm3"
    ],
    "dmPart": [
-    "antenna_target_tagging_dm"
+    "antenna_target_tagging_dm",
+    "electronic_equipment_dm",
+    "electronic_equipment_01_dm"
    ],
    "turretIndex": 1,
    "onRadarAs": "sam",
@@ -13949,7 +14039,9 @@
     "ussr_9a33bm3"
    ],
    "dmPart": [
-    "antenna_target_tagging_dm"
+    "antenna_target_tagging_dm",
+    "electronic_equipment_dm",
+    "electronic_equipment_01_dm"
    ],
    "turretIndex": 1,
    "onRadarAs": "sam",
@@ -13979,7 +14071,8 @@
     "ussr_9a35_m2"
    ],
    "dmPart": [
-    "antenna_target_tagging_dm"
+    "antenna_target_tagging_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
@@ -14004,10 +14097,12 @@
     "germ_flakpz_1a2_gepard",
     "germ_flakpz_i_gepard",
     "germ_pzkpfw_maus",
-    "germ_pzkpfw_vi_ausf_b_tiger_iih"
+    "germ_pzkpfw_vi_ausf_b_tiger_iih",
+    "germ_wiesel_1_mk20"
    ],
    "dmPart": [
-    "antenna_target_location_dm"
+    "antenna_target_location_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
@@ -14035,10 +14130,12 @@
     "germ_flakpz_1a2_gepard",
     "germ_flakpz_i_gepard",
     "germ_pzkpfw_maus",
-    "germ_pzkpfw_vi_ausf_b_tiger_iih"
+    "germ_pzkpfw_vi_ausf_b_tiger_iih",
+    "germ_wiesel_1_mk20"
    ],
    "dmPart": [
-    "antenna_target_tagging_dm"
+    "antenna_target_tagging_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
@@ -14066,7 +14163,8 @@
     "us_xm_975_roland"
    ],
    "dmPart": [
-    "antenna_target_tagging_dm"
+    "antenna_target_tagging_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
@@ -14093,7 +14191,8 @@
     "germ_flarakrad"
    ],
    "dmPart": [
-    "antenna_target_tagging_dm"
+    "antenna_target_tagging_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 1,
    "onRadarAs": "sam",
@@ -14120,7 +14219,8 @@
     "germ_iris_slm_fcs"
    ],
    "dmPart": [
-    "antenna_target_location_dm"
+    "antenna_target_location_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": -1,
    "onRadarAs": "radar",
@@ -14159,7 +14259,8 @@
     "germ_schutzenpanzer_puma_vjtf_mod"
    ],
    "dmPart": [
-    "countermeasure_01_dm"
+    "countermeasure_01_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": null,
    "onRadarAs": "ifv",
@@ -14183,7 +14284,8 @@
     "uk_stormer_hvm"
    ],
    "dmPart": [
-    "antenna_target_location_dm"
+    "antenna_target_location_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
@@ -14211,7 +14313,8 @@
     "uk_stormer_hvm"
    ],
    "dmPart": [
-    "optic_gun_dm"
+    "optic_gun_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
@@ -14290,7 +14393,8 @@
     "us_mim_72_chaparral"
    ],
    "dmPart": [
-    "optic_gun_dm"
+    "optic_gun_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
@@ -14317,7 +14421,8 @@
     "il_spyder_aio"
    ],
    "dmPart": [
-    "antenna_target_location_dm"
+    "antenna_target_location_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": -1,
    "onRadarAs": "sam",
@@ -14347,7 +14452,8 @@
     "il_spyder_aio"
    ],
    "dmPart": [
-    "antenna_target_location_dm"
+    "antenna_target_location_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": -1,
    "onRadarAs": "sam",
@@ -14377,7 +14483,8 @@
     "ussr_zsu_23_4"
    ],
    "dmPart": [
-    "antenna_target_tagging_dm"
+    "antenna_target_tagging_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": null,
@@ -14406,7 +14513,8 @@
     "ussr_zsu_23_4"
    ],
    "dmPart": [
-    "antenna_target_tagging_dm"
+    "antenna_target_tagging_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": null,
@@ -14541,7 +14649,9 @@
     "jp_type_03_chusam_fcs"
    ],
    "dmPart": [
-    "antenna_target_location_dm"
+    "antenna_target_location_dm",
+    "electronic_equipment_dm",
+    "electronic_equipment_01_dm"
    ],
    "turretIndex": -1,
    "onRadarAs": "radar",
@@ -14574,7 +14684,9 @@
     "us_lav_ad"
    ],
    "dmPart": [
-    "optic_gun_dm"
+    "optic_gun_dm",
+    "electronic_equipment_dm",
+    "fire_control_system_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
@@ -14601,7 +14713,8 @@
     "jp_type_81_tansam_fcs"
    ],
    "dmPart": [
-    "antenna_target_location_dm"
+    "antenna_target_location_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": -1,
    "onRadarAs": "radar",
@@ -14630,7 +14743,8 @@
     "us_m247"
    ],
    "dmPart": [
-    "antenna_target_location_dm"
+    "antenna_target_location_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": null,
@@ -14657,7 +14771,8 @@
     "jp_type_87"
    ],
    "dmPart": [
-    "antenna_target_tagging_dm"
+    "antenna_target_tagging_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": null,
@@ -14742,6 +14857,7 @@
    ],
    "dmPart": [
     "antenna_target_location_dm",
+    "electronic_equipment_dm",
     "antenna_target_tagging_dm"
    ],
    "turretIndex": 0,
@@ -14826,7 +14942,8 @@
     "us_sl_amraam_fcs"
    ],
    "dmPart": [
-    "antenna_target_location_dm"
+    "antenna_target_location_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": -1,
    "onRadarAs": "radar",
@@ -14884,7 +15001,8 @@
     "us_adats_bradley"
    ],
    "dmPart": [
-    "antenna_target_location_dm"
+    "antenna_target_location_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
@@ -14913,7 +15031,8 @@
     "us_adats_bradley"
    ],
    "dmPart": [
-    "optic_gun_dm"
+    "optic_gun_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
@@ -14940,7 +15059,8 @@
     "uk_tracked_rapier"
    ],
    "dmPart": [
-    "antenna_target_location_dm"
+    "antenna_target_location_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
@@ -14968,7 +15088,8 @@
     "uk_tracked_rapier"
    ],
    "dmPart": [
-    "antenna_target_tagging_dm"
+    "antenna_target_tagging_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
@@ -15076,7 +15197,8 @@
     "uk_sky_sabre_fcs"
    ],
    "dmPart": [
-    "antenna_target_location_dm"
+    "antenna_target_location_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": -1,
    "onRadarAs": "radar",
@@ -15106,7 +15228,8 @@
     "uk_sky_sabre_fcs"
    ],
    "dmPart": [
-    "antenna_target_location_dm"
+    "antenna_target_location_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": -1,
    "onRadarAs": "radar",
@@ -15134,7 +15257,8 @@
     "uk_stormer_air_defence"
    ],
    "dmPart": [
-    "antenna_target_location_dm"
+    "antenna_target_location_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
@@ -15267,7 +15391,8 @@
     "us_m247"
    ],
    "dmPart": [
-    "antenna_target_tagging_dm"
+    "antenna_target_tagging_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": null,
@@ -15293,7 +15418,8 @@
     "us_xm246"
    ],
    "dmPart": [
-    "antenna_target_location_dm"
+    "antenna_target_location_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": null,
@@ -15320,7 +15446,8 @@
     "us_xm246"
    ],
    "dmPart": [
-    "antenna_target_tagging_dm"
+    "antenna_target_tagging_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": null,
@@ -15399,7 +15526,8 @@
     "ussr_ai_sam_launcher_9a310"
    ],
    "dmPart": [
-    "antenna_target_tagging_dm"
+    "antenna_target_tagging_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 1,
    "onRadarAs": "sam",
@@ -15424,7 +15552,8 @@
     "ussr_ai_sam_launcher_9a310m1"
    ],
    "dmPart": [
-    "antenna_target_tagging_dm"
+    "antenna_target_tagging_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 1,
    "onRadarAs": "sam",
@@ -15501,7 +15630,8 @@
     "ussr_ai_sam_radar_9s18"
    ],
    "dmPart": [
-    "antenna_target_location_dm"
+    "antenna_target_location_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": -1,
    "onRadarAs": "radar",
@@ -15529,7 +15659,8 @@
     "ussr_ai_sam_radar_9s18m1"
    ],
    "dmPart": [
-    "antenna_target_location_dm"
+    "antenna_target_location_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": -1,
    "onRadarAs": "radar",
@@ -15611,7 +15742,8 @@
     "ussr_buk_m3_fcs"
    ],
    "dmPart": [
-    "antenna_target_location_dm"
+    "antenna_target_location_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": -1,
    "onRadarAs": "radar",
@@ -15641,7 +15773,8 @@
     "ussr_buk_m3_fcs"
    ],
    "dmPart": [
-    "antenna_target_location_dm"
+    "antenna_target_location_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": -1,
    "onRadarAs": "radar",
@@ -15671,7 +15804,8 @@
     "ussr_buk_m3_launcher"
    ],
    "dmPart": [
-    "antenna_target_tagging_dm"
+    "antenna_target_tagging_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 1,
    "onRadarAs": "sam",
@@ -15698,7 +15832,8 @@
     "ussr_pantsyr_s1"
    ],
    "dmPart": [
-    "antenna_target_location_dm"
+    "antenna_target_location_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
@@ -15727,7 +15862,8 @@
     "ussr_pantsyr_s1"
    ],
    "dmPart": [
-    "antenna_target_location_dm"
+    "antenna_target_location_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
@@ -15756,7 +15892,8 @@
     "ussr_pantsyr_s1"
    ],
    "dmPart": [
-    "antenna_target_tagging_dm"
+    "antenna_target_tagging_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
@@ -15783,7 +15920,8 @@
     "ussr_pantsyr_s1"
    ],
    "dmPart": [
-    "antenna_target_tagging_dm"
+    "antenna_target_tagging_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
@@ -15810,7 +15948,8 @@
     "ussr_pantsyr_sm_sv"
    ],
    "dmPart": [
-    "antenna_target_location_dm"
+    "antenna_target_location_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
@@ -15839,7 +15978,8 @@
     "ussr_pantsyr_sm_sv"
    ],
    "dmPart": [
-    "antenna_target_tagging_dm"
+    "antenna_target_tagging_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
@@ -15866,7 +16006,9 @@
     "ussr_zprk_2s6"
    ],
    "dmPart": [
-    "antenna_target_location_dm"
+    "antenna_target_location_dm",
+    "antenna_target_location_01_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
@@ -15895,7 +16037,9 @@
     "ussr_zprk_2s6"
    ],
    "dmPart": [
-    "antenna_target_location_dm"
+    "antenna_target_location_dm",
+    "antenna_target_location_01_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
@@ -15923,7 +16067,8 @@
     "ussr_zprk_2s6"
    ],
    "dmPart": [
-    "antenna_target_tagging_dm"
+    "antenna_target_tagging_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",
@@ -15950,7 +16095,8 @@
     "ussr_zsu_23_4m4"
    ],
    "dmPart": [
-    "antenna_target_tagging_dm"
+    "antenna_target_tagging_dm",
+    "electronic_equipment_dm"
    ],
    "turretIndex": 0,
    "onRadarAs": "sam",

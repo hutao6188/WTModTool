@@ -134,9 +134,9 @@ def main():
                 rec["units"].append(unit)
                 if _dom not in rec["domains"]:
                     rec["domains"].append(_dom)
-                dmp = W.gvt(s, "dmPart")
-                if dmp and str(dmp) not in rec["dmPart"]:
-                    rec["dmPart"].append(str(dmp))
+                for dmp in (s.get(W.Name.of("dmPart")) or []):
+                    if dmp and str(dmp) not in rec["dmPart"]:
+                        rec["dmPart"].append(str(dmp))
                 ti = _plain(W.gv(s, "turretIndex"))
                 if ti is not None and rec["turretIndex"] is None:
                     rec["turretIndex"] = ti
