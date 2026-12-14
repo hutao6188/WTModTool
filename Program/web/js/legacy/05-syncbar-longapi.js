@@ -8,6 +8,7 @@
   const bar=$('#syncbar'), fill=bar?bar.querySelector('i'):null;
   const ov=$('#syncov'), pctEl=$('#syncpct'), subEl=$('#syncsub'), ovFill=$('#syncfill');
   let _shown=false, _last=-1, _hideT=null;
+  let _lastPct=-1, _lastKey='';      // 进度只增不减；任务切换不倒退（fix273）
 
   function paint(st){
     const running=!!(st&&st.running);
@@ -16,16 +17,25 @@
       _shown=true; clearTimeout(_hideT);
       if(bar) bar.classList.add('on');
       if(ov) ov.classList.add('on');
+      const key=String((st&&st.key)||'');
+      const sameKey=(!_lastKey || key===_lastKey);
       if(pct>=0){
-        if(fill) fill.style.width=pct+'%';
-        if(ovFill) ovFill.style.width=pct+'%';
-        if(pctEl) pctEl.textContent=pct+'%'+((st.done&&st.total)?(' （'+st.done+' / '+st.total+'）'):'');
+        pct=Math.max(_lastPct>=0?_lastPct:0, pct);   // 只增不减：多个构建/阶段切换/重试都不回跳
+        _lastPct=pct;
+      }else if(_lastPct>=0){
+        pct=_lastPct;                                 // 不确定阶段沿用当前进度，不退回 35%
       }else{
-        if(fill) fill.style.width='35%';
-        if(ovFill) ovFill.style.width='35%';
-        if(pctEl) pctEl.textContent=(st&&st.label)?('正在处理：'+st.label):'—';
+        pct=35;
+      }
+      if(fill) fill.style.width=pct+'%';
+      if(ovFill) ovFill.style.width=pct+'%';
+      if(pctEl){
+        if(sameKey && st && st.done && st.total) pctEl.textContent=pct+'%'+((st.done&&st.total)?(' （'+st.done+' / '+st.total+'）'):'');
+        else if(st&&st.label) pctEl.textContent=pct+'% · '+st.label;
+        else pctEl.textContent=pct+'%';
       }
       if(subEl&&st&&st.label) subEl.textContent=st.label;
+      if(key) _lastKey=key;
     }else if(_shown){
       // 完成后自动消失（不残留）
       _shown=false;
@@ -37,6 +47,7 @@
         if(ovFill) ovFill.style.width='0%';
         if(pctEl) pctEl.textContent='—';
         _last=-1;
+        _lastPct=-1; _lastKey='';
       }, 260);
     }
   }

@@ -223,23 +223,47 @@ function _slowBox(){
   document.body.appendChild(b);
   return b;
 }
-function _slowBegin(url, ac){
-  const box=_slowBox(), t0=Date.now();
-  let shown=false, iv=null;
-  const title=box.querySelector('#slowTitle'), secs=box.querySelector('#slowSecs'),
-        hint=box.querySelector('#slowHint'), cancel=box.querySelector('#slowCancel');
+const _slowSt={jobs:[], t0:0, timer:null, iv:null, shown:false};
+function _slowTick(){
+  const box=document.getElementById('slowBox'); if(!box||!_slowSt.jobs.length) return;
   const L=(k,d)=>window.I18N?I18N.t('ui.text.'+k):d;
-  title.textContent=L(11038,'正在处理')+'：'+_slowName(url);
-  hint.textContent=L(11040,'程序仍在计算，请勿关闭窗口');
-  cancel.textContent=L(11041,'取消');
-  cancel.onclick=()=>{ try{ ac.abort(); }catch(e){} box.style.display='none'; };
-  const tick=()=>{ const n=Math.floor((Date.now()-t0)/1000);
-    secs.textContent=L(11039,'已等待')+' '+n+' 秒'; };
-  const timer=setTimeout(()=>{ shown=true; box.style.display='block'; tick();
-    iv=setInterval(tick,1000); }, 5000);
-  return {timer,iv,box,get shown(){return shown}};
+  const title=box.querySelector('#slowTitle'), secs=box.querySelector('#slowSecs');
+  if(title){
+    const u=_slowSt.jobs[0].url;
+    title.textContent=L(11038,'正在处理')+'：'+_slowName(u)+(_slowSt.jobs.length>1?('（等 '+_slowSt.jobs.length+' 项）'):'');
+  }
+  if(secs) secs.textContent=L(11039,'已等待')+' '+Math.max(0,Math.floor((Date.now()-_slowSt.t0)/1000))+' 秒';
 }
-function _slowEnd(tok){ try{ clearTimeout(tok.timer); if(tok.iv) clearInterval(tok.iv); if(tok.box) tok.box.style.display='none'; }catch(e){} }
+function _slowStop(){
+  if(_slowSt.timer){clearTimeout(_slowSt.timer); _slowSt.timer=null;}
+  if(_slowSt.iv){clearInterval(_slowSt.iv); _slowSt.iv=null;}
+  const box=document.getElementById('slowBox'); if(box) box.style.display='none';
+  _slowSt.t0=0; _slowSt.shown=false;
+}
+function _slowBegin(url, ac){
+  const box=_slowBox();
+  const L=(k,d)=>window.I18N?I18N.t('ui.text.'+k):d;
+  const hint=box.querySelector('#slowHint'), cancel=box.querySelector('#slowCancel');
+  if(hint) hint.textContent=L(11040,'程序仍在计算，请勿关闭窗口');
+  if(cancel){
+    cancel.textContent=L(11041,'取消');
+    cancel.onclick=()=>{ _slowSt.jobs.forEach(j=>{ try{ j.ac&&j.ac.abort(); }catch(e){} }); _slowSt.jobs=[]; _slowStop(); };
+  }
+  const job={url:String(url||''), ac};
+  _slowSt.jobs.push(job);
+  // 计时以「最早那个还没结束的慢请求」为起点：多个请求并发时秒数只增不减、不会互相重置
+  if(!_slowSt.t0) _slowSt.t0=Date.now();
+  _slowTick();
+  if(!_slowSt.timer && !_slowSt.shown){
+    _slowSt.timer=setTimeout(()=>{ _slowSt.timer=null; _slowSt.shown=true; box.style.display='block'; _slowTick();
+      if(!_slowSt.iv) _slowSt.iv=setInterval(_slowTick,1000); },5000);
+  }
+  return job;
+}
+function _slowEnd(tok){
+  if(tok) _slowSt.jobs=_slowSt.jobs.filter(j=>j!==tok);
+  if(!_slowSt.jobs.length) _slowStop(); else _slowTick();
+}
 /* 记录最近点击的按钮：写请求（POST）期间禁用，防重复提交 */
 document.addEventListener('pointerdown', (e)=>{
   const b=e.target&&e.target.closest?e.target.closest('button,[data-busy],[role="button"]'):null;
@@ -1402,6 +1426,7 @@ function openAmmoCompare(){
 
 /* ==================================================================== 状态轮询 */
 let pollTimer=null;
+let _barProgPct=-1, _barResetT=null;   // 底部进度条单调状态（fix273）
 const WARM_LABELS={ammo_lib:'弹药库',fieldopts:'弹种选项',rack_lib:'挂架库',ammo_cat:'弹药管理',elec:'电子设备',avionics:'航电目录'};
 /* 状态轮询必须**只有一条链**。
    原来 poll() 结尾自己 setTimeout(poll,...) 排下一轮，同时又有个 setInterval(poll,3000)：
@@ -1450,7 +1475,9 @@ async function pollBody(){
   // Mod/ 目录（跨国 / 自定义副本）还没被游戏重建消费 → 计入「已改 N 项」，让保存按钮亮起来
   const _mods=(j&&j.mods)||{};
   MODS_PENDING=(_mods.pending? Math.max(1, Number(_mods.value||_mods.count||0)||1) : 0);
-  if(j.meta){$('#barProg').style.width=(j.meta.total? (100*j.meta.done/j.meta.total):0)+'%'}
+  // 底部进度条：只增不减（同一操作内绝不倒退）；meta 分类 / busy 步骤 取最大
+  let _bp = -1;
+  if(j.meta && j.meta.total) _bp = Math.max(_bp, 100*j.meta.done/j.meta.total);
   // 后台预热（目录/挂架库/弹药视图等）读取进程条：有在跑的预热就显示，别让用户干等
   const wu=j.warmup||{};
   const wuKeys=Object.keys(wu);
@@ -1468,10 +1495,26 @@ async function pollBody(){
     const steps=j.progress||[];
     const cur=steps.slice(-1)[0]||'';
     $('#barMsg').textContent=`${j.busy}（${steps.length} 步）${cur?'：'+cur:''}`;
-    // 进度条：装机约 7~8 个大步骤，按步数推进给个能动的反馈
-    $('#barProg').style.width=Math.min(96, steps.length*13)+'%';
+    // 进度条：只增不减（重试/切阶段都不回跳）；到 96% 留一点点给收尾
+    _bp = Math.max(_bp, Math.min(96, steps.length*13));
+    _barProgPct = Math.max(_barProgPct, _bp);
+    if(_barResetT){ clearTimeout(_barResetT); _barResetT=null; }
+    $('#barProg').style.width=_barProgPct+'%';
+  }else if(j.meta && j.meta.running){
+    // 载具分类等后台 meta 进度：同样只增不减
+    _barProgPct = Math.max(_barProgPct, _bp);
+    if(_barResetT){ clearTimeout(_barResetT); _barResetT=null; }
+    $('#barProg').style.width=(_barProgPct>0?_barProgPct:0)+'%';
   }else{
-    $('#barProg').style.width='0%';
+    // 空闲：若刚跑完，先补到 100% 停 0.9 秒再归零（不瞬间从 90%+ 跳回 0）
+    if(_barProgPct>0){
+      if(!_barResetT){
+        $('#barProg').style.width='100%';
+        _barResetT=setTimeout(()=>{ _barResetT=null; _barProgPct=-1; $('#barProg').style.width='0%'; }, 900);
+      }
+    }else{
+      $('#barProg').style.width='0%';
+    }
     if(j.lastInstall){$('#barMsg').textContent='上次安装：'+(j.lastInstall.ok?'成功':'失败')+
       '　'+(j.lastInstall.when||'')+(j.lastInstall.error?('　'+j.lastInstall.error.slice(0,80)):'')}
   }

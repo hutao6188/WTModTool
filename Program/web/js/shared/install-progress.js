@@ -6,6 +6,8 @@
 const LABELS = ['保存改动', '校验资源', '重打包', '备份', '双写', '清单', '完整性'];
 let openedAt = 0;
 let closeTimer = null;
+let lastStage = -1;      // 本轮安装已到阶段（只增不减：自动重试 stage 从 0 重来也不回跳）
+let lastBusy = false;
 
 function $id(id) { return document.getElementById(id); }
 
@@ -31,21 +33,31 @@ export function update(status) {
     const panel = $id('installPanel');
     if (!panel) return;
     const info = (status && status.install) || {};
-    const stage = Number(info.stage || 0);
+    const rawStage = Number(info.stage || 0);
     const busy = !!(status && status.busy) || !!info.busy;
     if (busy) {
       if (closeTimer) { clearTimeout(closeTimer); closeTimer = null; }
-      if (!panel.open) { panel.showModal(); openedAt = Date.now(); }
+      if (!panel.open) {
+        panel.showModal(); openedAt = Date.now();
+        lastStage = -1;                 // 新一次安装：从头显示
+      }
+      // 同一轮安装内 stage 只增不减；自动重试（服务端 stage 从 0 重来）保持已到阶段，不回跳
+      const stage = Math.max(lastStage, Math.min(7, Math.max(0, rawStage)));
+      lastStage = stage;
       paint(stage, info.label || (stage ? LABELS[stage - 1] : ''), info.detail || '');
+      lastBusy = true;
       return;
     }
     // 安装结束：若弹窗开着，补满 7 段并在短暂停留后关闭
     if (panel.open) {
+      lastStage = Math.max(lastStage, 7);
       paint(7, info.label || '完整性', info.detail || '安装完成');
+      lastBusy = false;
       if (!closeTimer) {
         closeTimer = setTimeout(() => {
           try { panel.close(); } catch (_) {}
           closeTimer = null;
+          lastStage = -1;
         }, 700);
       }
     }
@@ -60,6 +72,7 @@ export function open() {
 export function close() {
   const panel = $id('installPanel');
   if (panel && panel.open) { try { panel.close(); } catch (_) {} }
+  lastStage = -1;
 }
 
 /* 兼容旧代码（legacy 03）直接调用 */
