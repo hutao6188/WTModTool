@@ -390,3 +390,12 @@ class PostRoutesMixin:
                 unit, payload.get("blk"), payload.get("bulletName")))
         except Exception as e:
             return self._internal_error(e)
+
+    def _route_post_profile_clean(self, p, payload):
+        """POST /api/profile-clean：清 profile 孤儿 cross/mod 引用（先备份；游戏运行中拒绝）。"""
+        if not _rt.STORE.ready:
+            return self._send(503, {"ok": False, "error": "正在打开归档，请稍候"})
+        try:
+            return self._send(200, _rt.STORE.profile_clean_orphans())
+        except Exception as e:
+            return self._internal_error(e)

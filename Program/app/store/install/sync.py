@@ -7,7 +7,7 @@ from ...core import (
     _compile_check, _log_ja, _log_lang, _normalize_elec_entry, _patch_mechanics_key,
     _patch_rebuild_aces_acl, _patch_validate_loadout, _read_text_file, _try_fix_acl,
     _unpatch_mechanics_key, _unpatch_rebuild_aces_acl, _unpatch_validate_loadout,
-    _write_bytes_atomic, _write_text_atomic, copy, is_junk_unit, json, note, re,
+    _write_bytes_atomic, _write_text_atomic, check_game_running, copy, is_junk_unit, json, note, os, re,
     repair_acl_files, shutil, subprocess, sys, threading, time, traceback,
     _blk_plain,
     _ci_key,
@@ -75,6 +75,267 @@ class SyncMixin:
                             "research": prof.get("research") or {}},
                 "saveDir": str(save_dir) if save_dir else None}
 
+    # ---- 存档 profile 安全读写（fix266）----------------------------------------
+    def _profile_paths(self):
+        save_dir = self._game_save_dir()
+        if save_dir is None:
+            return None, None
+        return save_dir / "profile.sqlite3", save_dir / "profile.json"
+
+    def _profile_valid_units(self):
+        """游戏运行时认识的 unit：data/unit-catalog.json（已装盘）+ Mod cross vehicles.json。"""
+        valid = set()
+        try:
+            cat = json.loads((W.GAME / "data/unit-catalog.json").read_text(encoding="utf-8-sig"))
+            valid.update(str(k).lower() for k in (cat.get("units") or {}).keys())
+        except Exception:
+            pass
+        try:
+            for e in self._cross_mod_load():
+                if isinstance(e, dict) and e.get("id"):
+                    valid.add(str(e["id"]).lower())
+        except Exception:
+            pass
+        return valid
+
+    def _profile_backup(self, db_path, json_path, tag="profile"):
+        """在线备份 profile.sqlite3（sqlite backup）+ profile.json 到 backups_dsh/<ts>-<tag>/。"""
+        try:
+            import sqlite3
+            stamp = time.strftime("%Y%m%d_%H%M%S")
+            bdir = db_path.parent / "backups_dsh" / ("%s-%s" % (stamp, tag))
+            bdir.mkdir(parents=True, exist_ok=True)
+            src = sqlite3.connect(str(db_path))
+            dst = sqlite3.connect(str(bdir / "profile.sqlite3"))
+            try:
+                src.backup(dst)
+            finally:
+                dst.close()
+                src.close()
+            if json_path is not None and json_path.is_file():
+                tmp = bdir / "profile.json.tmp"
+                shutil.copy2(str(json_path), str(tmp))
+                os.replace(tmp, bdir / "profile.json")
+            return str(bdir)
+        except Exception:
+            return ""
+
+    def _profile_write_json_atomic(self, json_path, prof, revision):
+        """profile.json 原子写（tmp + os.replace）；不再 write_text 直接覆盖 8MB 文件。"""
+        try:
+            snap = {"schemaVersion": prof.get("schemaVersion", 1), "revision": int(revision),
+                    "profile": prof}
+            tmp = json_path.with_name(json_path.name + ".tmp")
+            tmp.write_text(json.dumps(snap, ensure_ascii=False, separators=(",", ":")),
+                           encoding="utf-8")
+            os.replace(tmp, json_path)
+            return True
+        except Exception:
+            return False
+
+    def _profile_apply(self, mutator, tag="profile", backup=True):
+        """读 profile → mutator(prof) 改内存 → 单事务写 DB + 原子写 profile.json。
+        游戏运行中不写（避免 WAL/文件锁冲突）；异常保证连接关闭。返回 dict。"""
+        db_path, json_path = self._profile_paths()
+        if db_path is None or not db_path.is_file():
+            return {"ok": False, "note": "找不到 profile.sqlite3"}
+        if check_game_running() is True:
+            return {"ok": False, "gameRunning": True,
+                    "note": "游戏正在运行：请先退出游戏再同步存档（避免 WAL/文件锁冲突）"}
+        import sqlite3
+        conn = None
+        try:
+            conn = sqlite3.connect(str(db_path), timeout=5)
+            row = conn.execute("SELECT revision,value FROM profile WHERE id=1").fetchone()
+            if not row:
+                return {"ok": False, "note": "profile 表为空"}
+            revision, value = row
+            prof = json.loads(value)
+            before = json.dumps(prof, ensure_ascii=False, sort_keys=True)
+            info = mutator(prof) or {}
+            changed = json.dumps(prof, ensure_ascii=False, sort_keys=True) != before
+            if not changed:
+                return dict(info, ok=True, changed=False, revision=revision,
+                            backup="", profileWritten=False)
+            bdir = self._profile_backup(db_path, json_path, tag) if backup else ""
+            new_rev = int(revision or 0) + 1
+            conn.execute("UPDATE profile SET revision=?,value=? WHERE id=1",
+                         (new_rev, json.dumps(prof, ensure_ascii=False, separators=(",", ":"))))
+            conn.commit()
+            json_ok = (self._profile_write_json_atomic(json_path, prof, new_rev)
+                       if json_path is not None else True)
+            return dict(info, ok=True, changed=True, revision=new_rev, backup=bdir,
+                        profileWritten=True, snapshotWritten=bool(json_ok))
+        except Exception as e:
+            return {"ok": False, "error": repr(e)}
+        finally:
+            if conn is not None:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+
+    def _profile_ensure_owned(self, ids):
+        """把 cross/mod 副本 id 加进 ownedUnits(+unlockedUnits)，否则游戏报 not owned。"""
+        ids = [str(x) for x in (ids or []) if x]
+        if not ids:
+            return {"ok": True, "added": []}
+        valid = self._profile_valid_units()
+        ids = [x for x in ids if x.lower() in valid]
+        def _mut(prof):
+            own = prof.setdefault("ownedUnits", [])
+            unl = prof.setdefault("unlockedUnits", [])
+            added = []
+            for vid in ids:
+                if vid not in own:
+                    own.append(vid); added.append(vid)
+                if vid not in unl:
+                    unl.append(vid)
+            return {"added": added}
+        return self._profile_apply(_mut, tag="cross-owned", backup=False)
+
+    def _profile_remove_ids(self, ids):
+        """从 profile 彻底移除指定 id：ownedUnits/unlockedUnits/modifications/crew 引用。先备份。"""
+        ids = {str(x) for x in (ids or []) if x}
+        if not ids:
+            return {"ok": True, "removed": []}
+        low = {x.lower() for x in ids}
+        def _is(uid):
+            return isinstance(uid, str) and uid.lower() in low
+        def _mut(prof):
+            removed = []
+            for field in ("ownedUnits", "unlockedUnits"):
+                lst = prof.get(field)
+                if isinstance(lst, list):
+                    for x in [x for x in lst if _is(x)]:
+                        lst.remove(x); removed.append(str(x))
+            mods = prof.get("modifications")
+            if isinstance(mods, dict):
+                for k in [k for k in list(mods.keys()) if _is(k)]:
+                    mods.pop(k, None); removed.append(str(k))
+            def _clean(groups):
+                if not isinstance(groups, dict):
+                    return
+                for gname, arr in groups.items():
+                    if isinstance(arr, list):
+                        for i, v in enumerate(arr):
+                            if _is(v):
+                                arr[i] = ""
+            for cname, cval in (prof.get("countryCrews") or {}).items():
+                _clean(cval)
+            _clean(prof.get("crewGroups"))
+            sel = prof.get("countrySelections")
+            if isinstance(sel, dict):
+                for cname, gv in sel.items():
+                    if isinstance(gv, dict):
+                        for gname, v in list(gv.items()):
+                            if _is(v):
+                                gv[gname] = ""
+            ct = prof.get("crewTraining")
+            if isinstance(ct, dict):
+                for k, arr in ct.items():
+                    if isinstance(arr, list) and any(_is(x) for x in arr):
+                        ct[k] = [x for x in arr if not _is(x)]
+            return {"removed": sorted(set(removed))}
+        return self._profile_apply(_mut, tag="cross-remove", backup=True)
+
+    def _profile_orphan_report(self):
+        """只读体检：profile 里哪些 mod_ 开头的 id 已不在 vehicles.json/unit-catalog（孤儿）。"""
+        db_path, json_path = self._profile_paths()
+        if db_path is None or not db_path.is_file():
+            return {"ok": False, "note": "找不到 profile.sqlite3"}
+        valid = self._profile_valid_units()
+        try:
+            import sqlite3
+            conn = sqlite3.connect(str(db_path), timeout=5)
+            try:
+                row = conn.execute("SELECT revision,value FROM profile WHERE id=1").fetchone()
+            finally:
+                conn.close()
+            prof = json.loads(row[1]) if row else {}
+        except Exception as e:
+            return {"ok": False, "error": repr(e)}
+        def _orph(uid):
+            ul = str(uid).lower()
+            return ul.startswith("mod_") and ul not in valid
+        refs = {"ownedUnits": [], "unlockedUnits": [], "modifications": [], "crews": [], "crewTraining": []}
+        for f in ("ownedUnits", "unlockedUnits"):
+            refs[f] = sorted({str(x) for x in (prof.get(f) or []) if _orph(x)})
+        refs["modifications"] = sorted({str(k) for k in (prof.get("modifications") or {}).keys() if _orph(k)})
+        crew_refs = set()
+        for src in (prof.get("countryCrews") or {}, prof.get("crewGroups") or {}):
+            if isinstance(src, dict):
+                for cname, cval in src.items():
+                    if isinstance(cval, dict):
+                        for gname, arr in cval.items():
+                            if isinstance(arr, list):
+                                crew_refs.update(str(x) for x in arr if _orph(x))
+        sel = prof.get("countrySelections")
+        if isinstance(sel, dict):
+            for cname, gv in sel.items():
+                if isinstance(gv, dict):
+                    crew_refs.update(str(v) for v in gv.values() if _orph(v))
+        refs["crews"] = sorted(crew_refs)
+        ct = prof.get("crewTraining")
+        if isinstance(ct, dict):
+            refs["crewTraining"] = sorted({str(x) for arr in ct.values() if isinstance(arr, list) for x in arr if _orph(x)})
+        orphans = sorted({x for v in refs.values() for x in v})
+        return {"ok": True, "profilePath": str(db_path), "revision": row[0] if row else None,
+                "gameRunning": check_game_running() is True,
+                "validCount": len(valid), "orphans": orphans, "refs": refs}
+
+    def _profile_clean_orphans(self):
+        """清理孤儿 mod_/cross id（owned/unlocked/modifications/crew 引用），先备份。"""
+        db_path, _ = self._profile_paths()
+        if db_path is None or not db_path.is_file():
+            return {"ok": False, "note": "找不到 profile.sqlite3"}
+        valid = self._profile_valid_units()
+        def _is(uid):
+            ul = str(uid).lower()
+            return ul.startswith("mod_") and ul not in valid
+        removed = []
+        def _mut(prof):
+            for field in ("ownedUnits", "unlockedUnits"):
+                lst = prof.get(field)
+                if isinstance(lst, list):
+                    for x in [x for x in lst if _is(x)]:
+                        lst.remove(x); removed.append(str(x))
+            mods = prof.get("modifications")
+            if isinstance(mods, dict):
+                for k in [k for k in list(mods.keys()) if _is(k)]:
+                    mods.pop(k, None); removed.append(str(k))
+            for src in (prof.get("countryCrews") or {}, prof.get("crewGroups") or {}):
+                if isinstance(src, dict):
+                    for cname, cval in src.items():
+                        if isinstance(cval, dict):
+                            for gname, arr in cval.items():
+                                if isinstance(arr, list):
+                                    for i, v in enumerate(arr):
+                                        if _is(v):
+                                            arr[i] = ""
+            sel = prof.get("countrySelections")
+            if isinstance(sel, dict):
+                for cname, gv in sel.items():
+                    if isinstance(gv, dict):
+                        for gname, v in list(gv.items()):
+                            if _is(v):
+                                gv[gname] = ""
+            ct = prof.get("crewTraining")
+            if isinstance(ct, dict):
+                for k, arr in ct.items():
+                    if isinstance(arr, list) and any(_is(x) for x in arr):
+                        ct[k] = [x for x in arr if not _is(x)]
+            return {"removed": sorted(set(removed))}
+        return self._profile_apply(_mut, tag="profile-clean", backup=True)
+
+    def profile_orphan_report(self):
+        """GET /api/profile-check：只读存档体检（孤儿 mod_/cross id）。"""
+        return self._profile_orphan_report()
+
+    def profile_clean_orphans(self):
+        """POST /api/profile-clean：清理孤儿 mod_/cross id（先备份）。"""
+        return self._profile_clean_orphans()
+
     def _sync_tool_modifications(self, units):
         """把工具加过的改装件同步进：① data/modification-catalog.json
         ② Save/<账号>/profile.sqlite3（owned/enabled/research，revision+1）③ profile.json 快照。
@@ -104,13 +365,26 @@ class SyncMixin:
         save_dir = self._game_save_dir()
         db_path = (save_dir / "profile.sqlite3") if save_dir else None
         json_path = (save_dir / "profile.json") if save_dir else None
+        # 游戏运行中不写 profile（WAL/锁冲突会让游戏报 Local profile request failed / transaction failed）
+        _profile_skipped_running = False
+        try:
+            _profile_skipped_running = (check_game_running() is True)
+        except Exception:
+            _profile_skipped_running = False
+        if _profile_skipped_running:
+            db_path = None
+            json_path = None
+        # 只把「游戏运行时会认识的 unit」写进 profile（unit-catalog ∪ Mod cross vehicles.json）；
+        # 否则游戏后端 DATA[unit]/catalog[unit] 会 KeyError → 通用 Local profile request failed。
+        _valid_units = self._profile_valid_units()
+        _profile_skipped_unknown = []
         conn = None
         prof = None
         revision = None
         if db_path is not None and db_path.is_file():
             try:
                 import sqlite3
-                conn = sqlite3.connect(str(db_path))
+                conn = sqlite3.connect(str(db_path), timeout=5)
                 row = conn.execute("SELECT revision,value FROM profile WHERE id=1").fetchone()
                 if row:
                     revision, value = row
@@ -244,8 +518,9 @@ class SyncMixin:
                         node[mod] = entry
                         _node_low.add(str(mod).lower())
                         added.setdefault(u, []).append(mod)
-                    # ② 存档：无论 catalog 是否已有，都确保"已研究/已拥有/已启用"
-                    if prof is not None:
+                    # ② 存档：无论 catalog 是否已有，都确保"已研究/已拥有/已启用"；
+                    #    但只在游戏 catalog 认识这个 unit 时才写（别写孤儿 id）
+                    if prof is not None and str(u).lower() in _valid_units:
                         _mods_root = prof.setdefault("modifications", {})
                         _pkeep = _ci_key(_mods_root, u) or u
                         _dup_prof = _ci_merge(_mods_root, _pkeep)
@@ -261,10 +536,25 @@ class SyncMixin:
                         rs = st.setdefault("research", {})
                         rs[mod] = max(int(rs.get(mod, 0) or 0), 1)
                         prof_added.setdefault(u, []).append(mod)
+                    elif prof is not None:
+                        _profile_skipped_unknown.append(u)
+        except BaseException:
+            # 异常也必须关连接，否则 WAL 锁残留会让游戏读不了 profile
+            if conn is not None:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+            raise
         finally:
             pass
 
         out = {"catalogAdded": added, "profileAdded": prof_added, "revision": revision}
+        if _profile_skipped_running:
+            out["gameRunning"] = True
+            out["note"] = "游戏正在运行：已跳过 profile 写入（先退出游戏，再保存/同步即可写入存档）"
+        if _profile_skipped_unknown:
+            out["profileSkippedUnknown"] = sorted(set(_profile_skipped_unknown))
         try:
             out["aliasesMigrated"] = _alias_all
         except Exception:
@@ -287,16 +577,13 @@ class SyncMixin:
                 out["profileWritten"] = True
                 if json_path is not None:
                     try:
-                        snap = {"schemaVersion": prof.get("schemaVersion", 2),
-                                "revision": new_rev, "profile": prof}
-                        json_path.write_text(json.dumps(snap, ensure_ascii=False),
-                                             encoding="utf-8")
-                        out["snapshotWritten"] = True
+                        # 原子写：先写 .tmp 再 os.replace，避免游戏/前端读到半截 8MB profile.json
+                        out["snapshotWritten"] = self._profile_write_json_atomic(json_path, prof, new_rev)
                     except Exception as e:
                         out["snapshotError"] = repr(e)
             except Exception as e:
                 out["profileError"] = repr(e)
-        elif conn is None and save_dir is not None:
+        elif conn is None and save_dir is not None and not _profile_skipped_running:
             out["note"] = "存档目录里没有可读的 profile.sqlite3（只同步了 catalog）"
         if conn is not None:
             try:

@@ -81,6 +81,7 @@ _GET_ROUTES = [
     (lambda h, p: p.startswith('/api/mesh/'), "_route_get_52"),  # 原 do_GET L975
     (lambda h, p: p == '/api/meshinfo', "_route_get_53"),  # 原 do_GET L1015
     (lambda h, p: p == '/api/backups', "_route_get_54"),  # 原 do_GET L1017
+    (lambda h, p: p == '/api/profile-check', "_route_get_profile_check"),
     (lambda h, p: p == '/api/errors', "_route_get_55"),  # 原 do_GET L1025
     (lambda h, p: p == '/api/update/check', "_route_get_56"),  # 原 do_GET L1036
 ]
@@ -107,4 +108,5 @@ _POST_ROUTES = [
     (lambda h, p: p == '/api/aces-fix', "_route_post_18"),  # 原 do_POST L1344
     (lambda h, p: p == '/api/update/apply', "_route_post_19"),  # 原 do_POST L1350
     (lambda h, p: p == '/api/ammo-chain/repair', "_route_post_20"),  # A3：历史缺陷修复（GET→POST）
+    (lambda h, p: p == '/api/profile-clean', "_route_post_profile_clean"),
 ]

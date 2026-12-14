@@ -4,7 +4,7 @@
 from ...core import (
     CATALOG_FILE, COUNTRY_CN, EXP_CLASS_CN, N, Name, PROGRAM_DIR, Path, REAL_COUNTRIES, W,
     _cache_drop, _catalog_invalidate, _catalog_original, _common_prefix_len, _load_catalog,
-    _write_bytes_atomic, copy, json, note, os, re, ship_classify, shutil, time,
+    _write_bytes_atomic, _write_catalog_copy, copy, json, note, os, re, ship_classify, shutil, time,
     wpcost_weapon_key,
 )
 
@@ -665,6 +665,28 @@ class CrossModsMixin:
             if not info["charSync"].get("ok", True):
                 note("跨国复制：char 克隆同步失败（挂载可能继承宿主）：%s"
                      % str(info["charSync"].get("error"))[:200])
+        # ---- fix266：cross ↔ 存档对账 ----
+        _ids = [str(e.get("id")) for e in rendered if isinstance(e, dict) and e.get("id")]
+        if not new:
+            # 0.9.5 旧 schema（无 mod_loader）：游戏从 unit-catalog/shop 找车 → 必须写 catalog 别名
+            _ca = {}
+            for e in rendered:
+                try:
+                    _ca[str(e.get("id"))] = _write_catalog_copy(
+                        str(e.get("base") or ""), str(e.get("id") or ""),
+                        str(e.get("country") or ""), e.get("rank"))
+                except Exception as exc:
+                    _ca[str(e.get("id"))] = {"error": str(exc)[:120]}
+            info["catalogAlias"] = _ca
+        # 新 schema **不能**写 unit-catalog：mod_loader.install 对 name in catalog 直接抛
+        # 「生成的模组载具注册表无效」→ 整包加载失败；catalog 由 vehicles.json 在启动时装入。
+        try:
+            _po = self._profile_ensure_owned(_ids)
+            info["profileOwned"] = _po
+            if isinstance(_po, dict) and _po.get("gameRunning"):
+                note("跨国复制：游戏正在运行 → 跳过存档 owned 同步；退出游戏后重新保存/修复即可")
+        except Exception as exc:
+            info["profileOwned"] = {"ok": False, "error": repr(exc)}
         return info
 
     def _cross_mod_mark(self, ids, reason=""):

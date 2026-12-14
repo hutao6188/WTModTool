@@ -283,11 +283,32 @@ def cross_nation_fix_tree(store, ch):
     wc = svc.pkg.char.load(W.WPC)
 
     fixed = []
-    # 旧条目修复：按当前 schema 重新渲染 vehicles.json（补 country/economySource/树位）
+    # fix266：ledger（data/_cross_nation.json）里有、但 vehicles.json 缺的副本 → 先补回再渲染
     try:
-        svc.effects._cross_mod_save(svc.effects._cross_mod_load())
+        _ents = svc.effects._cross_mod_load()
+        _have = {str(e.get("id") or "").lower() for e in _ents if isinstance(e, dict)}
+        _missing = []
+        for _it in svc.catalog.cross_load():
+            _cid = str(_it.get("id") or "")
+            if not _cid or _cid.lower() in _have:
+                continue
+            _missing.append({"id": _cid, "src": str(_it.get("unit") or ""),
+                             "base": str(_it.get("unit") or ""),
+                             "country": str(_it.get("country") or ""), "gold": 0,
+                             "page": str(_it.get("branch") or "army"),
+                             "rank": _it.get("rank"), "native": "",
+                             "exclusive_text": svc.effects.CROSS_EXCLUSIVE_TEXT,
+                             "new_release_badge": True})
+        if _missing:
+            _ents = _ents + _missing
+        # 旧条目修复：按当前 schema 重新渲染 vehicles.json（补 country/economySource/树位 + 存档 owned）
+        svc.effects._cross_mod_save(_ents)
     except Exception:
         pass
+    try:
+        _schema_new = svc.effects._cross_mod_probe().get("schema") == "new"
+    except Exception:
+        _schema_new = False
     for it in svc.catalog.cross_load():
         cid = it.get("id")
         if not cid:
@@ -325,11 +346,13 @@ def cross_nation_fix_tree(store, ch):
         _set_int_checked(_entry, "rank", rank)
         _set_str_checked(_entry, "reqAir", "")
         target_range[Name.of(cid)] = [_entry]
-        # 同步写 data/unit-catalog.json（离线游戏商店数据源）
-        try:
-            _write_catalog_copy(it.get("unit"), cid, it.get("country"), rank)
-        except Exception:
-            pass
+        # 同步写 data/unit-catalog.json（**仅 0.9.5 旧 schema**；新 schema 由 mod_loader 装入，
+        # 写进去会让 mod_loader.install 的 `name in catalog` 校验失败 → 整包加载失败）
+        if not _schema_new:
+            try:
+                _write_catalog_copy(it.get("unit"), cid, it.get("country"), rank)
+            except Exception:
+                pass
         fixed.append(cid)
     svc.pkg.char.put("config/shop.blk", shop)
     svc.preset.invalidate_shop_tree()
@@ -378,4 +401,10 @@ def cross_nation_remove(store, ch):
     ui_removed = _remove_ui_images(cid)
     items = [x for x in svc.catalog.cross_load() if x.get("id") != cid]
     svc.catalog.cross_save(items)
-    return {"removed": cid, "uiRemoved": ui_removed}
+    # fix266：清 profile 里的 owned/unlocked/modifications/crew 引用（先备份）
+    prof_clean = None
+    try:
+        prof_clean = svc.effects._profile_remove_ids([cid])
+    except Exception as e:
+        prof_clean = {"ok": False, "error": repr(e)}
+    return {"removed": cid, "uiRemoved": ui_removed, "profileClean": prof_clean}

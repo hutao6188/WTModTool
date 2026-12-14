@@ -529,12 +529,18 @@ class CrossMods2Mixin:
         except Exception as e:
             legacy = {"error": str(e)[:160]}
         rows = self._cross_mod_purge_rows(vid)           # ④
+        prof_clean = None
+        try:                                             # ⑤ 清存档里的 owned/modifications/crew 引用（先备份）
+            prof_clean = self._profile_remove_ids([vid])
+        except Exception as e:
+            prof_clean = {"ok": False, "error": repr(e)}
         note("跨国复制：移除 %s（剩余 %d 条；删 blk %s）"
              % (vid, len(keep), ", ".join(files) if files else "无"))
         return {"ok": True, "existed": True, "removed": vid, "count": len(keep),
                 "displayName": str(target.get("displayName") or vid),
                 "files": files, "legacy": legacy,
                 "wpcost": rows["wpcost"], "shop": rows["shop"], "catalog": rows["catalog"],
+                "profileClean": prof_clean,
                 "needsInstall": bool(rows["needsInstall"]),
                 "note": ("已从 Mod/wt_cross_nation/vehicles.json 删除，"
                          + ("并清理 %d 个生成的 blk 文件；" % len(files) if files else "没有需要清理的 blk；")

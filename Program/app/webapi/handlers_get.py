@@ -661,3 +661,6 @@ class GetRoutesMixin:
                                     "error": "更新模块不可用：%s" % (_UPDATER_IMPORT_ERR or "未加载")})
         return self._send(200, UP.check_update_cached(W.TOOL_VERSION))
         return _WT_CONT
+
+    def _route_get_profile_check(self, p):
+        return self._send(200, _rt.STORE.profile_orphan_report())
