@@ -641,6 +641,18 @@ def _inj_radar(tree, src, params):
     sens_src = src.get("sensors")
     if not isinstance(sens_src, dict):
         raise KeyError("找不到雷达源块（Gepard sensors）")
+    # 目标车**本来就有雷达**时不要再追加 donor 传感器：多套 search/track 雷达会
+    # 让雷达 UI 的 C/R 标记错乱/消失（用户实测）。改雷达源应走「替换」而不是合并。
+    cur0 = W.first(tree, "sensors")
+    if isinstance(cur0, dict):
+        _existing = [str(W.gvt(x, "blk") or "") for x in (W.all_of(cur0, "sensor") or [])
+                     if isinstance(x, dict)]
+        _radarish = [b for b in _existing
+                     if any(k in b.lower() for k in ("radar", "_sr.", "_fr.", "search", "track"))]
+        if _radarish:
+            added.append("目标已有雷达(%s)，跳过注入（避免 C/R 标记错乱）"
+                         % ", ".join(_radarish[:3]))
+            return {"added": added}
     cur = W.first(tree, "sensors")
     if not isinstance(cur, dict):
         _blk = copy.deepcopy(sens_src)
