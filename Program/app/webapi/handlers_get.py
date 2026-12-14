@@ -596,6 +596,7 @@ class GetRoutesMixin:
             try:
                 _origin = _rt.STORE._mesh_origin(unit, page.get("kind") if isinstance(page, dict) else "")
                 out = MESH.mesh_for(unit, page, use_xray=use_xray, origin=_origin)
+                out["kind"] = str((page or {}).get("kind") or "")
             except Exception as e:
                 return self._send(422, {"error": "模型解码失败：" + str(e),
                                         "unit": unit,

@@ -367,6 +367,7 @@ export function show(data) {
   mesh.name = 'vehicle';
   state.mesh = mesh;
   state.geometry = geo;
+  state.kind = String(data.kind || '').toLowerCase();
   state.scene.add(mesh);
 
   // 包围盒 + 物理原点（坦克=方向机中心/飞机=气动中心/舰船=吃水线，服务端算好传过来）
@@ -381,6 +382,11 @@ export function show(data) {
 }
 
 function viewCenter() {
+  // 飞机：气动中心（WingPlane/Arm）常在机头附近（苏-27 x≈9.7，机头 13.8），
+  // 拿它当观察中心会让整机显得歪/偏；飞机统一用包围盒中心，机翼保持水平。
+  if ((state.kind === 'air' || state.kind === 'helicopter') && state.bbox) {
+    return state.bbox.getCenter(new THREE.Vector3());
+  }
   return state.origin ? state.origin.clone() : state.bbox.getCenter(new THREE.Vector3());
 }
 
@@ -403,7 +409,12 @@ function focusView(dir) {
 }
 
 export function resetView() {
-  focusView(new THREE.Vector3(0.92, 0.62, 0.78));   // 左前上方 3/4
+  // 飞机：正前偏左、略俯视 → 机头朝观察者、机翼水平（默认视角摆正）
+  if (state.kind === 'air' || state.kind === 'helicopter') {
+    focusView(new THREE.Vector3(1.0, 0.22, 0.38));
+    return;
+  }
+  focusView(new THREE.Vector3(0.92, 0.62, 0.78));   // 左前上方 3/4（坦克/舰船）
 }
 
 /* 六视图：绕物理原点（或包围盒中心）的正交视角。
