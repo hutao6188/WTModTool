@@ -193,6 +193,32 @@ def _ensure_turret_drives(tree, w, added):
 
 
 
+_STAB_EFF_KEYS = ("trigger", "blk", "gunStabilizer")
+
+
+def _stab_min_weapon(trig, blk, src_gs):
+    """稳定器 effects 覆写的最小 Weapon：只带 trigger/blk + gunStabilizer。
+    之前整把 deepcopy M1A2T 的 effects Weapon（shotFreq=0.2/bullets=42/ChainfireTime=0/
+    salvoAmount/DelayAfterShoot/turret/limitsTable…）→ 把鼬鼠 20mm 自动炮整把覆盖成单发（fix280）。"""
+    d = {Name.of("trigger"): [W.Str(str(trig or "gunner0"))],
+         Name.of("gunStabilizer"): [copy.deepcopy(src_gs)]}
+    if blk:
+        d[Name.of("blk")] = [W.Str(str(blk))]
+    return W.mk_section(d)
+
+
+def _stab_effects_polluted(tree):
+    """专用稳定器改装件的 effects Weapon 里是否有「整把武器」字段（单发元凶）。"""
+    mods = W.first(tree, "modifications")
+    m = W.first(mods, "tank_stabilizer_system_mod") if isinstance(mods, dict) else None
+    eff = W.first(m, "effects") if isinstance(m, dict) else None
+    cw = W.first(eff, "commonWeapons") if isinstance(eff, dict) else None
+    for ew in (W.all_of(cw, "Weapon") or []):
+        if isinstance(ew, dict) and any(str(k) not in _STAB_EFF_KEYS for k in ew.keys()):
+            return True
+    return False
+
+
 def _sync_stabilizer_to_effects(tree, w, added, remove=False, donor_weapon=None, create_mod=False):
     """把稳定器同步到 modifications/*/effects/commonWeapons/Weapon 的覆写副本。
 
@@ -232,6 +258,15 @@ def _sync_stabilizer_to_effects(tree, w, added, remove=False, donor_weapon=None,
                         del ew[Name.of(f)]
                         added.append("effects/%s/%s=删除" % (mk, f))
                 continue
+            if str(mk) == "tank_stabilizer_system_mod":
+                # 专用稳定器改装件：强制最小覆写（清掉旧版整把 M1 武器参数 → 修单发）
+                if any(str(k) not in _STAB_EFF_KEYS for k in ew.keys()) or W.first(ew, "gunStabilizer") is None:
+                    minimal = _stab_min_weapon(trig, blk, src_gs)
+                    wl = list(cw.get(Name.of("Weapon")) or [])
+                    wl = [minimal if x is ew else x for x in wl]
+                    cw[Name.of("Weapon")] = wl
+                    added.append("effects/%s/Weapon=最小覆写(只gunStabilizer，修单发)" % mk)
+                continue
             # 清掉旧版本误写到 effects 的 stabilizerDmPart（skill：会让打包器拒绝）
             if ew.get(Name.of("stabilizerDmPart")) is not None:
                 del ew[Name.of("stabilizerDmPart")]
@@ -248,13 +283,8 @@ def _sync_stabilizer_to_effects(tree, w, added, remove=False, donor_weapon=None,
                         added.append("effects/%s/turret/%s" % (mk, f))
     if hit or remove or not create_mod or src_gs is None:
         return added
-    # ---- 没有任何 effects 副本：新建专用改装件 ----
-    wep = copy.deepcopy(donor_weapon) if isinstance(donor_weapon, dict) else {}
-    wep.pop(Name.of("stabilizerDmPart"), None)
-    wep[Name.of("trigger")] = [W.Str(trig)]
-    if blk:
-        W.set_str(wep, "blk", blk)
-    wep[Name.of("gunStabilizer")] = [copy.deepcopy(src_gs)]
+    # ---- 没有任何 effects 副本：新建专用改装件（最小覆写，只带 gunStabilizer）----
+    wep = _stab_min_weapon(trig, blk, src_gs)
     modblock = W.mk_section({
         Name.of("tier"): [Int(3)],
         Name.of("effects"): [{
@@ -842,7 +872,20 @@ def _radar_aa_fields(tree, src):
     if isinstance(ab, dict):
         cw = W.first(tree, "commonWeapons")
         if isinstance(cw, dict) and W.first(cw, "animatedBones") is None:
-            cw[Name.of("animatedBones")] = [copy.deepcopy(ab)]; out.append("animatedBones")
+            # 节点必须真实存在：优先保留 donor 里目标模型也有的节点；都没有就把 donor 的
+            # 天线节点换成目标模型现有的 antenna_*（Wiesel：antenna_01/02），别挂空名
+            nodes = _model_nodes(tree) or set()
+            dn = [str(x) for x in (ab.get(Name.of("node")) or [])]
+            keep = [x for x in dn if x.lower() in nodes]
+            if not keep:
+                keep = sorted(n for n in nodes
+                              if n.startswith("antenna") and "target" not in n)[:2]
+            if keep:
+                cw[Name.of("animatedBones")] = [
+                    W.mk_section({Name.of("node"): [W.Str(x) for x in keep]})]
+                out.append("animatedBones(%s)" % ",".join(keep[:2]))
+            else:
+                out.append("animatedBones(跳过:模型无天线节点)")
     aw = src.get("aa_weapon")
     if not isinstance(aw, dict) or not aw:
         return out
@@ -1262,9 +1305,14 @@ def _rm_radar(tree, aces=None, src=None):
         if isinstance(ab, dict):
             cw = W.first(tree, "commonWeapons")
             cur = W.first(cw, "animatedBones") if isinstance(cw, dict) else None
-            if cur is not None and _same_node(cur, ab):
-                del cw[Name.of("animatedBones")]
-                removed.append("animatedBones")
+            if cur is not None:
+                nodes = [str(x) for x in (cur.get(Name.of("node")) or [])]
+                adaptive = bool(nodes) and all(
+                    n.lower().startswith("antenna") and "target" not in n.lower()
+                    for n in nodes)
+                if _same_node(cur, ab) or adaptive:
+                    del cw[Name.of("animatedBones")]
+                    removed.append("animatedBones")
     except Exception:
         pass
     return {"removed": removed}
@@ -1655,7 +1703,9 @@ def devices_for(kind):
 def equipped(tree, key, aces=None):
     if key == "stabilizer":
         w = main_weapon(tree)
-        return w is not None and W.first(w, "gunStabilizer") is not None
+        if w is None or W.first(w, "gunStabilizer") is None:
+            return False
+        return not _stab_effects_polluted(tree)
     if key == "laser_rangefinder":
         mods = W.first(tree, "modifications")
         return isinstance(mods, dict) and W.first(mods, "modern_tank_laser_rangefinder") is not None
@@ -1720,6 +1770,8 @@ def detail(tree, key, aces=None):
         gs = W.first(w, "gunStabilizer") if w is not None else None
         if not isinstance(gs, dict):
             return "未装"
+        if _stab_effects_polluted(tree):
+            return "已装但 effects 覆写带了整把武器参数（会变单发/弹药数）→ 重新勾选稳定器可修复"
         v = "垂直" if W.gv(gs, "hasVertical") else "无垂直"
         h = "水平" if W.gv(gs, "hasHorizontal") else "无水平"
         return f"{v}/{h}，限速 {W.num_plain(W.gv(gs, 'verticalSpeedLimitKPH'))}/{W.num_plain(W.gv(gs, 'horizontalSpeedLimitKPH'))} km/h"
