@@ -3,7 +3,7 @@
  *
  * 形态：**经典脚本**（非 ES module）—— 见 ARCH-CONTRACT §8.1 / F1 接口合理化。
  * 加载位置：index.html 里 legacy/03 之后、已有 pages/* 之后
- *   <script src="/js/pages/changelog.js?v=3.9.6"></script>
+ *   <script src="/js/pages/changelog.js?v=3.9.6.2.dev"></script>
  * 归属：本文件里的符号都是显式登记在 web/js/global-api.json 的「全局 API 面」；
  *       新增/删除符号必须同步改清单，否则 tools/check_web_surface.py 会 FAIL。
  * 维护：只做逐字符搬运，**不要在这里顺手重构**；回滚 python B4-migrate.py restore changelog。
@@ -118,8 +118,8 @@ $('#clDlgClose').onclick=clDetailClose;     // 右上 ✕ 关
    「上一页 / 下一页」按版本翻页，翻页自动收起详情并回到顶部。
    数据按 新 → 旧 排；正文沿用原来的 .changelog h4 / h5 / ul 结构，详情里的表格用 .cld-body table。 */
 const CHANGELOG_PAGES=[
-  {v:'v3.9.6', body:`
-    <h4>v3.9.6 · 2026-12-13 <span class="tag ok">最新</span></h4>
+  {v:'v3.9.6.2.dev', body:`
+    <h4>v3.9.6.2.dev · 2026-12-13 <span class="tag ok">最新</span></h4>
     <p>本版重点：<b>本地 MOD 载具支持</b>、<b>经济栏</b>、<b>历史权重重做</b>。</p>
     <ul>
       <li><b>本地 MOD 载具（P1/P2）</b>：自动扫描 <code>client/content/pkg_local</code> 明文 blk，科技树新增「MOD 载具」栏（平铺卡片/徽标/只读详情→可编辑）；编辑直接写回 pkg_local（Blk 文本序列化 + 自动备份 <code>work/_mod_backups</code> + 原子写），无需安装基础包。</li>
