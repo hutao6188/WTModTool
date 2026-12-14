@@ -1030,10 +1030,11 @@ def _radar_issues(tree):
     """现有雷达为什么引擎不认（equipped/detail 用）。"""
     out = []
     hb = _model_hitboxes(tree)
-    # 门控假设（fix283，A_radar.md）：引擎把 radar sensor 绑到**模型里的命中部件/天线节点**；
-    # 原生可用雷达车的 sensor.dmPart 都能在模型命中部件里找到（猎豹/铠甲/Lvkv/Wiesel2…），
-    # 而鼬鼠/虎王/鼠式模型没有 antenna_target_*_dm → 全部悬空。这里按模型命中部件判。
-    valid = set(hb or set())
+    valid = set(hb or set()) | _damage_part_names(tree)
+    # 只有 AA 车（带 antiAirComplexMenu，如鼬鼠）才用"模型命中部件"判 dmPart（fix283 P2 假设，
+    # 触发重勾后把 dmPart 回退到 optic_gun_dm/optic_turret_dm）；非 AA 车（虎王/鼠式）只看
+    # DamageParts——否则虎王模型没雷达命中部件会被误标"未装"（fix284 修回归）。
+    _is_aa = W.first(tree, "antiAirComplexMenu") is not None
     sens = W.first(tree, "sensors")
     if isinstance(sens, dict):
         radars = []
@@ -1046,7 +1047,10 @@ def _radar_issues(tree):
                 continue
             radars.append(b)
             dms = [str(v) for v in (x.get(Name.of("dmPart")) or [])]
-            bad = [v for v in dms if v not in valid]
+            if _is_aa and hb is not None:
+                bad = [v for v in dms if v not in hb]
+            else:
+                bad = [v for v in dms if v not in valid]
             if bad:
                 missing.append("%s 的 dmPart=%s 在模型里不存在"
                                % (b.rsplit("/", 1)[-1], "/".join(bad)))
