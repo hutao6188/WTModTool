@@ -76,7 +76,7 @@ function darken(hex, t) {
   return (Math.round(r * f) << 16) | (Math.round(g * f) << 8) | Math.round(b * f);
 }
 
-const LAYER_ORDER = ['outer', 'hull', 'inner', 'other'];
+const LAYER_ORDER = ['outer', 'hull', 'inner', 'struct', 'other'];
 const BUCKET_ORDER = ['hull', 'turret', 'mask', 'other'];
 
 const state = {
@@ -733,6 +733,7 @@ export function partKind(s) {
   const L = s.layer || 'other';
   if (L === 'outer') return 'shield';
   if (L === 'inner') return 'inner';
+  if (L === 'struct') return 'struct';
   if (L === 'hull') {
     const b = s.bucket || 'other';
     return (b === 'hull' || b === 'turret' || b === 'mask') ? b : 'other';

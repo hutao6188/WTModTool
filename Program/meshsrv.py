@@ -1228,7 +1228,8 @@ def air_structure(unit, tank_page):
             t = None
         if t is not None:
             break
-    # 部件名 → (group, material)：直接从骨架名反推；分组用 DamageParts（若可读）
+    # 部件名 → 组 / 装甲+hp（DamageParts；结构件也有 hp，只是不提供装甲）
+    pinfo = {}
     if t is not None and isinstance(W.first(t, "DamageParts"), dict):
         dmg = W.first(t, "DamageParts")
         for gk in dmg.keys():
@@ -1236,8 +1237,38 @@ def air_structure(unit, tank_page):
             if not isinstance(gn, dict):
                 continue
             for pk in gn.keys():
-                if isinstance(W.first(gn, pk), dict):
-                    parts[str(pk)] = str(gk)
+                pn = W.first(gn, pk)
+                if not isinstance(pn, dict):
+                    continue
+                parts[str(pk)] = str(gk)
+                arm = {}
+                for _f, _k in (("hp", "hp"), ("thickness", "armorThickness"),
+                               ("quality", "armorQuality"), ("class", "armorClass"),
+                               ("max", "armorEffectiveThicknessMax")):
+                    try:
+                        _v = W.num_plain(W.gv(pn, _k))
+                    except Exception:
+                        _v = None
+                    if _v is not None:
+                        arm[_f] = _v
+                try:
+                    if str(W.gvt(pn, "armorClass") or "") == "":
+                        arm.pop("class", None)
+                except Exception:
+                    pass
+                if arm:
+                    pinfo[str(pk)] = {"group": str(gk), "armor": arm}
+
+    def _match_part(nm):
+        """xray/骨架名 → DamageParts 名：`engine1_xray` → `engine1_dm`；数字归一兜底。"""
+        cands = [nm]
+        if nm.endswith("_xray"):
+            cands.append(nm[:-5] + "_dm")
+            cands.append(nm[:-5])
+        for c in cands:
+            if c in parts:
+                return c
+        return None
     # 类别规则（按顺序匹配；决定 3D 分色与图例）
     _CAT = (
         (r"armor|shield", "armor"),
@@ -1264,9 +1295,12 @@ def air_structure(unit, tank_page):
                 cn = W.part_cn(nm) or ""
             except Exception:
                 cn = ""
-            out.append({"name": nm, "cn": cn, "group": part_group.get(nm, ""),
+            _pm = _match_part(nm)
+            _pi = pinfo.get(_pm) if _pm else None
+            out.append({"name": nm, "cn": cn, "group": (_pi or {}).get("group", ""),
+                        "part": _pm, "armor": (_pi or {}).get("armor"),
                         "category": it["category"], "kind": "mesh",
-                        "inParts": nm in part_group,
+                        "inParts": bool(_pm),
                         "verts": it["verts"], "indices": it["indices"], "tris": it["tris"]})
         if out:
             return out
@@ -1294,8 +1328,12 @@ def air_structure(unit, tank_page):
             kind = "plate"
         else:
             kind = "box"
-        out.append({"name": nm, "cn": cn, "group": parts.get(nm, ""), "category": cat,
-                    "kind": kind, "inParts": nm in parts, "to": None,
+        _pm = _match_part(nm)
+        _pi = pinfo.get(_pm) if _pm else None
+        out.append({"name": nm, "cn": cn, "group": (_pi or {}).get("group", ""),
+                    "part": _pm, "armor": (_pi or {}).get("armor"),
+                    "category": cat,
+                    "kind": kind, "inParts": bool(_pm), "to": None,
                     "pos": [round(float(p[0]), 4), round(float(p[1]), 4), round(float(p[2]), 4)]})
     # 每个节点连到"同类最近邻"（≤3.5m），把离散点连成梁，避免 3D 里一堆孤立方块
     import math as _m
@@ -1352,8 +1390,12 @@ def append_structure(out, structs):
             verts.extend(src_v)
             start = len(idx)
             idx.extend(base + int(i) for i in src_i)
-            subs.append({"start": start, "count": len(idx) - start, "role": "part", "layer": "inner",
-                         "name": st.get("name") or "", "part": st.get("group") or "",
+            _lay = "struct" if cat in ("spar", "control") else "inner"
+            subs.append({"start": start, "count": len(idx) - start, "role": "part", "layer": _lay,
+                         "layerLabel": ("机体结构件" if _lay == "struct" else "内部"),
+                         "layerWhy": ("翼梁/操纵钢索等机体结构件" if _lay == "struct" else "内部模块"),
+                         "name": st.get("name") or "", "part": st.get("part") or "",
+                         "group": st.get("group") or "", "armor": st.get("armor"),
                          "cn": st.get("cn") or "", "hex": _CAT_HEX.get(cat, _CAT_HEX["other"]),
                          "structure": True, "partName": st.get("name") or "",
                          "inParts": bool(st.get("inParts")), "category": cat})
@@ -1392,8 +1434,12 @@ def append_structure(out, structs):
         for f in _BOX_FACES:
             for v in f:
                 idx.append(base + v)
-        subs.append({"start": start, "count": len(idx) - start, "role": "part", "layer": "inner",
-                     "name": st.get("name") or "", "part": st.get("group") or "",
+        _lay = "struct" if cat in ("spar", "control") else "inner"
+        subs.append({"start": start, "count": len(idx) - start, "role": "part", "layer": _lay,
+                     "layerLabel": ("机体结构件" if _lay == "struct" else "内部"),
+                     "layerWhy": ("翼梁/操纵钢索等机体结构件" if _lay == "struct" else "内部模块"),
+                     "name": st.get("name") or "", "part": st.get("part") or "",
+                     "group": st.get("group") or "", "armor": st.get("armor"),
                      "cn": st.get("cn") or "", "hex": _CAT_HEX.get(cat, _CAT_HEX["other"]),
                      "structure": True, "partName": st.get("name") or "",
                      "inParts": bool(st.get("inParts")), "category": cat})

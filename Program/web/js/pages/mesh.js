@@ -58,7 +58,8 @@ export function v3Shell(){
     ['turret','炮塔','炮塔本体（炮塔座圈以上的装甲）'],
     ['mask','炮盾','炮盾 / 火炮防盾 / 炮耳轴'],
     ['shield','附加装甲','外部附加装甲：裙板、附加模块、装饰板（半透明渲染，可穿透看内部）'],
-    ['inner','内部件','发动机、弹药架、乘员、油箱、复合装甲夹层等内部模块（压暗渲染）'],
+    ['inner','内部件','发动机、弹药架、乘员、油箱、复合装甲夹层等内部模块（压暗渲染，可改 hp/厚度）'],
+    ['struct','机体结构件','翼梁、操纵钢索/连杆等被蒙皮包裹的结构件（单独分组，可改 hp）'],
     ['other','其它','履带、负重轮、悬挂、炮管、未归类件'],
   ];
   const kchip=([k,cn,tip])=>`<button class="chip ${o.kinds[k]?'on':'off'}" data-kinds="${k}"
@@ -93,7 +94,7 @@ export function v3Shell(){
       <details class="v3d-adv">
         <summary>高级：按渲染层 / 车体位置交叉隐藏（一般不用动）</summary>
         <div class="v3d-frow"><span class="lb">渲染层</span>
-          ${['outer','hull','inner','other'].map(k=>chip('layers',k,LAYER_CN[k],'渲染层 '+LAYER_CN[k]+'：决定半透明/实心/压暗，不是位置')).join('')}
+          ${['outer','hull','inner','struct','other'].map(k=>chip('layers',k,LAYER_CN[k],'渲染层 '+LAYER_CN[k]+'：决定半透明/实心/压暗，不是位置')).join('')}
           <span class="hint">层 = 这块几何怎么画：外部附加装甲半透明、主装甲实心、内部件压暗</span></div>
         <div class="v3d-frow"><span class="lb">车体位置</span>
           ${['hull','turret','mask','other'].map(k=>chip('buckets',k,BUCKET_CN[k],'车体位置 '+BUCKET_CN[k]+'：和上面的部位是交叉条件')).join('')}
@@ -186,8 +187,9 @@ function v3Panel(){
         ? '<span class="tag ok">外观模型（游戏里可见的完好网格）</span>'
         : '<span class="tag ok">完好外观（伤害模型只有残骸，这是外观模型替身）</span>')
                    :'<span class="tag ok">完好</span>');
-  const srcTag = s.source==='xray' ? '<span class="tag q">X 光内部模块</span>'
-    : (s.role==='body'&&!s.standInFor ? '<span class="tag">外观模型粗块</span>' : '');
+  const srcTag = (s.source==='xray' && !s.structure) ? '<span class="tag q">X 光内部模块</span>'
+    : (s.structure ? '<span class="tag q">'+(s.layer==='struct'?'机体结构件':'内部件')+'</span>'
+      : (s.role==='body'&&!s.standInFor ? '<span class="tag">外观模型粗块</span>' : ''));
   const head=`<h3>${esc(s.cn||s.name)} <span class="sub">${esc(s.name)}</span>
     ${layerTag(s.layer)}${srcTag}${stateTag}</h3>`;
   const layerRow=`<div class="row"><label>所属层</label>
@@ -207,6 +209,7 @@ function v3Panel(){
         title="填 5000 → 游戏里显示 5000（实际写 horsePowers=5000/${HP_FACTOR}）"></div>
       <div class="row"><label>maxRPM</label><input id="v3_eng_rpm" data-eng="maxRPM"
         value="${num(e.maxRPM)}" data-orig="${num(e.maxRPM)}" placeholder="留空不改"></div>
+      ${s.armor?`<div class="row"><label title="${esc(ARMOR_TIPS.hp)}">生命值 hp</label><input data-g="${esc(s.group||'')}" data-n="${esc(s.part||s.name)}" data-f="hp" data-link="armor|${esc(s.group||'')}|${esc(s.part||s.name)}|hp" value="${num(s.armor.hp)}" data-orig="${num(s.armor.hp)}" placeholder="留空不改" title="${esc(ARMOR_TIPS.hp)}"></div>`:''}
       <div class="hint" style="margin-top:6px">${esc(eng.note||'')}</div>`;
     bindV3PanelInputs();          // 必须等 innerHTML 落进 DOM 之后才能挂监听
     return;
@@ -214,7 +217,7 @@ function v3Panel(){
   if(!a){
     p.innerHTML=head+layerRow+
       `<div class="empty">这块是<b>${s.role==='body'?'外观模型粗块':'没有对应 DamageParts 的部件'}</b>，
-      没有可以在这里改的装甲值。<br>
+      ${s.structure?'没有找到对应 DamageParts 记录（可能是纯视觉/挂点节点），暂无 hp 可改。':'没有可以在这里改的装甲值。'}<br>
       要改车体首上/炮塔正面的装甲，请到「装甲」页签的表格里改（那才是真正生效的地方）。</div>`;
     return;
   }
@@ -271,6 +274,7 @@ function v3List(){
     const L=s.layer||'other';
     if(L==='outer') return 'shield';
     if(L==='inner') return 'inner';
+    if(L==='struct') return 'struct';
     if(L==='hull'){
       const b=s.bucket||'other';
       return (b==='hull'||b==='turret'||b==='mask')?b:'other';
@@ -289,12 +293,12 @@ function v3List(){
   const lc=$('#v3-layer-count');
   if(lc){
     const vis=V3.submeshes.filter((s,i)=>T?T.isVisible(i):true);
-    const by={outer:0,hull:0,inner:0,other:0};
+    const by={outer:0,hull:0,inner:0,struct:0,other:0};
     vis.forEach(s=>{by[s.layer||'other']=(by[s.layer||'other']||0)+1});
     const hidden=V3.submeshes.length-vis.length;
     lc.textContent=`显示 ${vis.length} / ${V3.submeshes.length} 个子块`
       +`${hidden?` · 已筛掉 ${hidden}`:''}`
-      +`　外部 ${by.outer} · 车体 ${by.hull} · 内部 ${by.inner} · 其它 ${by.other}`;
+      +`　外部 ${by.outer} · 车体 ${by.hull} · 内部 ${by.inner} · 结构 ${by.struct} · 其它 ${by.other}`;
   }
   // 部位 chip 上的「该部位共几层」角标（不管当前筛没筛，都显示总层数，玩家心里有数）
   const kindTotal={};
@@ -306,7 +310,7 @@ function v3List(){
     ch.disabled=!n;                       // 这台车没有这一类（如没解 X 光时的「内部件」）→ 置灰，
     if(!n) ch.title='这台车的模型里没有这一类零件';   // 别让人点了没反应还以为坏了
   });
-  const K6=[['hull','车体'],['turret','炮塔'],['mask','炮盾'],['shield','附加装甲'],['inner','内部件'],['other','其它']];
+  const K6=[['hull','车体'],['turret','炮塔'],['mask','炮盾'],['shield','附加装甲'],['inner','内部件'],['struct','机体结构件'],['other','其它']];
   const byKind={};
   rows.forEach(([s,i])=>{const k=kindOf(s); (byKind[k]||(byKind[k]=[])).push([s,i]);});
   box.innerHTML=K6.map(([k,cn])=>{
@@ -343,22 +347,6 @@ export async function v3Select(idx){
   await flushPendingEdits();          // 先落盘 3D 面板里未写入的马力/装甲改动，避免 v3Panel 重渲染冲掉
   const T=window.WT3D, list=$('#v3d-list');
   V3SEL=(idx===null||idx===undefined||idx<0)?null:V3.submeshes[idx];
-  // 骨架结构件（翼梁/钢索/发动机/油箱…）：点选后联动「内部件」列表
-  if(V3SEL && V3SEL.structure){
-    const g=V3SEL.part||'', nm=V3SEL.partName||V3SEL.name||'';
-    const row=$$('#airInnerParts input[data-ap]').find(inp=>String(inp.dataset.ap||'')===g+'|'+nm);
-    if(row){
-      const tr=row.closest('tr');
-      if(tr&&tr.scrollIntoView) tr.scrollIntoView({block:'center'});
-      row.focus(); row.select&&row.select();
-      toast((V3SEL.cn||nm)+'：已在「内部件」列表定位，可改 hp/强度/材质类');
-    }else{
-      toast((V3SEL.cn||nm||'该节点')+(V3SEL.inParts?'：请在「装甲」页的「内部件」卡片里改':'：这是视觉/挂点节点，不能改强度'));
-    }
-    if(list) $$('#v3d-list .it').forEach(el=>el.classList.remove('on'));
-    v3Panel();
-    return;
-  }
   if(V3SEL&&V3SEL.part) WANTPART=V3SEL.part;
   if(list) $$('#v3d-list .it').forEach(el=>el.classList.toggle('on',+el.dataset.i===idx));
   v3Panel();
@@ -412,9 +400,9 @@ export function bindV3Shell(){
   /* ===== 筛选（只负责"显示哪些"）===== */
   $('#v3d-reset-filter').onclick=()=>{
     // 恢复默认：所有部位/层/位置都显示、搜索清空、两个勾选关掉（不动高亮、透明度、X 光数据源）
-    ['outer','hull','inner','other'].forEach(k=>{V3OPT.layers[k]=true});
+    ['outer','hull','inner','struct','other'].forEach(k=>{V3OPT.layers[k]=true});
     ['hull','turret','mask','other'].forEach(k=>{V3OPT.buckets[k]=true});
-    ['hull','turret','mask','shield','inner','other'].forEach(k=>{V3OPT.kinds[k]=true});
+    ['hull','turret','mask','shield','inner','struct','other'].forEach(k=>{V3OPT.kinds[k]=true});
     V3OPT.q=''; V3OPT.onlyArmor=false; V3OPT.destroyed=false;
     const q=$('#v3-q'); if(q) q.value='';
     const oa=$('#v3-onlyarmor'); if(oa) oa.checked=false;

@@ -1920,18 +1920,19 @@ let V3SEL=null;           // 选中的子块
 let V3SHOWN=null;         // 3D 里当前画着哪份数据
 let WANTPART=null;        // 表格/树 ↔ 3D 联动用的“当前关心的部件名”
 const V3OPT={showBody:true,opacity:0.6,destroyed:false,onlyArmor:false,q:'',xray:false,
-  layers:{outer:true,hull:true,inner:true,other:true},
+  layers:{outer:true,hull:true,inner:true,struct:true,other:true},
   buckets:{hull:true,turret:true,mask:true,other:true},
-  // 6 部位细筛：与「装甲」页签的 chips 是同一份状态（两处联动）
-  kinds:{hull:true,turret:true,mask:true,shield:true,inner:true,other:true}};
+  // 部位细筛：与「装甲」页签的 chips 是同一份状态（两处联动）
+  kinds:{hull:true,turret:true,mask:true,shield:true,inner:true,struct:true,other:true}};
 
-const LAYER_CN={outer:'外部',hull:'车体',inner:'内部',other:'其它'};
+const LAYER_CN={outer:'外部',hull:'车体',inner:'内部',struct:'机体结构件',other:'其它'};
 const BUCKET_CN={hull:'车体',turret:'炮塔',mask:'炮盾',other:'其它'};
 /* 图例：每层的"颜色/线型"说明（和 viewer3d.js 里的渲染规则一一对应） */
 const LAYER_LEGEND=[
   ['outer','#93c5fd','rgba(37,99,235,.45)','外部/附加装甲 · 半透明可穿透（按装甲质量上色）'],
   ['hull','#4d7c0f','#4d7c0f','车体/炮塔主装甲 · 实体（按装甲质量上色）'],
   ['inner','#0f172a','#0f172a','内部装甲/内部模块 · 压暗深色（X 光模型）'],
+  ['struct','#a78bfa','#7c3aed','机体结构件（翼梁/操纵钢索/连杆）· 紫色，可与内部件分开看'],
   ['other','#94a3b8','#94a3b8','其它（履带/负重轮/炮管…）· 灰实心'],
 ];
 
