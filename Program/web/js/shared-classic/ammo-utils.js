@@ -52,14 +52,14 @@ function missileEditorHtml(w){
          ${r.propulsion?'（动力段在下面的 propulsion 块里，格式见说明）':''}</div>`
     : '';
   const seekerSel=`<div style="margin:8px 0 2px;font-weight:600;color:var(--acc)">制导方式</div>
-    <div class="alert warn" style="margin:4px 0">改制导方式 = <b>整体换结构</b>（补/删 seeker + autopilot 子块），不是只改 <code>guidanceType</code> 字符串——只改字符串导弹会打不出去（TOW 实测）。</div>
+    <div class="alert warn" style="margin:4px 0">改制导方式 = <b>整体换结构</b>：把 <code>guidance</code> 整块（顶层 + seeker/autopilot/table）换成母体，只保留通用标量（breakLockMaxTime/warmUpTime/workTime/lockTimeOut/acquisitionTime/惯导）；旧制导专用字段一律丢弃——只换块或只改 <code>guidanceType</code> 字符串会导致锁不了/打不出去。<b>红外/电视/激光/雷达主动/半主动结构不同</b>，按目标类型 + 弹种/目标域选母体；跨域（对空↔对地）沿用母体标志可能锁不了，留意下方提示。</div>
     <div class="seg-fields">
-      <div><label title="当前制导方式 guidanceType（只读）">当前制导</label>
-        <input value="${esc(GUIDANCE_TYPE_CN[r.guidanceType]||r.guidanceType||'无制导')}" disabled></div>
-      <div><label title="把整枚弹的制导结构整体换成目标类型（saclos/激光/光学/雷达）">改成（整体换结构）</label>
+      <div><label title="当前制导方式（由 guidanceType + seeker 块判定，只读）">当前制导</label>
+        <input value="${esc(r.guidanceLabel||GUIDANCE_TYPE_CN[r.guidanceType]||r.guidanceType||'无制导')}" disabled></div>
+      <div><label title="整体换结构：把整枚弹的 guidance 块换成对应母体的结构（含顶层标量）">改成（整体换结构）</label>
         <select data-gc="${esc(w.path||'')}">
           <option value="">— 选择目标制导 —</option>
-          ${GUIDANCE_CONVERT_TYPES.map(g=>`<option value="${g}">${esc(GUIDANCE_TYPE_CN[g]||g)}</option>`).join('')}
+          ${(typeof GUIDANCE_TARGETS!=='undefined'?GUIDANCE_TARGETS:[]).map(g=>`<option value="${g[0]}" title="${esc(g[2]||'')}">${esc(g[1]||g[0])}</option>`).join('')}
         </select></div>
     </div>
     <div style="margin:4px 0">
@@ -75,7 +75,7 @@ function missileEditorHtml(w){
       <span class="tag mis">${esc(w.categoryCn)}</span>
       ${w.roleCn?`<span class="tag" title="武器用途：对空/对地/吊舱">${esc(w.roleCn)}</span>`:''}
       ${r.bulletType?`<span class="tag" title="${esc(ARMOR_TIPS.bulletType)}">bulletType ${esc(r.bulletType)}</span>`:''}
-      ${r.guidanceType?`<span class="tag ok" title="当前制导方式 guidanceType">${esc(GUIDANCE_TYPE_CN[r.guidanceType]||r.guidanceType)}</span>`:''}
+      ${r.guidanceType?`<span class="tag ok" title="当前制导方式（guidanceType + seeker 块）">${esc(r.guidanceLabel||GUIDANCE_TYPE_CN[r.guidanceType]||r.guidanceType)}</span>`:''}
       ${gd?`<span class="tag">导引头 ${esc(gd)}</span>`:''}
     </div>
     <div class="bb">

@@ -37,6 +37,8 @@ class InstallMixin:
         self._mod_mounts = None   # 自制武器挂载状态缓存作废（重开归档后要按新 wpcost 重算）
         self._ammo_variants = {}  # 子弹药变体关系重置（重开归档后内存里的变体已不在）
         self._ammo_users = {}     # 弹药使用者反向索引重置
+        self._weapon_twin_groups = None   # 武器孪生整组关系（fix269；重开归档后按新归档重建）
+        self._last_twins_skipped = []     # 最近一次镜像跳过的副本
         self._images = None       # 国旗用的 images.vromfs.bin 句柄重开（只读）
         self._atlases = None      # 弹药图标用的 atlases.vromfs.bin 句柄重开（只读）
         self._flag_all = None     # 国旗 code 缓存作废（重开归档后重新扫）

@@ -35,7 +35,8 @@ class AmmoCatalogMixin:
             self._ammo_cat = self._annotate_mod_mount_states(self._cached_view(
                 "ammo_catalog", self._build_ammo_catalog, "全局弹药目录",
                 {"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json"),
-                 "variants": _variants_sig(self._ammo_variants)}, attr="_ammo_cat"))
+                 "variants": _variants_sig(self._ammo_variants)}, attr="_ammo_cat",
+                stale_ok=False, fresh_when_edited=True))
             return self._ammo_cat
 
     def _ammo_item(self, rel, gun):

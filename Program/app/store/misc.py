@@ -494,18 +494,29 @@ class MiscMixin(TankReaderMixin, AirReaderMixin, WorkdirMixin):
             if self._guidance_donors is not None:
                 return
             donors = {}
-            for gt, rel in (("saclos", "gamedata/weapons/rocketguns/us_127mm_tow.blk"),
-                            ("laser", "gamedata/weapons/rocketguns/us_hellfire_agm_114_k.blk"),
-                            ("optical", "gamedata/weapons/rocketguns/us_aim9l_sidewinder.blk"),
-                            ("radar", "gamedata/weapons/rocketguns/us_aim_120c_7.blk")):
+            # fix269：按「目标类型 + 弹种/目标域」配母体；key = 前端目标选项
+            _table = (
+                ("ir_aam", "gamedata/weapons/rocketguns/us_aim9l_sidewinder.blk", "optical", "air", "红外（对空，AIM-9L）"),
+                ("ir_ground", "gamedata/weapons/rocketguns/us_agm_65d.blk", "optical", "ground", "红外（对地，AGM-65D）"),
+                ("tv", "gamedata/weapons/rocketguns/us_agm_65b.blk", "optical", "ground", "电视（AGM-65B）"),
+                ("laser", "gamedata/weapons/rocketguns/us_hellfire_agm_114_k.blk", "laser", "ground", "激光半主动（地狱火）"),
+                ("radar_active", "gamedata/weapons/rocketguns/us_aim_120c_7.blk", "radar", "air", "雷达-主动（AIM-120C）"),
+                ("radar_semi", "gamedata/weapons/rocketguns/us_agm_122.blk", "radar", "air", "雷达-半主动（AGM-122 结构）"),
+                ("saclos", "gamedata/weapons/rocketguns/us_127mm_tow.blk", "saclos", "ground", "线控（TOW）"),
+                ("sns", "gamedata/weapons/rocketguns/su_grom_1.blk", "sns", "ground", "GPS/INS 惯导（Grom-1）"),
+            )
+            for key, rel, gt, domain, label in _table:
                 try:
                     act = self.aces.resolve(rel)
                     t = self.aces.load(act)
                     r = W.rocket_of(t)
                     gd = W.first(r, "guidance") if isinstance(r, dict) else None
-                    donors[gt] = {"guidance": gd, "rel": act}
+                    if not isinstance(gd, dict):
+                        raise KeyError("母体没有 guidance 块")
+                    donors[key] = {"guidance": gd, "rel": act, "gt": gt,
+                                   "domain": domain, "label": label}
                 except Exception as e:
-                    donors[gt] = {"error": str(e)}
+                    donors[key] = {"error": str(e)}
             self._guidance_donors = donors
 
     def _aps_copy(self, tree, donor_id):

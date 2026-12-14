@@ -303,42 +303,64 @@ class WeaponsMixin:
             return None
 
     def _twin_weapon_rels(self, rel, limit=64):
-        """和 rel **内容完全相同**的武器文件（不含自己）——改动要一起写才真的生效。
+        """和 rel 同组的武器文件（不含自己）——改动要一起写才真的生效（fix269）。
 
-        两类孪生：
-          ① 命名孪生：`<name>.blk` 与 `<name>_default.blk`（游戏按挂载/预设各挑一个用）；
-          ② 异名孪生：文件名毫不相干但字节完全相同（实测 236 组 / 789 个文件）。
-        实现：查 `_weapon_content_index()` 的 sha1 倒排索引（等价于逐字节比对，快约 70 倍）；
-        内存里改过的成员退回 `_twin_weapon_rels_slow()`，保持「改过就不再算孪生」的语义。
+        组 = ① 命名孪生 `<name>.blk` ↔ `<name>_default.blk`（**即使内容不同也覆盖**：
+            全库有 31 组 `_default` 与 base 内容不同，游戏可能按预设/挂点挑其中一份）；
+        ② 内容完全相同（sha1）的异名孪生（实测 236 组 / 789 个文件）；
+        ③ 本会话首次编辑时记下的**整组关系**（`_weapon_twin_groups`）：之后即使某个
+            副本镜像失败/结构不一致，也继续尝试同步它（不会"一次跳过永远漏"）。
         """
         low = rel.lower()
         if not low.startswith("gamedata/weapons/") or not low.endswith(".blk"):
             return []
-        if _is_edited(self.aces, rel):
-            return self._twin_weapon_rels_slow(rel, limit)
-        sha = self._weapon_sha(rel)
-        if not sha:
-            return self._twin_weapon_rels_slow(rel, limit)
-        group = self._weapon_content_index().get(sha)
-        if not group:                       # 索引不可用 / 成员不在索引里 → 退回慢路径
-            return self._twin_weapon_rels_slow(rel, limit)
+        groups = getattr(self, "_weapon_twin_groups", None)
+        if groups is None:
+            groups = self._weapon_twin_groups = {}
+        prev = groups.get(low)
+        if prev:
+            return [p for p in prev if p.lower() != low][:limit]
+        out = []
+
+        def _add(p):
+            if not p:
+                return
+            try:
+                rp = self.aces.resolve(p)
+            except Exception:
+                rp = None
+            if not rp:      # 不存在的命名孪生（xxx_default.blk 不存在）直接跳过，不算 skipped
+                return
+            if rp.lower() == low or any(x.lower() == rp.lower() for x in out):
+                return
+            out.append(rp)
+
+        # ① 命名孪生：即使内容不同也纳入（覆盖内容不同的 _default 变体）
         stem = rel[:-4]
         name_twin = (stem[:-len("_default")] + ".blk"
                      if stem.lower().endswith("_default") else stem + "_default.blk")
-        out = []
-        # ① 命名孪生优先（与老逻辑的返回顺序一致）
-        for p in group:
-            if p.lower() == name_twin.lower():
-                out.append(p)
-                break
-        # ② 其余同内容成员（排序，结果稳定）
-        for p in sorted(group):
-            if len(out) >= limit:
-                break
-            if p.lower() == low or p in out:
-                continue
-            out.append(p)
-        return out[:limit]
+        _add(name_twin)
+        # ② 内容相同孪生（未编辑走 sha 倒排；已编辑走慢路径兜底）
+        if _is_edited(self.aces, rel):
+            for p in self._twin_weapon_rels_slow(rel, limit):
+                _add(p)
+        else:
+            sha = self._weapon_sha(rel)
+            group = self._weapon_content_index().get(sha) if sha else None
+            if group:
+                for p in sorted(group):
+                    if len(out) >= limit:
+                        break
+                    _add(p)
+            else:
+                for p in self._twin_weapon_rels_slow(rel, limit):
+                    _add(p)
+        out = out[:limit]
+        # ③ 记住整组：每个成员都能查到其它成员；后续编辑直接复用（含上次镜像失败的副本）
+        allm = [rel] + out
+        for p in allm:
+            groups[p.lower()] = [q for q in allm if q.lower() != p.lower()]
+        return out
 
     def _twin_weapon_rels_slow(self, rel, limit=64):
         """和 rel **内容完全相同**的武器文件（慢路径：同尺寸候选 + 逐字节比对）。
@@ -389,15 +411,20 @@ class WeaponsMixin:
         fn(tree, payload) 是对单个 tree 施加改动的函数（返回 wrote 列表/值）。
         """
         done = []
+        skipped = []
         for t_rel in twins or []:
             try:
                 t_tree = self.aces.load(t_rel)
                 if fn(t_tree, payload) is None:
+                    skipped.append({"rel": t_rel, "reason": "结构不匹配（没有目标块/字段）"})
                     continue
                 self.aces.put(t_rel, t_tree)
                 done.append(t_rel)
-            except Exception:
-                continue          # 副本结构与母体不一致时跳过（不挡住主文件写入）
+            except Exception as e:
+                # 副本结构与母体不一致时跳过（不挡住主文件写入），但必须上报（fix269）
+                skipped.append({"rel": t_rel, "reason": str(e)[:160]})
+                continue
+        self._last_twins_skipped = skipped
         return done
 
     def _belt(self, gun, belt_id):

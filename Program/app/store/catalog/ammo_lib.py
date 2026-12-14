@@ -38,20 +38,23 @@ class AmmoLibMixin:
             fp = _archive_fp({"customWeapons": _stat_sig(TOOL_DIR / "_custom_weapons.json")})
         except Exception:
             fp = {"v": CACHE_VER, "aces": None}
-        hit = _cache_load("ammo_library", fp)
-        if isinstance(hit, dict) and hit.get("groups") is not None:
-            self._ammo_lib = hit
-            return hit
-        # ①-b stale-while-revalidate：装机/回滚/工具更新后指纹必然对不上。
-        #     这时立刻返回上一份（毫秒级），后台按新指纹重建 —— 玩家不再卡 60~70 秒。
-        old = _cache_load_any("ammo_library")
-        if isinstance(old, dict) and old.get("groups") is not None:
-            self._stale_serve(
-                "ammo_library", fp,
-                lambda: self._build_ammo_library_uncached(fp, self._gun_paths(), save=False),
-                "弹药库", attr="_ammo_lib")
-            self._ammo_lib = old
-            return old
+        _edited = bool(getattr(self.aces, "edited", None) or getattr(self.char, "edited", None))
+        if not _edited:
+            hit = _cache_load("ammo_library", fp)
+            if isinstance(hit, dict) and hit.get("groups") is not None:
+                self._ammo_lib = hit
+                return hit
+            # ①-b stale-while-revalidate：装机/回滚/工具更新后指纹必然对不上。
+            #     这时立刻返回上一份（毫秒级），后台按新指纹重建 —— 玩家不再卡 60~70 秒。
+            old = _cache_load_any("ammo_library")
+            if isinstance(old, dict) and old.get("groups") is not None:
+                self._stale_serve(
+                    "ammo_library", fp,
+                    lambda: self._build_ammo_library_uncached(fp, self._gun_paths(), save=False),
+                    "弹药库", attr="_ammo_lib")
+                self._ammo_lib = old
+                return old
+        # 有未装机内存改动：跳过磁盘/旧快照缓存，直接前台重建（不落盘，见下方 save 条件）
         # ② 构建：整段都包在降级出口里 —— 归档读不了（游戏运行中独占 aces.vromfs.bin）时
         #    返回 200 + 明确说明，绝不再抛成 500（见 _server_errors.log 的 PermissionError）。
         try:

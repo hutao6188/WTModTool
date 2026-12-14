@@ -1,4 +1,4 @@
-﻿{
+{
  "version": "3.9.6.2.dev",
  "pageIds": [
   "air",
@@ -856,6 +856,7 @@
     "FLAG_LIST",
     "FLAG_MAIN_CODES",
     "GUIDANCE_CONVERT_TYPES",
+    "GUIDANCE_TARGETS",
     "GUIDANCE_TYPE_CN",
     "HAS_PART3D",
     "HAS_TURRET_GROUP",

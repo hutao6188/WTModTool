@@ -364,7 +364,9 @@ export function ammoWeaponCards(d){
       ?torpedoReadonlyHtml(w)
       :hasOwnBody
         ?(isRocket?missileEditorHtml(w):bombEditorHtml(w))
-        :(w.belts.map((b,bi)=>beltHtml(w,b)).join('')||'<div class="hint" style="padding:6px">这门炮没有可编辑的弹链</div>');
+        :(w.belts.map((b,bi)=>beltHtml(w,b)).join('')||((w.category==='container'||w.category==='countermeasure_pod'||w.category==='gunpod')
+            ?'<div class="hint" style="padding:6px">这是<b>挂架/容器</b>（如地狱火/AIM-9 挂架）：容器本身没有 <code>guidance</code> 块；<b>导引头/制导方式/导弹参数请到「弹药库」里改它引用的内层导弹文件</b>（如 <code>us_hellfire_agm_114_k</code>）；容器只负责挂载数量/阻力/图标。'
+            :'<div class="hint" style="padding:6px">这门炮没有可编辑的弹链</div>'));
     const catTag=w.categoryCn?`<span class="tag${(w.category||'').startsWith('missile')?' mis':''}">${esc(w.categoryCn)}</span>`:'';
     const torpTag=(isTorpedo&&w.torpedo&&w.torpedo.explosiveMass!=null)
       ?`<span class="tag mis" title="鱼雷当量 explosiveMass">当量 ${num(w.torpedo.explosiveMass)}</span>`:'';

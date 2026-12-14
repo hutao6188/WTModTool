@@ -125,31 +125,37 @@ class WorkdirMixin:
             return False
         return True
 
-    def _cached_view(self, name, builder, label, extra=None, stale_ok=True, attr=None):
+    def _cached_view(self, name, builder, label, extra=None, stale_ok=True, attr=None,
+                     fresh_when_edited=False):
         """只读视图的统一缓存入口（/api/ammo-catalog、rack-library、units …）。
 
         * 命中：直接读 `cache/<name>.json`（实测 5~20ms）→ 秒开，不解析归档；
         * 指纹不匹配但**有旧缓存**：立刻返回旧值 + 后台按新指纹重建（stale-while-revalidate）；
           玩家装机后重新打开界面不再卡 60~70 秒，只是先看到上一次的数据，后台建完自动更新；
         * 完全没有缓存（首次运行）：前台构建（可用 SYNC 报进度），完成后原子落盘；
-        * `attr`：内存缓存属性名（如 "_ammo_cat"），后台重建成功后置 None 让下次读盘取新值。
+        * `attr`：内存缓存属性名（如 "_ammo_cat"），后台重建成功后置 None 让下次读盘取新值；
+        * `fresh_when_edited`：`aces/char` 有**未装机内存改动**时，不能用磁盘/旧快照缓存
+          （旧值会让玩家以为改动没生效）；此时直接前台重建、本次不落盘。
         """
         fp = _archive_fp(extra)
-        hit = _cache_load(name, fp)
-        if hit is not None:
-            return hit
-        if stale_ok:
-            old = _cache_load_any(name)
-            if old is not None:
-                if self._stale_serve(name, fp, builder, label, extra, attr):
-                    return old
+        _edited = bool(getattr(self.aces, "edited", None) or getattr(self.char, "edited", None))
+        _force_fresh = bool(fresh_when_edited and _edited)
+        if not _force_fresh:
+            hit = _cache_load(name, fp)
+            if hit is not None:
+                return hit
+            if stale_ok:
+                old = _cache_load_any(name)
+                if old is not None:
+                    if self._stale_serve(name, fp, builder, label, extra, attr):
+                        return old
         SYNC.begin(name, label, 0)
         try:
             val = builder()
         finally:
             SYNC.finish(label + "已同步")
         # P1-9：有未装机的内存改动时不落盘（同上，避免把临时态固化成缓存）
-        if not (getattr(self.aces, "edited", None) or getattr(self.char, "edited", None)):
+        if not _edited:
             _cache_save(name, fp, val)
         return val
 

@@ -1857,8 +1857,15 @@ document.addEventListener('click',e=>{
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDlg()});
 /* 导弹制导：整体换结构 + 还原武器原值（全局事件委托，弹药页/弹药库/修改弹窗通用） */
 document.addEventListener('click',async e=>{
-  const refreshAmmo=async()=>{
-    if(mode==='ammo'){ AMMO_CAT=null; await renderAmmoCatalog(); }
+  const refreshAmmo=async(blk)=>{
+    if(mode==='ammo'){
+      const editing=!!document.querySelector('#btnBackAmmo');   // 弹药库编辑器是否开着
+      AMMO_CAT=null; await renderAmmoCatalog();
+      // 编辑器开着时重建后用同一 blk 重新打开：否则只回列表/卡片显示旧值（fix269）
+      if(editing && blk && typeof window.openAmmoEditor==='function'){
+        try{ window.openAmmoEditor(blk); }catch(err){}
+      }
+    }
     else if(curUnit){ await reloadAmmo(); }
   };
   const gc=e.target.closest('[data-gc-apply]');
@@ -1875,7 +1882,7 @@ document.addEventListener('click',async e=>{
       appliedChanges++; updateDirtyBadge();
       toast('已整体转换制导结构 → '+esc(to)
         +(r.warning?`<br><span class="hint">${esc(r.warning)}</span>`:''));
-      await refreshAmmo();
+      await refreshAmmo(blk);
     }else{
       const bad=(j.results||[]).filter(r=>!r.ok);
       toast('改制导失败：'+bad.map(b=>esc(b.error)).join('；'),8000,true);
@@ -1890,7 +1897,7 @@ document.addEventListener('click',async e=>{
     if(j.ok){
       const r=(j.results||[])[0]||{};
       toast('已还原武器原值'+(r.reverted&&r.reverted.length?`（${r.reverted.length} 个文件）`:''));
-      await refreshAmmo();
+      await refreshAmmo(blk);
     }else{
       const bad=(j.results||[]).filter(r=>!r.ok);
       toast('还原失败：'+bad.map(b=>esc(b.error)).join('；'),8000,true);
@@ -1994,13 +2001,23 @@ const SEEKER_FLDS=[
 ];
 /* 制导方式（整体换结构，不是只改字符串） */
 const GUIDANCE_TYPE_CN={
-  saclos:'半自动指令线导 SACLOS（线控）',
-  laser:'激光半主动 laser（laserSeeker）',
-  optical:'光学/红外/电视 optical（opticalSeeker）',
-  radar:'雷达 radar（radarSeeker）',
-  sns:'卫星/惯导 sns（GPS/INS）',
+  saclos:'线控 SACLOS（lineOfSightAutopilot）',
+  laser:'激光半主动（laserSeeker）',
+  optical:'光学/红外/电视（opticalSeeker）',
+  radar:'雷达（radarSeeker）',
+  sns:'GPS/INS 惯导（sns）',
 };
-const GUIDANCE_CONVERT_TYPES=['saclos','laser','optical','radar'];
+/* 改制导目标（value=后端母体键；ir/tv 由弹种+目标域自动选母体；fix269） */
+const GUIDANCE_TARGETS=[
+  ['ir','红外导引头（IR）','按弹种自动选母体：对空 AIM-9L / 对地 AGM-65D；含 targetSignatureType/groundVehiclesAsTarget 等对地字段'],
+  ['tv','电视导引头（TV）','AGM-65B 母体：designationSourceType=camera + targetSignatureType=optic'],
+  ['laser','激光半主动 laser','地狱火 AGM-114K 母体（需载具激光照射器，否则锁不了）'],
+  ['radar_active','雷达-主动（ARH）','AIM-120C 母体（主动雷达导引头 + 惯导）'],
+  ['radar_semi','雷达-半主动（SARH）','半主动雷达母体（AGM-122/PL-10 同结构）'],
+  ['saclos','线控 SACLOS','TOW 母体（lineOfSightAutopilot）'],
+  ['sns','GPS/INS 惯导 sns','Grom-1 母体'],
+];
+const GUIDANCE_CONVERT_TYPES=GUIDANCE_TARGETS.map(t=>t[0]);
 /* ==================================================================== 钢针修改器（APFSDS · Lanz-Odermatt）
  * 研究员结论（_research_apfsds.md）：钢针 apds_fs_* 的 damage/kinetic 里只有 lanzOdermatt*
  * 字段，普通 AP 只有 demarre*，两套互斥。LO 公式没有质量项 → mass / caliber 不影响钢针穿深。

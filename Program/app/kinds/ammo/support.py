@@ -122,6 +122,9 @@ def seeker(store, ch):
     out = {"blk": rel, "wrote": wrote}
     if tw:
         out["twins"] = tw
+    _sk = svc.effects.last_twins_skipped
+    if _sk:
+        out["twinsSkipped"] = _sk
     return out
 
 
@@ -145,6 +148,9 @@ def seeker_detail(store, ch):
     out = {"blk": rel, "wrote": wrote}
     if tw:
         out["twins"] = tw
+    _sk = svc.effects.last_twins_skipped
+    if _sk:
+        out["twinsSkipped"] = _sk
     return out
 
 
@@ -363,35 +369,112 @@ def explosive_type(store, ch):
 
 @register_kind('guidance_convert', groups=(), needs=('ammo', 'catalog', 'effects', 'pkg'))
 def guidance_convert(store, ch):
-    """改制导方式（整体结构转换）：线控(saclos)↔激光(laser)/光学(optical)/雷达(radar)。
-        玩家实测教训：只改 guidanceType 字符串、不动 guidance 结构 → 游戏拿不到对应 seeker
-        → 无法锁定 → 拒绝发射。所以这里保留 guidance 顶层标量、删旧结构块、从母体深拷贝
-        新结构块、改 guidanceType。带 <name>_default 副本镜像。"""
+    """改制导方式（fix269：**整块**换母体 guidance + 按弹种/目标域选母体 + 回读校验）。
+
+    玩家实测：旧版只换「块」、保留旧顶层标量并缺母体顶层字段（TOW→optical 缺
+    warmUpTime/workTime/uncageBeforeLaunch，AGM-65D→laser 缺 permanentlyActivated/
+    inertialNavigation* 等），导致游戏里锁不了/打不出；optical 母体 AIM-9L 是 AAM 红外，
+    对地弹转 optical 也锁不了地面。现在：
+      * 目标 key：ir（按弹种自动选对空/对地母体）/ tv / laser / radar_active /
+        radar_semi / saclos / sns；兼容旧 optical→ir、radar→radar_active；
+      * 整块 deepcopy 母体 guidance（顶层+所有块），只迁移新旧都有的通用标量；
+      * 跨域（如对地弹→对空母体）给 warning；转换后回读校验 guidanceType/seeker 块/顶层字段；
+      * 孪生组镜像（含内容不同的 _default）；被跳过的副本列入 twinsSkipped。
+    """
     svc = for_kind(store, ('ammo', 'catalog', 'effects', 'pkg'), 'guidance_convert')
     rel, gun = svc.ammo.gun(ch["blk"])
     twins = svc.effects.twin_weapon_rels(rel)
     rnode = W.rocket_of(gun)
     if rnode is None:
         raise KeyError(f"{ch['blk']} 没有 rocket 块（不是导弹/火箭）")
-    target = str(ch.get("to") or ch.get("guidanceType") or "").strip()
-    if not target:
-        raise KeyError("缺少目标制导方式 to（saclos/laser/optical/radar）")
+    raw = str(ch.get("to") or ch.get("guidanceType") or "").strip().lower()
+    alias = {"optical": "ir", "radar": "radar_active"}
+    key = alias.get(raw, raw)
+    if key not in ("ir", "tv", "laser", "radar_active", "radar_semi", "saclos", "sns"):
+        raise KeyError("未知的改制导目标 %r（支持 红外/电视/激光/雷达主动/雷达半主动/线控/GPS-INS）" % raw)
+    # ---- 弹种/目标域：对空(aam) vs 对地(agm/atgm/ground) ----
+    cat = W.weapon_category(gun, rel)
+    btype = (W.gvt(rnode, "bulletType") or "").lower()
+    gd0 = W.first(rnode, "guidance")
+    dom = ""
+    if isinstance(gd0, dict):
+        for k in ("groundVehiclesAsTarget", "surfaceAsTarget", "boundaryTrack"):
+            try:
+                v = W.gv(gd0, k)
+            except Exception:
+                v = None
+            if v in (True, 1):
+                dom = "ground"
+                break
+        if not dom:
+            try:
+                v = W.gv(gd0, "aircraftAsTarget")
+            except Exception:
+                v = None
+            if v in (True, 1):
+                dom = "air"
+    if not dom:
+        if cat == "missile_aam" or btype == "aam":
+            dom = "air"
+        elif "atgm" in btype or "agm" in btype or cat in ("missile_agm", "missile_atgm"):
+            dom = "ground"
+        else:
+            dom = "ground" if any(k in rel.lower() for k in ("agm", "atgm", "tow", "hellfire", "maverick")) else "air"
     svc.catalog.ensure_guidance_donors()
-    d = svc.catalog.guidance_donors.get(target) or {}
-    donor_gd = d.get("guidance")
-    if not isinstance(donor_gd, dict):
-        raise KeyError(f"制导类型 {target} 缺母体结构：{d.get('error') or '未知'}（只支持 saclos/laser/optical/radar）")
-    wrote = W.guidance_convert(rnode, target, donor_gd)
+    donors = svc.catalog.guidance_donors or {}
+    dkey = key
+    if key == "ir":
+        dkey = "ir_aam" if dom == "air" else "ir_ground"
+    d = donors.get(dkey) or {}
+    if d.get("error") or not isinstance(d.get("guidance"), dict):
+        raise KeyError("制导母体 %s 不可用：%s（只支持 红外/电视/激光/雷达主动/雷达半主动/线控/GPS-INS）"
+                       % (dkey, d.get("error") or "未知"))
+    donor_gd = d["guidance"]
+    target_gt = d.get("gt") or {"laser": "laser", "saclos": "saclos", "sns": "sns",
+                                "optical": "optical", "radar": "radar"}.get(key, "optical")
+    warnings = []
+    ddom = str(d.get("domain") or "")
+    if ddom and dom and ddom != dom:
+        warnings.append("跨域转换：母体「%s」是%s弹，本弹是%s弹；结构/标志位来自母体，若锁不了请改用同域目标或手动调 seeker 字段"
+                        % (d.get("label") or dkey,
+                           "对空" if ddom == "air" else "对地",
+                           "对空" if dom == "air" else "对地"))
+    wrote = W.guidance_convert(rnode, target_gt, donor_gd)
     svc.pkg.aces.put(rel, gun)
     tw = svc.effects.mirror_weapon_edit(
         twins,
-        lambda t, _p: (W.guidance_convert(W.rocket_of(t), target, donor_gd)
+        lambda t, _p: (W.guidance_convert(W.rocket_of(t), target_gt, donor_gd)
                        if W.rocket_of(t) is not None else None),
         None, "guidance_convert")
-    out = {"blk": rel, "wrote": wrote, "guidanceType": target}
+    skipped = svc.effects.last_twins_skipped
+    # ---- 回读校验：guidanceType 与 seeker 块/母体顶层字段一致 ----
+    issues = []
+    gd_new = W.first(rnode, "guidance")
+    if (W.gvt(rnode, "guidanceType") or "") != target_gt:
+        issues.append("guidanceType 没写成 %s" % target_gt)
+    expect = {"optical": "opticalSeeker", "laser": "laserSeeker", "radar": "radarSeeker"}.get(target_gt)
+    if expect and not isinstance(W.first(gd_new, expect), dict):
+        issues.append("缺 %s 块" % expect)
+    if target_gt == "saclos" and not isinstance(W.first(gd_new, "lineOfSightAutopilot"), dict):
+        issues.append("缺 lineOfSightAutopilot 块")
+    missing = []
+    if isinstance(donor_gd, dict) and isinstance(gd_new, dict):
+        for k in donor_gd.keys():
+            v = W.first(donor_gd, k)
+            if not isinstance(v, dict) and W.first(gd_new, k) is None:
+                missing.append(str(k))
+    if missing:
+        issues.append("缺母体顶层字段 " + ",".join(missing[:8]))
+    if issues:
+        warnings.append("转换后校验异常：" + "；".join(issues))
+    out = {"blk": rel, "wrote": wrote, "guidanceType": target_gt,
+           "guidanceLabel": W.guidance_label(rnode),
+           "donor": d.get("rel") or "", "donorKey": dkey,
+           "domain": dom, "issues": issues}
     if tw:
         out["twins"] = tw
-    if target == "laser":
-        out["warning"] = ("激光制导必须搭配载具的激光指示器/照射吊舱，否则无法锁定、"
-                              "导弹打不出去；请确认载具有激光指示能力。")
+    if skipped:
+        out["twinsSkipped"] = skipped
+    if warnings:
+        out["warning"] = "；".join(warnings)
     return out

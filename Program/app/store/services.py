@@ -113,6 +113,11 @@ class EffectsService:
         """原 store._mirror_weapon_edit(*args, **kwargs)。"""
         return self._store._mirror_weapon_edit(*args, **kwargs)
 
+    @property
+    def last_twins_skipped(self):
+        """上一次镜像时被跳过的副本 [{rel, reason}]（fix269）。"""
+        return getattr(self._store, "_last_twins_skipped", None) or []
+
 
     @property
     def mod_mounts(self):

@@ -3540,38 +3540,77 @@ GUIDANCE_TYPE_CN = {
     "sns": "卫星/惯导（GPS/INS）",
 }
 # 支持结构转换的制导类型（其余未摸清结构的先不做，避免只改字符串把弹改废）。
-GUIDANCE_CONVERT_TYPES = ("saclos", "laser", "optical", "radar")
+GUIDANCE_CONVERT_TYPES = ("saclos", "laser", "optical", "radar", "sns")
+
+# 转换时可从旧 guidance 迁到新 guidance 的「通用标量」（新旧两边都有同名且类型一致才保留）；
+# 其余旧顶层标量属于旧制导专用，整块替换时一律丢弃（fix269：残留旧字段会让游戏锁不了）。
+GUIDANCE_MIGRATE_TOP = ("breakLockMaxTime", "warmUpTime", "workTime", "lockTimeOut", "acquisitionTime")
+GUIDANCE_MIGRATE_PREFIX = "inertialNavigation"
+
+
+def guidance_label(rnode):
+    """guidanceType + seeker 块/字段 → 可读制导标签（区分 IR/TV、雷达主动/半主动）。"""
+    gt = (gvt(rnode, "guidanceType") or "").lower()
+    gd = first(rnode, "guidance")
+    if gt == "optical":
+        os_ = first(gd, "opticalSeeker") if isinstance(gd, dict) else None
+        if isinstance(os_, dict):
+            dst = (gvt(os_, "designationSourceType") or "").lower()
+            tst = (gvt(os_, "targetSignatureType") or "").lower()
+            # targetSignatureType 优先（AGM-65D: camera+infraRed = 红外成像；AGM-65B: camera+optic = 电视）
+            if tst == "optic":
+                return "电视制导（TV，optical）"
+            if tst == "infrared" or dst in ("sensor", "ins", "radar", "radarss"):
+                return "红外制导（IR，optical）"
+            if dst == "camera":
+                return "电视制导（TV，optical）"
+        return "光学制导（optical）"
+    if gt == "radar":
+        rs = first(gd, "radarSeeker") if isinstance(gd, dict) else None
+        act = gv(rs, "active") if isinstance(rs, dict) else None
+        return "雷达-主动（radar）" if act in (True, 1) else "雷达-半主动（radar）"
+    return {"laser": "激光半主动（laser）", "saclos": "线控（SACLOS）",
+            "sns": "GPS/INS 惯导（sns）"}.get(gt, gt or "无制导")
 
 
 def guidance_convert(rnode, target_gt, donor_guidance):
-    """整体转换制导结构：保留顶层标量、删旧块、从母体深拷贝新块、改 guidanceType。
+    """整体转换制导结构（fix269）：**整块**换成母体的 guidance（顶层标量 + 全部块），
+    只把新旧两边都有的通用标量（breakLockMaxTime/warmUpTime/workTime/lockTimeOut/
+    acquisitionTime/inertialNavigation*）保留为本弹原值；旧制导专用顶层一律丢弃。
 
-    donor_guidance = 母体（对应制导类型）的 guidance 块 dict（已加载）。
-    返回写入的键列表。"""
+    原因：旧实现只换「块」、保留旧顶层（如 TOW 的 range/launchSector/controlConeFov、
+    AGM-65D 的 useTrippleClickLockInTpv/acquisitionTime），同时缺母体顶层必需字段
+    （Hellfire 的 permanentlyActivated/inertialNavigation*/launchDistanceRange、
+    AIM-9L 的 warmUpTime/workTime/uncageBeforeLaunch 等）→ 游戏内锁不了/打不出。
+    donor_guidance = 母体（对应制导类型）的 guidance 块 dict（已加载）。返回写入说明列表。"""
     if target_gt not in GUIDANCE_CONVERT_TYPES:
         raise KeyError(f"暂不支持转换到 {target_gt}（只支持 {', '.join(GUIDANCE_CONVERT_TYPES)}）")
     if not isinstance(donor_guidance, dict):
         raise KeyError("缺少母体 guidance 块")
-    gd = first(rnode, "guidance")
-    if not isinstance(gd, dict):
-        # 血泪规则：新建块必须 deepcopy 真实块。这里直接深拷贝母体 guidance 作骨架，再清空块。
-        gd = copy.deepcopy(donor_guidance)
-        rnode[Name.of("guidance")] = [gd]
-    wrote = []
-    # 1) 删除旧结构：guidance 里所有「块」（dict 值）
-    for k in list(gd.keys()):
-        if isinstance(first(gd, k), dict):
-            del gd[Name.of(k)]
-            wrote.append("remove " + str(k))
-    # 2) 从母体深拷贝新结构的「块」
-    for k in donor_guidance.keys():
-        v = first(donor_guidance, k)
-        if isinstance(v, dict):
-            gd[Name.of(k)] = [copy.deepcopy(v)]
-            wrote.append("copy " + str(k))
-    # 3) 改 guidanceType
+    old = first(rnode, "guidance")
+    new = copy.deepcopy(donor_guidance)
+    kept = []
+    if isinstance(old, dict):
+        for k in old.keys():
+            ks = str(k)
+            if not (ks in GUIDANCE_MIGRATE_TOP or ks.startswith(GUIDANCE_MIGRATE_PREFIX)):
+                continue
+            ov = first(old, k)
+            nv = first(new, k)
+            if nv is None or isinstance(nv, dict) or isinstance(ov, dict):
+                continue
+            try:
+                if type(ov) is not type(nv):
+                    continue
+            except Exception:
+                continue
+            new[Name.of(ks)] = [copy.deepcopy(ov)]
+            kept.append(ks)
+    rnode[Name.of("guidance")] = [new]
     set_str(rnode, "guidanceType", target_gt)
-    wrote.append("guidanceType=" + target_gt)
+    wrote = ["replace guidance(block+top)", "guidanceType=" + target_gt]
+    if kept:
+        wrote.append("keep:" + ",".join(kept))
     return wrote
 
 
@@ -3652,10 +3691,12 @@ def guidance_kinds(gun, blk=""):
         if isinstance(os, dict):
             dst = (gvt(os, "designationSourceType") or "").lower()
             tst = (gvt(os, "targetSignatureType") or "").lower()
-            if dst == "camera" or tst == "optic":
+            if tst == "optic":
                 return "电视"
-            if dst == "sensor":
+            if tst == "infrared" or dst in ("sensor", "ins", "radar", "radarss"):
                 return "红外"
+            if dst == "camera":
+                return "电视"
         if "ir" in stem:
             return "红外"
         if "tv" in stem:
@@ -3852,6 +3893,7 @@ def rocket_summary(rnode):
     out["bulletType"] = gvt(rnode, "bulletType") or ""
     out["bulletName"] = gvt(rnode, "bulletName") or ""
     out["guidanceType"] = gvt(rnode, "guidanceType") or ""
+    out["guidanceLabel"] = guidance_label(rnode)
     out["guidanceSfx"] = gvt(rnode, "guidanceSfx") or ""
     out["iconType"] = gvt(rnode, "iconType") or ""
     out["seeker"] = seeker_summary(rnode)
