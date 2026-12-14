@@ -928,24 +928,8 @@ def _radar_aa_fields(tree, src):
             wkeys.append(k)
     if wkeys:
         out += _sync_weapon_keys_to_effects(tree, w, wkeys)
-    # 原生可用雷达车（Gepard/PRTL/铠甲/道尔…）都有 commonWeapons/animatedBones（列出雷达天线节点）；
-    # 虎王没有它、只有 stat 卡证据。给 AA 车补上：优先 donor 里目标模型真实存在的节点，否则用
-    # 目标模型现有天线节点（Wiesel：antenna_01/antenna_02），不挂空名。
-    ab = src.get("anim_bones")
-    if isinstance(ab, dict) and W.first(tree, "antiAirComplexMenu") is not None:
-        cw = W.first(tree, "commonWeapons")
-        if isinstance(cw, dict) and W.first(cw, "animatedBones") is None:
-            nodes = _model_nodes(tree) or set()
-            dn = [str(x) for x in (ab.get(Name.of("node")) or [])]
-            keep = [x for x in dn if x.lower() in nodes]
-            if not keep:
-                keep = sorted(n for n in nodes
-                              if n.startswith("antenna") and "target" not in n
-                              and not n.startswith("bone_"))[:2]
-            if keep:
-                cw[Name.of("animatedBones")] = [
-                    W.mk_section({Name.of("node"): [W.Str(x) for x in keep]})]
-                out.append("animatedBones(%s)" % ",".join(keep[:2]))
+    # 注：Wiesel2/Lvkv 原生无 animatedBones 也能用雷达；Wiesel 模型没有雷达天线节点，
+    # 用无线电天线 antenna_01/02 顶替没有依据（A_radar.md）→ 不再补 animatedBones。
     return out
 
 
@@ -1046,7 +1030,10 @@ def _radar_issues(tree):
     """现有雷达为什么引擎不认（equipped/detail 用）。"""
     out = []
     hb = _model_hitboxes(tree)
-    valid = set(hb or set()) | _damage_part_names(tree)
+    # 门控假设（fix283，A_radar.md）：引擎把 radar sensor 绑到**模型里的命中部件/天线节点**；
+    # 原生可用雷达车的 sensor.dmPart 都能在模型命中部件里找到（猎豹/铠甲/Lvkv/Wiesel2…），
+    # 而鼬鼠/虎王/鼠式模型没有 antenna_target_*_dm → 全部悬空。这里按模型命中部件判。
+    valid = set(hb or set())
     sens = W.first(tree, "sensors")
     if isinstance(sens, dict):
         radars = []
@@ -1234,18 +1221,20 @@ def _inj_radar(tree, src, params):
     if _radarish and not _sel:
         # 目标已有雷达：不追加 donor（多套 search/track 会让 C/R 标记错乱）；只修复旧注入
         _gep = _has_gepard_radar(tree)
-        _rst = _restore_donor_dmparts(tree, src) if _gep else []
-        added += ["还原dmPart:" + x for x in _rst]
         if _gep:
             _add_sensor_group(tree, src, added)
-        pool = set(hb or set()) | _damage_part_names(tree)
+        # 门控假设（A_radar.md）：dmPart 必须在**模型命中部件**里。鼬鼠/虎王/鼠式模型没有
+        # antenna_target_*_dm → 把雷达 sensor.dmPart 回退到模型已有的 optic_gun_dm/optic_turret_dm
+        # （DamageParts/sensor 天线组继续保留，供 stat 卡/部件表识别）。这是此前唯一没同时测过的组合：
+        # 完整猎豹配置（anim 三字段/onRadarAs/aac/AA7/DamageParts·sensor）+ 模型内存在的 dmPart。
+        pool = set(hb or set())
         fx = _repair_radar_sensors(tree, pool)
         added += ["修复sensor.dmPart:%s→%s" % (f["from"], f["to"] or "(删)") for f in fx]
         # 旧注入（Gepard 系传感器、缺身份/展开/动画/AA 配置）→ 整套补齐；原生雷达车（Falcon/Lvkv 等）不动
         _anim_out = _radar_anim_sync(tree, src, has_anim, add=_gep)
         added += _anim_out
-        dirty = bool(fx) or bool(_anim_out) or bool(_rst)
-        if dirty or (_gep and W.first(tree, "antiAirComplexMenu") is not None):
+        dirty = bool(fx) or bool(_anim_out)
+        if dirty:
             added += _radar_aa_fields(tree, src)
         added.append("目标已有雷达(%s)，跳过追加（修复已有条目）"
                      % ", ".join(_radarish[:3]))
@@ -1268,7 +1257,7 @@ def _inj_radar(tree, src, params):
     added += _merge_radar_into_effects(tree, sens_src)   # 雷达与激光共存：同步 effects 覆写
     # 先把 DamageParts/sensor（Gepard 天线部件）补上，再校验 dmPart（虎王式：dmPart 在 DamageParts 里即可）
     _add_sensor_group(tree, src, added)
-    pool = set(hb or set()) | _damage_part_names(tree)
+    pool = set(hb or set())
     _blks = {str(W.gvt(x, "blk") or "").lower()
              for x in (W.all_of(sens_src, "sensor") or []) if isinstance(x, dict)}
     fx = _repair_radar_sensors(tree, pool, _blks)
