@@ -11,7 +11,7 @@
  */
 window.__I18N_CHANGELOG_EN=[
 `
-<h4>v3.9.6.2.dev · 2026-12-13 <span class="tag ok">Latest</span></h4>
+<h4>v3.9.6.3.dev · 2026-12-13 <span class="tag ok">Latest</span></h4>
 <p>Highlights: <b>local MOD vehicles</b>, <b>Economy tab</b>, <b>historical BR rework</b>.</p>
 <ul>
   <li><b>Local MOD vehicles (P1/P2)</b>: scans plaintext blk under <code>client/content/pkg_local</code>; new "MOD vehicles" tech-tree tab (flat cards/badge/read-only detail → editable). Edits write back to pkg_local (text blk serializer + auto backup <code>work/_mod_backups</code> + atomic write), no base-package install needed.</li>
