@@ -328,9 +328,15 @@ def device_restore(store, ch):
     unit = str(ch.get("unit") or "")
     key = str(ch.get("key") or "")
     rel, t = svc.unit.tree(unit)
-    snap_tree, info = DEV.restore_snapshot(unit, key)
-    svc.pkg.aces.put(rel, snap_tree)
-    now_on = DEV.equipped(snap_tree, key, svc.pkg.aces)
+    rec = DEV._ledger_get(unit, key)
+    if not rec or not rec.get("snap"):
+        raise KeyError("没有该设备的原厂快照（只有本工具注入过/移除过的设备才有）")
+    info = {"unit": unit, "key": key, "mode": rec.get("mode"), "when": rec.get("when")}
+    # fix287：不再用「整车快照」覆盖整台车！只在该设备自己的范围内恢复（快照来自首次注入前，
+    # 整车覆盖会把之后注入的 IRCM/自动跟踪/夜视/热成像/激光/雷达/APS 和用户改动一起抹掉）。
+    r = DEV.restore_device(t, key, rec)
+    svc.pkg.aces.put(rel, t)
+    now_on = DEV.equipped(t, key, svc.pkg.aces)
     try:
         wp = svc.catalog.sync_wpcost_device(unit, key, bool(now_on))
     except Exception:
@@ -341,7 +347,8 @@ def device_restore(store, ch):
             _sync_stab_visibility(svc, unit, False, store=store)   # 恢复原厂后清 wpcost + lang 行
         except Exception:
             pass
-    out = {"blk": rel, "key": key, "restored": True, "equipped": bool(now_on), **info}
+    out = {"blk": rel, "key": key, "restored": True, "equipped": bool(now_on), **info,
+           "restore": r}
     if wp is not None:
         out["wpcost"] = wp
     return out

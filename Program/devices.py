@@ -925,8 +925,10 @@ def _radar_aa_fields(tree, src):
     out = []
     if not isinstance(src, dict):
         return out
+    # fix287：AA 菜单/AA 武器字段只给防空车（SPAA / 已有 aac）；虎王/鼠式重坦加雷达不挂 AA 面板
+    aa = _is_aa_unit(tree)
     am = src.get("aa_menu")
-    if isinstance(am, dict) and W.first(tree, "antiAirComplexMenu") is None:
+    if aa and isinstance(am, dict) and W.first(tree, "antiAirComplexMenu") is None:
         tree[Name.of("antiAirComplexMenu")] = [copy.deepcopy(am)]
         out.append("antiAirComplexMenu")
     # 身份/展开：Gepard I/II 与 Pantsir 都有 onRadarAs；Pantsir 用 radarAnimations、Gepard 用顶层三字段
@@ -944,6 +946,8 @@ def _radar_aa_fields(tree, src):
                 else: W.set_float(tree, f, float(v))
                 out.append(f)
     # 虎王式可用配方（旧三字段 + 原版天线 dmPart）不需要 radarAnimations/animatedBones
+    if not aa:
+        return out
     aw = src.get("aa_weapon")
     if not isinstance(aw, dict) or not aw:
         return out
@@ -1073,45 +1077,118 @@ def _add_sensor_group(tree, src, added):
         added.append("antenna_dm×%d" % n)
 
 
+def _is_aa_unit(tree):
+    """是不是「防空雷达车」（有 antiAirComplexMenu / SPAA 类型）：只有它们才补 AA 菜单 + AA 武器字段。
+    虎王/鼠式这类重坦加雷达不补 AA 菜单（旧注入本来也没有；给重坦挂 AA 菜单只会多出用不上的面板）。"""
+    try:
+        if W.first(tree, "antiAirComplexMenu") is not None:
+            return True
+        t = str(W.gvt(tree, "type") or "").lower()
+        ec = str(W.gvt(tree, "expClass") or "").lower()
+        return t == "typespaa" or ec == "exp_spaa"
+    except Exception:
+        return False
+
+
+def _sensor_group_parts(tree):
+    """DamageParts/sensor 组里的部件名（去掉 armor 标量）。"""
+    dmg = W.first(tree, "DamageParts")
+    g = W.first(dmg, "sensor") if isinstance(dmg, dict) else None
+    if not isinstance(g, dict):
+        return []
+    return [str(k) for k in g.keys()
+            if str(k).endswith("_dm") and not str(k).startswith("armor")]
+
+
+def _ensure_radar_antenna_part(tree, added):
+    """fix287 新方向：给雷达在模型里「找一个真实存在的天线命中部件」。
+
+    依据（全库统计，D_model/A_radar）：68/68 台原生带搜索雷达的车，`DamageParts/sensor` 组里
+    至少有一个部件真实存在于自己模型的 `_dm_skeleton`/`_collision`（Gepard/W2 的
+    antenna_target_location_dm、Lvkv 的 location_dm、Falcon 的 tagging_dm…）；而工具注入的
+    三台车（鼬鼠 1A4 / 虎王 / 鼠式）模型里一个 `antenna_target_*` 都没有 → 组里全是悬空名。
+    Lvkv 反证：搜索 sensor 的 dmPart=tagging_dm 在模型里不存在、但组里 location_dm 存在，照扫；
+    W2 的 dmPart 在组里。→ 引擎的雷达天线按「sensor 组里能落到模型上的部件」取。
+    修法（纯 blk、不改模型、不动原生车）：模型没有雷达节点时，把目标自己一个真实存在且不关键的
+    部件（优先 equipment_body_turret/radio_station_dm）从原组挪进 sensor 组当雷达天线。
+    返回挪动的部件名或 None。"""
+    hb = _model_hitboxes(tree)
+    if not hb:
+        return None
+    parts = _sensor_group_parts(tree)
+    if any(p.lower() in hb for p in parts):
+        return None      # 组里已有真实部件（原生车/已修过）→ 不动
+    dmg = W.first(tree, "DamageParts")
+    eq = W.first(dmg, "equipment_body_turret") if isinstance(dmg, dict) else None
+    cand = None
+    if isinstance(eq, dict):
+        eqparts = [str(k) for k in eq.keys() if str(k).endswith("_dm")]
+        for c in ("radio_station_dm", "electronic_equipment_dm", "electronic_equipment_01_dm"):
+            if c in eqparts and c.lower() in hb and len(eqparts) > 1:
+                cand = c
+                break
+    if cand is None:
+        return None
+    g = W.first(dmg, "sensor")
+    if not isinstance(g, dict):
+        return None
+    moved = copy.deepcopy(W.first(eq, cand))
+    del eq[Name.of(cand)]
+    # 放进 sensor 组：保持「armor 标量在前、部件在后」，把真实部件排在悬空天线名之前
+    try:
+        scalar_keys = [k for k in g.keys() if str(k) in ("armorClass", "armorThickness", "hp")]
+        rest = [(k, W.first(g, k)) for k in g.keys() if str(k) not in ("armorClass", "armorThickness", "hp")]
+        newg = {}
+        for k in scalar_keys:
+            newg[Name.of(str(k))] = [W.first(g, k)]
+        newg[Name.of(cand)] = moved
+        for k, v in rest:
+            newg[Name.of(str(k))] = v
+        # 保留原装甲标量值：用 mk_section 递归转换；部件已是真实块
+        sec = W.mk_section(newg)
+        dmg[Name.of("sensor")] = [sec]
+    except Exception:
+        try:
+            g[Name.of(cand)] = moved
+        except Exception:
+            return None
+    added.append("雷达天线=%s（从 equipment_body_turret 挪进 DamageParts/sensor；模型无 antenna_target_*）" % cand)
+    return cand
+
+
+def _radar_unrelocate(tree):
+    """把 `_ensure_radar_antenna_part` 挪进 sensor 组的真实部件挪回 equipment_body_turret（卸载雷达时）。"""
+    dmg = W.first(tree, "DamageParts")
+    g = W.first(dmg, "sensor") if isinstance(dmg, dict) else None
+    eq = W.first(dmg, "equipment_body_turret") if isinstance(dmg, dict) else None
+    if not (isinstance(g, dict) and isinstance(eq, dict)):
+        return []
+    fix = []
+    for pk in list(g.keys()):
+        s = str(pk)
+        if s.endswith("_dm") and not s.startswith("antenna_target_"):
+            if W.first(eq, s) is None:
+                eq[Name.of(s)] = [copy.deepcopy(W.first(g, pk))]
+            del g[Name.of(s)]
+            fix.append(s)
+    return fix
+
+
 def _radar_issues(tree):
     """现有雷达为什么引擎不认（equipped/detail 用）。"""
     out = []
     hb = _model_hitboxes(tree)
     valid = set(hb or set()) | _damage_part_names(tree)
-    # 只有 AA 车（带 antiAirComplexMenu，如鼬鼠）才用"模型命中部件"判 dmPart（fix283 P2 假设，
-    # 触发重勾后把 dmPart 回退到 optic_gun_dm/optic_turret_dm）；非 AA 车（虎王/鼠式）只看
-    # DamageParts——否则虎王模型没雷达命中部件会被误标"未装"（fix284 修回归）。
+    # fix287：AA 车/非 AA 车都不再用「sensor.dmPart 是否在模型里」当判据（Lvkv 反证：搜索 dmPart 悬空
+    # 照样能用）。真正的模型侧判据改成：DamageParts/sensor 组里**至少有一个**部件真实存在于模型
+    # （68/68 原生搜索雷达车满足；工具注入的鼬鼠/虎王/鼠式一台都不满足）。
     _is_aa = W.first(tree, "antiAirComplexMenu") is not None
-    _is_gep_radar = _has_gepard_radar(tree) or _has_w2_radar(tree)
-    _has_gepard_radar_fn = _has_gepard_radar  # noqa: F841 (keep name cheap)
-    _gep_radar = _is_gep_radar
-    sens = W.first(tree, "sensors")
-    if isinstance(sens, dict):
-        radars = []
-        missing = []
-        for x in (W.all_of(sens, "sensor") or []):
-            if not isinstance(x, dict):
-                continue
-            b = str(W.gvt(x, "blk") or "")
-            if not _is_radar_blk(b):
-                continue
-            radars.append(b)
-            dms = [str(v) for v in (x.get(Name.of("dmPart")) or [])]
-            # 只对工具注入的 Gepard/Wiesel2 雷达源做 dmPart 检查（原生目标跟踪器类如 fr_vbci/uk_badger
-            # 的 optic_gun_01_dm 天生不在模型里，不能误报；见 A_radar/D_model）。
-            if not _gep_radar:
-                bad = []
-            elif _is_aa and hb is not None:
-                bad = [v for v in dms if v not in hb]
-            else:
-                bad = [v for v in dms if v not in valid]
-            if bad:
-                missing.append("%s 的 dmPart=%s 在模型里不存在"
-                               % (b.rsplit("/", 1)[-1], "/".join(bad)))
-        # 只有**全部**雷达 sensor 都挂空（旧注入的 Gepard 双雷达就是这样）才判引擎不认；
-        # 原版个别车（sw_lvkv_90c）有一个 sensor dmPart 悬空但另一个正常 → 不打扰
-        if missing and len(missing) >= len(radars):
-            out += missing
+    _gep_radar = _has_gepard_radar(tree) or _has_w2_radar(tree)
+    if _gep_radar and hb:
+        gparts = _sensor_group_parts(tree)
+        if not any(p.lower() in hb for p in gparts):
+            out.append("DamageParts/sensor 组里没有模型里真实存在的天线命中部件（雷达没有可绑定的天线）"
+                       "→ 重新勾选雷达修复（会把车上一个真实部件挪进 sensor 组当雷达天线）")
     # 雷达源配置检查（fix285）：Wiesel 1A4 模型没有雷达天线节点；猎豹 de_gepard_sr 的 FSM 带
     # parkAntenna（依赖雷达天线展开动画）→ 换成 Wiesel 2 的 uk_thales_adad_search/track
     # （FSM 只有 main/search 与 main/lock/track，无 parkAntenna；Wiesel2 同底盘原生雷达）。
@@ -1133,7 +1210,7 @@ def _radar_issues(tree):
         miss = []
         if not _noanim and W.first(tree, "radarAnimVar") is None:
             miss.append("radarAnimVar")
-        if W.first(tree, "antiAirComplexMenu") is None:
+        if _is_aa_unit(tree) and W.first(tree, "antiAirComplexMenu") is None:
             miss.append("antiAirComplexMenu")
         if miss:
             out.append("Wiesel2 雷达配置不全（缺 %s）" % "/".join(miss))
@@ -1412,10 +1489,11 @@ def _inj_radar(tree, src, params):
             _nb = len(added)
             _strip_anim_fields(tree, added)
             _p1 = len(added) > _nb
-        if _gep or _mig:
+        if _gep or _mig or _has_w2_radar(tree):
             _add_sensor_group(tree, src, added)
-        # AA 车：dmPart 要求在模型命中部件里（Wiesel 天线 dmPart → optic 回退）；非 AA 车不 remap（虎王/鼠式不动）
-        pool = set(hb or set()) | (set() if _is_aa else _damage_part_names(tree))
+        # fix287：dmPart 合法池 = 模型命中部件 ∪ DamageParts（含 sensor 组的天线名）——Lvkv 反证
+        # 悬空天线名可留（stat 卡要显示"搜索雷达天线"）；真正的模型门控交给 antenna 部件（下）。
+        pool = set(hb or set()) | _damage_part_names(tree)
         if _gep or _mig or _has_w2_radar(tree):
             _blks = {str(W.gvt(x, "blk") or "").lower()
                      for x in (W.all_of(W.first(tree, "sensors"), "sensor") or [])
@@ -1427,7 +1505,11 @@ def _inj_radar(tree, src, params):
         # 旧注入（Gepard 系传感器、缺身份/展开/动画/AA 配置）→ 整套补齐；原生雷达车（Falcon/Lvkv 等）不动
         _anim_out = _radar_anim_sync(tree, src, has_anim, add=bool(_gep and not _mig))
         added += _anim_out
-        dirty = bool(fx) or bool(_anim_out) or _mig or _p1
+        # fix287：sensor 组里没有模型里真实存在的部件（鼬鼠/虎王/鼠式）→ 挪一个真实部件当雷达天线
+        _ant = None
+        if _gep or _mig or _has_w2_radar(tree):
+            _ant = _ensure_radar_antenna_part(tree, added)
+        dirty = bool(fx) or bool(_anim_out) or _mig or _p1 or bool(_ant)
         if dirty:
             added += _radar_aa_fields(tree, src)
         added.append("目标已有雷达(%s)，跳过追加（修复已有条目）"
@@ -1449,13 +1531,15 @@ def _inj_radar(tree, src, params):
             cur[Name.of("sensor")] = list(cur.get(Name.of("sensor")) or []) + new_entries
             added.append("sensor×%d" % len(new_entries))
     added += _merge_radar_into_effects(tree, sens_src)   # 雷达与激光共存：同步 effects 覆写
-    # 先把 DamageParts/sensor（Gepard 天线部件）补上，再校验 dmPart（虎王式：dmPart 在 DamageParts 里即可）
+    # 先把 DamageParts/sensor（天线部件）补上，再校验 dmPart（dmPart 池 = 模型 ∪ DamageParts）
     _add_sensor_group(tree, src, added)
-    pool = set(hb or set())
+    pool = set(hb or set()) | _damage_part_names(tree)
     _blks = {str(W.gvt(x, "blk") or "").lower()
              for x in (W.all_of(sens_src, "sensor") or []) if isinstance(x, dict)}
     fx = _repair_radar_sensors(tree, pool, _blks)
     added += ["修复sensor.dmPart:%s→%s" % (f["from"], f["to"] or "(删)") for f in fx]
+    # fix287：模型没有 antenna_target_* 部件（鼬鼠/虎王/鼠式）→ 挪一个真实部件进 sensor 组当天线
+    _ensure_radar_antenna_part(tree, added)
     if has_anim is False:
         _strip_anim_fields(tree, added)
     added += _radar_anim_sync(tree, src, has_anim)
@@ -1510,6 +1594,12 @@ def _rm_radar(tree, aces=None, src=None):
             removed.append("sensors")
     dmg = W.first(tree, "DamageParts")
     if isinstance(dmg, dict):
+        try:
+            moved = _radar_unrelocate(tree)   # fix287：挪进来当雷达天线的真实部件 → 挪回 equipment_body_turret
+            if moved:
+                removed.append("部件归位:" + ",".join(moved))
+        except Exception:
+            pass
         g = W.first(dmg, "sensor")
         if isinstance(g, dict):
             n = 0
@@ -2335,7 +2425,12 @@ def _parse_snap(snap_b64):
 
 
 def _residual_cleanup(tree, snap_b64):
-    """移除后与「注入前快照」比对，把还剩的多余字段再删一遍；返回剩余差异条数。"""
+    """旧版「整车 vs 注入前快照」兜底清理（**已废弃，不要再用**）。
+
+    fix287 事故：取消勾选/恢复原厂某台设备时，它与「该设备注入前的整车快照」比对，把快照之后
+    新增的**所有**字段都删掉——虎王 15:34 取消勾选稳定器（该快照来自 12-11，早于 IRCM/自动跟踪/
+    夜视/热成像/激光/雷达/APS 的注入）→ 这些设备连同用户改动一起被抹掉。现在统一走
+    `_scoped_residual()`（只动该设备自己的路径范围）。保留函数只为兼容旧调用/脚本。"""
     if not snap_b64:
         return -1
     try:
@@ -2349,6 +2444,137 @@ def _residual_cleanup(tree, snap_b64):
         return 0 if _sig(orig) == _sig(tree) else len(_diff_paths(orig, tree))
     except Exception:
         return -1
+
+
+# 设备自己的「路径范围」：只有没有精确 added_paths 的旧台账/原厂快照兜底时才用；
+# 有 added_paths 时按精确路径删。范围之外的字段（别的设备/用户改动）一律不碰。
+_AA_WEAPON_FIELDS = ("targetMsl", "targetPriority", "AttackShellMaxRadius", "forestallTime",
+                     "shellGroundRangeMax", "targetPriorityDefault", "targetPriorityMin")
+
+
+def _path_in_scope(key, p):
+    """路径 p（_diff_paths 的 p 列表）是否属于设备 key 的注入范围。"""
+    s = [str(x) for x in (p or [])]
+    if not s:
+        return False
+    top = s[0]
+
+    def _weapon_tail(mods_allowed=False):
+        for i in range(len(s) - 2):
+            if s[i] == "commonWeapons" and s[i + 1] == "Weapon" and \
+                    s[i + 2] in ("gunStabilizer", "stabilizerDmPart", "turret"):
+                return True
+        return False
+
+    if key == "ircm":
+        return top == "counterMeasures"
+    if key == "power_system":
+        return top == "DamageParts" and s[-1] in ("power_system_dm", "power_system_01_dm")
+    if key == "thermal":
+        return top == "modifications" and len(s) >= 2 and s[1] == "night_vision_system"
+    if key == "night_vision":
+        return top == "nightVision"
+    if key == "stabilizer":
+        if top == "modifications" and len(s) >= 2 and s[1] == "tank_stabilizer_system_mod":
+            return True
+        return _weapon_tail()
+    if key in ("laser_rangefinder", "fire_control", "auto_track"):
+        if top == "modifications" and len(s) >= 2 and s[1] in (
+                "modern_tank_laser_rangefinder", "night_vision_system", "tank_stabilizer_system_mod"):
+            return True
+        if top == "autoSightDistanceCorrection":
+            return True
+        if _weapon_tail():
+            return True
+        if top == "DamageParts" and s[-1] in ("fire_control_system_dm", "fire_control_system_01_dm"):
+            return True
+        if key == "auto_track" and top in ("commanderView", "tank_crew"):
+            return True
+        return False
+    if key == "radar":
+        if top in ("sensors", "radarAnimVar", "radarDeployTime", "radarAntenaSpeed",
+                   "radarAnimations", "onRadarAs", "antiAirComplexMenu"):
+            return True
+        if top == "DamageParts" and len(s) >= 2 and s[1] == "sensor":
+            return True
+        if top == "commonWeapons":
+            if len(s) >= 2 and s[1] == "animatedBones":
+                return True
+            for i in range(len(s) - 2):
+                if s[i] == "Weapon" and s[i + 1] in _AA_WEAPON_FIELDS:
+                    return True
+        if top == "modifications" and "effects" in s and "sensors" in s:
+            return True
+        return False
+    return False
+
+
+def _scoped_residual(tree, snap_b64, key):
+    """只在该设备自己的路径范围内，把「快照之后多出来/被改过」的字段恢复回快照值。
+    绝不碰范围之外的字段（别的设备/用户改动）——fix287 修复整车回退事故。返回恢复路径数。"""
+    if not snap_b64:
+        return 0
+    try:
+        orig = _parse_snap(snap_b64)
+        diff = _diff_paths(orig, tree)
+    except Exception:
+        return 0
+    todo = [r for r in diff
+            if r.get("a") in ("added", "added_elem", "set")
+            and _path_in_scope(key, r.get("p") or [])]
+    if not todo:
+        return 0
+    try:
+        return len(_remove_by_paths(tree, todo))
+    except Exception:
+        return 0
+
+
+def clear_ledger(unit):
+    """一键还原整车后清掉该车全部设备台账（整车已回底包，旧 added_paths/快照不再有效）。"""
+    try:
+        d = _ledger_load(unit)
+        n = len(d)
+        if n:
+            _ledger_save(unit, {})
+        return n
+    except Exception:
+        return 0
+
+
+def restore_device(tree, key, rec=None):
+    """「恢复原厂」单个设备：只撤销/恢复**该设备范围内**的字段，不用整车快照覆盖整台车。
+
+    fix287：旧实现 `pkg.aces.put(rel, snap_tree)` 把整棵树换成该设备注入前的历史快照 →
+    恢复稳定器会把这台车之后注入的所有设备（虎王 IRCM/自动跟踪/夜视/热成像/激光/雷达/APS）
+    和用户改动一起抹掉（15:34 用户现场）。现在：
+      * 有 added_paths → 按精确路径撤销 + 本设备范围内残留恢复；
+      * 无 added_paths（原厂/旧版本台账）→ 只在设备范围内把快照值写回。"""
+    rec = rec or {}
+    added = rec.get("added_paths")
+    snap_b64 = rec.get("snap")
+    removed = []
+    if key == "radar":
+        try:
+            _radar_unrelocate(tree)   # 先归位天线部件（移动操作），再按路径删
+        except Exception:
+            pass
+    if isinstance(added, list) and added:
+        removed = _remove_by_paths(tree, added)
+    residual = _scoped_residual(tree, snap_b64, key)
+    if not removed and not residual and not (isinstance(added, list) and added):
+        # 无 added_paths：按范围从快照写回（added/set 都走 _remove_by_paths）
+        if snap_b64:
+            try:
+                orig = _parse_snap(snap_b64)
+                todo = [r for r in _diff_paths(orig, tree)
+                        if r.get("a") in ("added", "added_elem", "set")
+                        and _path_in_scope(key, r.get("p") or [])]
+                removed = _remove_by_paths(tree, todo)
+            except Exception:
+                removed = []
+    return {"removed": removed, "residual": residual, "byLedger": bool(added),
+            "restoredFromSnapshot": False}
 
 
 def _heal_polluted_stab(tree):
@@ -2404,12 +2630,26 @@ def apply_one(tree, key, on, params, src, aces=None, unit=None):
         except Exception:
             pass
         snap = _snap_tree(tree)
+        old_rec = _ledger_get(uid, key) if uid else None
         fn = _INJECT[key]
         r = fn(tree, piece, params or {})
         if _healed:
             r.setdefault("added", []).extend(_healed)
+        added_paths = _diff_paths(_parse_snap(snap), tree) if snap else []
+        # fix287：重复勾选（设备已装）时快照会变成「已装之后」的状态、本次 diff 只剩新增 →
+        # 取消勾选/恢复原厂会漏删。与旧台账合并：保留最早快照 + added_paths 并集。
+        if isinstance(old_rec, dict) and old_rec.get("mode") == "tool" and \
+                isinstance(old_rec.get("added_paths"), list):
+            seen = {tuple(str(x) for x in (x2.get("p") or [])) for x2 in added_paths}
+            for x2 in old_rec["added_paths"]:
+                kk = tuple(str(x) for x in (x2.get("p") or []))
+                if kk not in seen:
+                    added_paths.append(x2)
+                    seen.add(kk)
+            if old_rec.get("snap") and snap:
+                snap = old_rec["snap"]
         rec = {"mode": "tool", "when": time.strftime("%Y-%m-%d %H:%M:%S"),
-               "snap": snap, "added_paths": _diff_paths(_parse_snap(snap), tree) if snap else []}
+               "snap": snap, "added_paths": added_paths}
         if uid:
             _ledger_set(uid, key, rec)
         r["state"] = "on"
@@ -2421,8 +2661,27 @@ def apply_one(tree, key, on, params, src, aces=None, unit=None):
         return {"removed": [], "state": "off", "note": "本来就没装，无需删除"}
     rec = _ledger_get(uid, key) if uid else None
     if rec and rec.get("added_paths") is not None:
+        # fix287：雷达天线部件是「从 equipment_body_turret 挪进 sensor 组」的移动 →
+        # 先挪回原组，再按 added_paths 删，否则直接把挪过去的部件删没了。
+        if key == "radar":
+            try:
+                _radar_unrelocate(tree)
+            except Exception:
+                pass
         removed = _remove_by_paths(tree, rec["added_paths"])
-        residual = _residual_cleanup(tree, rec.get("snap"))
+        # fix287：原来这里做「整车 vs 注入前快照」的 residual cleanup → 会把快照之后加的
+        # 别的设备（虎王 ircm/auto_track/nightVision/laser/thermal/radar/APS）连同用户改动
+        # 一起删掉（15:34 取消勾选稳定器 → 虎王整车被打回底包）。改成只清理本设备范围内的残留。
+        residual = _scoped_residual(tree, rec.get("snap"), key)
+        if key == "radar":
+            # 旧台账（如鼬鼠 15:34 重复勾选后 added_paths=[]）可能漏记整块雷达 →
+            # 无节点车的雷达本来就是工具注入的，直接走专用移除器清干净。
+            try:
+                if _model_has_radar_anim(tree) is False and _search_radar_entries(tree, aces):
+                    rr = _rm_radar(tree, aces, piece)
+                    removed = list(removed or []) + list(rr.get("removed") or [])
+            except Exception:
+                pass
         if uid:
             _ledger_del(uid, key)
         out = {"removed": removed, "state": "off", "byLedger": True,

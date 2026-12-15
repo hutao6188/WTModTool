@@ -8,7 +8,7 @@ from ..registry import register_kind
 from ..services import for_kind
 from ..core import (_set_float_checked, _set_int_checked, _set_str_checked, _set_bool_checked)  # task-16：字段写入过 schema 校验
 from ..core import (
-    Name, PROGRAM_DIR, Path, W, _ammo_key_from_blk, _cache_drop, json, note,
+    DEV, Name, PROGRAM_DIR, Path, W, _ammo_key_from_blk, _cache_drop, json, note,
 )
 import gzip
 import shutil
@@ -658,15 +658,29 @@ def restore_vehicle(store, ch):
         svc.pkg.aces.edited.pop(rel, None)
         svc.pkg.aces._trees.pop(rel, None)
         _note = ("该载具本体已是原版；已丢弃 %d 处未安装改动" % _pc) if _pc else "该载具已是原版，无需还原"
+        _led = 0
+        try:
+            _led = DEV.clear_ledger(unit)   # fix287：整车已回底包 → 设备台账失效，清掉
+        except Exception:
+            _led = 0
         out = {"restored": False, "count": 0, "blk": rel, "source": source,
                "crossVersion": cross, "note": _note,
-               "pendingCleared": _pc, "economyRestored": _eco_ok}
+               "pendingCleared": _pc, "economyRestored": _eco_ok,
+               "deviceLedgersCleared": _led}
         if note_txt:
             out["warnings"] = [note_txt]
         return out
     svc.pkg.aces.put(rel, target)
+    # fix287：一键还原后整车设备注入也没了 → 清掉该车设备台账（否则旧 added_paths/快照悬空，
+    # 下次取消勾选/恢复原厂会按过期路径误操作）。重新勾选设备会重建台账。
+    _led = 0
+    try:
+        _led = DEV.clear_ledger(unit)
+    except Exception:
+        _led = 0
     out = {"restored": True, "count": n, "blk": rel, "source": source,
-           "crossVersion": cross, "added": added, "economyRestored": _eco_ok}
+           "crossVersion": cross, "added": added, "economyRestored": _eco_ok,
+           "deviceLedgersCleared": _led}
     if note_txt:
         out["warnings"] = [note_txt]
     return out
