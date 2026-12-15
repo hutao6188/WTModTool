@@ -153,3 +153,9 @@ else if (unit.event) {
 
 > 本工具 P1/P2（fix201–fix209）做的是 **6.2 pkg_local**：扫描 `<game>/client/content/pkg_local/gameData/**/*.blk` → units（`mod:true`、MOD 徽标）→ 可编辑并写回明文 blk。
 > 6.1 的 `Mod/<id>+vehicles.json`（WOP 启动器注册表）是另一套，当前只作为资料卡文字机制记录，尚未接入扫描/编辑。
+
+## 补记（2026-12-16 复核）
+- 原始报告已存 `E:\DSH\team\work\wtmodtool\refs\载具制作者-资料卡与科技树图片更新报告.md`；本文与 KB §57 已覆盖其全部要点（含 FAQ：缺图症状/loose 有效/WtSynth 清单/trailer/透明 alpha）。
+- 复核修正：`载具植入机制.md` 的单位图标路径 `ui/unitskin/<unit>.ddsx` → **`ui/units/<unit>.ddsx`**（本机 `client/ui/atlases.vromfs.bin` 实测成员 `units/cn_ztz_99a.ddsx`、`gameuiskin/cn_ztz_99a_ico.svg`；`tex.vromfs.bin` 为 `tanks/cn_ztz_99a.avif`，无 `unitskin/`）。
+- 工具现状（2026-12-16）：跨国复制会拷三种 loose UI 图（`crossnation.py::_copy_ui_images`）；`crossmods.py` 已写入/迁移 Mod `vehicles.json` 的 `exclusiveText`；**尚未接入**：新载具/Mod 车一键加/换 UI 图、原生 `airinfo.nut` 独占文字、wpcost `event` + `lang/menu.csv` `event/<id>` 的资料卡文字编辑器。
+- F: 当前 `ztz100` 的 `client/ui/tanks/ztz100.avif`、`client/ui/units/ztz100.ddsx`、`client/ui/gameuiskin/ztz100_ico.svg` 三张 loose 均不存在（12-11 报告时前两张还在 → 可能被清理/重装/换存档目录；做 ZTZ100 时记得补 `_ico.svg` 等三图）。
