@@ -337,48 +337,62 @@ class MountsMixin:
                 "markers": markers, "error": geo.get("error")}
 
     def _stowage_summary(self, tree):
-        """弹药架（ammoStowages）摘要：待发弹药（firstStage）/ 自动装弹机弹匣（autoLoad|autoloader）。
+        """弹药架（ammoStowages）摘要：各架 shells/charges 的格数/容量合计/flags。
 
         实测结构（2.61.0.11）：
             ammoStowages/<stow>/shells|charges/<dmPart>/count = Int
+            **同一 stow/group 可有多个 block**（fix297：M1A2 shells 3 块 18+6+18=42；
+            虎王 H 3 块 22×10+36+12）—— 必须全部相加，否则只看到第一块（旧实现只取
+            W.first(s, grp) → M1A2 只显示 18，与 bullets 42 对不上）。
             shells/firstStage = true            → 首发弹架（待发、装填快）
             shells/autoLoad = true 或 shells/autoloader = "xxx_dm" → 自动装弹机弹匣
-        弹量 = 各 <dmPart>/count 之和（通常每格 1，格数≈弹量）：
-            Tiger II H 首发 22 格；T-34-85 20；AMX-13 弹匣 12；T-72 弹匣 22（+22 药筒）；
-            BMP-1 40；Strv 103C 50。
+        弹量 = 各格 count 之和（缺 count 的格旧口径按 1 显示）；total 与 bullets 关系见
+        KB §86 / `app/kinds/ammo/belts.py::_sync_ammo_stowages`：
+            Tiger II H 原名 22 格 firstStage + 36 + 12 格；T-34-85 20；AMX-13 弹匣 12；
+            T-72 弹匣 22（+22 药筒）；BMP-1 40；Strv 103C 50。
         """
         st = W.first(tree, "ammoStowages")
         rows = []
         if not isinstance(st, dict):
             return rows
         skip = ("firstStage", "index", "autoLoad", "autoloader",
-                "fireEvent", "explosionEvent", "wreckedPartId")
+                "fireEvent", "explosionEvent", "wreckedPartId",
+                "entityMunition", "damageEffect", "reloadTimeMult",
+                "fireParamsPreset", "ammoLoadedInGun",
+                "dstrElevatorDisablesShooting", "weaponTrigger",
+                "fatalFire", "fatalExplosion")
         for sk in st.keys():
             s = W.first(st, str(sk))
             if not isinstance(s, dict):
                 continue
             trig = W.gvt(s, "weaponTrigger")
             for grp in ("shells", "charges"):
-                g = W.first(s, grp)
-                if not isinstance(g, dict):
+                blks = [b for b in W.all_of(s, grp) if isinstance(b, dict)]
+                if not blks:
                     continue
                 slots = []
-                for pk in g.keys():
-                    if str(pk) in skip:
-                        continue
-                    node = W.first(g, str(pk))
-                    if not isinstance(node, dict):
-                        continue
-                    cnt = W.gv(node, "count")          # gv 返回底层 int；gvt/num_plain 会变成 "Int(1)" 字符串
-                    slots.append((str(pk), int(cnt) if isinstance(cnt, (int, float)) and not isinstance(cnt, bool) else 1))
+                first = False
+                auto = False
+                for g in blks:
+                    first = first or bool(W.gvt(g, "firstStage"))
+                    auto = auto or bool(W.gvt(g, "autoLoad")) or bool(W.gvt(g, "autoloader"))
+                    for pk in g.keys():
+                        if str(pk) in skip:
+                            continue
+                        node = W.first(g, str(pk))
+                        if not isinstance(node, dict):
+                            continue
+                        cnt = W.gv(node, "count")      # gv 返回底层 int；gvt/num_plain 会变成 "Int(1)" 字符串
+                        slots.append((str(pk), int(cnt) if isinstance(cnt, (int, float)) and not isinstance(cnt, bool) else 1))
                 if not slots:
                     continue
                 rows.append({
                     "stow": str(sk), "group": grp, "weaponTrigger": str(trig or ""),
                     "slots": len(slots),
                     "total": int(sum(v for _n, v in slots)),
-                    "firstStage": bool(W.gvt(g, "firstStage")),
-                    "autoLoad": bool(W.gvt(g, "autoLoad")) or bool(W.gvt(g, "autoloader")),
+                    "blocks": len(blks),
+                    "firstStage": first,
+                    "autoLoad": auto,
                 })
         return rows
 

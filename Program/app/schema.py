@@ -390,11 +390,12 @@ FIELDS = [
        True, "unit",
        doc="★ 属性卡「备弹量」。_kind_vehicle_bullets / _kind_turret / _kind_stowage_ammo / "
            "_kind_weapon_mag 四处都走 write_with_effects（虎王 smoke effects=70 会盖回）。"
-           "注意与 ammoStowages（首发弹架）、wpcost maxCount（补给口径）是三套语义。"),
+           "fix297：改 bullets 时 vehicle_bullets 会自动把 ammoStowages 各格 count 重分配到合计=bullets"
+           "（实际可用=min(bullets, 弹药架容量)）；wpcost maxCount 是补给口径，三套语义别混。"),
     _f("stowage_slot_count", "ammoStowages/{stow}/{group}/{slot}/count",
        "首发弹架/弹匣每格数量", "int", "发", (0, 200000), True, False, "ammo", "stowage_ammo",
-       doc="_kind_stowage_ammo 按新总数重新分配各格（只能增不能减，删格会破坏伤害模型）。"
-           "group = shells|charges；不参与 effects 覆写。"),
+       doc="_kind_stowage_ammo 按新总数重新分配各格（fix297：多 block 合并分配；effects 覆写同步）。"
+           "group = shells|charges；弹药架各格 count = 容量（改总弹量时 vehicle_bullets 自动同步）。"),
     _f("wpcost_ammo_count", "{unit}/modifications/{mod}/ammoCount",
        "弹药补给口径（ammoCount）", "int", "发", (0, 100000), True, False, "ammo", "ammo_count",
        False, "wpcost",
@@ -1461,3 +1462,4 @@ def apply_block(tree, block_id, enable=True, create=None, replace=None,
                             create_missing, missing_factory):
             changed = True
     return changed
+

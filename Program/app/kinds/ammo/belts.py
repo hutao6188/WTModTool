@@ -331,6 +331,185 @@ def _write_preset_bullets(t, want_blk, want_trig, n):
     return cnt
 
 
+# ---------------------------------------------------------------- fix297：弹药架（ammoStowages）同步
+# 游戏侧（gamecommon/unit/ammo_stowage_loading.das / ammo_stowage_setup.das / ammo_stowage.das）实测：
+#   * 装填/发射从「弹药架格子」取弹：游戏初始化时把 Weapon 的弹药（fullBullets = blk `bullets`）往
+#     ammoStowages 各格按「格容量 = 该格 count」填，填满后多出来的**直接丢弃**
+#     （`logwarn("failed to distribute ammo slots, excess=...")`）；格子空了就不给装填。
+#     → 实际可用弹数 = min(bullets, 弹药架总容量)；只改 bullets = HUD 变多、打一会儿就停装填。
+#   * 一个 ammoStowages/<stow>/ 下同组（shells / charges）可以有**多个 block**（如 M1A2：3 块
+#     18+6+18=42 = 42 发；虎王 H：22×10+36+12）；每个 block 的 dict 子节点才是格子，
+#     firstStage/autoLoad/index/… 是 block 级标记，不能当格。
+#   * 格子 `count` 是**容量**；没写 count（缺省=0）的格子是「弹性格」，余弹会摊进去。
+#   * 容量应当 == 绑定到该架的所有炮的 bullets 之和（`num_ammos[trigger] += weapon.fullBullets`；
+#     同 trigger 多门炮要相加，如舰船多炮塔共用一个弹架）。
+# 所以这里：改完 bullets 后，把匹配弹架的 shells/charges 各格 count 重新分配（q,r=divmod），
+# 合计 == 该架绑定炮的 bullets 之和；保留块级标记与格数、不删格；改装件 effects 里若覆写
+# ammoStowages/<stow>/<group>/<slot>/count（LAV-AD / TOG-2 / BMP-1×2 / Type-86 实测有）也同步成同值。
+_STOWAGE_GROUP_SKIP = (
+    "firstStage", "index", "autoLoad", "autoloader", "fireEvent", "explosionEvent",
+    "wreckedPartId", "entityMunition", "damageEffect", "reloadTimeMult",
+    "fireParamsPreset", "ammoLoadedInGun", "dstrElevatorDisablesShooting", "weaponTrigger",
+    "fatalFire", "fatalExplosion",
+)
+
+
+def _raw_blocks(node, name):
+    """node 下同名块（值可能是 list：同一 stowage 同组可多个 block）→ list[dict]。"""
+    if not isinstance(node, dict):
+        return []
+    for k in node.keys():
+        if str(k) == name:
+            raw = node.get(k)
+            if isinstance(raw, list):
+                return [x for x in raw if isinstance(x, dict)]
+            if isinstance(raw, dict):
+                return [raw]
+            return []
+    return []
+
+
+def _weapon_trigger_list(node):
+    """节点上的 weaponTrigger（blk 里是字符串列表；容错单个字符串）→ list[str]。"""
+    out = []
+    if not isinstance(node, dict):
+        return out
+    for k in node.keys():
+        if str(k) != "weaponTrigger":
+            continue
+        raw = node.get(k)
+        vals = raw if isinstance(raw, list) else [raw]
+        for x in vals:
+            v = getattr(x, "value", x)
+            s = str(v or "").strip() if not isinstance(v, str) else v.strip()
+            if s:
+                out.append(s)
+    return out
+
+
+def _sync_stowage_effects(t, stow, group, new_vals):
+    """改装件 effects 覆写了 ammoStowages/<stow>/<group>/<slot>/count 的，同步成顶层新值。
+
+    同 block 序号 + 同名格匹配（effects 里多块结构与顶层一一对应：LAV-AD ammo2 两块、
+    BMP-1/Type-86 ammo2 两块等）；只改「覆写了 count」的格，其它 effects 字段不动。
+    """
+    mods = W.first(t, "modifications")
+    if not isinstance(mods, dict):
+        return 0
+    by_block = {}
+    for bi, name, newc, _old in new_vals:
+        by_block.setdefault(bi, {})[name] = int(newc)
+    n = 0
+    for mk in mods.keys():
+        m = W.first(mods, str(mk))
+        eff = W.first(m, "effects") if isinstance(m, dict) else None
+        east = W.first(eff, "ammoStowages") if isinstance(eff, dict) else None
+        if not isinstance(east, dict):
+            continue
+        esv = W.first(east, stow)
+        if not isinstance(esv, dict):
+            continue
+        for bi, eblk in enumerate(_raw_blocks(esv, group)):
+            want = by_block.get(bi)
+            if not want:
+                continue
+            for pk in eblk.keys():
+                nm = str(pk)
+                node = W.first(eblk, nm)
+                if not isinstance(node, dict) or nm not in want:
+                    continue
+                if W.first(node, "count") is None:
+                    continue          # 只同步覆写了 count 的格
+                c = want[nm]
+                if W.num_plain(W.gv(node, "count")) != c:
+                    _set_int_checked(node, "count", c)
+                    n += 1
+    return n
+
+
+def _sync_ammo_stowages(svc, t, triggers):
+    """改「总弹量」后把匹配弹药架的 shells/charges 各格 count 重新分配（合计 = 绑定的炮的 bullets 之和）。
+
+    返回 {"items": [...], "warnings": [...]}；没有匹配的弹药架（如机枪/飞机）返回空。
+    """
+    out = {"items": [], "warnings": []}
+    trig_set = {str(x) for x in (triggers or []) if str(x)}
+    if not trig_set:
+        return out
+    ast = W.first(t, "ammoStowages")
+    if not isinstance(ast, dict):
+        return out
+    cw = W.first(t, "commonWeapons")
+    wb = {}
+    if isinstance(cw, dict):
+        for w in W.all_of(cw, "Weapon"):
+            if not isinstance(w, dict):
+                continue
+            trg = str(W.gvt(w, "trigger") or "")
+            bv = W.num_plain(W.gv(w, "bullets"))
+            if trg and isinstance(bv, (int, float)) and not isinstance(bv, bool):
+                wb[trg] = wb.get(trg, 0) + int(bv)
+    for sk in ast.keys():
+        sv = W.first(ast, str(sk))
+        if not isinstance(sv, dict):
+            continue
+        st_trigs = _weapon_trigger_list(sv)
+        cl_trigs = []
+        for gt in ("shells", "charges"):
+            for blk in _raw_blocks(sv, gt):
+                cl_trigs += _weapon_trigger_list(blk)
+        bound = st_trigs or cl_trigs
+        if not (set(bound) & trig_set) and not (set(cl_trigs) & trig_set):
+            continue
+        total = sum(wb.get(x, 0) for x in bound)
+        if total <= 0:
+            continue
+        item = {"stow": str(sk), "triggers": bound, "bullets": int(total)}
+        changed = False
+        for gt in ("shells", "charges"):
+            blks = _raw_blocks(sv, gt)
+            if not blks:
+                continue
+            slots = []
+            for bi, blk in enumerate(blks):
+                for pk in blk.keys():
+                    nm = str(pk)
+                    if nm in _STOWAGE_GROUP_SKIP:
+                        continue
+                    node = W.first(blk, nm)
+                    if isinstance(node, dict):
+                        slots.append((bi, nm, node))
+            n = len(slots)
+            if n == 0:
+                continue
+            q, r = divmod(int(total), n)
+            new_vals = []
+            oldsum = 0
+            for idx, (bi, nm, node) in enumerate(slots):
+                newc = q + (1 if idx < r else 0)
+                oldc = W.num_plain(W.gv(node, "count"))
+                if isinstance(oldc, (int, float)) and not isinstance(oldc, bool):
+                    oldsum += int(oldc)
+                new_vals.append((bi, nm, newc, oldc))
+                if oldc is None or int(oldc) != newc:
+                    _set_int_checked(node, "count", newc)
+                    changed = True
+            info = {"slots": n, "blocks": len(blks), "oldSum": int(oldsum), "newSum": int(total)}
+            try:
+                eff_n = _sync_stowage_effects(t, str(sk), gt, new_vals)
+                if eff_n:
+                    info["effectsSynced"] = eff_n
+                    changed = True
+            except Exception as _ee:
+                out["warnings"].append(
+                    "弹药架 %s/%s 的改装件 effects 覆写同步失败（启用改装件时仍可能按旧值）：%r"
+                    % (str(sk), gt, _ee))
+            item[gt] = info
+        out["items"].append(item)
+        out["changed"] = bool(out.get("changed") or changed)
+    return out
+
+
 @register_kind('vehicle_bullets', groups=('ammo',), needs=('effects', 'pkg', 'unit'))
 def vehicle_bullets(store, ch):
     r"""坦克/舰船「总弹量（携弹量）」：写载具 blk `commonWeapons/Weapon[*]/bullets`。
@@ -338,6 +517,12 @@ def vehicle_bullets(store, ch):
         游戏读载具 blk 的 bullets；但 `modifications/*/effects/commonWeapons/Weapon[*]/bullets`
         （如虎王 tank_smoke_screen_system_mod=70）会在改装件启用时覆盖它。
         这里走通用引擎：写顶层 + 同步所有命中的 effects 覆写（dropOverrides=True 时删除覆写）。
+
+        fix297：**同时同步 ammoStowages 各格 count**（见上方 `_sync_ammo_stowages`）。
+        游戏装填只认弹药架格子（容量 = 各格 count 之和；多出来的 bullets 开场就丢弃）——
+        旧实现只写 bullets → HUD/属性卡显示 90、弹药架还是 20 格 ×1 → 打完 20/50 发就不装填。
+        现在 shells 与 charges 各自合计都重分配到新 bullets；保留 firstStage/autoLoad/index 等
+        标记与格数（不删格）；改装件 effects 里覆写格 count 的一并同步。
         """
     svc = for_kind(store, ('effects', 'pkg', 'unit'), 'vehicle_bullets')
     if ch.get("bullets") in (None, ""):
@@ -378,9 +563,19 @@ def vehicle_bullets(store, ch):
         triggers.append(trig or wb)
     if targets:
         preset_hits = _write_preset_bullets(t, want_blk, want_trig, n)
+    # fix297：同步 ammoStowages 各格 count（游戏装填只认弹药架；只改 bullets = HUD 多、实际少）
+    stow_sync = None
+    if targets:
+        try:
+            stow_sync = _sync_ammo_stowages(svc, t, [trig for _wb, trig in targets])
+        except Exception as _se:
+            note("弹药架格数同步失败（请手动用「待发弹药」栏调整）：%r" % (_se,))
+            stow_sync = {"items": [], "warnings": [
+                "自动同步弹药架格数失败（游戏里可能仍按旧弹药架容量装填，请用「待发弹药」栏手动调整）：%r"
+                % (_se,)]}
     svc.pkg.aces.put(rel, t)
     # P2-2 反向互校：总携弹 < 首发弹架总数 → 战局会按 bullets 截断
-    warnings = []
+    warnings = list((stow_sync or {}).get("warnings") or [])
     st = W.first(t, "ammoStowages")
     if isinstance(st, dict):
         for sk in st.keys():
@@ -403,6 +598,8 @@ def vehicle_bullets(store, ch):
            "triggers": triggers, "wrote": wrote,
            "overridesSynced": [x for x in wrote if x.startswith("effects/")],
            "dropOverrides": drop}
+    if stow_sync is not None:
+        out["stowage"] = stow_sync
     if warnings:
         out["warnings"] = warnings
     return out

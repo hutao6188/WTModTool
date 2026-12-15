@@ -115,3 +115,18 @@ write_with_effects(path, value, drop=False, must=True)
 - **B 同枪 effects Weapon 快照**：`devices.sync_samegun_effects_weapon(tree, unit, arch)`；触发点=`save.apply`（用户编辑的车，返回 `effSync`）与 `install()`（兜底历史编辑过的车，按每车原版快照 `original-baseline` 判定「本车武器被改过」）。规则：本车顶层武器相对原版快照有改动 → 该车所有同 trigger+同 blk 的 effects Weapon 重建为顶层当前快照；不同 blk/trigger 不动；顶层==原版的（原厂不一致）不动。已写：虎王 smoke（gunner0 bullets 7000/stabilizerDmPart/limitsTable + gunner1 + gunner3 barrelDP）、鼠式 smoke（stabilizerDmPart）、ussr_bmpt smoke（pitch/limitsTable/verNode…）；Gepard 1a2（顶层==原版，仅原厂快照差异）不动。
 - **C catalog**：`tools/extract_radar_sources.py` 增加改装件 `effects/sensors` 扫描 + 未引用 type=radar 兜底；`data/radar-sources.json` 重建为 615 sensors；39 个漏掉的 type=radar 全部补齐（`fr_thales_rdy_2`、`jp_j_apg_1`、`su_9s35`、`su_5n63s`、`us_an_apg_59/66/69`、`de_fumo_26/27`、`us_an_mpq_53`、`uk_marconi_ai_mk24*`、ESM* 等）。
 - 装机：只改 7 个 blk 成员（3 FCS + mod_zbd100 + 虎王 + 鼠式 + bmpt）；原生车逐字节不变；roundtrip 0。
+
+## 补记 fix297（2026-12-15）：effects 还会覆写 `ammoStowages/.../<格>/count`
+
+- 全库扫描（aces 18k blk）：5 台车的改装件 effects 里有 `ammoStowages` 路径（不只 `commonWeapons`）：
+  `us_lav_ad`/`lav_ad_hydra_70`（ammo1 格 770/385、ammo2/ammo3 多格 count=1 + 追加格）、
+  `uk_tog_2`/`tog_project_upgrade`（ammo1/ammo2 部分格 count=1）、
+  `ussr_bmp_1`+`germ_bmp_1_ddr`/`bmp_1p_turret_improvement`（ammo1/ammo2 格 count=1）、
+  `cn_type_86`/`type_86_turret_improvement`（同上）。
+- 所以只改顶层 `ammoStowages/.../count`，**启用改装件时会被 effects 旧值盖回**（同 §56 的"改表层"）。
+- fix297 处理：`belts.py::_sync_stowage_effects` 按「同 block 序号 + 同名格」把 effects 里覆写了 count
+  的格同步成新值（多块结构 effects 里也是多块，如 BMP-1 ammo2 两块、LAV-AD ammo2 两块）；其它
+  effects 字段（weaponTrigger/removeLoadedAmmo/fatalFire…）不动。
+- ISU-152 的 `152mm_ussr_APHEBC_ammo_pack`/`HEAT_ammo_pack` 在 aces 里是**空节点**（只有解锁/经济
+  口径在 wpcost：`maxCount=60` 等）→ 不构成 effects 覆写；别看到 `_ammo_pack` 名字就往 effects 里找。
+- 校验：`fix297/t_stow.py`（LAV-AD 1155→2000 顶层 1000/1000 & effects 1000/1000；TOG-2 68→100 effects 格全对齐）。
