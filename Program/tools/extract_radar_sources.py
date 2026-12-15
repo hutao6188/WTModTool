@@ -7,6 +7,12 @@
                    "units": [使用该 sensor 的单位...],
                    "dmPart": [...], "turretIndex": n, "onRadarAs": "...",
                    "air": bool } }
+
+fix290 C：只扫顶层 `sensors` 会漏掉「只出现在改装件 effects/sensors 里」的雷达
+（MAW / 激光测距 / LWS 等：fr_thales_rdy_2、jp_j_apg_1、su_9s35、us_an_apg_59/66/69、
+us_an_mpq_53、de_fumo_26/27 … 共 39 个 type=radar 的 sensor blk 没进目录）。
+现在同时扫 `modifications/*/effects/sensors`，并对 aces 里 type==radar 但没被任何 unit
+引用的 sensor blk 兜底收录（units=[]、domain=other），保证 `_is_radar_blk` 不误判。
 """
 import json
 import sys
@@ -90,6 +96,37 @@ def main():
     pk.open()
     out = {}
     n_units = 0
+
+    def _add_sensor(s, unit, _dom, onradar, low):
+        blk = W.gvt(s, "blk")
+        if not blk:
+            return
+        blk = str(blk)
+        rec = out.setdefault(blk, {
+            "blk": blk, "role": _role(blk),
+            "params": {}, "units": [], "dmPart": [],
+            "turretIndex": None, "onRadarAs": onradar,
+            "air": low.startswith("gamedata/flightmodels/"),
+            "domains": [],
+        })
+        rec["units"].append(unit)
+        if _dom not in rec["domains"]:
+            rec["domains"].append(_dom)
+        for dmp in (s.get(W.Name.of("dmPart")) or []):
+            if dmp and str(dmp) not in rec["dmPart"]:
+                rec["dmPart"].append(str(dmp))
+        ti = _plain(W.gv(s, "turretIndex"))
+        if ti is not None and rec["turretIndex"] is None:
+            rec["turretIndex"] = ti
+        _flds = rec.setdefault("fields", {})
+        for _f in ("turretIndex", "designationTurretIndex", "designationFromBody",
+                   "radarParkingAzimuth", "powerButtonIdx"):
+            _v = _plain(W.gv(s, _f))
+            if _v is not None and _f not in _flds:
+                _flds[_f] = _v
+        if not rec["params"]:
+            rec["params"] = _sensor_params(pk, blk)
+
     try:
         for p in pk.paths():
             rel = str(p)
@@ -101,9 +138,6 @@ def main():
             try:
                 tree = W.dec(pk.raw(rel), pk.arch)
             except Exception:
-                continue
-            sen = W.first(tree, "sensors")
-            if not isinstance(sen, dict):
                 continue
             unit = rel.rsplit("/", 1)[-1][:-4]
             onradar = W.gvt(tree, "onRadarAs")
@@ -117,38 +151,35 @@ def main():
                 _dom = "ground"
             else:
                 _dom = "other"
-            for s in (W.all_of(sen, "sensor") or []):
-                if not isinstance(s, dict):
-                    continue
-                blk = W.gvt(s, "blk")
-                if not blk:
-                    continue
-                blk = str(blk)
-                rec = out.setdefault(blk, {
-                    "blk": blk, "role": _role(blk),
-                    "params": {}, "units": [], "dmPart": [],
-                    "turretIndex": None, "onRadarAs": onradar,
-                    "air": low.startswith("gamedata/flightmodels/"),
-                    "domains": [],
-                })
-                rec["units"].append(unit)
-                if _dom not in rec["domains"]:
-                    rec["domains"].append(_dom)
-                for dmp in (s.get(W.Name.of("dmPart")) or []):
-                    if dmp and str(dmp) not in rec["dmPart"]:
-                        rec["dmPart"].append(str(dmp))
-                ti = _plain(W.gv(s, "turretIndex"))
-                if ti is not None and rec["turretIndex"] is None:
-                    rec["turretIndex"] = ti
-                _flds = rec.setdefault("fields", {})
-                for _f in ("turretIndex", "designationTurretIndex", "designationFromBody",
-                           "radarParkingAzimuth", "powerButtonIdx"):
-                    _v = _plain(W.gv(s, _f))
-                    if _v is not None and _f not in _flds:
-                        _flds[_f] = _v
-                if not rec["params"]:
-                    rec["params"] = _sensor_params(pk, blk)
             n_units += 1
+            sen = W.first(tree, "sensors")
+            if isinstance(sen, dict):
+                for s in (W.all_of(sen, "sensor") or []):
+                    if isinstance(s, dict):
+                        _add_sensor(s, unit, _dom, onradar, low)
+            mods = W.first(tree, "modifications")
+            if isinstance(mods, dict):
+                for mk in mods.keys():
+                    m = W.first(mods, str(mk))
+                    eff = W.first(m, "effects") if isinstance(m, dict) else None
+                    ms = W.first(eff, "sensors") if isinstance(eff, dict) else None
+                    if isinstance(ms, dict):
+                        for s in (W.all_of(ms, "sensor") or []):
+                            if isinstance(s, dict):
+                                _add_sensor(s, unit, _dom, onradar, low)
+        # 兜底：aces 里 type==radar 但没被任何 unit（含改装件）引用的也收进来
+        for p in pk.paths():
+            rel = str(p)
+            low = rel.lower()
+            if not (low.startswith("gamedata/sensors/") and low.endswith(".blk")):
+                continue
+            if rel in out:
+                continue
+            if _sensor_type(pk, rel) != "radar":
+                continue
+            out[rel] = {"blk": rel, "role": _role(rel), "params": _sensor_params(pk, rel),
+                        "units": [], "dmPart": [], "turretIndex": None, "onRadarAs": "",
+                        "air": False, "domains": ["other"]}
     finally:
         pk.close()
     for blk, rec in out.items():

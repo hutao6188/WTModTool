@@ -2,7 +2,7 @@
 """app/store/install/install.py —— A1 机械拆分（方法体逐字符未改）。"""
 
 from ...core import (
-    INTEG, MSG, Name, PORT, Path, ROOT, SYNC, W, _ACES_ACL_MARK, _DEVICE_WPCOST_KEY,
+    DEV, INTEG, MSG, Name, PORT, Path, ROOT, SYNC, W, _ACES_ACL_MARK, _DEVICE_WPCOST_KEY,
     _DYN_BR_MARK, _LEGACY_MOD_ALIASES, _acl_readable, _archive_fp, _backup_once, _cache_load,
     _compile_check, _log_ja, _log_lang, _normalize_elec_entry, _patch_mechanics_key,
     _patch_rebuild_aces_acl, _patch_validate_loadout, _read_text_file, _try_fix_acl,
@@ -344,6 +344,40 @@ class InstallMixin:
         pre_mounts = None
         dirty_files = 0
         try:
+            # fix290 B：用户改过的车（有每车原版快照的 unit）——安装时把顶层 Weapon 写进同枪
+            # effects/commonWeapons/Weapon 快照（启用 smoke 等改装件时不再被旧快照盖；不同 blk=换炮不动）。
+            # 本次已编辑的载具由 save.apply 同步覆盖；这里兜底那些历史编辑过、这次没再改的车。
+            try:
+                _eff_synced = []
+                _seen_rel = set()
+                _targets = []
+                try:
+                    _targets = [str(x.get("unit") or "") for x in W.baseline_list()]
+                except Exception:
+                    _targets = []
+                for _u in _targets:
+                    if not _u:
+                        continue
+                    try:
+                        _k, _rel = self.unit_rel(_u)
+                        if _k != "tank" or not _rel or _rel in _seen_rel:
+                            continue
+                        _seen_rel.add(_rel)
+                        _t = self.aces.load(_rel)
+                        _sy = DEV.sync_samegun_effects_weapon(_t, unit=_u, arch=self.aces.arch)
+                        if _sy:
+                            self.aces.put(_rel, _t)
+                            _eff_synced.append({"unit": _u, "changes": _sy})
+                    except Exception:
+                        continue
+                if _eff_synced:
+                    self._last_eff_sync_install = _eff_synced
+                    note("同枪 effects Weapon 快照已同步为顶层：%s"
+                         % ", ".join(x["unit"] for x in _eff_synced[:8]))
+                    for _x in _eff_synced:
+                        note("  · %s：%s" % (_x["unit"], "；".join(_x["changes"][:4])))
+            except Exception as _e:
+                note("同枪 effects Weapon 快照同步失败：" + repr(_e))
             # 装机前先从内存账本统计「自制武器挂载状态」（Installer.run() 之后内存树会被清空）
             dirty_units = set()
             try:

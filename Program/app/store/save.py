@@ -11,7 +11,7 @@ class Store。方法体里的 `self` 原样保留（含 staticmethod/classmethod
 from .. import schema as _schema  # task-16：写入口 schema 校验（参数/字段）
 from ..registry import resolve  # A2：_apply_one 直接查注册表（不再依赖 setattr 适配层）
 from ..core import (
-    CROSS_MANIFEST, MESH, _cache_drop, _validate_change, json, note,
+    CROSS_MANIFEST, DEV, MESH, _cache_drop, _validate_change, json, note,
 )
 
 
@@ -111,6 +111,28 @@ class SaveMixin:
             # 磁盘缓存也要删：归档指纹没变（改动还在内存），不删就会读回旧结果
             _cache_drop("ammo_library", "ammo_catalog")
             MESH.clear()            # 3D 网格几何缓存 + 响应字节缓存作废（装甲/模型已变）
+        # fix290 B（用户「关于覆盖的，一并写入」）：用户改过的车——把顶层 Weapon 写进「同 trigger+同 blk」
+        # 的改装件 effects/commonWeapons/Weapon 快照。否则启用 smoke/保护改装件时旧快照会把顶层改动盖回去
+        # （虎王 smoke：bullets 70 vs 7000、缺 stabilizerDmPart、旧 limitsTable）。不同 blk=换炮不动。
+        # 还原类改动（restore_vehicle/device_restore/…）不触发同步（别把还原后的原厂车改掉）。
+        _NO_SYNC = {"restore_vehicle", "device_restore", "revert_weapon", "revert_ammo_count"}
+        _sync_units = []
+        for ch in (payload.get("changes") or []):
+            u = str(ch.get("unit") or "")
+            if u and str(ch.get("kind") or "") not in _NO_SYNC and u not in _sync_units:
+                _sync_units.append(u)
+        _eff_synced = []
+        for _u in _sync_units:
+            try:
+                _k, _rel = self.unit_rel(_u)
+                if _k == "tank" and _rel:
+                    _t = self.aces.load(_rel)
+                    _sy = DEV.sync_samegun_effects_weapon(_t, unit=_u, arch=self.aces.arch)
+                    if _sy:
+                        self.aces.put(_rel, _t)
+                        _eff_synced.append({"unit": _u, "changes": _sy})
+            except Exception as _e:
+                note("同枪 effects 快照同步失败（%s）：%r" % (_u, _e))
         # P0：工具注入的改装件（电子模块/设备块/新建件）必须同步到后端两套账本，
         # 否则游戏里"能看到但灰的装不上"（激光测距/夜视仪/测试装甲都中过这个坑）。
         _mod_units = sorted({str(ch.get("unit") or "") for ch in (payload.get("changes") or [])
@@ -121,12 +143,16 @@ class SaveMixin:
                 self._last_mod_sync = _ms
             except Exception as _e:
                 self._last_mod_sync = {"error": repr(_e)}
+        if _eff_synced:
+            self._last_eff_sync = _eff_synced
         out = {"ok": all(r["ok"] for r in results), "results": results,
                "dirty": {p.key: p.dirty() for p in self.packages if p.edited}}
         if getattr(self, "_last_mod_sync", None):
             out["modSync"] = self._last_mod_sync
         if snap:
             out["baselineSnapshots"] = snap   # task-10：本次编辑前新存的原版快照（供前端/日志留痕）
+        if _eff_synced:
+            out["effSync"] = _eff_synced      # fix290 B：同枪 effects Weapon 快照已同步为顶层
         if warns_all:
             out["warnings"] = warns_all      # P1-8：整批提示（前端 toast + 标黄）
             out["warnFields"] = sorted(set(fields_all))

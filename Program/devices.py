@@ -1200,12 +1200,16 @@ def _radar_sensor_override_issues(tree):
             es = W.first(g, "sensors") if isinstance(g, dict) else None
         if not isinstance(es, dict):
             continue
-        eblks = {str(W.gvt(x, "blk") or "").lower()
-                 for x in (W.all_of(es, "sensor") or []) if isinstance(x, dict)}
-        if not (eblks & radars):
-            out.append("改装件 %s 的 effects/sensors 覆盖了顶层雷达（缺 %s）→ 重新勾选雷达修复"
-                       "（会把雷达一起写进该改装件 effects/sensors）"
-                       % (mk, "/".join(sorted(str(b).rsplit("/", 1)[-1] for b in radars)[:2])))
+        eblks = [str(W.gvt(x, "blk") or "").lower()
+                 for x in (W.all_of(es, "sensor") or []) if isinstance(x, dict)]
+        # fix290 A：只在「有效 sensors 里一个雷达都没有」时判遮盖（真丢雷达）；换雷达/换跟踪器
+        # （Boxer 3105/Hunter/Harimau 的 laser_rangefinder_lws 把 BMP 自动跟踪器换成 Leclerc 的）
+        # 仍含 type=radar → 是改装件换型，不算丢。
+        if any(_is_radar_blk(b) for b in eblks):
+            continue
+        out.append("改装件 %s 的 effects/sensors 覆盖了顶层雷达（缺 %s）→ 重新勾选雷达修复"
+                   "（会把雷达一起写进该改装件 effects/sensors）"
+                   % (mk, "/".join(sorted(str(b).rsplit("/", 1)[-1] for b in radars)[:2])))
     return out
 
 
@@ -1224,14 +1228,17 @@ def _radar_issues(tree):
         if not any(p.lower() in hb for p in gparts):
             out.append("DamageParts/sensor 组里没有模型里真实存在的天线命中部件（雷达没有可绑定的天线）"
                        "→ 重新勾选雷达修复（会把车上一个真实部件挪进 sensor 组当雷达天线）")
-    if _gep_radar:
-        out += _radar_sensor_override_issues(tree)
+    # fix290 A：不限 Gepard/W2 源——所有带顶层雷达的车（FCS 单元 Type 81/Sky Sabre/Buk-M3 等）
+    # 只要某改装件启用的 effects/sensors 会把顶层雷达盖掉 → 判未装、重勾触发 effects 合并修复。
+    out += _radar_sensor_override_issues(tree)
     # 雷达源配置检查（fix285）：Wiesel 1A4 模型没有雷达天线节点；猎豹 de_gepard_sr 的 FSM 带
     # parkAntenna（依赖雷达天线展开动画）→ 换成 Wiesel 2 的 uk_thales_adad_search/track
     # （FSM 只有 main/search 与 main/lock/track，无 parkAntenna；Wiesel2 同底盘原生雷达）。
     _is_old_gep = _has_gepard_radar(tree)
     # P1（fix286）：AA 车且模型无雷达节点（如鼬鼠）→ 必须零 anim 形态（Lvkv/Falcon 原生可用形态）
-    if _is_aa and _model_has_radar_anim(tree) is False:
+    # fix290 A 顺带：只对工具注入源（Gepard/W2 系）判——原生跟踪器类（M163/Chaparral/Machbet）模型
+    # 没有雷达节点但自带 radarAnimVar 等原生字段，不能误标「未装」（否则点重勾会把原生字段清掉）。
+    if _is_aa and _gep_radar and _model_has_radar_anim(tree) is False:
         bad_anim = [f for f in ("radarAnimVar", "radarDeployTime", "radarAntenaSpeed")
                     if W.first(tree, f) is not None]
         for x in (W.all_of(W.first(tree, "sensors"), "sensor") or []):
@@ -1404,6 +1411,94 @@ def _merge_radar_into_effects(tree, sens_src, remove=False):
                 added.append("effects/%s/sensors+%d" % (mk, len(new)))
     return added
 
+def sync_samegun_effects_weapon(tree, unit=None, arch=None):
+    """fix290 B：把顶层 Weapon 写进「同 trigger + 同 blk」的改装件 effects/commonWeapons/Weapon 快照。
+
+    背景（effects 覆写层）：改装件启用时 effects 的 Weapon 按 trigger 覆盖顶层。若快照是旧的
+    （用户改过顶层），启用 smoke、附加装甲等改装件就会把顶层改动盖回去
+    （虎王 smoke：bullets 70 vs 7000、缺 stabilizerDmPart、旧 limitsTable；鼠式 smoke 缺 stabilizerDmPart）。
+    规则：**同 trigger + 同 blk** 才重建为顶层当前快照；不同 trigger/blk（换炮/换武器）= 有意改写，不动。
+    传 unit+arch 时进一步只同步「顶层武器相对该车原版快照确实被改过」的 (trigger,blk) ——
+    原厂数据本身不一致（顶层==原版）的原生车不动（例如 Gepard 1a2 的 smoke 旧快照）。
+    返回写入说明列表。"""
+    out = []
+    mods = W.first(tree, "modifications")
+    topcw = W.first(tree, "commonWeapons")
+    if not isinstance(mods, dict) or not isinstance(topcw, dict):
+        return out
+    tws = [x for x in (W.all_of(topcw, "Weapon") or []) if isinstance(x, dict)]
+    by = {}
+    for x in tws:
+        tr = str(W.gvt(x, "trigger") or "")
+        bk = str(W.gvt(x, "blk") or "").lower()
+        if tr and bk:
+            by[(tr, bk)] = x
+    if not by:
+        return out
+    edited = None     # None = 不知道原版 → 所有同枪都算；set = 只同步这些 (trigger,blk)
+    if unit and arch is not None:
+        try:
+            raw = W.baseline_load(unit)
+            if raw:
+                bt = W.dec(raw, arch)
+                bcw = W.first(bt, "commonWeapons")
+                bws = [x for x in (W.all_of(bcw, "Weapon") or []) if isinstance(x, dict)] \
+                    if isinstance(bcw, dict) else []
+                bmap = {}
+                for x in bws:
+                    tr = str(W.gvt(x, "trigger") or "")
+                    bk = str(W.gvt(x, "blk") or "").lower()
+                    if tr and bk:
+                        bmap[(tr, bk)] = W.flatten_tree(x)
+                edited = set()
+                for pair, tw in by.items():
+                    try:
+                        if bmap.get(pair) != W.flatten_tree(tw):
+                            edited.add(pair)
+                    except Exception:
+                        edited.add(pair)
+        except Exception:
+            edited = None
+    # 原版快照对比：只有「本车顶层武器被改过」才重建同枪快照（用户改过的车）；
+    # 原厂数据本身不一致（顶层==原版，如 Gepard 1a2 的 smoke 旧快照）→ 不动原生车。
+    # 一旦确认是本车被改过 → 该车所有「同 trigger+同 blk」的 effects Weapon 都重建为顶层快照
+    # （不只是被改的那管；虎王还有 gunner3 的 barrelDP 旧值也一并写齐）。
+    if edited is not None and not edited:
+        return out
+    for mk in list(mods.keys()):
+        m = W.first(mods, str(mk))
+        eff = W.first(m, "effects") if isinstance(m, dict) else None
+        cw = W.first(eff, "commonWeapons") if isinstance(eff, dict) else None
+        if not isinstance(cw, dict):
+            continue
+        ews = [x for x in (W.all_of(cw, "Weapon") or []) if isinstance(x, dict)]
+        if not ews:
+            continue
+        newlist = []
+        touched = False
+        for ew in ews:
+            tr = str(W.gvt(ew, "trigger") or "")
+            bk = str(W.gvt(ew, "blk") or "").lower()
+            tw = by.get((tr, bk))
+            if tw is None:
+                newlist.append(ew)      # 不同 trigger/blk：换炮/换武器，有意改写，不动
+                continue
+            try:
+                same = W.flatten_tree(ew) == W.flatten_tree(tw)
+            except Exception:
+                same = False
+            if same:
+                newlist.append(ew)
+                continue
+            snap = copy.deepcopy(tw)
+            newlist.append(snap)
+            touched = True
+            out.append("%s/effects/Weapon[%s]=顶层当前快照(%d 键)" % (mk, tr, len(snap.keys())))
+        if touched:
+            cw[Name.of("Weapon")] = newlist
+    return out
+
+
 def _strip_anim_fields(tree, added):
     """P1（fix286）：模型没有雷达天线/动画节点（无 radar_drive/radar_deploy/antenna_target_location）
     时，写 radarAnimVar/radarAntenaSpeed/radarDeployTime/radarParkingAzimuth 会让引擎去绑不存在的
@@ -1562,6 +1657,9 @@ def _inj_radar(tree, src, params):
         # 目标已有雷达：不追加 donor（多套 search/track 会让 C/R 标记错乱）；只修复旧注入
         _gep = _has_gepard_radar(tree)
         _is_aa = W.first(tree, "antiAirComplexMenu") is not None
+        # fix290 A：任何带顶层雷达的车，只要「启用的改装件 effects/sensors 会把顶层雷达盖掉」
+        # （FCS 单元 Type 81/Sky Sabre/Buk-M3、mod_zbd100 等）→ 本次修复要把雷达并进 effects。
+        _override_pre = bool(_radar_sensor_override_issues(tree))
         # 换源（fix285）：AA 车且模型没有雷达节点、当前还是猎豹雷达（带 parkAntenna）→ Wiesel2 雷达
         _mig = bool(_gep and _is_aa and _model_has_radar_anim(tree) is False)
         if _mig:
@@ -1595,14 +1693,14 @@ def _inj_radar(tree, src, params):
         # （如 modern_tank_laser_rangefinder；unit 没写 effects 时吃全局定义）→ 用当前树里的雷达条目
         # （保留自选源），原生车已有雷达条目时是 no-op。
         _m_eff = []
-        if _gep or _mig or _has_w2_radar(tree):
+        if _gep or _mig or _has_w2_radar(tree) or _override_pre:
             _cur_rad = [x for x in (W.all_of(W.first(tree, "sensors"), "sensor") or [])
                         if isinstance(x, dict) and _is_radar_blk(W.gvt(x, "blk"))]
             if _cur_rad:
                 _m_eff = _merge_radar_into_effects(
                     tree, W.mk_section({Name.of("sensor"): _cur_rad}))
                 added += _m_eff
-        dirty = bool(fx) or bool(_anim_out) or _mig or _p1 or bool(_ant) or bool(_m_eff)
+        dirty = bool(fx) or bool(_anim_out) or _mig or _p1 or bool(_ant)
         if dirty:
             added += _radar_aa_fields(tree, src)
         added.append("目标已有雷达(%s)，跳过追加（修复已有条目）"
@@ -2975,11 +3073,14 @@ def _radar_entry_with_fields(tree, aces):
 
 
 def _search_radar_entries(tree, aces=None):
-    """有搜索通道的雷达（transivers/search）——即「可搜索/可跟踪的防空雷达」。
+    """有搜索通道的雷达——即「可搜索/可跟踪的防空雷达」。
 
     实测 181 台坦克有 radar-type 传感器，其中 111 台只有车长自动跟踪雷达
-    （fr_leclerc_auto_target_tracker / su_bmp_auto_target_tracker），它没有 transivers/search，
+    （fr_leclerc_auto_target_tracker / su_bmp_auto_target_tracker，transivers 只有 `track`），
     不能当成「装了防空雷达」，否则这些车永远显示已装、注入被跳过。
+    fix290：搜索雷达的 transivers 有两种写法——`search`（Gepard/W2/常规防空）与 `common`
+    （Type 81 TA / Giraffe AMB / 9S18M3 等 FCS 雷达、以及 ZSU-23-4/37-2 的 Gun Dish）→ 两种都算；
+    只认 `track` 的自动跟踪器仍排除。
     """
     out = []
     for ent in _radar_entries(tree, aces):
@@ -2987,7 +3088,8 @@ def _search_radar_entries(tree, aces=None):
         has = False
         if st is not None:
             tr = W.first(st, "transivers")
-            has = isinstance(tr, dict) and W.first(tr, "search") is not None
+            has = isinstance(tr, dict) and (W.first(tr, "search") is not None
+                                            or W.first(tr, "common") is not None)
         else:
             low = ent.get("blk", "").lower()
             has = ("search" in low) or ("gepard" in low) or ("_sr" in low)
