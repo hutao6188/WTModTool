@@ -198,6 +198,7 @@ foreach ($f in $targets) {
         }
     }
     if (-not $DryRun -and -not $grantOk) { Write-Host '        [!] 修复后仍不可读（可能需要管理员）'; $fail++ }
+}
 
 Write-Host ''
 if ($DryRun) {

@@ -1,4 +1,4 @@
-﻿import { reloadAmmoCatalog } from '/js/pages/ammo-catalog.js';
+import { reloadAmmoCatalog } from '/js/pages/ammo-catalog.js';
 
 export /* ============================================================================
  * WT 改模工具 · 弹药生成弹窗（从 pages/ammo.js 拆出）（从 legacy/03-app-main.js 逐字符迁出）
@@ -209,7 +209,8 @@ async function customWeaponDialog(){
   const slotOpts=(slots.length?`<option value="">不挂载（只生成武器文件）</option>`:'')
     +slots.map(h=>`<option value="${esc(String(h.index))}">挂点 ${esc(String(h.index))}</option>`).join('');
   $('#dlg').innerHTML=`<h3>自制武器</h3>
-    <div class="hint">选母体 → 选模式 → 调参数。原子弹只改装药并整套换上核爆参数；阻力系数两种模式共用。<br>
+    <div class="hint">选母体 → 选模式 → 调参数。原子弹模式支持炸弹 / 火箭弹 / 导弹母体（复合挂架除外），整套换上核爆参数
+      （<code>explosion_massive</code>，火箭/导弹写入 rocket 节点）；TNT 当量可自定义（留空=原版 5 kt）；装药质量与图标在原子弹模式锁定。阻力系数两种模式共用。<br>
       <b>注意：生成只是把武器文件写进游戏容器，游戏内还看不到；必须再把它挂到某个载具挂点，才会进游戏的挂载列表。</b></div>
     <div class="kv">
       <div style="grid-column:1/-1"><label>母体武器</label>
@@ -242,11 +243,13 @@ async function customWeaponDialog(){
           <div id="cw_elist" style="display:flex;flex-wrap:wrap;gap:6px;max-height:26vh;overflow:auto"></div>
         </div>
       </div>
-      <div><label>装药质量（kg）</label><input id="cw_exm" type="number" step="0.1"></div>
+      <div><label title="仅常规武器模式可改；原子弹模式锁定（核爆模板自带装药），要改威力请填 TNT 当量">装药质量（kg）</label><input id="cw_exm" type="number" step="0.1"></div>
+      <div><label title="仅对原子弹模式生效：1～10000 kt，步长 0.1；留空 = 原版 5 kt。仅改核当量，不改核爆模板。">TNT 当量（kt，原子弹模式）</label><input id="cw_yield" type="number" min="1" max="10000" step="0.1" placeholder="留空=原版 5 kt" disabled>
+        <span class="hint">仅改核当量，不改核爆模板</span></div>
       <div><label>阻力系数 dragCx</label><input id="cw_drag" type="number" step="0.01"></div>
       <div><label>质量 mass（kg，留空=母体）</label><input id="cw_mass" type="number" step="1"></div>
       <div><label>长度 length（m，留空=母体）</label><input id="cw_len" type="number" step="0.01"></div>
-      <div><label>图标 iconType（留空=默认）</label><input id="cw_icon" list="cw_icons" placeholder="bombs_heavy_nuke">
+      <div><label title="仅常规武器模式可改；原子弹模式锁定为 bombs_heavy_nuke（核弹图标）">图标 iconType（留空=默认）</label><input id="cw_icon" list="cw_icons" placeholder="bombs_heavy_nuke">
         <datalist id="cw_icons">${['bombs_heavy_nuke','bombs_heavy','bombs_large','bombs_middle','bombs_small','bombs_special','guided_bomb_large_laser','missile_air_to_uni_large','missile_air_to_uni_middle','missile_type_b_air_to_air_midrange','nar_ap_large','nar_ap_middle','rocket_tiny','rocket_small'].map(x=>`<option value="${x}">`).join('')}</datalist></div>
       ${slotOpts?`<div><label title="选「不挂载」= 只生成武器文件，不改载具的任何挂载结构；要挂上再选具体挂点">挂到（默认只生成）</label><select id="cw_slot">${slotOpts}</select></div>`
         :`<div style="grid-column:1/-1"><span class="hint">当前没有打开载具：只生成武器文件，生成后到「挂载」页用「＋ 弹药」挂上即可。</span></div>`}
@@ -264,13 +267,13 @@ async function customWeaponDialog(){
   let selParent=null, selExp=null;
   const drawParents=()=>{
     const q=($('#cw_pq').value||'').trim().toLowerCase();
-    // 原子弹模式：母体只显示炸弹（核爆字段是炸弹专属）
+    // 原子弹模式：全弹种可选（炸弹 / 火箭弹 / 导弹 / 其他实际弹药）；只排除「复合挂架容器」本身
+    // （挂架不是弹药、没有装药，核爆参数要套在挂架内的实际弹药上）
     const nukeOnly=((document.querySelector('input[name="cw_mode"]:checked')||{}).value==='nuke');
     COLS.forEach(c=>{
       const box=document.querySelector('[data-cw-col="'+c.id+'"]');
       if(!box) return;
-      if(nukeOnly && c.id!=='bomb'){ box.innerHTML='<span class="hint">—</span>'; return; }
-      const items=cands.filter(w=>inCol(w,c)&&(!nukeOnly||colOf(w)==='bomb')
+      const items=cands.filter(w=>inCol(w,c)&&(!nukeOnly||!w.isContainer)
                        &&(!q||(String(w.name)+' '+String(w.blk)).toLowerCase().includes(q)))
                       .sort((a,b)=>String(a.name).localeCompare(String(b.name)));
       box.innerHTML=items.length?items.map(w=>{
@@ -299,14 +302,15 @@ async function customWeaponDialog(){
                 :(num(selParent.bullets)+' 发'))+'）')
             :''))
         :'未选择';
-      // 火箭/蛋巢没有核爆字段（nearHitPower 等是炸弹专属）→ 禁用原子弹模式
-      const _isRocket=!!(selParent && (selParent.category==='rocket' || selParent.category==='pod'));
+      // 原子弹模式：火箭弹/导弹现在也可做母体（核爆字段直接写进 rocket 节点）；
+      // 只有「复合挂架容器」不行（挂架本身不是弹药、没有装药 → 请选挂架内的实际弹药）
+      const _isCont=!!(selParent && selParent.isContainer);
       const _nuke=document.querySelector('input[name="cw_mode"][value="nuke"]');
       const _conv=document.querySelector('input[name="cw_mode"][value="conv"]');
       if(_nuke){
-        _nuke.disabled=_isRocket;
-        _nuke.title=_isRocket?'火箭弹没有核爆字段（nearHitPower/nearArmorPower 是炸弹专属），不能核弹化':'';
-        if(_isRocket && _nuke.checked && _conv) _conv.checked=true;
+        _nuke.disabled=_isCont;
+        _nuke.title=_isCont?'复合挂架本身不是弹药（没有装药），不能做成核弹：请选挂架内的实际弹药':'';
+        if(_isCont && _nuke.checked && _conv) _conv.checked=true;
       }
       // 自动给个合理的新武器 id（可再改）
       if(selParent){
@@ -375,14 +379,20 @@ async function customWeaponDialog(){
     const nuke=document.querySelector('input[name="cw_mode"]:checked').value==='nuke';
     $('#cw_pick_e').disabled=nuke; $('#cw_edrawer').style.display='none';
     if(nuke) $('#cw_esel').textContent='原子弹模式：装药不可改';
-    // 原子弹模式只允许炸弹母体：已选的不是炸弹就清掉，并刷新母体列表
-    if(nuke && selParent && colOf(selParent)!=='bomb'){
+    // 原子弹模式：锁定「装药质量」「图标」（防止普通弹药参数覆盖核爆模板），仅开放 TNT 当量
+    const _exm=$('#cw_exm'), _icon=$('#cw_icon'), _yel=$('#cw_yield');
+    if(_exm) _exm.disabled=nuke;
+    if(_icon) _icon.disabled=nuke;
+    if(_yel) _yel.disabled=!nuke;
+    // 原子弹模式：复合挂架容器不能做母体 → 已选的容器清掉并提示；炸弹/火箭/导弹等实际弹药都可选
+    if(nuke && selParent && selParent.isContainer){
       selParent=null;
-      $('#cw_psel').textContent='未选择（原子弹只能选炸弹）';
+      $('#cw_psel').textContent='未选择（复合挂架不是弹药，请选挂架内的实际弹药）';
     }
     drawParents();
   };
   $$('#dlg input[name="cw_mode"]').forEach(r=>r.onchange=syncMode);
+  syncMode();   // 初始状态：常规模式 → TNT 当量禁用；原子弹模式才启用
   $('#cw_go').onclick=async()=>{
     if(!selParent){ toast('先选母体武器'); return; }
     const id=($('#cw_id').value||'').trim();
@@ -394,9 +404,16 @@ async function customWeaponDialog(){
     if(selExp && mode!=='nuke') fields.explosiveType=selExp;
     ['cw_exm|explosiveMass','cw_drag|dragCx','cw_mass|mass','cw_len|length'].forEach(p=>{
       const [el,k]=p.split('|'); const v=$('#'+el).value;
-      if(v!=='') fields[k]=v;
+      // 原子弹模式：装药质量锁定（不传，避免覆盖核弹模板）；质量/长度/阻力仍可传（母体外形参数）
+      if(v!=='' && !(mode==='nuke' && k==='explosiveMass')) fields[k]=v;
     });
-    if(($('#cw_icon').value||'').trim()) fields.iconType=$('#cw_icon').value.trim();
+    // 原子弹模式：图标锁定（后端强制 bombs_heavy_nuke），不传用户填的 iconType
+    if(mode!=='nuke' && ($('#cw_icon').value||'').trim()) fields.iconType=$('#cw_icon').value.trim();
+    // 原子弹模式：TNT 当量（kt，1～10000；留空=原版 5 kt）。数值/范围由后端校验并给中文报错
+    if(mode==='nuke'){
+      const _yv=String(($('#cw_yield')&&$('#cw_yield').value)||'').trim();
+      if(_yv!=='') fields.yield=_yv;
+    }
     // 挂架母体：把「引用哪枚弹 / 一次挂几发」一起传下去（后端复制整个 container，保留 container 语义）
     const _dispName=($('#cw_name')&&$('#cw_name').value||'').trim();
     const _payload={kind:'custom_weapon',unit:curUnit,blk:selParent.blk,newId:id,mode,fields};

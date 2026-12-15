@@ -11,8 +11,70 @@ from ..core import (
     DEV, Name, PROGRAM_DIR, Path, W, _ammo_key_from_blk, _cache_drop, json, note,
 )
 import gzip
+import math
 import shutil
 import time
+
+
+# ---------------------------------------------------------------- fix293：自制核弹（三阶段）
+# 阶段二：模板必须是带完整核爆特效的游戏原版核弹（us_b61_5kt 的 bomb 块含
+# nuclearExplosionFx=explosion_massive / yield / pressureDamage / near*Power / iconType）。
+# 旧模板 us_b28_ang45 缺 nuclearExplosionFx → 只会普通爆炸（"伪核弹"）。
+_NUKE_TEMPLATE = "gamedata/weapons/bombguns/us_b61_5kt.blk"
+_NUKE_FX_FALLBACK = "gamedata/weapons/bombguns/su_rn_28_nt.blk"
+# 核爆字段集：从模板 bomb 块复制进真正生效的弹体节点（炸弹=新 bomb 块；火箭/导弹=rocket 节点）
+_NUKE_BOMB_FIELDS = (
+    "nuclearExplosionFx", "createVolumetricCloud",
+    "nearHitPower", "midHitPower", "farHitPower", "endHitPower",
+    "nearArmorPower", "midArmorPower", "farArmorPower", "pressureDamage",
+)
+_NUKE_YIELD_MIN = 1.0
+_NUKE_YIELD_MAX = 10000.0
+_NUKE_YIELD_DEFAULT = 5.0
+_NUKE_DAMAGE_PER_KT = 40000      # 挂载账本 weaponDamage = yield × 40000
+
+
+def _nuke_template_node(aces):
+    """取核弹模板的 bomb 块（us_b61_5kt）。
+
+    缺 nuclearExplosionFx 时从 su_rn_28_nt 补齐；仍缺 → 抛错中止生成（不产出伪核弹）。
+    返回深拷贝后的 bomb 节点。
+    """
+    rel = aces.resolve(_NUKE_TEMPLATE)
+    if not rel:
+        raise KeyError("找不到核弹模板 us_b61_5kt.blk（核爆特效源）")
+    tb = W.first(aces.load(rel), "bomb")
+    if not isinstance(tb, dict):
+        raise KeyError("核弹模板 us_b61_5kt 缺少 bomb 块")
+    nnode = W.copy.deepcopy(tb)
+    if W.first(nnode, "nuclearExplosionFx") is None:
+        frel = aces.resolve(_NUKE_FX_FALLBACK)
+        fnode = W.first(aces.load(frel), "bomb") if frel else None
+        nfx = W.first(fnode, "nuclearExplosionFx") if isinstance(fnode, dict) else None
+        if nfx is not None:
+            nnode[Name.of("nuclearExplosionFx")] = [W.copy.deepcopy(nfx)]
+    if W.first(nnode, "nuclearExplosionFx") is None:
+        raise KeyError("核弹模板缺少 nuclearExplosionFx（已尝试从 su_rn_28_nt 补齐）→ 已中止生成，"
+                       "避免产出只会普通爆炸的伪核弹")
+    return nnode
+
+
+def _nuke_apply_to_node(node, tpl, yield_val=None):
+    """把核爆字段写进「真正生效的弹体节点」（bomb 或 rocket），并写 yield。
+
+    yield_val：用户填的 TNT 当量（kt）；None = 用模板原版（5 kt）。
+    """
+    for k in _NUKE_BOMB_FIELDS:
+        v = W.first(tpl, k)
+        if v is not None:
+            node[Name.of(k)] = [W.copy.deepcopy(v)]
+    if yield_val is not None:
+        yv = float(yield_val)
+    else:
+        yv = W.num_plain(W.gv(tpl, "yield"))
+        yv = float(yv) if yv is not None else _NUKE_YIELD_DEFAULT
+    _set_float_checked(node, "yield", yv)
+    return yv
 
 
 @register_kind('custom_weapon', groups=('ammo',), needs=('ammo', 'catalog', 'effects', 'lang', 'pkg', 'unit'))
@@ -20,10 +82,16 @@ def custom_weapon(store, ch):
     """自制武器：以现有武器为母体，复制出一件新武器并可改装药 / 核弹参数。
 
         payload: {blk: 母体武器, newId, mode: "conv"|"nuke",
-                  fields: {explosiveType, explosiveMass, dragCx, mass, length, shatter???}}
-        常规模式：只改本体的参数；核弹模式：把 bomb 块换成真实核弹模板
-        （gamedata/weapons/bombguns/us_b28_ang45.blk 的 bomb 块：iconType=bombs_heavy_nuke、
-        pressureDamage、巨大的 nearHitPower/armorPower…），再按母体外形参数覆盖。
+                  fields: {explosiveType, explosiveMass, dragCx, mass, length, yield}}
+        常规模式：只改本体的参数；核弹模式（fix293 三阶段）：
+          * 母体不限炸弹：炸弹 / 火箭弹 / 导弹（rocketGun 的 rocket 节点）都可以；复合挂架容器、热焰弹/干扰弹/烟幕/榴弹/分配器仍不能；
+          * 模板 = us_b61_5kt 的 bomb 块（含 nuclearExplosionFx=explosion_massive 等）；缺则从 su_rn_28_nt 补齐，仍缺中止；
+          * 炸弹母体：整块换核弹 bomb + 按母体外形参数（mass/caliber/length/dragCx）覆盖；
+          * 火箭/导弹母体：核爆字段直接写进真正生效的 rocket 节点（保留 bulletName/guidance/autopilot/timeFire/force），
+            加 explosionEffect/explosionFx=explosion_massive、explosionPatchRadius/rendinstDamageRadius=1500，不再附加 bomb 块；
+          * 装药质量/图标在原子弹模式锁定（不写 explosiveType/explosiveMass/iconType，图标强制 bombs_heavy_nuke）；
+          * fields["yield"] = TNT 当量（kt，1~10000，留空=原版 5 kt），校验后写入 yield；
+          * wpcost 挂载账本写 totalNuclearYield / weaponDamage(=yield×40000) / totalBombCount。
         阻力系数 dragCx 两种模式共用，都能改。
         """
     svc = for_kind(store, ('ammo', 'catalog', 'effects', 'lang', 'pkg', 'unit'), 'custom_weapon')
@@ -99,39 +167,54 @@ def custom_weapon(store, ch):
         if not isinstance(node, dict):
             raise KeyError("母体武器没有 bomb/rocket 块，不能改装药参数")
 
+    _nuke_yield = None      # 用户填的 TNT 当量（kt）；None=用模板原版 5 kt
+    _nuke_tpl = None
     if mode == "nuke":
-        nrel = svc.pkg.aces.resolve("gamedata/weapons/bombguns/us_b28_ang45.blk")
-        if not nrel:
-            raise KeyError("找不到核弹模板 us_b28_ang45.blk")
-        nnode = W.first(svc.pkg.aces.load(nrel), "bomb")
-        if not isinstance(nnode, dict):
-            raise KeyError("核弹模板缺少 bomb 块")
-        nnode = W.copy.deepcopy(nnode)
-        # 保留母体的外形/弹道参数（质量、口径、长度、阻力）
-        for k_src, k_dst in (("mass", "mass"), ("caliber", "caliber"),
-                             ("length", "length"), ("dragCx", "dragCx")):
-            v = W.gv(node, k_src)
-            if W.num_plain(v) is not None:
-                _set_float_checked(nnode, k_dst, float(W.num_plain(v)))
-        # 实测结论：火箭弹**无法**承载核弹代码——核爆强度用的是炸弹专属字段
-        # （nearHitPower/midHitPower/farHitPower/nearArmorPower），火箭块根本没有这些键，
-        # 火箭走的是 hitPower + explosiveMass + explosionPatchRadius 另一套爆炸路径。
-        # 所以原子弹模式只对「炸弹」开放。
+        # ---- 阶段三：TNT 当量校验（先校验：非法直接中文报错，什么都不写）----
+        _yraw = fields.get("yield")
+        if _yraw not in (None, ""):
+            try:
+                _y = float(str(_yraw).strip())
+            except Exception:
+                raise KeyError("TNT 当量必须是数字（单位 kt）")
+            if not math.isfinite(_y):
+                raise KeyError("TNT 当量必须是数字（单位 kt）")
+            if _y < _NUKE_YIELD_MIN or _y > _NUKE_YIELD_MAX:
+                raise KeyError("TNT 当量需在 1～10000 kt 之间，避免生成游戏无法结算的核弹")
+            _nuke_yield = _y
+        # ---- 阶段二：带完整 nuclearExplosionFx 的核弹模板（缺则补齐，仍缺中止）----
+        _nuke_tpl = _nuke_template_node(svc.pkg.aces)
         is_rocket = isinstance(W.rocket_of(tree), dict) and W.first(tree, "bomb") is None
         if is_rocket:
-            raise KeyError("火箭弹不能核弹化：核爆字段 nearHitPower/nearArmorPower 等是炸弹专属，"
-                               "火箭块没有这些键。请改用「常规武器」，把装药质量/爆炸半径拉高。")
-        tree[Name.of("bomb")] = [nnode]
-        node = nnode
-        if W.gv(tree, "tags") is None:
-            pass
+            # 阶段一/二：火箭/导弹母体保留飞行/制导结构（bulletName/guidance/autopilot/timeFire/force…），
+            # 把核爆字段直接写进真正生效的 rocket 节点；不再附加 bomb 块（挂 bomb 不会被读取）。
+            node = W.rocket_of(tree)
+            _nuke_apply_to_node(node, _nuke_tpl, _nuke_yield)
+            _set_str_checked(node, "explosionEffect", "explosion_massive")
+            _set_str_checked(node, "explosionFx", "explosion_massive")
+            _set_float_checked(node, "explosionPatchRadius", 1500.0)
+            _set_float_checked(node, "rendinstDamageRadius", 1500.0)
+        else:
+            # 炸弹母体：bomb 节点整块换成核弹模板，并按母体外形参数（质量/口径/长度/阻力）覆盖
+            _mn = node
+            nnode = W.copy.deepcopy(_nuke_tpl)
+            for k_src, k_dst in (("mass", "mass"), ("caliber", "caliber"),
+                                 ("length", "length"), ("dragCx", "dragCx")):
+                v = W.gv(_mn, k_src)
+                if W.num_plain(v) is not None:
+                    _set_float_checked(nnode, k_dst, float(W.num_plain(v)))
+            tree[Name.of("bomb")] = [nnode]
+            node = nnode
+            _nuke_apply_to_node(node, _nuke_tpl, _nuke_yield)
 
-    # 通用字段
-    if fields.get("explosiveType"):
+    # 通用字段（原子弹模式锁定装药质量/装药，不写 explosiveType/explosiveMass，避免覆盖核爆模板）
+    if mode != "nuke" and fields.get("explosiveType"):
         _set_str_checked(node, "explosiveType", str(fields["explosiveType"]))
-    if fields.get("iconType"):
+    if mode != "nuke" and fields.get("iconType"):
         _set_str_checked(node, "iconType", str(fields["iconType"]))
     for f_key in ("explosiveMass", "dragCx", "mass", "length", "caliber"):
+        if f_key == "explosiveMass" and mode == "nuke":
+            continue
         if fields.get(f_key) not in (None, ""):
             _set_float_checked(node, f_key, float(fields[f_key]))
     # 破片/杀伤参数（常规弹常用）
@@ -139,6 +222,7 @@ def custom_weapon(store, ch):
         if fields.get(f_key) not in (None, ""):
             _set_float_checked(node, f_key, float(fields[f_key]))
     if mode == "nuke":
+        # 图标锁定：原子弹模式强制核弹图标（前端 cw_icon 在原子弹模式禁用）
         _set_str_checked(node, "iconType", "bombs_heavy_nuke")
 
     if is_container:
@@ -190,6 +274,18 @@ def custom_weapon(store, ch):
                     if isinstance(src_entry, dict):
                         ent = W.copy.deepcopy(src_entry)
                         _set_bool_checked(ent, "isWeaponForCustomSlot", True)
+                        if mode == "nuke":
+                            # 阶段二/三：挂载账本（wpcost 行）写核弹三件套——游戏 respawn/combat 的
+                            # isNuclearWeapon()/伤害结算读它们：totalNuclearYield=当量(kt)、
+                            # weaponDamage=每 kt 40000、totalBombCount=1
+                            _ny_led = W.num_plain(W.gv(node, "yield"))
+                            _ny_led = (float(_ny_led) if _ny_led is not None
+                                       else (_nuke_yield if _nuke_yield is not None
+                                             else _NUKE_YIELD_DEFAULT))
+                            _set_float_checked(ent, "totalNuclearYield", float(_ny_led))
+                            _set_int_checked(ent, "weaponDamage",
+                                             int(round(float(_ny_led) * _NUKE_DAMAGE_PER_KT)))
+                            _set_int_checked(ent, "totalBombCount", 1)
                         try:
                             node2, _ = svc.ammo.mount_ammo_node(new_rel)
                             mask, bt = svc.ammo.weapon_kind_of(node2)
@@ -262,6 +358,12 @@ def custom_weapon(store, ch):
                          "请到「挂载」页用「＋ 弹药」把它加到某个挂点，再点「保存并安装」。"
                      if _mounted <= 0 else
                      "已写入容器，并且已经挂到 %d 个挂点（游戏内可见）。" % _mounted)}
+    if mode == "nuke":
+        # fix293：核弹模式回显当量与账本折算（供前端/接口确认；常规模式不加这些键）
+        _ny_out = W.num_plain(W.gv(node, "yield"))
+        _ny_out = float(_ny_out) if _ny_out is not None else _NUKE_YIELD_DEFAULT
+        _out["nuclearYield"] = _ny_out
+        _out["weaponDamage"] = int(round(_ny_out * _NUKE_DAMAGE_PER_KT))
     if chain_warn:
         _out["warning"] = chain_warn
     return _out

@@ -29,3 +29,11 @@
 ## 注意
 - 沙箱（F: 只读）无法实跑 ps1/修复/自检；PowerShell 语法未跑 Parser；装机/重注入补丁后游戏侧 `rebuild_mod_resources.py` 才会换新逻辑。
 - 错误提示前端靠 `showNotReadyBanner` 的 503 路径；`notReadyBanner` 文案在 `web/index.html`。
+
+## 补记（2026-12-15，fix293）：同款 ACL 再次损坏 + `fix_aces_acl.ps1` 语法坏（ParserError）
+
+- 现场：17:48:42 游戏（WOP）重建 aces 后 `client/aces.vromfs.bin` 又成 open/Get-Acl/icacls 全 Access denied（`client/` 目录 ACL 正常、`work/_before-webtool-*` 备份可读）；`/api/fix_acl` 返回 `needAdmin:true`，detail 是 `fix_aces_acl.ps1:152` `ParserError: MissingEndCurlyBrace`（中文乱码）。用户管理员手工修好后恢复（`/api/status` acesFix readable）。
+- **脚本坏因**：`foreach ($f in $targets) {`（line 152）**缺闭合 `}`**（全文件 `{` 95 / `}` 94）→ 在循环体末尾（`if (-not $DryRun -and -not $grantOk) {...}` 之后）补一个 `}` 即平衡。
+- **另一个坑**：`fix_aces_acl.ps1` **必须保留 UTF-8 BOM**（EF BB BF）。用文本编辑工具改它会把 BOM 剥掉 → Windows PowerShell 5.1 按 ANSI/GBK 读中文，中文串里的字节被当引号/括号，报出一串假语法错误（`[FAIL]` 被当数组索引等）。
+- 修后：PS 5.1 与 PS7 `[Parser]::ParseFile` 均 OK；`-DryRun -NoPause` 正常打印将要执行的 `takeown/icacls` 命令；已同步安装目录（C:\Users\hutao\AppData\Local\WTModTool\Program\fix_aces_acl.ps1）。
+- 备注：17:48 重建后只有 `mod_zbd100_zbd100` 的 aces 改动丢了（游戏 rebuild 重写了 `work/mod-runtime/assets/.../mod_zbd100_zbd100.blk`），已重勾雷达重新修好并装机；其余修复（Maus/Wiesel/Tiger 雷达、FCS effects、smoke 快照）都在。
