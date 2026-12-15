@@ -1571,14 +1571,17 @@ def _migrate_to_w2_radar(tree, src, added):
         if src.get("radarDeployTime") is None and Name.of("radarDeployTime") in tree:
             del tree[Name.of("radarDeployTime")]
             added.append("删radarDeployTime(无展开)")
-    onr = src.get("onRadarAs")
-    if onr and W.gvt(tree, "onRadarAs") != str(onr):
-        W.set_str(tree, "onRadarAs", str(onr))
-        added.append("onRadarAs")
-    am = src.get("aa_menu")
-    if isinstance(am, dict):
-        tree[Name.of("antiAirComplexMenu")] = [copy.deepcopy(am)]
-        added.append("antiAirComplexMenu=Wiesel2")
+    # fix291：onRadarAs / antiAirComplexMenu 只给防空车（SPAA / 已有 aac）；重坦（鼠式）迁 W2 源
+    # 时不改 onRadarAs（保持原生 tracked）、不挂 AA 菜单/AA7（跟虎王一样）。
+    if _is_aa_unit(tree):
+        onr = src.get("onRadarAs")
+        if onr and W.gvt(tree, "onRadarAs") != str(onr):
+            W.set_str(tree, "onRadarAs", str(onr))
+            added.append("onRadarAs")
+        am = src.get("aa_menu")
+        if isinstance(am, dict):
+            tree[Name.of("antiAirComplexMenu")] = [copy.deepcopy(am)]
+            added.append("antiAirComplexMenu=Wiesel2")
 
 
 def _inj_radar(tree, src, params):
@@ -1660,8 +1663,10 @@ def _inj_radar(tree, src, params):
         # fix290 A：任何带顶层雷达的车，只要「启用的改装件 effects/sensors 会把顶层雷达盖掉」
         # （FCS 单元 Type 81/Sky Sabre/Buk-M3、mod_zbd100 等）→ 本次修复要把雷达并进 effects。
         _override_pre = bool(_radar_sensor_override_issues(tree))
-        # 换源（fix285）：AA 车且模型没有雷达节点、当前还是猎豹雷达（带 parkAntenna）→ Wiesel2 雷达
-        _mig = bool(_gep and _is_aa and _model_has_radar_anim(tree) is False)
+        # 换源（fix285）：模型没有雷达节点、当前还是猎豹雷达（带 parkAntenna）→ Wiesel2 雷达。
+        # fix291：不再要求 AA 车——重坦（鼠式）同样是旧猎豹源 + 模型无雷达节点 → 也迁 W2
+        # （Wiesel 已迁；Gepard I/II 原生有雷达节点不命中）。AA 菜单/onRadarAs 在迁移函数里按 AA 门控。
+        _mig = bool(_gep and _model_has_radar_anim(tree) is False)
         if _mig:
             _migrate_to_w2_radar(tree, src, added)
         _p1 = False
