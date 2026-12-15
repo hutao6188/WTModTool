@@ -4182,5 +4182,21 @@
  "ui.text.11091": "Load",
  "ui.text.11092": "All three images are written as loose overrides under client/ui/ (filename must equal the unit id; takes effect immediately, no “Save & install” needed). AVIF accepts existing files only: export a 512×256 PNG in PS/Krita and convert it to AVIF with avifenc / Pillow / an online tool before uploading (the tool does not encode AVIF).",
  "ui.text.11093": "Close",
- "ui.text.11094": "★ Main image target"
+ "ui.text.11094": "★ Main image target",
+ "ui.text.11095": "UI patch: tech-tree horizontal scrolling + click-through",
+ "ui.text.11096": "Show the bottom horizontal scrollbar only when the tech tree is wider than the screen; hovering stat cards becomes click-through (only patches scripts/shop/shop.nut, shopunitcellfill.nut and scripts/modalinfo/modalinfo.nut; reversible; takes effect after restarting the game)",
+ "ui.text.11097": "Reading status…",
+ "ui.text.11098": "Applied (takes effect after restarting the game)",
+ "ui.text.11099": "Not applied",
+ "ui.text.11100": "Incomplete (apply or restore again)",
+ "ui.text.11101": "A similar patch not made by this tool was detected (will not touch it; handle manually)",
+ "ui.text.11102": "Game is running: close the game before applying/restoring",
+ "ui.text.11103": "Apply patch",
+ "ui.text.11104": "Restore patch",
+ "ui.text.11105": "Applying (patching client/gui.vromfs.bin + updating guiSHA256)…",
+ "ui.text.11106": "Restoring…",
+ "ui.text.11107": "Operation failed: ",
+ "ui.text.11108": "Backup: {t1}",
+ "ui.text.11109": "guiSHA256 does not match the manifest (gui may have been replaced; apply or restore again)",
+ "ui.text.11110": "Reading…"
 }

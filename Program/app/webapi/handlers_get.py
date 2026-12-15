@@ -679,3 +679,13 @@ class GetRoutesMixin:
 
     def _route_get_profile_check(self, p):
         return self._send(200, _rt.STORE.profile_orphan_report())
+
+    # fix300：GET /api/gui-patch —— 界面补丁（科技树底部横向滚动 + 点击穿透）状态（只读）
+    def _route_get_gui_patch(self, p):
+        if not _rt.STORE.ready:
+            return self._send(503, {"ok": False, "error": "正在打开归档，请稍候"})
+        try:
+            return self._send(200, {"ok": True, **_rt.STORE.gui_patch_state()})
+        except Exception as e:
+            return self._send(500, {"ok": False, "error": str(e)})
+        return _WT_CONT

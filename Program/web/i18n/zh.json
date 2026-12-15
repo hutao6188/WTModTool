@@ -4182,5 +4182,21 @@
  "ui.text.11091": "加载",
  "ui.text.11092": "三张图都写 client/ui/ 下的 loose 覆盖（文件名严格 = unit id，立即生效，不用「保存并安装」）；AVIF 只收现成文件：请先用 PS/Krita 导出 512×256 PNG → avifenc / Pillow / 在线工具转 AVIF 再上传（工具不内置编码）。",
  "ui.text.11093": "关闭",
- "ui.text.11094": "★ 改图主目标"
+ "ui.text.11094": "★ 改图主目标",
+ "ui.text.11095": "界面补丁：科技树底部横向滚动 + 点击穿透",
+ "ui.text.11096": "科技树比屏幕宽时才显示底部横向滚动条；悬停资料卡改为点击穿透（只改 scripts/shop/shop.nut、shopunitcellfill.nut、scripts/modalinfo/modalinfo.nut 三处，可还原；重启游戏后生效）",
+ "ui.text.11097": "状态读取中…",
+ "ui.text.11098": "已应用（重启游戏后生效）",
+ "ui.text.11099": "未应用",
+ "ui.text.11100": "不完整（请重新应用或还原）",
+ "ui.text.11101": "检测到非本工具打的同类补丁（不会自动修改；请手动处理）",
+ "ui.text.11102": "游戏正在运行：请先关闭游戏再应用/还原",
+ "ui.text.11103": "应用补丁",
+ "ui.text.11104": "还原补丁",
+ "ui.text.11105": "正在应用（改 client/gui.vromfs.bin + 更新 guiSHA256）…",
+ "ui.text.11106": "正在还原…",
+ "ui.text.11107": "操作失败：",
+ "ui.text.11108": "备份：{t1}",
+ "ui.text.11109": "guiSHA256 与清单不一致（gui 可能被换过；可重新应用或还原）",
+ "ui.text.11110": "正在读取…"
 }

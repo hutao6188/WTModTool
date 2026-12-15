@@ -2,7 +2,7 @@
 """app/store/catalog/units.py —— R3b 机械拆分（方法体逐字符未改）。"""
 
 from ...core import (
-    AMMO_USER_RE, BC, BOMB_FLAG_CN, BOMB_FLAG_ORDER, CACHE_VER, COUNTRY_ORDER, ITEM_VER,
+    AMMO_USER_RE, BC, BOMB_FLAG_CN, BOMB_FLAG_ORDER, CACHE_VER, COUNTRY_CN, COUNTRY_ORDER, ITEM_VER,
     LO_LIMITS, MEMBER_VER, N, Name, ROOT, SHOP_GROUP_ORDER, SYNC, TOOL_DIR, W, _archive_fp,
     _archive_readable, _bomb_category, _bomb_class, _cache_load, _cache_load_any, _cache_save,
     _disambiguate_unit_names, _gun_shell_records, _is_edited, _is_new_unit, _load_catalog,
@@ -50,6 +50,20 @@ class UnitsMixin:
     def _index_units(self):
         cat = _load_catalog()
         utt_all = self._unittags()
+        # fix300：WOP 0.9.5+ Mod 元数据在 work/mod-runtime/registry.json → units（键小写）。
+        # data/unit-catalog.json 只有基础载具，没有 mod_* 条目；Mod 飞机 blk 又编译在
+        # gamedata/units/flightmodels/（多一层 units/）。缺失/异常时退化为空 dict，不影响原流程。
+        mod_units = {}
+        try:
+            _reg = json.loads((W.GAME / "work/mod-runtime/registry.json")
+                              .read_text(encoding="utf-8-sig"))
+            _mu = _reg.get("units") if isinstance(_reg, dict) else None
+            if isinstance(_mu, dict):
+                mod_units = {str(k).lower(): v for k, v in _mu.items() if isinstance(v, dict)}
+        except Exception as _me:
+            mod_units = {}
+            if _me.__class__.__name__ not in ("FileNotFoundError", "JSONDecodeError"):
+                note(f"Mod 注册表读取失败（Mod 载具元数据不可用）：{_me!r}")
         out, seen = [], set()
         for p in self.aces.paths():
             low = p.lower()
@@ -64,6 +78,11 @@ class UnitsMixin:
                 kind, rel = "ship", p
             elif low.startswith("gamedata/flightmodels/") and low.endswith(".blk"):
                 if "weaponpresets" in low or low.count("/") != 2:
+                    continue
+                kind, rel = "air", p
+            elif low.startswith("gamedata/units/flightmodels/") and low.endswith(".blk"):
+                # fix300：WOP 0.9.5+ mod_loader 把 Mod 飞机编译到这里（多一层 units/）
+                if "weaponpresets" in low or low.count("/") != 3:
                     continue
                 kind, rel = "air", p
             elif low.startswith("gamedata/units/humans/") and low.endswith(".blk"):
@@ -81,6 +100,9 @@ class UnitsMixin:
                 continue
             seen.add(uid)
             cat_entry = cat.get(uid.lower())
+            if not isinstance(cat_entry, dict) and uid.lower().startswith("mod_"):
+                # fix300：mod_* 不在 unit-catalog.json → 用 registry 条目（字段名与 catalog 同口径）
+                cat_entry = mod_units.get(uid.lower())
             rank = None
             shop_group = ""
             shop_order = None
@@ -117,9 +139,18 @@ class UnitsMixin:
                 premium = cat_entry.get("normalResearch") is False
             utt = utt_all.get(uid.lower()) or {}
             country = country_of(uid)
+            # fix300：Mod 条目的 country 是 country_xxx（catalog 同口径）→ 经 COUNTRY_CN 转中文；
+            # 原生条目若已有 country_* 也统一走这张表（country_of 已查 catalog，这里只兜底/覆盖）。
+            if isinstance(cat_entry, dict):
+                _c = str(cat_entry.get("country") or "")
+                if _c.startswith("country_"):
+                    country = COUNTRY_CN.get(_c) or country
             if country == "其他国家":                       # P0-1：图鉴兜底国别
                 country = _unittag_country(utt) or country
-            entry = {"id": uid, "name": N.display(uid), "kind": kind,
+            entry = {"id": uid,
+                     "name": ((str(cat_entry.get("displayName") or "") if isinstance(cat_entry, dict) else "")
+                              or N.display(uid)),
+                     "kind": kind,
                      "country": country, "cls": "", "water": None, "blk": rel,
                      "rank": rank, "shopGroup": shop_group, "shopOrder": shop_order,
                      "previousUnit": prev_unit, "battleRating": br, "premium": premium,

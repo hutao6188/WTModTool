@@ -115,6 +115,15 @@ async function openSettingsDialog(){
       <p class="hint" id="st_noloadoutbr_msg" style="margin:6px 0 0">读取中…（关闭 = 原版校验，默认关闭）</p>
     </div>
     <div class="settings-sec" style="margin-top:14px">
+      <h4>${esc(I18N.t('ui.text.11095'))}</h4>
+      <p class="hint" style="margin:0 0 8px">${esc(I18N.t('ui.text.11096'))}</p>
+      <div class="settings-row">
+        <span class="hint" id="st_gp_msg">${esc(I18N.t('ui.text.11097'))}</span>
+        <button class="sm" id="st_gp_apply">${esc(I18N.t('ui.text.11103'))}</button>
+        <button class="sm ghost" id="st_gp_restore">${esc(I18N.t('ui.text.11104'))}</button>
+      </div>
+    </div>
+    <div class="settings-sec" style="margin-top:14px">
       <h4>${esc(I18N.t('ui.text.10032'))}</h4>
       <div class="settings-row">
         <button class="sm" id="st_bcsync">${esc(I18N.t('ui.text.10033'))}</button>
@@ -288,6 +297,44 @@ async function openSettingsDialog(){
     nlbBox.disabled=false;
   };
   refreshNlb();
+
+  /* ---- fix300：界面补丁（科技树底部横向滚动 + 点击穿透；直接改 client/gui.vromfs.bin） ---- */
+  const gpMsg=$('#st_gp_msg'), gpApply=$('#st_gp_apply'), gpRestore=$('#st_gp_restore');
+  const refreshGp=async()=>{
+    try{
+      const s=await api('/api/gui-patch');
+      if(gpMsg){
+        const parts=[];
+        if(s.error) parts.push(I18N.t('ui.text.11107')+s.error);
+        else if(s.applied) parts.push(I18N.t('ui.text.11098'));
+        else if(s.external) parts.push(I18N.t('ui.text.11101'));
+        else if(s.partial) parts.push(I18N.t('ui.text.11100'));
+        else parts.push(I18N.t('ui.text.11099'));
+        if(s.gameRunning) parts.push(I18N.t('ui.text.11102'));
+        if(s.guiSha256&&!s.manifestMatches) parts.push(I18N.t('ui.text.11109'));
+        if(s.backup) parts.push(I18N.t('ui.text.11108',{t1:s.backup}));
+        gpMsg.textContent=parts.join(' · ');
+      }
+      return s;
+    }catch(e){ if(gpMsg) gpMsg.textContent=I18N.t('ui.text.11107')+((e&&e.message)||e); return null; }
+  };
+  const gpAct=(btn,action,working)=>{
+    if(!btn) return;
+    btn.onclick=async()=>{
+      const old=gpMsg?gpMsg.textContent:'';
+      btn.disabled=true;
+      if(gpMsg) gpMsg.textContent=I18N.t('ui.text.'+working);
+      try{
+        const r=await post('/api/gui-patch',{action});
+        if(r&&r.ok){ await refreshGp(); }
+        else if(gpMsg){ gpMsg.textContent=I18N.t('ui.text.11107')+((r&&r.error)||''); }
+      }catch(e){ if(gpMsg) gpMsg.textContent=I18N.t('ui.text.11107')+((e&&e.message)||e); if(old==='') refreshGp(); }
+      btn.disabled=false;
+    };
+  };
+  gpAct(gpApply,'apply',11105);
+  gpAct(gpRestore,'restore',11106);
+  refreshGp();
 
   /* ---- aces 权限自动修复（重建脚本补丁 + 立即修复） ---- */
   const acesMsg=$('#st_aces_msg');

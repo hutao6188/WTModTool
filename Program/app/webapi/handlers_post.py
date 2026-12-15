@@ -399,3 +399,16 @@ class PostRoutesMixin:
             return self._send(200, _rt.STORE.profile_clean_orphans())
         except Exception as e:
             return self._internal_error(e)
+
+    # fix300：POST /api/gui-patch —— 界面补丁 应用/还原（直接改 client/gui.vromfs.bin；游戏运行中拒绝）
+    def _route_post_gui_patch(self, p, payload):
+        if _rt.STORE.busy:
+            return self._send(409, {"error": "已有任务在跑：" + _rt.STORE.busy})
+        if not _rt.STORE.ready:
+            return self._send(503, {"ok": False, "error": "正在打开归档，请稍候"})
+        action = str((payload or {}).get("action") or "").strip().lower()
+        if action not in ("apply", "restore"):
+            return self._send(400, {"ok": False, "error": "action 只能是 apply / restore"})
+        rep = _rt.STORE.gui_patch_action(action)
+        return self._send(200, rep)
+        return _WT_CONT
