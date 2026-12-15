@@ -1,4 +1,4 @@
-﻿import { reloadAirPayload } from '/js/pages/air.js';
+import { reloadAirPayload } from '/js/pages/air.js';
 
 export /* ============================================================================
  * WT 改模工具 · 飞机挂载弹窗（从 pages/air.js 拆出）（从 legacy/03-app-main.js 逐字符迁出）
@@ -390,19 +390,36 @@ async function nestRackDialog(){
       <div style="grid-column:1/-1"><label>${esc(I18N.t('ui.text.10726'))}</label>
         <select id="nr_ammo" style="width:100%">${ammoOpts}</select></div>
       <div style="grid-column:1/-1"><label>${esc(I18N.t('ui.text.10727'))}</label>
-        <input id="nr_group" style="width:100%" placeholder="zz_taowa_1"></div>
+        <input id="nr_group" style="width:100%" placeholder="${esc((curUnit||'unit')+'_nest_1')}"></div>
       <div style="grid-column:1/-1"><label class="rwr-switch"><input type="checkbox" id="nr_all" checked> ${esc(I18N.t('ui.text.10729'))}</label>
         <label style="margin-top:6px;display:block">${esc(I18N.t('ui.text.10728'))}</label>
         <input id="nr_slots" style="width:100%;margin-top:4px" placeholder="${esc(slots.join(','))}"></div>
     </div>
-    <div class="foot"><button class="ghost" data-close>取消</button>
+    <div class="foot"><button class="ghost" id="nr_clean" title="${esc(I18N.t('ui.text.11051'))}">${esc(I18N.t('ui.text.11050'))}</button><button class="ghost" data-close>取消</button>
       <button class="primary" id="nr_go">${esc(I18N.t('ui.text.10731'))}</button></div>`;
   $('#dlg').classList.add('open'); $('#mask').classList.add('open');
   $$('#dlg button[data-close]').forEach(b=>b.onclick=closeDlg);
   const all=$('#nr_all'), slotInp=$('#nr_slots');
   const syncAll=()=>{ slotInp.disabled=!!all.checked; if(all.checked) slotInp.value=slots.join(','); };
   all.onchange=syncAll; syncAll();
-  $('#nr_layers').oninput=()=>{ const g=$('#nr_group'); if(g && !g.value.trim()) g.placeholder='zz_taowa_'+($('#nr_layers').value||0); };
+  $('#nr_layers').oninput=()=>{ const g=$('#nr_group'); if(g && !g.value.trim()) g.placeholder=(curUnit||'unit')+'_nest_'+($('#nr_layers').value||0); };
+  // fix296：清理旧版套娃默认命名空间（zz_taowa*）的残留——旧版固定 id 撞车/失败回滚前的遗留，
+  // 新方案用编组名当 id 前缀，不会再产生这类条目。
+  const cleanBtn=$('#nr_clean');
+  if(cleanBtn) cleanBtn.onclick=async()=>{
+    if(!confirm(I18N.t('ui.text.11051'))) return;
+    cleanBtn.disabled=true;
+    try{
+      const j=await post('/api/save',{changes:[{kind:'nest_cleanup'}]});
+      const r=(j.results||[])[0]||{};
+      if(!j.ok||r.ok===false){ toast(I18N.t('ui.text.11054')+esc(r.error||j.error||''),12000,true); cleanBtn.disabled=false; return; }
+      const c=r.cleaned||{};
+      appliedChanges++; updateDirtyBadge();
+      toast(I18N.t('ui.text.11052',{t1:c.recipesRemoved||0,t2:c.containersRemoved||0,t3:c.groupsRemoved||0,t4:c.mountPresetsRemoved||0})
+            +`<br><span class="hint">${esc(r.note||'')}</span>`,16000);
+      await reloadAirPayload();
+    }catch(e){ toast(I18N.t('ui.text.11054')+esc((e&&e.message)||e),12000,true); cleanBtn.disabled=false; }
+  };
   $('#nr_go').onclick=async()=>{
     const rackBlk=$('#nr_rack').value, ammoBlk=$('#nr_ammo').value;
     const layers=parseInt($('#nr_layers').value||'0',10)||0;
@@ -412,7 +429,8 @@ async function nestRackDialog(){
       picked=String(slotInp.value||'').split(/[,\s]+/).map(x=>parseInt(x,10)).filter(x=>!isNaN(x)&&slots.includes(x));
       if(!picked.length){ toast(I18N.t('ui.text.10735')); return; }
     }
-    const groupName=($('#nr_group').value||'').trim()||('zz_taowa_'+layers);
+    // 留空 = 交给后端默认 <载具>_nest_<次数>（不再固定 zz_taowa_<次数>）
+    const groupName=($('#nr_group').value||'').trim();
     const btn=$('#nr_go'); btn.disabled=true;
     try{
       const j=await post('/api/save',{changes:[{kind:'nest_rack',unit:curUnit,rackBlk,ammoBlk,layers,slots:picked,groupName}]});
@@ -420,7 +438,9 @@ async function nestRackDialog(){
       if(!j.ok||r.ok===false){ toast(I18N.t('ui.text.10736')+esc(r.error||j.error||''),12000,true); btn.disabled=false; return; }
       appliedChanges++;
       closeDlg();
-      toast(I18N.t('ui.text.10722',{t1:r.group||groupName,t2:r.perSlotTotal||0,t3:picked.length,t4:r.total||0}),14000);
+      const _ren=r.renamed?`<br><span class="hint">${esc(I18N.t('ui.text.11053'))}</span>`:'';
+      const _skip=(r.skippedSlots&&r.skippedSlots.length)?`<br><span class="hint">${esc(I18N.t('ui.text.11055',{t1:r.skippedSlots.join(',')}))}</span>`:'';
+      toast(I18N.t('ui.text.10722',{t1:r.group||groupName,t2:r.perSlotTotal||0,t3:(r.mounted||[]).length,t4:r.total||0})+_ren+_skip,14000);
       await reloadAirPayload();
     }catch(e){ toast(I18N.t('ui.text.10736')+esc((e&&e.message)||e),12000,true); btn.disabled=false; }
   };
@@ -703,3 +723,4 @@ window.eraArmorDecorDialog = eraArmorDecorDialog;
 window.rackEditDialog = rackEditDialog;
 window.modAmmoDialog = modAmmoDialog;
 window.newRackDialog = newRackDialog;
+

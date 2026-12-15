@@ -29,7 +29,8 @@ from .paths import (Name, W)
 PRESET_IMAGE = "!#ui/gameuiskin#pilons.avif"
 
 
-_PRESET_NAME_RE = re.compile(r"^[A-Za-z0-9_.\-]{1,80}$")
+# fix296：允许括号 —— 套娃/编组名撞名时自动加 `_(2)`/`_(3)`… 后缀（用户要求：自动生成 id 用 _(N)）
+_PRESET_NAME_RE = re.compile(r"^[A-Za-z0-9_.\-()]{1,80}$")
 
 
 # 从默认编组 deepcopy 出来时要剥掉的「具体挂载」字段（新编组是空挂载，不该继承统计值）
@@ -169,7 +170,7 @@ def _preset_validate_name(ws, name):
     if not name:
         raise KeyError("缺少编组名")
     if not _PRESET_NAME_RE.match(name):
-        raise ValueError("编组名只能含字母/数字/下划线/点/连字符，且不超过 80 字符：%s" % name)
+        raise ValueError("编组名只能含字母/数字/下划线/点/连字符/括号，且不超过 80 字符：%s" % name)
     low = name.lower()
     if low == "custom_presets":
         raise KeyError("custom_presets 是自定义挂点槽位，不能当编组名")
@@ -295,3 +296,5 @@ def _preset_slot_valid(utree, slot, preset):
                 return True
         return False
     return False
+
+

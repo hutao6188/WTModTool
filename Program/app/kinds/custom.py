@@ -380,14 +380,25 @@ _TRASH_DIR = PROGRAM_DIR / "work" / "_custom_weapon_trash"
 
 
 def _trash_save(rel, recipe, raw_blk):
-    """删除前把配方 + 武器文件存进回收站；返回目录路径。"""
+    """删除前把配方 + 武器文件存进回收站；返回目录路径。
+
+    fix296：同一秒批量删多条（如 nest_cleanup 清 39 个旧套娃容器）不能共用同一目录——
+    否则 recipe.json 互相覆盖、只剩最后一条能恢复。按时间戳取唯一目录（同秒追加 _2/_3…）；
+    文件名不再重复加 .blk（旧实现 `xxx.blk.blk`）。
+    """
     ts = time.strftime("%Y%m%d-%H%M%S")
     d = _TRASH_DIR / ts
+    _n = 2
+    while d.exists():
+        d = _TRASH_DIR / ("%s_%d" % (ts, _n))
+        _n += 1
     d.mkdir(parents=True, exist_ok=True)
     meta = {"rel": rel, "recipe": recipe, "when": ts}
     (d / "recipe.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
     if raw_blk:
         name = rel.rsplit("/", 1)[-1]
+        if name.lower().endswith(".blk"):
+            name = name[:-4]
         (d / (name + ".blk")).write_bytes(raw_blk)
     return str(d)
 

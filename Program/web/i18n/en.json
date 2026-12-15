@@ -3835,7 +3835,7 @@
  "ui.text.10724": "① Rack (composite container)",
  "ui.text.10725": "② Nesting layers (0-5)",
  "ui.text.10726": "③ Target missile",
- "ui.text.10727": "Group name (default zz_taowa_<layers>)",
+ "ui.text.10727": "Group name (empty = <unit>_nest_<layers>)",
  "ui.text.10728": "Pylons to mount",
  "ui.text.10729": "All pylons",
  "ui.text.10730": "Layers 0 = rack directly holds the target (×N per pylon); 1 = one more layer (×N²); 2 = ×N³; 3 = ×N⁴. Rounds grow exponentially and weight far exceeds the airframe limit (structure test only). A new group is created; stock default is untouched.",
@@ -4137,5 +4137,11 @@
  "ui.text.11046": "This weapon is classified as a ground weapon: only IR ground (donor AGM-65D) is offered; IR AAM (AIM-9L) is not available.",
  "ui.text.11047": "This weapon is classified as an air-to-air weapon: only IR AAM (donor AIM-9L) is offered; IR ground (AGM-65D) is not available.",
  "ui.text.11048": "This weapon looks like a broken result of the old \"swap blocks only\" conversion (seeker/tables match donor {t1}, but top-level fields still belong to the old guidance). Old outputs are not updated automatically — please reconvert below.",
- "ui.text.11049": "IR seeker (auto-select donor by weapon type)"
+ "ui.text.11049": "IR seeker (auto-select donor by weapon type)",
+ "ui.text.11050": "Clean up old nested-rack leftovers",
+ "ui.text.11051": "Remove leftovers from the old one-click nesting (zz_taowa* containers/recipes/old groups/slot presets/wpcost rows) so nesting works again. Your own named groups and other weapons are untouched. Continue?",
+ "ui.text.11052": "Cleaned old nesting leftovers: {t1} recipes, {t2} containers, {t3} groups, {t4} slot presets (takes effect after Save & Install)",
+ "ui.text.11053": "A group/container id already existed — a _(2) suffix was added automatically (see the note above)",
+ "ui.text.11054": "Cleanup failed: ",
+ "ui.text.11055": "Note: slot(s) {t1} have no mount preset on this aircraft (empty slots) and were skipped"
 }
