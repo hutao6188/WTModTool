@@ -4129,5 +4129,13 @@
  "ui.text.11038": "正在处理",
  "ui.text.11039": "已等待",
  "ui.text.11040": "程序仍在计算，请勿关闭窗口",
- "ui.text.11041": "取消"
+ "ui.text.11041": "取消",
+ "ui.text.11042": "对地红外（IR ground）",
+ "ui.text.11043": "对空红外（IR AAM）",
+ "ui.text.11044": "对地弹用红外供体 AGM-65D：targetSignatureType=infraRed + groundVehiclesAsTarget/surfaceAsTarget，对地弹道表；只能用于对地弹（对空弹会被拒绝）",
+ "ui.text.11045": "对空弹（AAM）用红外供体 AIM-9L：aircraftAsTarget + 对空弹道表；只能用于对空弹（对地弹会被拒绝）",
+ "ui.text.11046": "本弹判定为对地弹：红外供体只提供「对地红外（IR ground）」；对空红外（IR AAM / AIM-9L）不可选。",
+ "ui.text.11047": "本弹判定为对空弹：红外供体只提供「对空红外（IR AAM）」；对地红外（IR ground / AGM-65D）不可选。",
+ "ui.text.11048": "旧版「只换块」转换留下的坏弹（导引头/弹道块与母体 {t1} 一致，但顶层仍是旧制导）：旧输出不会自动更新，请在下方重新转换一次",
+ "ui.text.11049": "红外导引头（自动按弹种选供体）"
 }

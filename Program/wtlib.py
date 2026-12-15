@@ -3919,6 +3919,102 @@ def guidance_convert(rnode, target_gt, donor_guidance):
     return wrote
 
 
+def guidance_domain(gun, rel=""):
+    """弹种/目标域判定：'air'（对空）| 'ground'（对地）—— fix295 从 guidance_convert 抽出。
+
+    优先级：① 本弹 guidance 的目标标志（groundVehiclesAsTarget/surfaceAsTarget/boundaryTrack
+    → 对地；aircraftAsTarget → 对空）；② 弹种/弹型（missile_aam / bulletType aam → 对空；
+    atgm/agm → 对地）；③ 文件名关键词；④ 默认对空（与 fix269 原逻辑一致）。
+    """
+    rnode = rocket_of(gun)
+    if not isinstance(rnode, dict):
+        return "ground"
+    cat = weapon_category(gun, rel)
+    btype = (gvt(rnode, "bulletType") or "").lower()
+    gd0 = first(rnode, "guidance")
+    dom = ""
+    if isinstance(gd0, dict):
+        # fix295：目标域标志实际在 seeker 子块里（AGM-65D 的 opticalSeeker.groundVehiclesAsTarget
+        # /surfaceAsTarget/boundaryTrack；AIM-9L 没有这些）——同时看 guidance 顶层与各子块。
+        _nodes = [gd0] + [first(gd0, str(k)) for k in gd0.keys()
+                          if isinstance(first(gd0, str(k)), dict)]
+        for _nd in _nodes:
+            if not isinstance(_nd, dict):
+                continue
+            for k in ("groundVehiclesAsTarget", "surfaceAsTarget", "boundaryTrack"):
+                try:
+                    v = gv(_nd, k)
+                except Exception:
+                    v = None
+                if v in (True, 1):
+                    dom = "ground"
+                    break
+            if dom:
+                break
+            try:
+                v = gv(_nd, "aircraftAsTarget")
+            except Exception:
+                v = None
+            if v in (True, 1):
+                dom = "air"
+                break
+    if not dom:
+        if cat == "missile_aam" or btype == "aam":
+            dom = "air"
+        elif "atgm" in btype or "agm" in btype or cat in ("missile_agm", "missile_atgm"):
+            dom = "ground"
+        else:
+            dom = "ground" if any(k in str(rel or "").lower() for k in
+                                  ("agm", "atgm", "tow", "hellfire", "maverick")) else "air"
+    return dom
+
+
+def guidance_legacy_partial(rnode, donors=None):
+    """fix295：疑似「旧版只换块」转换留下的坏弹 → 返回该母体 key（如 'ir_aam'）；否则 None。
+
+    旧版 bug（12-13/12-14 那批）：guidance 的 seeker/autopilot/table 等子块整块抄母体，
+    但顶层标量仍是旧制导的（缺母体顶层必需字段）→ 游戏里锁不了/打不出去（硫磺石转红外即此）。
+    判定（刻意收紧，避免误报原生弹）：
+      * 本弹有 guidance 子块、且有 guidanceType；
+      * 存在某个母体：其 gt == 本弹 guidanceType，且**子块集合与内容完全一致**（旧版整块抄），
+        但**顶层标量集合 != 母体顶层标量集合**；
+    新版整块转换后顶层+子块都与母体一致 → 不算；原生弹子块极少逐块全同于我们这几个母体 → 不算。
+    donors = store._guidance_donors（{key: {guidance, gt, label, ...}}）。
+    """
+    gd = first(rnode, "guidance")
+    if not isinstance(gd, dict):
+        return None
+    gt = str(gvt(rnode, "guidanceType") or "").strip()
+    if not gt:
+        return None
+    top = {str(x) for x in gd.keys() if not isinstance(first(gd, str(x)), dict)}
+    blocks = {str(x): gd.get(Name.of(str(x))) for x in gd.keys()
+              if isinstance(first(gd, str(x)), dict)}
+    if not blocks:
+        return None
+    for dk, d in (donors or {}).items():
+        if not isinstance(d, dict):
+            continue
+        dg = d.get("guidance")
+        if not isinstance(dg, dict):
+            continue
+        if str(d.get("gt") or "") != gt:
+            continue
+        dtop = {str(x) for x in dg.keys() if not isinstance(first(dg, str(x)), dict)}
+        dblocks = {str(x): dg.get(Name.of(str(x))) for x in dg.keys()
+                   if isinstance(first(dg, str(x)), dict)}
+        if not dblocks or set(dblocks) != set(blocks):
+            continue
+        try:
+            if not all(flatten_tree(blocks[x]) == flatten_tree(dblocks[x]) for x in blocks):
+                continue
+        except Exception:
+            continue
+        if top != dtop:
+            return str(dk)
+    return None
+
+
 WEAPON_CATEGORY_CN = {
     "mod": "玩家自制武器",
     "missile_aam": "空空导弹 AAM",

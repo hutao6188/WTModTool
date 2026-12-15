@@ -4129,5 +4129,13 @@
  "ui.text.11038": "Processing",
  "ui.text.11039": "Elapsed",
  "ui.text.11040": "Still working — please do not close the window",
- "ui.text.11041": "Cancel"
+ "ui.text.11041": "Cancel",
+ "ui.text.11042": "IR — ground targets (IR ground)",
+ "ui.text.11043": "IR — air-to-air (IR AAM)",
+ "ui.text.11044": "IR donor for ground weapons: AGM-65D (targetSignatureType=infraRed + groundVehiclesAsTarget/surfaceAsTarget, ground aiming tables). Ground weapons only (air-to-air weapons are rejected).",
+ "ui.text.11045": "IR donor for air-to-air (AAM): AIM-9L (aircraftAsTarget + air-to-air tables). Air-to-air only (ground weapons are rejected).",
+ "ui.text.11046": "This weapon is classified as a ground weapon: only IR ground (donor AGM-65D) is offered; IR AAM (AIM-9L) is not available.",
+ "ui.text.11047": "This weapon is classified as an air-to-air weapon: only IR AAM (donor AIM-9L) is offered; IR ground (AGM-65D) is not available.",
+ "ui.text.11048": "This weapon looks like a broken result of the old \"swap blocks only\" conversion (seeker/tables match donor {t1}, but top-level fields still belong to the old guidance). Old outputs are not updated automatically — please reconvert below.",
+ "ui.text.11049": "IR seeker (auto-select donor by weapon type)"
 }

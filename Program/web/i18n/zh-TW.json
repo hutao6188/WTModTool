@@ -4129,5 +4129,13 @@
  "ui.text.11038": "正在處理",
  "ui.text.11039": "已等待",
  "ui.text.11040": "程式仍在計算，請勿關閉視窗",
- "ui.text.11041": "取消"
+ "ui.text.11041": "取消",
+ "ui.text.11042": "對地紅外（IR ground）",
+ "ui.text.11043": "對空紅外（IR AAM）",
+ "ui.text.11044": "對地彈用紅外供體 AGM-65D：targetSignatureType=infraRed + groundVehiclesAsTarget/surfaceAsTarget，對地彈道表；只能用於對地彈（對空彈會被拒絕）",
+ "ui.text.11045": "對空彈（AAM）用紅外供體 AIM-9L：aircraftAsTarget + 對空彈道表；只能用於對空彈（對地彈會被拒絕）",
+ "ui.text.11046": "本彈判定為對地彈：紅外供體只提供「對地紅外（IR ground）」；對空紅外（IR AAM / AIM-9L）不可選。",
+ "ui.text.11047": "本彈判定為對空彈：紅外供體只提供「對空紅外（IR AAM）」；對地紅外（IR ground / AGM-65D）不可選。",
+ "ui.text.11048": "舊版「只換塊」轉換留下的壞彈（導引頭/彈道塊與母體 {t1} 一致，但頂層仍是舊制導）：舊輸出不會自動更新，請在下方重新轉換一次",
+ "ui.text.11049": "紅外導引頭（自動按彈種選供體）"
 }

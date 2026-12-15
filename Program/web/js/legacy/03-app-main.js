@@ -2053,9 +2053,14 @@ const GUIDANCE_TYPE_CN={
   radar:'雷达（radarSeeker）',
   sns:'GPS/INS 惯导（sns）',
 };
-/* 改制导目标（value=后端母体键；ir/tv 由弹种+目标域自动选母体；fix269） */
+/* 改制导目标（value=后端母体键；fix295：红外拆成「对地红外 IR ground」/「对空红外 IR AAM」，
+ * 按本弹弹种域（w.guidanceDomain=air/ground）只显示匹配的供体——对地弹不会出现 AIM-9L 这类
+ * AAM 红外母体；后端也会拒绝不匹配的显式供体（ir_ground/ir_aam）。
+ * 条目：[value, 中文兜底 label, 中文兜底 title, 弹种域(''=不限), i18n label key, i18n title key] */
 const GUIDANCE_TARGETS=[
-  ['ir','红外导引头（IR）','按弹种自动选母体：对空 AIM-9L / 对地 AGM-65D；含 targetSignatureType/groundVehiclesAsTarget 等对地字段'],
+  ['ir_ground','对地红外（IR ground）','对地弹用红外供体 AGM-65D：targetSignatureType=infraRed + groundVehiclesAsTarget/surfaceAsTarget，对地弹道表；只能用于对地弹（对空弹会被拒绝）','ground','ui.text.11042','ui.text.11044'],
+  ['ir_aam','对空红外（IR AAM）','对空弹（AAM）用红外供体 AIM-9L：aircraftAsTarget + 对空弹道表；只能用于对空弹（对地弹会被拒绝）','air','ui.text.11043','ui.text.11045'],
+  ['ir','红外导引头（自动按弹种选供体）','弹种域判不出时用：对地弹→AGM-65D / 对空弹→AIM-9L；能判定时请直接选上面两个明确供体','','ui.text.11049',''],
   ['tv','电视导引头（TV）','AGM-65B 母体：designationSourceType=camera + targetSignatureType=optic'],
   ['laser','激光半主动 laser','地狱火 AGM-114K 母体（需载具激光照射器，否则锁不了）'],
   ['radar_active','雷达-主动（ARH）','AIM-120C 母体（主动雷达导引头 + 惯导）'],

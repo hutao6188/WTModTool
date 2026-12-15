@@ -16,13 +16,13 @@ _IMG_CACHE = None
 CACHE_DIR = TOOL_DIR / "cache"        # 只读产物缓存（.gitignore 已忽略）
 
 
-CACHE_VER = 4                          # 改了任一视图的构建逻辑就 +1（强制全量重建一次；4 = 机枪机炮吊舱补转管/迷你炮）
+CACHE_VER = 5                          # 改了任一视图的构建逻辑就 +1（强制全量重建一次；5 = fix295 弹药条目加 guidanceDomain/guidanceLegacy）
 
 
 MEMBER_VER = 1                         # 单个炮文件解析结果（按成员内容 sha1 存）的格式版本
 
 
-ITEM_VER = 1                           # 弹药目录「单个弹药条目」增量缓存（路径+内容 sha1）的格式版本
+ITEM_VER = 2                           # 弹药目录「单个弹药条目」增量缓存（路径+内容 sha1）的格式版本（2 = fix295 加 guidanceDomain/guidanceLegacy）
 
 
 _SERVER_SIG = None

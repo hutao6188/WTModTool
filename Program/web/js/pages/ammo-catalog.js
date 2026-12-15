@@ -1,4 +1,4 @@
-﻿export /* ============================================================================
+export /* ============================================================================
  * WT 改模工具 · 弹药库目录（从 pages/ammo.js 拆出）（从 legacy/03-app-main.js 逐字符迁出）
  *
  * 形态：**经典脚本**（非 ES module）—— 见 ARCH-CONTRACT §8.1 / F1 接口合理化。
@@ -406,7 +406,9 @@ export function ammoVariantHtml(v){
 
 export function ammoItemBody(it){
   if(it.rocket){
-    const w={path:it.blk,category:it.category,categoryCn:it.categoryCn,rocket:it.rocket,bomb:null};
+    // fix295：把后端算好的弹种域与「旧版只换块坏弹」标记带进制导转换 UI（红外供体限制 / 重新转换提示）
+    const w={path:it.blk,category:it.category,categoryCn:it.categoryCn,rocket:it.rocket,bomb:null,
+             guidanceDomain:it.guidanceDomain||'',guidanceLegacy:it.guidanceLegacy||''};
     return `<div class="hint" style="margin:2px 0 6px">导弹/火箭 = <code>rocketGun</code> + 顶层 <code>rocket</code> 块。改的是整份武器文件，同型号共享。</div>`+missileEditorHtml(w);
   }
   if(it.bomb){

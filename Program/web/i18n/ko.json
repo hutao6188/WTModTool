@@ -4129,5 +4129,13 @@
  "ui.text.11038": "처리 중",
  "ui.text.11039": "경과",
  "ui.text.11040": "계산 중입니다. 창을 닫지 마세요",
- "ui.text.11041": "취소"
+ "ui.text.11041": "취소",
+ "ui.text.11042": "IR — 지상 표적 (IR ground)",
+ "ui.text.11043": "IR — 공대공 (IR AAM)",
+ "ui.text.11044": "지상 무기용 IR 공여체: AGM-65D(targetSignatureType=infraRed + groundVehiclesAsTarget/surfaceAsTarget, 지상 탄도표). 지상 무기 전용(공대공에는 거부).",
+ "ui.text.11045": "공대공(AAM)용 IR 공여체: AIM-9L(aircraftAsTarget + 공대공 탄도표). 공대공 전용(지상 무기에는 거부).",
+ "ui.text.11046": "이 무기는 지상 무기로 판정됨: IR은 '지상(IR ground)'만 선택 가능하며 '공대공(IR AAM / AIM-9L)'은 선택할 수 없습니다.",
+ "ui.text.11047": "이 무기는 공대공 무기로 판정됨: IR은 '공대공(IR AAM)'만 선택 가능하며 '지상(IR ground / AGM-65D)'은 선택할 수 없습니다.",
+ "ui.text.11048": "구버전 '블록만 교체' 변환의 손상된 결과입니다(시커/탄도 블록은 공여체 {t1}와 일치하나 최상위는 구 유도 그대로). 구 출력은 자동 갱신되지 않으니 아래에서 다시 변환하세요.",
+ "ui.text.11049": "IR 시커(무기 종류에 따라 공여체 자동 선택)"
 }

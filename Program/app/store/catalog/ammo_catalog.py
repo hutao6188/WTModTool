@@ -72,6 +72,9 @@ class AmmoCatalogMixin:
             "yield": None, "mass": None, "caliber": None,
             "bulletType": "", "guidanceType": "", "explosiveType": "",
             "iconType": "", "guidance": W.guidance_kinds(gun, rel),
+            # fix295：制导弹种域（air/ground，给前端「对地红外/对空红外」供体选择与限制用）
+            # 与「疑似旧版只换块转换的坏弹」标记（非空=疑似母体 key，前端给重新转换迁移提示）
+            "guidanceDomain": "", "guidanceLegacy": "",
             "rocket": None, "bomb": None, "torpedo": None,
             "variant": False, "parent": None,
             # 炸弹细分（铁炸弹/制导炸弹 + 特殊标记），前端「炸弹目录」的筛选胶囊用
@@ -90,6 +93,16 @@ class AmmoCatalogMixin:
             item["bulletType"] = s.get("bulletType") or ""
             item["guidanceType"] = s.get("guidanceType") or ""
             item["explosiveType"] = s.get("explosiveType") or ""
+            # fix295：弹种域（air/ground）+ 旧版只换块坏弹检测（供前端区分对地/对空红外供体）
+            try:
+                item["guidanceDomain"] = W.guidance_domain(gun, rel)
+            except Exception:
+                item["guidanceDomain"] = ""
+            try:
+                self._ensure_guidance_donors()
+                item["guidanceLegacy"] = W.guidance_legacy_partial(rnode, self._guidance_donors) or ""
+            except Exception:
+                item["guidanceLegacy"] = ""
         elif bnode is not None:
             s = W.bomb_summary(bnode)
             item["bomb"] = s

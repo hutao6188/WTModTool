@@ -198,6 +198,9 @@ class WeaponsMixin:
             "role": W.weapon_purpose(cat),
             "roleCn": W.WEAPON_PURPOSE_CN.get(W.weapon_purpose(cat), ""),
             "rocket": W.rocket_summary(rnode) if rnode is not None else None,
+            # fix295：制导弹种域（air/ground）与「旧版只换块坏弹」标记（前端红外供体选择/迁移提示）
+            "guidanceDomain": (W.guidance_domain(gun, grel) if rnode is not None else ""),
+            "guidanceLegacy": "",
             "bomb": W.bomb_summary(bnode) if bnode is not None else None,
             # 鱼雷没有弹链，靠顶层 torpedo 块；舰船武器页/弹药页要显示当量、口径等
             "torpedo": (self._torpedo_summary(tnode) if isinstance(tnode, dict) else None),
@@ -218,6 +221,12 @@ class WeaponsMixin:
                 or W.gvt(gun, "iconType") or "")
         detail["iconType"] = icon
         detail["icon"] = icon or self.icon_category_icon(cat)
+        if rnode is not None:
+            try:
+                self._ensure_guidance_donors()
+                detail["guidanceLegacy"] = W.guidance_legacy_partial(rnode, self._guidance_donors) or ""
+            except Exception:
+                detail["guidanceLegacy"] = ""
         for b in W.gun_belts(gun):
             blist = []
             for i, bn in enumerate(b["bullets"]):

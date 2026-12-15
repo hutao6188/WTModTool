@@ -375,8 +375,11 @@ def guidance_convert(store, ch):
     warmUpTime/workTime/uncageBeforeLaunch，AGM-65D→laser 缺 permanentlyActivated/
     inertialNavigation* 等），导致游戏里锁不了/打不出；optical 母体 AIM-9L 是 AAM 红外，
     对地弹转 optical 也锁不了地面。现在：
-      * 目标 key：ir（按弹种自动选对空/对地母体）/ tv / laser / radar_active /
-        radar_semi / saclos / sns；兼容旧 optical→ir、radar→radar_active；
+      * 目标 key：ir（按弹种自动选对空/对地母体）/ ir_ground（显式「对地红外 IR ground」，
+        母体 AGM-65D）/ ir_aam（显式「对空红外 IR AAM」，母体 AIM-9L）/ tv / laser /
+        radar_active / radar_semi / saclos / sns；兼容旧 optical→ir、radar→radar_active；
+      * **显式红外供体必须与弹种域匹配**（fix295）：对地弹给 ir_aam、对空弹给 ir_ground →
+        直接拒绝（ValueError，中文说明），杜绝「对地弹套用对空红外 AIM-9L」这类锁不了地面的转换；
       * 整块 deepcopy 母体 guidance（顶层+所有块），只迁移新旧都有的通用标量；
       * 跨域（如对地弹→对空母体）给 warning；转换后回读校验 guidanceType/seeker 块/顶层字段；
       * 孪生组镜像（含内容不同的 _default）；被跳过的副本列入 twinsSkipped。
@@ -390,36 +393,24 @@ def guidance_convert(store, ch):
     raw = str(ch.get("to") or ch.get("guidanceType") or "").strip().lower()
     alias = {"optical": "ir", "radar": "radar_active"}
     key = alias.get(raw, raw)
+    forced = ""
+    if key in ("ir_ground", "ir_aam"):
+        forced = "ground" if key == "ir_ground" else "air"
+        key = "ir"
     if key not in ("ir", "tv", "laser", "radar_active", "radar_semi", "saclos", "sns"):
-        raise KeyError("未知的改制导目标 %r（支持 红外/电视/激光/雷达主动/雷达半主动/线控/GPS-INS）" % raw)
+        raise KeyError("未知的改制导目标 %r（支持 红外(自动)/对地红外 ir_ground/对空红外 ir_aam/电视/激光/雷达主动/雷达半主动/线控/GPS-INS）" % raw)
     # ---- 弹种/目标域：对空(aam) vs 对地(agm/atgm/ground) ----
-    cat = W.weapon_category(gun, rel)
-    btype = (W.gvt(rnode, "bulletType") or "").lower()
-    gd0 = W.first(rnode, "guidance")
-    dom = ""
-    if isinstance(gd0, dict):
-        for k in ("groundVehiclesAsTarget", "surfaceAsTarget", "boundaryTrack"):
-            try:
-                v = W.gv(gd0, k)
-            except Exception:
-                v = None
-            if v in (True, 1):
-                dom = "ground"
-                break
-        if not dom:
-            try:
-                v = W.gv(gd0, "aircraftAsTarget")
-            except Exception:
-                v = None
-            if v in (True, 1):
-                dom = "air"
-    if not dom:
-        if cat == "missile_aam" or btype == "aam":
-            dom = "air"
-        elif "atgm" in btype or "agm" in btype or cat in ("missile_agm", "missile_atgm"):
-            dom = "ground"
-        else:
-            dom = "ground" if any(k in rel.lower() for k in ("agm", "atgm", "tow", "hellfire", "maverick")) else "air"
+    dom = W.guidance_domain(gun, rel)
+    if forced and forced != dom:
+        if forced == "air":
+            raise ValueError(
+                "弹种与供体不匹配：本弹判定为%s弹，不能用「对空红外（IR AAM）/ AIM-9L」供体"
+                "（对地弹套用对空红外母体会锁不了地面目标）；请改用「对地红外（IR ground）/ AGM-65D」"
+                % ("对空" if dom == "air" else "对地"))
+        raise ValueError(
+            "弹种与供体不匹配：本弹判定为%s弹，不能用「对地红外（IR ground）/ AGM-65D」供体；"
+            "请改用「对空红外（IR AAM）/ AIM-9L」"
+            % ("对空" if dom == "air" else "对地"))
     svc.catalog.ensure_guidance_donors()
     donors = svc.catalog.guidance_donors or {}
     dkey = key

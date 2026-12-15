@@ -1,4 +1,4 @@
-﻿/* ============================================================================
+/* ============================================================================
  * WT 改模工具 · 共享工具（弹药/机炮卡片：弹药页与飞机挂载页共用）（从 legacy/03-app-main.js 逐字符迁出）
  *
  * 形态：**经典脚本**（非 ES module）—— 见 ARCH-CONTRACT §8.1 / F1 接口合理化。
@@ -51,15 +51,45 @@ function missileEditorHtml(w){
          ${absent.map(k=>'<code>'+esc(k)+'</code>').join(' ')}
          ${r.propulsion?'（动力段在下面的 propulsion 块里，格式见说明）':''}</div>`
     : '';
+  // fix295：弹种域（对地/对空）—— 后端 guidanceDomain 优先（与后端 guidance_domain 同规则），
+  // 旧接口/变体没带时按 role / category 兜底。红外供体按弹种域限制：对地弹不出现 AIM-9L。
+  const gcDom = w.guidanceDomain
+    || ((w.role==='air'||w.role==='ground') ? w.role
+        : (/aam/.test(String(w.category||'')) ? 'air'
+          : (/agm|atgm/.test(String(w.category||'')) ? 'ground'
+            : (/^(rocket|missile)$/.test(String(w.category||'')) ? 'ground' : ''))));
+  const gcLegacy = w.guidanceLegacy || '';
+  const gcT=(k,fb,params)=>{ if(!k) return fb||''; try{ return (typeof I18N!=='undefined'&&I18N&&I18N.t)?I18N.t(k,params):(fb||k); }catch(e){ return fb||k; } };
+  const gcTargets=(typeof GUIDANCE_TARGETS!=='undefined'?GUIDANCE_TARGETS:[]);
+  const gcOpts=gcTargets.filter(g=>{
+    const gd=g[3]||'';
+    if(!gd) return true;
+    if(!gcDom) return g[0]==='ir';      // 弹种域未知 → 只给「自动选供体」，不让手选错域
+    return gd===gcDom;                  // 只给与本弹弹种域匹配的红外供体
+  }).map(g=>`<option value="${g[0]}" title="${esc(g[5]?gcT(g[5],g[2]):(g[2]||''))}">${esc(g[4]?gcT(g[4],g[1]):(g[1]||g[0]))}</option>`).join('');
+  const gcDomNote = gcDom==='ground'
+    ? gcT('ui.text.11046','本弹判定为对地弹：红外供体只提供「对地红外（IR ground）」；对空红外（IR AAM / AIM-9L）不可选。')
+    : (gcDom==='air'
+      ? gcT('ui.text.11047','本弹判定为对空弹：红外供体只提供「对空红外（IR AAM）」；对地红外（IR ground / AGM-65D）不可选。')
+      : '');
+  const gcLegacyName={ir_aam:'AIM-9L', ir_ground:'AGM-65D', tv:'AGM-65B', laser:'AGM-114K',
+                      radar_active:'AIM-120C', radar_semi:'AGM-122', saclos:'TOW', sns:'GROM-1'};
+  const gcLegacyAlert = gcLegacy
+    ? `<div class="alert warn" style="margin:4px 0" data-gc-legacy="1">⚠ ${esc(gcT('ui.text.11048',
+        '旧版「只换块」转换留下的坏弹（导引头/弹道块与母体 {t1} 一致，但顶层仍是旧制导）：旧输出不会自动更新，请在下方重新转换一次',
+        {t1:gcLegacyName[gcLegacy]||gcLegacy}))}</div>`
+    : '';
   const seekerSel=`<div style="margin:8px 0 2px;font-weight:600;color:var(--acc)">制导方式</div>
     <div class="alert warn" style="margin:4px 0">改制导方式 = <b>整体换结构</b>：把 <code>guidance</code> 整块（顶层 + seeker/autopilot/table）换成母体，只保留通用标量（breakLockMaxTime/warmUpTime/workTime/lockTimeOut/acquisitionTime/惯导）；旧制导专用字段一律丢弃——只换块或只改 <code>guidanceType</code> 字符串会导致锁不了/打不出去。<b>红外/电视/激光/雷达主动/半主动结构不同</b>，按目标类型 + 弹种/目标域选母体；跨域（对空↔对地）沿用母体标志可能锁不了，留意下方提示。</div>
+    ${gcDomNote?`<div class="hint" style="margin:2px 0;color:var(--acc)" data-gc-domnote="1">${esc(gcDomNote)}</div>`:''}
+    ${gcLegacyAlert}
     <div class="seg-fields">
       <div><label title="当前制导方式（由 guidanceType + seeker 块判定，只读）">当前制导</label>
         <input value="${esc(r.guidanceLabel||GUIDANCE_TYPE_CN[r.guidanceType]||r.guidanceType||'无制导')}" disabled></div>
-      <div><label title="整体换结构：把整枚弹的 guidance 块换成对应母体的结构（含顶层标量）">改成（整体换结构）</label>
+      <div><label title="整体换结构：把整枚弹的 guidance 块换成对应母体的结构（含顶层标量）。红外已按弹种域区分对地（IR ground / AGM-65D）与对空（IR AAM / AIM-9L）">改成（整体换结构）</label>
         <select data-gc="${esc(w.path||'')}">
           <option value="">— 选择目标制导 —</option>
-          ${(typeof GUIDANCE_TARGETS!=='undefined'?GUIDANCE_TARGETS:[]).map(g=>`<option value="${g[0]}" title="${esc(g[2]||'')}">${esc(g[1]||g[0])}</option>`).join('')}
+          ${gcOpts}
         </select></div>
     </div>
     <div style="margin:4px 0">

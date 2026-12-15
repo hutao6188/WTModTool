@@ -326,6 +326,93 @@ class InstallMixin:
             tmp.replace(path)
         return {"ok": True, "fixedUnits": len(fixed), "items": dict(list(fixed.items())[:100])}
 
+    def _refresh_air_weapon_seekers(self, rels):
+        """fix295：刷新游戏 data/air-weapon-seekers.json 的对应条目（改制导后分类/哈希不陈旧）。
+
+        游戏侧该文件由 tools/build_air_weapon_seekers.py 从包内 rocketguns 生成：
+          seeker：guidanceType=optical + opticalSeeker → 'ir'；radar + radarSeeker →
+                  'arh'(active)/'sarh'；其它 = guidanceType；
+          projectile：rocket.bulletName（缺省用文件名）；source：相对路径；
+          sourceSha256：归档成员**原始字节**的 sha256（不是解码文本）。
+        这里只改本次装机编辑过的 rocketguns/*.blk 对应条目（其它条目一律不动；不在清单里的
+        新武器不新增），按**装机后**包内当前值重算；只在条目真的变了才写文件。
+        写入前备份旧文件到 work/_backup_air-seekers/（失败不影响装机）。
+        """
+        import hashlib as _hl
+        f = W.GAME / "data" / "air-weapon-seekers.json"
+        out = {"file": str(f), "updated": [], "skipped": [], "changed": False}
+        if not rels:
+            out["note"] = "本次没有改动 rocketguns/*.blk，无需刷新"
+            return out
+        if not f.is_file():
+            out["note"] = "该离线端没有 data/air-weapon-seekers.json，无需刷新"
+            return out
+        try:
+            doc = json.loads(f.read_text(encoding="utf-8"))
+            wp = doc.get("weapons") if isinstance(doc, dict) else None
+            if not isinstance(wp, dict):
+                raise KeyError("缺 weapons 段")
+        except Exception as e:
+            out["error"] = "读取 %s 失败：%r" % (f, e)
+            return out
+        for rel in (rels or []):
+            rel = str(rel).lower()
+            stem = rel.rsplit("/", 1)[-1]
+            if stem.endswith(".blk"):
+                stem = stem[:-4]
+            key = "rocketguns_" + stem
+            if key not in wp:
+                out["skipped"].append(key)     # 自制/变体武器不在游戏清单里 → 不新增
+                continue
+            try:
+                raw = self.aces.raw(rel)
+                tree = self.aces.load(rel)
+                rnode = W.rocket_of(tree)
+                gd = W.first(rnode, "guidance") if isinstance(rnode, dict) else None
+                if not isinstance(gd, dict):
+                    out["skipped"].append(key + "（无 guidance）")
+                    continue
+                gt = str(W.gvt(rnode, "guidanceType") or "").strip()
+                optical = W.first(gd, "opticalSeeker")
+                radar = W.first(gd, "radarSeeker")
+                if gt == "optical" and isinstance(optical, dict):
+                    seeker = "ir"
+                elif gt == "radar" and isinstance(radar, dict):
+                    seeker = "arh" if bool(W.gv(radar, "active")) else "sarh"
+                else:
+                    seeker = gt
+                old = wp.get(key) or {}
+                new = {
+                    "projectile": str(W.gvt(rnode, "bulletName") or stem),
+                    "seeker": seeker,
+                    "source": str(old.get("source") or ("gamedata/weapons/rocketguns/%s.blk" % stem)),
+                    "sourceSha256": _hl.sha256(raw).hexdigest(),
+                }
+                if new != old:
+                    wp[key] = new
+                    out["updated"].append({key: {"seeker": seeker,
+                                                 "sha": new["sourceSha256"][:12],
+                                                 "oldSeeker": old.get("seeker"),
+                                                 "oldSha": str(old.get("sourceSha256") or "")[:12]}})
+            except Exception as e:
+                out["skipped"].append("%s（err:%r）" % (key, e))
+        if out["updated"]:
+            try:
+                bdir = W.GAME / "work" / "_backup_air-seekers"
+                bdir.mkdir(parents=True, exist_ok=True)
+                bfile = bdir / ("air-weapon-seekers.%s.json" % time.strftime("%Y%m%d-%H%M%S"))
+                if not bfile.exists():
+                    bfile.write_bytes(f.read_bytes())
+            except Exception:
+                pass
+            try:
+                f.write_text(json.dumps(doc, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+                             encoding="utf-8")
+                out["changed"] = True
+            except Exception as e:
+                out["error"] = "写 %s 失败：%r" % (f, e)
+        return out
+
     def install(self, tag="webtool"):
         _aces_before = None
         try:
@@ -343,6 +430,18 @@ class InstallMixin:
         self.progress = []
         pre_mounts = None
         dirty_files = 0
+        # fix295：本次编辑过的 rocketguns/*.blk（装机后要按包内当前值刷新游戏
+        # data/air-weapon-seekers.json 的对应条目：seeker 分类 + sourceSha256）
+        _rg_edited = []
+        try:
+            for _p in self.packages:
+                if getattr(_p, "key", "") == "aces":
+                    for _rel in _p.dirty():
+                        _low = str(_rel).lower()
+                        if _low.startswith("gamedata/weapons/rocketguns/") and _low.endswith(".blk"):
+                            _rg_edited.append(_low)
+        except Exception:
+            _rg_edited = []
         try:
             # fix290 B：用户改过的车（有每车原版快照的 unit）——安装时把顶层 Weapon 写进同枪
             # effects/commonWeapons/Weapon 快照（启用 smoke 等改装件时不再被旧快照盖；不同 blk=换炮不动）。
@@ -494,6 +593,21 @@ class InstallMixin:
                     rep["reloadError"] = repr(_e)
                     rep["reopenFailed"] = True
                     note("⚠ 装机成功但重开归档失败（已保留未安装改动；请点「修复权限」或重新打开工具）：%r" % (_e,))
+            if rep.get("ok") and rep.get("reloaded") and getattr(self, "ready", False):
+                # fix295：改制导/改武器后刷新游戏 data/air-weapon-seekers.json 的对应条目
+                # （seeker 分类按包内当前 guidanceType/seeker 块重算、sourceSha256 按包内当前
+                #  成员原始字节重算）——否则界面/弹药库仍按旧分类（如硫磺石转红外后仍显示 laser）。
+                try:
+                    _sk = self._refresh_air_weapon_seekers(_rg_edited)
+                    rep["airSeekers"] = _sk
+                    if _sk.get("updated"):
+                        _k0 = _sk["updated"][0]
+                        note("air-weapon-seekers.json 已刷新 %d 条（seeker/sourceSha256 按包内当前值）：%s"
+                             % (len(_sk["updated"]),
+                                ", ".join(list(_k0.keys())[:3]) if isinstance(_k0, dict) else ""))
+                except Exception as _sk_e:
+                    rep["airSeekers"] = {"error": repr(_sk_e)}
+                    note("air-weapon-seekers.json 刷新失败（不影响装机）：%r" % (_sk_e,))
             if rep.get("ok"):
                 # 权限已在 reopen 之前修过；这里只补「重建脚本补丁」（幂等）。
                 try:
