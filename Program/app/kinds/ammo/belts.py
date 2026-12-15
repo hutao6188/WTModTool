@@ -546,6 +546,132 @@ def stowage_sync(store, ch):
             "changed": changed, "warnings": res.get("warnings") or []}
 
 
+# ---------------------------------------------------------------- fix298：WOP 离线弹药库存上限同步
+# WOP 离线后端（game/backend/modifications.py::prepare_ammunition）部署时会按 loadout 补买弹药：
+#   needed = Σ ceil(count / ammoCount)；missing = needed - held；apply(purchase, count=missing)
+#   → if held + count > maxCount: raise ValueError('Ammunition storage limit exceeded')
+# maxCount 来自 WOP 的 data/modification-catalog.json（由原生 wpcost 烘焙；原厂 ≈ 3×该炮携弹量，
+# 如鼠式 128mm TS/APCBC maxCount=204 = 3×68；ISU-152 APHEBC/HEAT 60 = 3×20）。
+# 用工具把「总弹量」改大后，旧 maxCount 没跟着涨 → 部署时补买超过上限 → 客户端弹
+# 「无法出战：Ammunition storage limit exceeded」。这里按「新/旧 bullets」比例，把同口径
+# （模块名 `<口径>mm` 前缀，如 128mm_ger_TS）且 maxCount>0 的模块上限上调（只升不降），
+# 并同步 work/datamine/.../wpcost.blkx（+sourceSha256，防 WOP 重建回退）。失败只警告不拦写入。
+
+
+def _wop_game_root():
+    """WOP 离线游戏目录（测试可 monkeypatch）。"""
+    return getattr(W, "GAME", None)
+
+
+def _caliber_of(name):
+    m = re.match(r"(\d+)(?:[_\.](\d+))?mm", str(name or "").lower())
+    if not m:
+        return None
+    return m.group(1) + (("." + m.group(2)) if m.group(2) else "")
+
+
+def _sync_wop_ammo_supply(unit, changed, game_dir=None):
+    """改「总弹量」后同步 WOP 的弹药库存上限（data/modification-catalog.json 的 ammo maxCount）。
+
+    changed: [(weapon_blk, old_bullets, new_bullets), ...]（只处理 new>old 且 old>0 的）
+    返回 {"file":路径|None, "updated":[{"module","old","new"}], "warnings":[...], "note":...}
+    """
+    import hashlib
+    import json
+    import math
+    import time
+    from pathlib import Path
+    out = {"file": None, "updated": [], "warnings": []}
+    chg = [(str(b), ob, nb) for (b, ob, nb) in (changed or [])
+           if isinstance(ob, (int, float)) and isinstance(nb, (int, float))
+           and not isinstance(ob, bool) and not isinstance(nb, bool) and ob > 0 and nb > ob]
+    if not chg or not unit:
+        return out
+    root = game_dir if game_dir is not None else _wop_game_root()
+    if not root:
+        out["note"] = "找不到游戏目录，跳过 WOP 弹药库存上限同步"
+        return out
+    root = Path(root)
+    catp = root / "data" / "modification-catalog.json"
+    if not catp.is_file():
+        out["note"] = "该离线端没有 data/modification-catalog.json，无需同步"
+        return out
+    wpcp = root / "work" / "datamine" / "char.vromfs.bin_u" / "config" / "wpcost.blkx"
+    ratio = {}
+    for blk, ob, nb in chg:
+        cal = _caliber_of(str(blk).rsplit("/", 1)[-1])   # 传进来的可能是完整 blk 路径（gamedata/weapons/.../128mm_xxx.blk）
+        if cal is None:
+            continue
+        ratio.setdefault(cal, (ob, nb))
+    if not ratio:
+        return out
+    try:
+        cat = json.loads(catp.read_text(encoding="utf-8"))
+        units = cat.get("units") if isinstance(cat, dict) else None
+        if not isinstance(units, dict):
+            out["warnings"].append("data/modification-catalog.json 缺 units 段，跳过弹药库存上限同步")
+            return out
+        key = next((k for k in units if str(k).lower() == str(unit).lower()), None)
+        if key is None:
+            out["note"] = "该单位不在 WOP 弹药库存清单（modification-catalog.json），跳过"
+            return out
+        wpc = None
+        if wpcp.is_file():
+            try:
+                wpc = json.loads(wpcp.read_text(encoding="utf-8"))
+            except Exception:
+                wpc = None
+        mods = units[key].get("modules", {}) if isinstance(units[key], dict) else {}
+        if not isinstance(mods, dict):
+            return out
+        updates = []
+        wpc_dirty = False
+        for mn, m in mods.items():
+            if not isinstance(m, dict):
+                continue
+            mx = m.get("maxCount")
+            if not isinstance(mx, int) or isinstance(mx, bool) or mx <= 0:
+                continue
+            mc = _caliber_of(mn)
+            if mc is None or mc not in ratio:
+                continue
+            ob, nb = ratio[mc]
+            new_max = max(mx, int(math.ceil(mx * nb / ob)))
+            if new_max != mx:
+                m["maxCount"] = new_max
+                updates.append({"module": str(mn), "old": mx, "new": new_max})
+                if isinstance(wpc, dict) and isinstance(wpc.get(key), dict):
+                    wmd = wpc[key].get("modifications")
+                    if isinstance(wmd, dict) and isinstance(wmd.get(mn), dict) and "maxCount" in wmd[mn]:
+                        wmd[mn]["maxCount"] = new_max
+                        wpc_dirty = True
+        if not updates:
+            out["note"] = "该车同口径弹药模块的 maxCount 已够（无需上调）"
+            return out
+        ts = time.strftime("%Y%m%d-%H%M%S")
+        bdir = root / "work" / "_backup_ammocap"
+        bdir.mkdir(parents=True, exist_ok=True)
+        try:
+            (bdir / ("modification-catalog.%s.json" % ts)).write_text(catp.read_text(encoding="utf-8"), encoding="utf-8")
+            if wpc_dirty and wpcp.is_file():
+                (bdir / ("wpcost.%s.blkx" % ts)).write_text(wpcp.read_text(encoding="utf-8"), encoding="utf-8")
+        except Exception:
+            pass
+        if wpc_dirty and wpcp.is_file():
+            wpcp.write_text(json.dumps(wpc, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+            try:
+                cat["sourceSha256"] = hashlib.sha256(wpcp.read_bytes()).hexdigest()
+            except Exception:
+                pass
+        catp.write_text(json.dumps(cat, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        out["file"] = str(catp)
+        out["updated"] = updates
+        return out
+    except Exception as e:
+        out["warnings"].append("同步 WOP 弹药库存上限失败：%r" % (e,))
+        return out
+
+
 @register_kind('vehicle_bullets', groups=('ammo',), needs=('effects', 'pkg', 'unit'))
 def vehicle_bullets(store, ch):
     r"""坦克/舰船「总弹量（携弹量）」：写载具 blk `commonWeapons/Weapon[*]/bullets`。
@@ -559,6 +685,9 @@ def vehicle_bullets(store, ch):
         旧实现只写 bullets → HUD/属性卡显示 90、弹药架还是 20 格 ×1 → 打完 20/50 发就不装填。
         现在 shells 与 charges 各自合计都重分配到新 bullets；保留 firstStage/autoLoad/index 等
         标记与格数（不删格）；改装件 effects 里覆写格 count 的一并同步。
+        fix298：同时同步 WOP 离线后端的弹药库存上限（data/modification-catalog.json 的 ammo maxCount，
+        按新/旧 bullets 比例上调同口径模块；并同步 work/datamine/.../wpcost.blkx）→ 否则部署时报
+        「无法出战：Ammunition storage limit exceeded」。
         """
     svc = for_kind(store, ('effects', 'pkg', 'unit'), 'vehicle_bullets')
     if ch.get("bullets") in (None, ""):
@@ -592,6 +721,16 @@ def vehicle_bullets(store, ch):
             raise KeyError("commonWeapons/挂载预设里都没有匹配的 Weapon 条目（blk=%s trigger=%s）"
                            % (ch.get("blk") or "-", want_trig or "-"))
     drop = bool(ch.get("dropOverrides"))
+    old_bullets = {}
+    if targets:
+        for w in W.all_of(cw, "Weapon"):
+            if not isinstance(w, dict) or W.gv(w, "bullets") is None:
+                continue
+            _wb0 = str(W.gvt(w, "blk") or "").replace("\\", "/").lower()
+            _tr0 = str(W.gvt(w, "trigger") or "")
+            _b0 = W.num_plain(W.gv(w, "bullets"))
+            if isinstance(_b0, (int, float)) and not isinstance(_b0, bool):
+                old_bullets[(_wb0, _tr0)] = int(_b0)
     wrote, triggers = [], []
     for wb, trig in targets:
         path = "commonWeapons/Weapon{blk=%s}/bullets" % wb
@@ -610,8 +749,20 @@ def vehicle_bullets(store, ch):
                 "自动同步弹药架格数失败（游戏里可能仍按旧弹药架容量装填，请用「待发弹药」栏手动调整）：%r"
                 % (_se,)]}
     svc.pkg.aces.put(rel, t)
+    # fix298：同步 WOP 离线后端的弹药库存上限（否则部署时补买超过 maxCount → Ammunition storage limit exceeded）
+    wop_supply = None
+    if targets:
+        try:
+            _chg = [(wb, old_bullets.get((wb, trig)), n) for wb, trig in targets
+                    if old_bullets.get((wb, trig)) is not None and old_bullets.get((wb, trig)) != n]
+            wop_supply = _sync_wop_ammo_supply(ch.get("unit"), _chg)
+        except Exception as _we:
+            note("WOP 弹药库存上限同步失败（不影响写入）：%r" % (_we,))
+            wop_supply = {"updated": [], "warnings": [
+                "WOP 弹药库存上限（data/modification-catalog.json 的 maxCount）同步失败：%r；"
+                "若部署时报 Ammunition storage limit exceeded，请手动调大同口径弹药模块 maxCount" % (_we,)]}
     # P2-2 反向互校：总携弹 < 首发弹架总数 → 战局会按 bullets 截断
-    warnings = list((stow_sync or {}).get("warnings") or [])
+    warnings = list((stow_sync or {}).get("warnings") or []) + list((wop_supply or {}).get("warnings") or [])
     st = W.first(t, "ammoStowages")
     if isinstance(st, dict):
         for sk in st.keys():
@@ -636,6 +787,8 @@ def vehicle_bullets(store, ch):
            "dropOverrides": drop}
     if stow_sync is not None:
         out["stowage"] = stow_sync
+    if wop_supply is not None:
+        out["wopAmmoSupply"] = wop_supply
     if warnings:
         out["warnings"] = warnings
     return out
