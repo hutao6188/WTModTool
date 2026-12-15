@@ -261,6 +261,38 @@ def _sync_weapon_keys_to_effects(tree, w, keys):
     return out
 
 
+def _stabilizer_issues(tree):
+    """已装稳定器但不完整：主炮 trigger 对应的 effects Weapon 快照缺 gunStabilizer。
+    启用该改装件（如虎王的 tank_smoke_screen_system_mod）时 effects 的 Weapon 按 trigger 覆盖顶层 →
+    稳定器被盖掉（git f18fc39 v3.9.4「同步 gunStabilizer 到 effects」）。全库 577 台带稳定器车统计：
+    只有虎王命中（原生车 effects 快照都带 gunStabilizer）。"""
+    out = []
+    w = main_weapon(tree)
+    if not isinstance(w, dict) or W.first(w, "gunStabilizer") is None:
+        return out
+    trig = str(W.gvt(w, "trigger") or "gunner0")
+    blk = str(W.gvt(w, "blk") or "").lower()
+    mods = W.first(tree, "modifications")
+    if not isinstance(mods, dict):
+        return out
+    for mk in list(mods.keys()):
+        m = W.first(mods, str(mk))
+        eff = W.first(m, "effects") if isinstance(m, dict) else None
+        cw = W.first(eff, "commonWeapons") if isinstance(eff, dict) else None
+        for ew in (W.all_of(cw, "Weapon") or []) if isinstance(cw, dict) else []:
+            if not isinstance(ew, dict):
+                continue
+            etrig = str(W.gvt(ew, "trigger") or "")
+            eblk = str(W.gvt(ew, "blk") or "").lower()
+            if etrig != trig:
+                continue
+            if blk and eblk and eblk != blk:
+                continue
+            if W.first(ew, "gunStabilizer") is None:
+                out.append("effects/%s 的武器快照缺 gunStabilizer（启用该改装件时会盖掉稳定器）" % mk)
+    return out
+
+
 def _sync_stabilizer_to_effects(tree, w, added, remove=False, donor_weapon=None, create_mod=False):
     """把稳定器同步到 modifications/*/effects/commonWeapons/Weapon 的覆写副本。
 
@@ -833,7 +865,7 @@ def _radar_anim_sync(tree, src, has_anim, add=True):
     的车）就确保不残留——radarAnimVar 指向不存在的节点会让雷达停车状态卡住。
     has_anim: True/False/None(查不到模型)；add=False=只做清理不补字段（已有雷达的原生车）。"""
     out = []
-    if not add:
+    if not add or has_anim is False:
         return out
     fields = ("radarAnimVar", "radarDeployTime", "radarAntenaSpeed")
     for f in fields:
@@ -901,14 +933,16 @@ def _radar_aa_fields(tree, src):
     onr = src.get("onRadarAs")
     if onr and W.gvt(tree, "onRadarAs") is None:
         W.set_str(tree, "onRadarAs", str(onr)); out.append("onRadarAs")
-    if W.first(tree, "radarDeployTime") is None and src.get("radarDeployTime") is not None:
-        W.set_float(tree, "radarDeployTime", float(src["radarDeployTime"])); out.append("radarDeployTime")
-    for f in ("radarAnimVar", "radarAntenaSpeed"):
-        if W.first(tree, f) is None and src.get(f) is not None:
-            v = src[f]
-            if isinstance(v, str): W.set_str(tree, f, v)
-            else: W.set_float(tree, f, float(v))
-            out.append(f)
+    # P1（fix286）：模型无雷达节点 → 零 anim 形态（不写 radarDeployTime/radarAnimVar/radarAntenaSpeed）
+    if _model_has_radar_anim(tree) is not False:
+        if W.first(tree, "radarDeployTime") is None and src.get("radarDeployTime") is not None:
+            W.set_float(tree, "radarDeployTime", float(src["radarDeployTime"])); out.append("radarDeployTime")
+        for f in ("radarAnimVar", "radarAntenaSpeed"):
+            if W.first(tree, f) is None and src.get(f) is not None:
+                v = src[f]
+                if isinstance(v, str): W.set_str(tree, f, v)
+                else: W.set_float(tree, f, float(v))
+                out.append(f)
     # 虎王式可用配方（旧三字段 + 原版天线 dmPart）不需要 radarAnimations/animatedBones
     aw = src.get("aa_weapon")
     if not isinstance(aw, dict) or not aw:
@@ -1048,6 +1082,9 @@ def _radar_issues(tree):
     # 触发重勾后把 dmPart 回退到 optic_gun_dm/optic_turret_dm）；非 AA 车（虎王/鼠式）只看
     # DamageParts——否则虎王模型没雷达命中部件会被误标"未装"（fix284 修回归）。
     _is_aa = W.first(tree, "antiAirComplexMenu") is not None
+    _is_gep_radar = _has_gepard_radar(tree) or _has_w2_radar(tree)
+    _has_gepard_radar_fn = _has_gepard_radar  # noqa: F841 (keep name cheap)
+    _gep_radar = _is_gep_radar
     sens = W.first(tree, "sensors")
     if isinstance(sens, dict):
         radars = []
@@ -1060,7 +1097,11 @@ def _radar_issues(tree):
                 continue
             radars.append(b)
             dms = [str(v) for v in (x.get(Name.of("dmPart")) or [])]
-            if _is_aa and hb is not None:
+            # 只对工具注入的 Gepard/Wiesel2 雷达源做 dmPart 检查（原生目标跟踪器类如 fr_vbci/uk_badger
+            # 的 optic_gun_01_dm 天生不在模型里，不能误报；见 A_radar/D_model）。
+            if not _gep_radar:
+                bad = []
+            elif _is_aa and hb is not None:
                 bad = [v for v in dms if v not in hb]
             else:
                 bad = [v for v in dms if v not in valid]
@@ -1075,11 +1116,22 @@ def _radar_issues(tree):
     # parkAntenna（依赖雷达天线展开动画）→ 换成 Wiesel 2 的 uk_thales_adad_search/track
     # （FSM 只有 main/search 与 main/lock/track，无 parkAntenna；Wiesel2 同底盘原生雷达）。
     _is_old_gep = _has_gepard_radar(tree)
+    # P1（fix286）：AA 车且模型无雷达节点（如鼬鼠）→ 必须零 anim 形态（Lvkv/Falcon 原生可用形态）
+    if _is_aa and _model_has_radar_anim(tree) is False:
+        bad_anim = [f for f in ("radarAnimVar", "radarDeployTime", "radarAntenaSpeed")
+                    if W.first(tree, f) is not None]
+        for x in (W.all_of(W.first(tree, "sensors"), "sensor") or []):
+            if isinstance(x, dict) and _is_radar_blk(W.gvt(x, "blk")) and W.gv(x, "radarParkingAzimuth") is not None:
+                bad_anim.append("sensor.radarParkingAzimuth")
+        if bad_anim:
+            out.append("模型无雷达节点却还有 %s → 重新勾选雷达改零 anim 形态"
+                       % "/".join(sorted(set(bad_anim))))
     if _is_old_gep and _is_aa and _model_has_radar_anim(tree) is False:
         out.append("旧猎豹雷达源带 parkAntenna（靠雷达天线展开动画），本车模型没有雷达节点 → 重新勾选雷达可换成 Wiesel 2 雷达源（无 parkAntenna/无展开动画）")
     elif _has_w2_radar(tree):
+        _noanim = _model_has_radar_anim(tree) is False
         miss = []
-        if W.first(tree, "radarAnimVar") is None:
+        if not _noanim and W.first(tree, "radarAnimVar") is None:
             miss.append("radarAnimVar")
         if W.first(tree, "antiAirComplexMenu") is None:
             miss.append("antiAirComplexMenu")
@@ -1193,6 +1245,38 @@ def _merge_radar_into_effects(tree, sens_src, remove=False):
                 added.append("effects/%s/sensors+%d" % (mk, len(new)))
     return added
 
+def _strip_anim_fields(tree, added):
+    """P1（fix286）：模型没有雷达天线/动画节点（无 radar_drive/radar_deploy/antenna_target_location）
+    时，写 radarAnimVar/radarAntenaSpeed/radarDeployTime/radarParkingAzimuth 会让引擎去绑不存在的
+    动画节点（Lvkv/Falcon 原生可用形态是完全没有 anim 字段）→ 清掉，做成零 anim 形态。"""
+    n = 0
+    for f in ("radarAnimVar", "radarDeployTime", "radarAntenaSpeed"):
+        if Name.of(f) in tree:
+            del tree[Name.of(f)]
+            n += 1
+
+    def _one(sens):
+        nonlocal n
+        if not isinstance(sens, dict):
+            return
+        for x in (W.all_of(sens, "sensor") or []):
+            if isinstance(x, dict) and _is_radar_blk(W.gvt(x, "blk")) and W.gv(x, "radarParkingAzimuth") is not None:
+                del x[Name.of("radarParkingAzimuth")]
+                n += 1
+
+    _one(W.first(tree, "sensors"))
+    mods = W.first(tree, "modifications")
+    if isinstance(mods, dict):
+        for mk in list(mods.keys()):
+            m = W.first(mods, str(mk))
+            eff = W.first(m, "effects") if isinstance(m, dict) else None
+            es = W.first(eff, "sensors") if isinstance(eff, dict) else None
+            if isinstance(es, dict):
+                _one(es)
+    if n:
+        added.append("清anim字段×%d（模型无雷达节点→零anim形态）" % n)
+
+
 def _migrate_to_w2_radar(tree, src, added):
     """把已注入的猎豹雷达（de_gepard_sr/fr，FSM 带 parkAntenna）换成 Wiesel 2 的
     uk_thales_adad_search/track（无 parkAntenna；Wiesel2 同底盘原生雷达）。同步 W2 的
@@ -1220,15 +1304,19 @@ def _migrate_to_w2_radar(tree, src, added):
                                             for x in (W.all_of(es, "sensor") or [])):
                 _swap(es)
     added.append("换雷达源→Wiesel2(%s)" % ",".join(str(W.gvt(x, "blk")).split("/")[-1] for x in new))
-    v = src.get("radarAnimVar")
-    if v:
-        W.set_str(tree, "radarAnimVar", str(v))
-    v = src.get("radarAntenaSpeed")
-    if v is not None:
-        W.set_float(tree, "radarAntenaSpeed", float(v))
-    if src.get("radarDeployTime") is None and Name.of("radarDeployTime") in tree:
-        del tree[Name.of("radarDeployTime")]
-        added.append("删radarDeployTime(无展开)")
+    if _model_has_radar_anim(tree) is False:
+        # P1：鼬鼠无 animtree/雷达节点 → 零 anim 字段（对齐 Lvkv/Falcon 原生形态）
+        _strip_anim_fields(tree, added)
+    else:
+        v = src.get("radarAnimVar")
+        if v:
+            W.set_str(tree, "radarAnimVar", str(v))
+        v = src.get("radarAntenaSpeed")
+        if v is not None:
+            W.set_float(tree, "radarAntenaSpeed", float(v))
+        if src.get("radarDeployTime") is None and Name.of("radarDeployTime") in tree:
+            del tree[Name.of("radarDeployTime")]
+            added.append("删radarDeployTime(无展开)")
     onr = src.get("onRadarAs")
     if onr and W.gvt(tree, "onRadarAs") != str(onr):
         W.set_str(tree, "onRadarAs", str(onr))
@@ -1269,10 +1357,27 @@ def _inj_radar(tree, src, params):
         _cat = _radar_catalog()
         _cur = W.first(tree, "sensors")
         _new = []
+        _seen = set()
         for _b in _sel:
             _rec = _cat.get(str(_b)) or {"blk": str(_b)}
             _blk = _radar_sensor_block(_rec)
+            _key = str(W.gvt(_blk, "blk") or "").lower()
+            if _key in _seen:
+                continue
+            _seen.add(_key)
             _new.append(_blk)
+        # 单炮塔目标（如鼬鼠）：自选源（Falcon uk_type_a14d 等）的 turretIndex=1 归一到 0，
+        # designationFromBody=true / designationTurretIndex=0（与 Wiesel2/Lvkv 源一致）
+        try:
+            _weps = [x for x in (W.all_of(W.first(tree, "commonWeapons"), "Weapon") or [])
+                     if isinstance(x, dict)]
+            if len(_weps) == 1:
+                for _blk in _new:
+                    _blk[Name.of("turretIndex")] = [Int(0)]
+                    _blk[Name.of("designationTurretIndex")] = [Int(0)]
+                    _blk[Name.of("designationFromBody")] = [Bool(True)]
+        except Exception:
+            pass
         if not isinstance(_cur, dict):
             tree[Name.of("sensors")] = [W.mk_section({Name.of("sensor"): _new})]
             added.append("sensors(自选×%d)" % len(_new))
@@ -1302,6 +1407,11 @@ def _inj_radar(tree, src, params):
         _mig = bool(_gep and _is_aa and _model_has_radar_anim(tree) is False)
         if _mig:
             _migrate_to_w2_radar(tree, src, added)
+        _p1 = False
+        if has_anim is False:
+            _nb = len(added)
+            _strip_anim_fields(tree, added)
+            _p1 = len(added) > _nb
         if _gep or _mig:
             _add_sensor_group(tree, src, added)
         # AA 车：dmPart 要求在模型命中部件里（Wiesel 天线 dmPart → optic 回退）；非 AA 车不 remap（虎王/鼠式不动）
@@ -1317,7 +1427,7 @@ def _inj_radar(tree, src, params):
         # 旧注入（Gepard 系传感器、缺身份/展开/动画/AA 配置）→ 整套补齐；原生雷达车（Falcon/Lvkv 等）不动
         _anim_out = _radar_anim_sync(tree, src, has_anim, add=bool(_gep and not _mig))
         added += _anim_out
-        dirty = bool(fx) or bool(_anim_out) or _mig
+        dirty = bool(fx) or bool(_anim_out) or _mig or _p1
         if dirty:
             added += _radar_aa_fields(tree, src)
         added.append("目标已有雷达(%s)，跳过追加（修复已有条目）"
@@ -1346,6 +1456,8 @@ def _inj_radar(tree, src, params):
              for x in (W.all_of(sens_src, "sensor") or []) if isinstance(x, dict)}
     fx = _repair_radar_sensors(tree, pool, _blks)
     added += ["修复sensor.dmPart:%s→%s" % (f["from"], f["to"] or "(删)") for f in fx]
+    if has_anim is False:
+        _strip_anim_fields(tree, added)
     added += _radar_anim_sync(tree, src, has_anim)
     added += _radar_aa_fields(tree, src)
     return {"added": added}
@@ -1383,7 +1495,8 @@ def _rm_radar(tree, aces=None, src=None):
     except Exception:
         pass
     rs_all = _radar_entries(tree, aces)
-    rs = [e for e in rs_all if (not donor) or e["blk"].lower() in donor]
+    _rm_all = _model_has_radar_anim(tree) is False
+    rs = [e for e in rs_all if _rm_all or (not donor) or e["blk"].lower() in donor]
     sens = W.first(tree, "sensors")
     if rs and isinstance(sens, dict):
         drop = {id(e["entry"]) for e in rs}
@@ -1849,7 +1962,7 @@ def equipped(tree, key, aces=None):
         w = main_weapon(tree)
         if w is None or W.first(w, "gunStabilizer") is None:
             return False
-        return not _stab_effects_polluted(tree)
+        return not _stab_effects_polluted(tree) and not _stabilizer_issues(tree)
     if key == "laser_rangefinder":
         mods = W.first(tree, "modifications")
         return isinstance(mods, dict) and W.first(mods, "modern_tank_laser_rangefinder") is not None
@@ -1916,6 +2029,9 @@ def detail(tree, key, aces=None):
             return "未装"
         if _stab_effects_polluted(tree):
             return "已装但 effects 覆写带了整把武器参数（会变单发/弹药数）→ 重新勾选稳定器可修复"
+        _si = _stabilizer_issues(tree)
+        if _si:
+            return "已装但不完整 → 重新勾选稳定器修复：" + "；".join(_si[:2])
         v = "垂直" if W.gv(gs, "hasVertical") else "无垂直"
         h = "水平" if W.gv(gs, "hasHorizontal") else "无水平"
         return f"{v}/{h}，限速 {W.num_plain(W.gv(gs, 'verticalSpeedLimitKPH'))}/{W.num_plain(W.gv(gs, 'horizontalSpeedLimitKPH'))} km/h"
@@ -2254,6 +2370,23 @@ def _heal_polluted_stab(tree):
         return []
 
 
+def _heal_incomplete_stab(tree, src):
+    """旧注入稳定器不完整（如虎王 effects 快照缺 gunStabilizer）：任意设备重新勾选时顺手补齐
+    （调 `_inj_stabilizer`：补 turret 驱动引用 + 把 gunStabilizer/turret 同步进 effects 快照）。"""
+    try:
+        if not _stabilizer_issues(tree):
+            return []
+        piece = src.get("stabilizer") if isinstance(src, dict) else None
+        if not isinstance(piece, dict):
+            return []
+        out = []
+        r = _inj_stabilizer(tree, piece, {})
+        out += ["补稳定器:" + x for x in (r.get("added") or [])]
+        return out
+    except Exception:
+        return []
+
+
 def apply_one(tree, key, on, params, src, aces=None, unit=None):
     """注入（on=True）/删除（on=False）一个设备块。src 是 source_pieces() 全量 dict。
 
@@ -2266,6 +2399,10 @@ def apply_one(tree, key, on, params, src, aces=None, unit=None):
     piece = src.get(key) if isinstance(src, dict) else src
     if on:
         _healed = _heal_polluted_stab(tree)
+        try:
+            _healed += _heal_incomplete_stab(tree, src)
+        except Exception:
+            pass
         snap = _snap_tree(tree)
         fn = _INJECT[key]
         r = fn(tree, piece, params or {})
