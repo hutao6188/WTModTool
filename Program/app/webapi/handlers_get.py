@@ -607,6 +607,11 @@ class GetRoutesMixin:
                 _origin = _rt.STORE._mesh_origin(unit, page.get("kind") if isinstance(page, dict) else "")
                 out = MESH.mesh_for(unit, page, use_xray=use_xray, origin=_origin)
                 out["kind"] = str((page or {}).get("kind") or "")
+                # fix297：3D 里点「弹药架」子块 → 面板显示/改该格 count（DM 部件名 → ammoStowages 格）
+                try:
+                    out["ammoRacks"] = _rt.STORE.ammo_rack_index(unit)
+                except Exception:
+                    out["ammoRacks"] = {}
             except Exception as e:
                 return self._send(422, {"error": "模型解码失败：" + str(e),
                                         "unit": unit,

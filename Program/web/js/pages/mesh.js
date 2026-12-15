@@ -1,4 +1,4 @@
-﻿export /* ============================================================================
+export /* ============================================================================
  * WT 改模工具 · 3D 装甲视图页（B4 逐页迁移，从 legacy/03-app-main.js 逐字符迁出）
  *
  * 形态：**经典脚本**（非 ES module）—— 见 ARCH-CONTRACT §8.1：
@@ -144,6 +144,54 @@ export function v3Shell(){
   </div>`;
 }
 
+export /* fix297：3D 里点「弹药架」子块（X 光内部件，DM 部件名 = ammoStowages 里某格）→ 显示/修改该格 count。
+   数据来自 /api/mesh 响应里的 ammoRacks（后端 ammo_rack_index：DM 名 → stow/group/格号/本格 count/
+   本组合计/总弹量/容量是否一致）。单格改动走 data-stow-slot（06-collect → kind stowage_slot）；
+   「按总弹量同步本车弹药架」按钮直接 POST stowage_sync（= vehicle_bullets 的弹药架同步半边），
+   专治「只改过 bullets 的旧存档」（鼠式 680 vs 68 这类）。 */
+function v3RackHtml(s){
+  const racks=(V3&&V3.ammoRacks)||{};
+  const rk=(s&&s.part)?racks[s.part]:null;
+  if(!rk) return '';
+  const mis=rk.mismatch||'';
+  const tag=mis==='capacity<bullets'?'<span class="tag bad">弹药架容量不足 ★</span>'
+    :(mis==='capacity>bullets'?'<span class="tag warn">容量有余</span>':'<span class="tag ok">容量一致</span>');
+  const note=mis==='capacity<bullets'
+    ?`⚠ 本组弹药架合计 ${rk.capacity} < 总弹量 ${rk.bullets}：超出的 ${rk.bullets-rk.capacity} 发不会装填（开场就丢弃）——点下面「按总弹量同步本车弹药架」，或改「总弹量」。`
+    :(mis==='capacity>bullets'
+      ?`本组弹药架合计 ${rk.capacity} > 总弹量 ${rk.bullets}：战局按总弹量封顶，多余容量空着。`
+      :'');
+  return `<div class="row" style="margin-top:8px"><label>弹药架</label>
+      <div class="mono">${esc(rk.stow)}/${esc(rk.group)} · 第 ${rk.slotIndex+1}/${rk.slotTotal} 格（${esc(rk.dm)}）${rk.blocks>1?` · ${rk.blocks} 块`:''} ${tag}</div></div>
+    <div class="row"><label title="该格容量 count（弹药架容量 = 各格 count 之和）。只改这一格，其它格不动">本格数量 count</label>
+      <input data-stow-slot="${esc(rk.stow+'|'+rk.group+'|'+rk.dm)}" value="${num(rk.count)}" data-orig="${num(rk.count)}" placeholder="留空不改" title="该格能装几发；只改这一格"></div>
+    <div class="row"><label>本组合计 / 总弹量</label>
+      <div class="mono">${rk.capacity} / ${rk.bullets} 发 <span class="hint">（总弹量=HUD 显示；实际可装填 = min(总弹量, 弹药架合计)）</span></div></div>
+    ${note?`<div class="hint" style="color:var(--warn);margin:4px 0">${esc(note)}</div>`:''}
+    <div style="margin:6px 0"><button type="button" class="sm" id="v3_stow_sync"
+        title="把本车所有弹药架的 shells/charges 各格重新分配，使各组合计 = 总弹量（保留格数与 firstStage 标记；改装件 effects 覆写同步）">按总弹量同步本车弹药架</button>
+      <span class="hint">本格数量改完点右上角「保存并安装到游戏」；点按钮=按总弹量重分配（写入内存后同样要保存安装）</span></div>
+    <div class="hint" style="margin:2px 0">弹药架只有勾了「X 光内部模块」（?xray）才会出现；不勾时点不到弹药架子块。</div>`;
+}
+
+function bindV3Rack(){
+  const b=$('#v3_stow_sync');
+  if(!b) return;
+  b.onclick=async()=>{
+    b.disabled=true;
+    try{
+      const r=await post('/api/save',{changes:[{kind:'stowage_sync',unit:curUnit}]});
+      const rr=(r.results||[])[0]||{};
+      if(!r.ok||rr.ok===false){ toast('同步失败：'+esc(rr.error||r.error||''),12000,true); b.disabled=false; return; }
+      const its=(rr.stowage||{}).items||[];
+      appliedChanges++; updateDirtyBadge();
+      toast('已按总弹量同步弹药架：'+its.length+' 架（'+(rr.changed?'已重分配各格 count':'本来一致')+'）——点「保存并安装到游戏」生效',12000);
+      V3=null; V3KEY=null; V3SEL=null; V3SHOWN=null;
+      await renderMesh();
+    }catch(e){ toast('同步失败：'+esc((e&&e.message)||e),12000,true); b.disabled=false; }
+  };
+}
+
 export /* 面板：选中部件的层 / 部位 / 状态 / 装甲；选到发动机时给马力输入框 */
 function v3Panel(){
   const p=$('#v3d-panel'); if(!p) return;
@@ -181,6 +229,7 @@ function v3Panel(){
     return;
   }
   const a=s.armor;
+  const rackHtml=v3RackHtml(s);       // fix297：弹药架子块 → 弹药架信息 + 本格 count + 按总弹量同步
   const stateTag = s.state==='destroyed'
     ? `<span class="tag bad">${s.onlyDestroyed?'仅损毁模型可用':'损毁残骸'}</span>`
     : (s.standInFor?(s.standInWhy==='prefer_body'
@@ -210,15 +259,17 @@ function v3Panel(){
       <div class="row"><label>maxRPM</label><input id="v3_eng_rpm" data-eng="maxRPM"
         value="${num(e.maxRPM)}" data-orig="${num(e.maxRPM)}" placeholder="留空不改"></div>
       ${s.armor?`<div class="row"><label title="${esc(ARMOR_TIPS.hp)}">生命值 hp</label><input data-g="${esc(s.group||'')}" data-n="${esc(s.part||s.name)}" data-f="hp" data-link="armor|${esc(s.group||'')}|${esc(s.part||s.name)}|hp" value="${num(s.armor.hp)}" data-orig="${num(s.armor.hp)}" placeholder="留空不改" title="${esc(ARMOR_TIPS.hp)}"></div>`:''}
-      <div class="hint" style="margin-top:6px">${esc(eng.note||'')}</div>`;
+      <div class="hint" style="margin-top:6px">${esc(eng.note||'')}</div>`+rackHtml;
     bindV3PanelInputs();          // 必须等 innerHTML 落进 DOM 之后才能挂监听
+    bindV3Rack();
     return;
   }
   if(!a){
     p.innerHTML=head+layerRow+
       `<div class="empty">这块是<b>${s.role==='body'?'外观模型粗块':'没有对应 DamageParts 的部件'}</b>，
       ${s.structure?'没有找到对应 DamageParts 记录（可能是纯视觉/挂点节点），暂无 hp 可改。':'没有可以在这里改的装甲值。'}<br>
-      要改车体首上/炮塔正面的装甲，请到「装甲」页签的表格里改（那才是真正生效的地方）。</div>`;
+      要改车体首上/炮塔正面的装甲，请到「装甲」页签的表格里改（那才是真正生效的地方）。</div>`+rackHtml;
+    bindV3Rack();
     return;
   }
   const g=s.group||'', n=s.part||s.name;
@@ -233,8 +284,9 @@ function v3Panel(){
     <div class="row"><label title="${esc(ARMOR_TIPS.armorEffectiveThicknessMax)}">有效上限</label>${inp('max',a.max,'留空不改',ARMOR_TIPS.armorEffectiveThicknessMax)}</div>
     <div class="row"><label>有效抗穿</label><div class="mono" id="v3-eff" title="有效抗穿 ≈ 标称厚度 × 装甲质量（未含角度修正）">${eff}</div></div>
     <div class="hint" style="margin-top:8px">★ = 真正乘到抗穿上的系数。厚度只影响 X 光显示。
-      ${a.inherited&&a.inherited.quality?'<br>当前质量是<b>继承组值</b>，填数会写在这块板自己的节点上。':''}</div>`;
+      ${a.inherited&&a.inherited.quality?'<br>当前质量是<b>继承组值</b>，填数会写在这块板自己的节点上。':''}</div>`+rackHtml;
   bindV3PanelInputs();            // 同上：先落 DOM 再挂监听
+  bindV3Rack();
 }
 
 export function bindV3PanelInputs(){

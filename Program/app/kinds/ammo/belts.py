@@ -510,6 +510,42 @@ def _sync_ammo_stowages(svc, t, triggers):
     return out
 
 
+@register_kind('stowage_sync', groups=('ammo',), needs=('effects', 'pkg', 'unit'))
+def stowage_sync(store, ch):
+    """按「总弹量（bullets）」把本车弹药架各格 count 重分配（= vehicle_bullets 的弹药架同步半边）。
+
+    fix297：给 3D 视图「弹药架」面板的「按总弹量同步本车弹药架」按钮用，也用于对齐旧存档
+    （如鼠式 680 vs 68、虎王 H 7000 vs 268 这类只改过 bullets 的车）。
+    payload: {unit, trigger?}；trigger 缺省 = commonWeapons 里所有带 bullets 的炮（同 vehicle_bullets 口径）。
+    不修改 bullets 本身；已一致时不写盘（changed=False）。
+    """
+    svc = for_kind(store, ('effects', 'pkg', 'unit'), 'stowage_sync')
+    unit = str(ch.get("unit") or "").strip()
+    if not unit:
+        raise KeyError("缺 unit")
+    rel, t = svc.unit.tree(unit)
+    cw = W.first(t, "commonWeapons")
+    if not isinstance(cw, dict):
+        raise KeyError("该载具没有 commonWeapons（不是地面载具？）")
+    if ch.get("trigger"):
+        trigs = [str(ch.get("trigger"))]
+    else:
+        trigs = []
+        for w in W.all_of(cw, "Weapon"):
+            if not isinstance(w, dict):
+                continue
+            trg = str(W.gvt(w, "trigger") or "")
+            bv = W.num_plain(W.gv(w, "bullets"))
+            if trg and isinstance(bv, (int, float)) and not isinstance(bv, bool) and trg not in trigs:
+                trigs.append(trg)
+    res = _sync_ammo_stowages(svc, t, trigs)
+    changed = bool(res.get("changed"))
+    if changed:
+        svc.pkg.aces.put(rel, t)
+    return {"unit": unit, "blk": rel, "triggers": trigs, "stowage": res,
+            "changed": changed, "warnings": res.get("warnings") or []}
+
+
 @register_kind('vehicle_bullets', groups=('ammo',), needs=('effects', 'pkg', 'unit'))
 def vehicle_bullets(store, ch):
     r"""坦克/舰船「总弹量（携弹量）」：写载具 blk `commonWeapons/Weapon[*]/bullets`。

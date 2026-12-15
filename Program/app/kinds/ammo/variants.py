@@ -335,3 +335,106 @@ def stowage_ammo(store, ch):
     if warnings:
         out["warnings"] = warnings
     return out
+
+@register_kind('stowage_slot', groups=('ammo',), needs=('catalog', 'effects', 'pkg', 'unit'))
+def stowage_slot(store, ch):
+    """单格弹药架容量（3D 视图点「弹药架 #N」直接改这一格 count）。
+
+    与 stowage_ammo 的区别：stowage_ammo 改「本组总容量」并重分配所有格；这里只改**选中的那一格**
+    （其它格不动；改装件 effects 覆写同 block/同名格同步成同值）。
+    改完若本组合计 < 总弹量 → warning（超出的发不会装填），可再点「按总弹量同步本车弹药架」
+    （stowage_sync）或改「总弹量」（vehicle_bullets 自动同步）。
+    payload: {unit, stow, group, slot, count}
+    """
+    svc = for_kind(store, ('catalog', 'effects', 'pkg', 'unit'), 'stowage_slot')
+    unit = ch["unit"]
+    stow = str(ch.get("stow") or "").strip()
+    grp = str(ch.get("group") or "shells").strip()
+    slot = str(ch.get("slot") or "").strip()
+    if not slot:
+        raise KeyError("缺 slot（弹药架格 / DM 部件名）")
+    try:
+        count = int(float(ch.get("count")))
+    except (TypeError, ValueError):
+        raise KeyError("该格弹药数量必须是数字")
+    if count < 0 or count > 200000:
+        raise KeyError("该格数量超出范围（0~200000）")
+    rel, t = svc.unit.tree(unit)
+    ast = W.first(t, "ammoStowages")
+    s = W.first(ast, stow) if isinstance(ast, dict) else None
+    if not isinstance(s, dict):
+        raise KeyError("该车没有弹药架 %s" % stow)
+    skip = ("firstStage", "index", "autoLoad", "autoloader",
+            "fireEvent", "explosionEvent", "wreckedPartId",
+            "entityMunition", "damageEffect", "reloadTimeMult",
+            "fireParamsPreset", "ammoLoadedInGun",
+            "dstrElevatorDisablesShooting", "weaponTrigger",
+            "fatalFire", "fatalExplosion")
+    blks = [b for b in W.all_of(s, grp) if isinstance(b, dict)]
+    hits = []
+    for bi, b in enumerate(blks):
+        for pk in b.keys():
+            if str(pk) != slot:
+                continue
+            node = W.first(b, str(pk))
+            if isinstance(node, dict):
+                hits.append((bi, node))
+    if not hits:
+        raise KeyError("弹药架 %s/%s 里没有格 %s" % (stow, grp, slot))
+    if len(hits) > 1:
+        raise KeyError("格 %s 在多个 block 里都有（%d 处）——请用「待发弹药」栏或改「总弹量」自动重分配"
+                       % (slot, len(hits)))
+    bi, node = hits[0]
+    oldc = W.num_plain(W.gv(node, "count"))
+    _set_int_checked(node, "count", count)
+    eff_n = 0
+    try:
+        from .belts import _sync_stowage_effects
+        eff_n = _sync_stowage_effects(t, stow, grp, [(bi, slot, count, oldc)])
+    except Exception as _ee:
+        note("弹药架 effects 覆写同步失败（不影响本次写入）：%r" % (_ee,))
+    # 本组合计（全部 block 的 count 之和）& 总弹量（绑定炮的 bullets 之和）→ 互校 warning
+    cap = 0
+    for b in blks:
+        for pk in b.keys():
+            if str(pk) in skip:
+                continue
+            n2 = W.first(b, str(pk))
+            if not isinstance(n2, dict):
+                continue
+            c = W.num_plain(W.gv(n2, "count"))
+            cap += int(c) if isinstance(c, (int, float)) and not isinstance(c, bool) else 0
+    cw = W.first(t, "commonWeapons")
+    wb = {}
+    for w in (W.all_of(cw, "Weapon") if isinstance(cw, dict) else []):
+        if not isinstance(w, dict):
+            continue
+        trg = str(W.gvt(w, "trigger") or "")
+        bv = W.num_plain(W.gv(w, "bullets"))
+        if trg and isinstance(bv, (int, float)) and not isinstance(bv, bool):
+            wb[trg] = wb.get(trg, 0) + int(bv)
+    trigs = []
+    for k in s.keys():
+        if str(k) != "weaponTrigger":
+            continue
+        raw = s.get(k)
+        vals = raw if isinstance(raw, list) else [raw]
+        for x in vals:
+            v = getattr(x, "value", x)
+            if v:
+                trigs.append(str(v))
+    bullets = sum(wb.get(x, 0) for x in trigs)
+    warnings = []
+    if bullets > 0 and cap < bullets:
+        warnings.append("本组弹药架合计 %d < 总弹量 %d：超出的 %d 发不会装填——点「按总弹量同步本车弹药架」"
+                        "重分配（或改「总弹量」自动同步）" % (cap, bullets, bullets - cap))
+    elif bullets > 0 and cap > bullets:
+        warnings.append("本组弹药架合计 %d > 总弹量 %d：战局按总弹量封顶（多余容量空着）"
+                        % (cap, bullets))
+    svc.pkg.aces.put(rel, t)
+    out = {"blk": rel, "stow": stow, "group": grp, "slot": slot,
+           "old": int(oldc) if isinstance(oldc, (int, float)) and not isinstance(oldc, bool) else oldc,
+           "count": count, "capacity": cap, "bullets": bullets, "effectsSynced": eff_n}
+    if warnings:
+        out["warnings"] = warnings
+    return out

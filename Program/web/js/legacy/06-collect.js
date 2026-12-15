@@ -1,4 +1,4 @@
-﻿/* ============================================================================
+/* ============================================================================
  * WT 改模工具 · legacy 壳：改动收集器（从 legacy/03-app-main.js 逐字符迁出）
  *
  * 形态：**经典脚本**（非 ES module）—— 见 ARCH-CONTRACT §8.1 / F1 接口合理化。
@@ -39,6 +39,14 @@ function collectChanges(){
       groups[g][f==='quality'?'quality':'thickness']=inp.value;
     });
     Object.values(groups).forEach(g=>ch.push(g));
+    // 3D「弹药架」面板：单格 count（kind stowage_slot -- 只改这一格；整组重分配走 stowage_ammo / stowage_sync）
+    $$('#tabbox input[data-stow-slot]').forEach(inp=>{
+      if(inp.value===inp.dataset.orig) return;
+      if(inp.value.trim()==='') return;
+      const parts=String(inp.dataset.stowSlot).split('|');
+      if(parts.length<3) return;
+      ch.push({kind:'stowage_slot',unit:curUnit,stow:parts[0],group:parts[1],slot:parts[2],count:inp.value});
+    });
   }
 
   // ---- 飞机部件级（结构件：翼梁 spar / 钢索 control 等；airGroupsHtml/airSkinPartsHtml 的 data-ap 输入）

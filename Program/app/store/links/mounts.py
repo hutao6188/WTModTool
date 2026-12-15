@@ -396,6 +396,101 @@ class MountsMixin:
                 })
         return rows
 
+    def ammo_rack_index(self, unit):
+        """弹药架格 ↔ 3D 子块（DM 部件）映射 —— fix297：3D 视图里点「弹药架」可直接看/改该格 count。
+
+        返回 {dmPart名: {dm, stow, group, block, slotIndex, slotTotal, count, capacity,
+                         bullets, triggers, blocks, mismatch}}；不在弹药架里的部件不出现。
+        口径与 `app/kinds/ammo/belts.py::_sync_ammo_stowages` 一致：
+          * 同 stow/group 可**多块**（M1A2 shells 3 块 18+6+18；虎王 H 3 块）→ 容量 = 全部 block 的 count 之和；
+          * 缺 count 的格按 0 计（弹性格）；
+          * bullets = 绑定到该架（weaponTrigger）的所有炮 `commonWeapons/Weapon.bullets` 之和（同 trigger 多门相加）；
+          * mismatch: 'capacity<bullets'（会丢弹/打完不装填）/ 'capacity>bullets'（战局按 bullets 封顶）/''
+        """
+        try:
+            _kind, rel = self.unit_rel(unit)
+            t = self.aces.load(rel)
+        except Exception:
+            return {}
+        ast = W.first(t, "ammoStowages")
+        if not isinstance(ast, dict):
+            return {}
+        cw = W.first(t, "commonWeapons")
+        wb = {}
+        for w in (W.all_of(cw, "Weapon") if isinstance(cw, dict) else []):
+            if not isinstance(w, dict):
+                continue
+            trg = str(W.gvt(w, "trigger") or "")
+            bv = W.num_plain(W.gv(w, "bullets"))
+            if trg and isinstance(bv, (int, float)) and not isinstance(bv, bool):
+                wb[trg] = wb.get(trg, 0) + int(bv)
+
+        def _blocks(node, name):
+            for k in (node.keys() if isinstance(node, dict) else []):
+                if str(k) == name:
+                    raw = node.get(k)
+                    if isinstance(raw, list):
+                        return [x for x in raw if isinstance(x, dict)]
+                    if isinstance(raw, dict):
+                        return [raw]
+            return []
+
+        def _trigs(node):
+            out = []
+            for k in (node.keys() if isinstance(node, dict) else []):
+                if str(k) != "weaponTrigger":
+                    continue
+                raw = node.get(k)
+                vals = raw if isinstance(raw, list) else [raw]
+                for x in vals:
+                    v = getattr(x, "value", x)
+                    if v:
+                        out.append(str(v))
+            return out
+
+        out = {}
+        for sk in ast.keys():
+            sv = W.first(ast, str(sk))
+            if not isinstance(sv, dict):
+                continue
+            st_trigs = _trigs(sv)
+            for gt in ("shells", "charges"):
+                blks = _blocks(sv, gt)
+                if not blks:
+                    continue
+                trig_all = list(st_trigs)
+                for b in blks:
+                    for x in _trigs(b):
+                        if x not in trig_all:
+                            trig_all.append(x)
+                total_bullets = sum(wb.get(x, 0) for x in trig_all)
+                slots = []
+                cap = 0
+                for bi, b in enumerate(blks):
+                    for pk in b.keys():
+                        node = W.first(b, str(pk))
+                        if not isinstance(node, dict):
+                            continue
+                        c = W.num_plain(W.gv(node, "count"))
+                        c = int(c) if isinstance(c, (int, float)) and not isinstance(c, bool) else 0
+                        cap += c
+                        slots.append((bi, str(pk), c))
+                mis = ""
+                if total_bullets > 0:
+                    if cap < total_bullets:
+                        mis = "capacity<bullets"
+                    elif cap > total_bullets:
+                        mis = "capacity>bullets"
+                for idx, (bi, nm, c) in enumerate(slots):
+                    if nm in out:
+                        continue          # 同名格（极少见）：取第一处
+                    out[nm] = {"dm": nm, "stow": str(sk), "group": gt, "block": bi,
+                               "slotIndex": idx, "slotTotal": len(slots), "count": c,
+                               "capacity": cap, "bullets": total_bullets,
+                               "triggers": trig_all, "blocks": len(blks),
+                               "mismatch": mis}
+        return out
+
     def _slot_mount_weapon(self, slot, skip_blk=None):
         """在该挂点的现有预设里找一个「带 emitter + blk」的完整 Weapon 骨架（深拷贝）。
 
