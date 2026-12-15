@@ -43,6 +43,13 @@ class MediaMixin:
                           (".png", "image/png"), (".jpg", "image/jpeg")):
             rel = f"gameuiskin/{name}{ext}"
             try:
+                from pathlib import Path as _P
+                _lp = _P(W.GAME) / "client" / "ui" / rel
+                if _lp.is_file():
+                    return (_lp.read_bytes(), mime)      # fix299：loose 优先
+            except Exception:
+                pass
+            try:
                 if self.atlases.resolve(rel):
                     got = (self.atlases.raw(rel), mime)
                     memo[name] = got
@@ -98,6 +105,15 @@ class MediaMixin:
                "tank": "tanks", "ship": "ships"}.get(kind)
         if not sub or not uid:
             return None
+        rel = f"{sub}/{uid}.avif"
+        # fix299：loose 覆盖优先（与游戏一致）：client/ui/<rel> 存在就直接读（不缓存，换图立刻生效）
+        try:
+            from pathlib import Path as _P
+            _lp = _P(W.GAME) / "client" / "ui" / rel
+            if _lp.is_file():
+                return (_lp.read_bytes(), "image/avif")
+        except Exception:
+            pass
         memo = self.__dict__.setdefault("_unitimg_memo", {})
         ck = sub + "|" + str(uid)
         if ck in memo:
@@ -106,7 +122,6 @@ class MediaMixin:
             self.tex.open()
         except Exception:
             return None
-        rel = f"{sub}/{uid}.avif"
         try:
             if self.tex.resolve(rel):
                 got = (self.tex.raw(rel), "image/avif")

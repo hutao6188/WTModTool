@@ -78,6 +78,7 @@
    "file": "/js/pages/ammo-editors.js",
    "page": "ammo",
    "exports": [
+    "aeroModeSet",
     "propulsionHtml",
     "seekerDetailHtml",
     "seekerFieldsHtml"
@@ -380,7 +381,8 @@
    "file": "/js/pages/overview.js",
    "page": "overview",
    "exports": [
-    "renderOverview"
+    "renderOverview",
+    "unitCardDialog"
    ],
    "imports": []
   },
@@ -723,14 +725,14 @@
  ],
  "pageTotals": {
   "air": 2491,
-  "ammo": 2151,
+  "ammo": 2202,
   "armor": 394,
   "backup": 123,
   "changelog": 681,
   "compare": 2541,
   "electronics": 860,
   "mesh": 652,
-  "overview": 84,
+  "overview": 278,
   "power": 142,
   "settings": 408,
   "ship": 256,
@@ -1531,16 +1533,18 @@
   },
   "/js/pages/ammo-editors.js": {
    "kind": "page",
-   "lines": 74,
+   "lines": 125,
    "page": "ammo",
    "module": true,
    "exports": [
+    "aeroModeSet",
     "propulsionHtml",
     "seekerDetailHtml",
     "seekerFieldsHtml"
    ],
    "imports": [],
    "exposes": [
+    "aeroModeSet",
     "propulsionHtml",
     "seekerDetailHtml",
     "seekerFieldsHtml"
@@ -2108,15 +2112,17 @@
   },
   "/js/pages/overview.js": {
    "kind": "page",
-   "lines": 84,
+   "lines": 278,
    "page": "overview",
    "module": true,
    "exports": [
-    "renderOverview"
+    "renderOverview",
+    "unitCardDialog"
    ],
    "imports": [],
    "exposes": [
-    "renderOverview"
+    "renderOverview",
+    "unitCardDialog"
    ]
   },
   "/js/pages/power.js": {
@@ -2671,7 +2677,8 @@
     "/js/pages/settings.js",
     "/js/pages/tech.js",
     "/js/shared-classic/ammo-utils.js",
-    "/js/shared/api.js"
+    "/js/shared/api.js",
+    "/js/pages/overview.js"
    ]
   },
   "showNotReadyBanner": {
@@ -5950,6 +5957,16 @@
     "/js/pages/air.js",
     "/js/pages/armor.js"
    ]
+  },
+  "aeroModeSet": {
+   "owner": "/js/pages/ammo-editors.js",
+   "kind": "module-page",
+   "usedBy": []
+  },
+  "unitCardDialog": {
+   "owner": "/js/pages/overview.js",
+   "kind": "module-page",
+   "usedBy": []
   }
  },
  "crossRefs": [
@@ -6420,6 +6437,7 @@
    "to": "/js/pages/overview.js",
    "symbols": [
     "$",
+    "api",
     "beltNameCn",
     "esc",
     "num",
@@ -7159,6 +7177,22 @@
  ],
  "inlineHandlers": [
   {
+   "name": "closeCmpBig",
+   "where": "/index.html"
+  },
+  {
+   "name": "cmpBigRotate",
+   "where": "/index.html"
+  },
+  {
+   "name": "if",
+   "where": "/index.html"
+  },
+  {
+   "name": "customWeaponDialog",
+   "where": "/js/pages/air-dialogs.js"
+  },
+  {
    "name": "airAutoTune",
    "where": "/js/pages/air-engine.js"
   },
@@ -7171,19 +7205,15 @@
    "where": "/js/pages/air-engine.js"
   },
   {
-   "name": "closeCmpBig",
-   "where": "/index.html"
-  },
-  {
-   "name": "cmpBigRotate",
-   "where": "/index.html"
-  },
-  {
    "name": "customWeaponDialog",
-   "where": "/js/pages/air-dialogs.js"
+   "where": "/js/pages/air-hardpoints.js"
   },
   {
-   "name": "customWeaponDialog",
+   "name": "eraArmorDecorDialog",
+   "where": "/js/pages/air-hardpoints.js"
+  },
+  {
+   "name": "rackEditDialog",
    "where": "/js/pages/air-hardpoints.js"
   },
   {
@@ -7191,16 +7221,16 @@
    "where": "/js/pages/ammo-catalog.js"
   },
   {
+   "name": "rackEditDialog",
+   "where": "/js/pages/ammo-catalog.js"
+  },
+  {
+   "name": "aeroModeSet",
+   "where": "/js/pages/ammo-editors.js"
+  },
+  {
    "name": "customWeaponDialog",
    "where": "/js/pages/ammo.js"
-  },
-  {
-   "name": "eraArmorDecorDialog",
-   "where": "/js/pages/air-hardpoints.js"
-  },
-  {
-   "name": "if",
-   "where": "/index.html"
   },
   {
    "name": "newBeltDialog",
@@ -7211,16 +7241,12 @@
    "where": "/js/pages/ammo.js"
   },
   {
-   "name": "rackEditDialog",
-   "where": "/js/pages/air-hardpoints.js"
-  },
-  {
-   "name": "rackEditDialog",
-   "where": "/js/pages/ammo-catalog.js"
-  },
-  {
    "name": "restoreSensors",
    "where": "/js/pages/electronics.js"
+  },
+  {
+   "name": "unitCardDialog",
+   "where": "/js/pages/overview.js"
   }
  ],
  "shims": {

@@ -159,3 +159,12 @@ else if (unit.event) {
 - 复核修正：`载具植入机制.md` 的单位图标路径 `ui/unitskin/<unit>.ddsx` → **`ui/units/<unit>.ddsx`**（本机 `client/ui/atlases.vromfs.bin` 实测成员 `units/cn_ztz_99a.ddsx`、`gameuiskin/cn_ztz_99a_ico.svg`；`tex.vromfs.bin` 为 `tanks/cn_ztz_99a.avif`，无 `unitskin/`）。
 - 工具现状（2026-12-16）：跨国复制会拷三种 loose UI 图（`crossnation.py::_copy_ui_images`）；`crossmods.py` 已写入/迁移 Mod `vehicles.json` 的 `exclusiveText`；**尚未接入**：新载具/Mod 车一键加/换 UI 图、原生 `airinfo.nut` 独占文字、wpcost `event` + `lang/menu.csv` `event/<id>` 的资料卡文字编辑器。
 - F: 当前 `ztz100` 的 `client/ui/tanks/ztz100.avif`、`client/ui/units/ztz100.ddsx`、`client/ui/gameuiskin/ztz100_ico.svg` 三张 loose 均不存在（12-11 报告时前两张还在 → 可能被清理/重装/换存档目录；做 ZTZ100 时记得补 `_ico.svg` 等三图）。
+
+## 已实装（fix299，2026-12-16）：工具里的资料卡图/文字一键化
+- **入口**：载具「总览」页「资源」卡右上 **改图 / 改文字…** → `unitCardDialog(unit)`（`web/js/pages/overview.js`）；unit id 默认当前车，可手填 Mod/新载具 id。
+- **资料卡图（主目标）**：`ui/tanks/<unit>.avif`（512×256 AVIF，资料卡/科技树卡片大图）——标题写明「资料卡图（资料卡 / 科技树卡片大图）」+「★ 改图主目标」；另两栏明确「载具小图标 ui/units/<unit>.ddsx（不是资料卡大图）」与「HUD / 击杀图标 ui/gameuiskin/<unit>_ico.svg（40×40 SVG）」。
+- **AVIF**：工具**不内置编码**（本机无 Pillow/avifenc/magick/ffmpeg）→ 只收现成 AVIF（上传 / 从模板车复制）；严格校验 `ftyp avif` + `ispe` = **512×256**（tex 里 1273/1273 张 tanks avif 全 512×256）；PNG/JPG 直接提示先转 AVIF（PS/Krita→avifenc/Pillow/在线工具）。
+- **DDSX 放宽**：4095 个 units ddsx 全 `DDSx`+`DXT5`、高恒 68、宽 68–112（76×68 只是其中 343 个；Maus=72×68）→ 校验 `DDSx`+`DXT5`+高 68+宽 64–128（UI 写"常用 76×68，按原图宽高"）；标准 `.dds`/PNG/DXT1/高≠68 拒绝并给中文原因。**SVG**：`<svg>`+viewBox≈40×40（±1）+ 禁脚本/实体 + ≤512KB。
+- **落盘**：`client/ui/...` loose（文件名严格=unit id、大小写保留；写前备份旧 loose `work/_backup_unit_ui/<ts>/<rel>`；`remove` 删 loose 回容器默认）；**立即生效不用保存并安装**。`/api/assets`、`/api/unitimg`、`/api/icon` 均 loose 优先（换图后工具预览立刻更新）。
+- **资料卡文字**：活动载具 = wpcost `event = wttool_event_<unit>` + `lang/menu.csv` `event/<id>` 行（24 列，六语同值，其余语列同值；清空只删 wpcost event、lang 旧行保留）→ 走「保存并安装」；独占载具 = `Mod/*/vehicles.json` 条目 `exclusiveText`（按 id/displayName/nativeFile 主干匹配；备份 `work/_backup_mod_vehicles/`；跨国副本同时写 `Program/_cross_nation.json` 台账 `exclusiveText`）→ **重启游戏**（WOP 启动器重建 registry）生效；原生车无 Mod 条目 → 提示需改 `gui/scripts/airinfo.nut`（本工具不改）。
+- **代码**：`app/kinds/unitcard.py`（`unit_ui_image` / `unit_card_text`）；`assets_page` 扩展只读字段（宽高/eventName/modEntry）；`agent` 测试 `fix298/t_all299.py`、`t_js299.mjs`；KB §93.3。

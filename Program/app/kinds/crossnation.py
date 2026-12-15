@@ -297,7 +297,8 @@ def cross_nation_fix_tree(store, ch):
                              "country": str(_it.get("country") or ""), "gold": 0,
                              "page": str(_it.get("branch") or "army"),
                              "rank": _it.get("rank"), "native": "",
-                             "exclusive_text": svc.effects.CROSS_EXCLUSIVE_TEXT,
+                             "exclusive_text": (str(_it.get("exclusiveText") or "")
+                                                or svc.effects.CROSS_EXCLUSIVE_TEXT),
                              "new_release_badge": True})
         if _missing:
             _ents = _ents + _missing

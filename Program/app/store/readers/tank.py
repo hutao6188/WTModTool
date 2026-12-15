@@ -272,67 +272,86 @@ class TankReaderMixin:
         return parts
 
     def assets_page(self, unit):
-        """详情页「资源」：三图 + 资料卡文字（只读）。loose 优先，回落容器。"""
+        """详情页「资源」：三张 UI 图 + 资料卡文字（只读；改图/改文字走 unit_ui_image / unit_card_text）。
+        loose 优先，回落容器；本函数只读不写。"""
         import base64 as _b64
         import hashlib as _hl
         import json as _json
+        import struct as _st
         from pathlib import Path as _P
         from ..ddsx import decode_dxt5
-
-        ui = _P(self.aces.game if hasattr(self.aces, "game") else __import__("pathlib").Path(self.aces.__dict__.get("game", ".")))
-        out = {"unit": unit, "images": {}, "text": {}, "notes": []}
-        g = None
         try:
             from ...core import W as _W
-            g = _W.GAME
+            g = _P(_W.GAME)
         except Exception:
-            pass
+            g = None
+        out = {"unit": unit, "images": {}, "text": {}, "notes": []}
+
         def loose(rel):
             try:
-                p = _P(g) / "client" / "ui" / rel
+                p = g / "client" / "ui" / rel
                 return p.read_bytes() if p.is_file() else None
             except Exception:
                 return None
+
         def container(pkg, rel):
             try:
                 return pkg.raw(rel)
             except Exception:
                 return None
-        # avif
-        raw = loose("tanks/%s.avif" % unit)
-        src = "loose"
+
+        # --- avif（资料卡图 / 科技树卡片大图 512×256）
+        raw = loose("tanks/%s.avif" % unit); src = "loose"
         if raw is None:
             raw = container(self.tex, "tanks/%s.avif" % unit); src = "tex.vromfs.bin"
-        out["images"]["avif"] = {"found": raw is not None, "source": src if raw is not None else "",
-                                 "bytes": len(raw or b""), "mime": "image/avif",
-                                 "b64": _b64.b64encode(raw).decode() if raw else ""}
-        # icon svg
-        raw = loose("gameuiskin/%s_ico.svg" % unit)
-        src = "loose"
+        rec = {"found": raw is not None, "source": src if raw is not None else "",
+               "bytes": len(raw or b""), "mime": "image/avif",
+               "b64": _b64.b64encode(raw).decode() if raw else "",
+               "width": 0, "height": 0,
+               "label": "资料卡图（资料卡 / 科技树卡片大图）", "spec": "512×256 AVIF"}
+        if raw:
+            i = raw.find(b"ispe")
+            if i > 0 and i + 16 <= len(raw):
+                rec["width"] = int.from_bytes(raw[i + 8:i + 12], "big")
+                rec["height"] = int.from_bytes(raw[i + 12:i + 16], "big")
+        out["images"]["avif"] = rec
+
+        # --- ico svg（HUD / 击杀图标 40×40）
+        raw = loose("gameuiskin/%s_ico.svg" % unit); src = "loose"
         if raw is None:
             raw = container(self.atlases, "gameuiskin/%s_ico.svg" % unit); src = "atlases.vromfs.bin"
         out["images"]["ico"] = {"found": raw is not None, "source": src if raw is not None else "",
                                 "bytes": len(raw or b""),
-                                "svg": raw.decode("utf-8", "replace") if raw else ""}
-        # ddsx
-        raw = loose("units/%s.ddsx" % unit)
-        src = "loose"
+                                "svg": raw.decode("utf-8", "replace") if raw else "",
+                                "label": "HUD / 击杀图标（40×40 SVG）", "spec": "viewBox≈40×40"}
+
+        # --- ddsx（载具小图标：资料卡/编组/列表小图标，不是资料卡大图）
+        raw = loose("units/%s.ddsx" % unit); src = "loose"
         if raw is None:
             raw = container(self.atlases, "units/%s.ddsx" % unit); src = "atlases.vromfs.bin"
         rec = {"found": raw is not None, "source": src if raw is not None else "",
                "bytes": len(raw or b""), "head": (raw[:4].hex() if raw else ""),
                "sha256": (_hl.sha256(raw).hexdigest() if raw else ""), "pngB64": "",
-               "width": 0, "height": 0, "note": ""}
+               "width": 0, "height": 0, "note": "",
+               "label": "载具小图标（资料卡/编组/列表小图标，不是资料卡大图）",
+               "spec": "DDSX/DXT5，高 68，宽 64–128（常用 76×68）"}
         if raw:
-            try:
-                w, h, png, note = decode_dxt5(raw)
-                rec.update(width=w, height=h, note=note,
-                           pngB64=_b64.b64encode(png).decode() if png else "")
-            except Exception as exc:
-                rec["note"] = "DXT5 解码失败：%r" % (exc,)
+            if raw[:4] == b"DDSx" and len(raw) >= 16:
+                rec["width"], rec["height"] = _st.unpack_from("<HH", raw, 12)
+                rec["note"] = "纯 DDSx 容器（%s）：只读解析宽高，暂不支持预览" % raw[:8].decode("latin1", "replace")
+            else:
+                try:
+                    w, h, png, note = decode_dxt5(raw)
+                    rec.update(width=w, height=h, note=note,
+                               pngB64=_b64.b64encode(png).decode() if png else "")
+                except Exception as exc:
+                    rec["note"] = "DXT5 解码失败：%r" % (exc,)
         out["images"]["ddsx"] = rec
-        # event
+
+        # --- event（wpcost）+ eventName（lang/menu.csv event/<id>）
+        eid = ""; ename = ""
         try:
+            from ...core import W as _W2
             wc = self.char.load("config/wpcost.blk")
             node = None
             for k in wc.keys():
@@ -341,30 +360,69 @@ class TankReaderMixin:
                     break
             if isinstance(node, list) and node:
                 node = node[0]
-            from ...core import W as _W2
-            out["text"]["event"] = (str(_W2.gvt(node, "event") or "") if isinstance(node, dict) else "")
+            eid = (str(_W2.gvt(node, "event") or "") if isinstance(node, dict) else "")
+            if eid:
+                try:
+                    rows, _b = _W2.lang_rows(self.lang, "lang/menu.csv")
+                    j = _W2.lang_find(rows, "event/" + eid)
+                    if j >= 0:
+                        ps = rows[j].split(";")
+                        pick = ""
+                        for idx in (10, 1, 11, 16, 19):
+                            if idx < len(ps) and ps[idx].strip('"').strip():
+                                pick = ps[idx].strip('"').strip()
+                                break
+                        ename = pick.replace("\\t", " ")
+                except Exception:
+                    pass
         except Exception:
-            out["text"]["event"] = ""
-        # exclusiveText（Mod/<id>/vehicles.json）
-        ex = ""
+            pass
+        out["text"]["event"] = eid
+        out["text"]["eventName"] = ename
+        out["text"]["eventLangKey"] = ("event/" + eid) if eid else ""
+
+        # --- exclusiveText（Mod/*/vehicles.json；按 id/displayName/nativeFile 主干匹配）
+        ex = ""; mod_ent = None
         try:
-            mods = _P(g) / "Mod"
+            mods = g / "Mod"
             if mods.is_dir():
-                for mf in mods.glob("*/vehicles.json"):
+                ul = str(unit).lower()
+                for mf in sorted(mods.glob("*/vehicles.json")):
                     try:
                         arr = _json.loads(mf.read_text(encoding="utf-8-sig"))
                     except Exception:
                         continue
                     for it in (arr if isinstance(arr, list) else []):
-                        if str(it.get("id") or "").lower() == str(unit).lower():
-                            ex = str(it.get("exclusiveText") or ""); break
-                    if ex: break
+                        if not isinstance(it, dict):
+                            continue
+                        cands = {"id": str(it.get("id") or "").strip().lower(),
+                                 "displayName": str(it.get("displayName") or "").strip().lower()}
+                        nf = str(it.get("nativeFile") or "").replace("\\", "/").lower()
+                        stem = nf.rsplit("/", 1)[-1]
+                        if stem.endswith(".blk"):
+                            stem = stem[:-4]
+                        cands["nativeFile"] = stem
+                        hit = next((k for k, v in cands.items() if v and v == ul), None)
+                        if hit:
+                            mod_ent = {"mod": mf.parent.name,
+                                       "file": "Mod/%s/vehicles.json" % mf.parent.name,
+                                       "id": it.get("id"), "displayName": it.get("displayName"),
+                                       "exclusiveText": str(it.get("exclusiveText") or ""),
+                                       "matchedBy": hit}
+                            break
+                    if mod_ent:
+                        break
         except Exception:
             pass
-        out["text"]["exclusiveText"] = ex
-        out["text"]["hasModEntry"] = bool(ex)
-        if str(unit).startswith("mod_") or not ex:
-            out["notes"].append("pkg_local 无 vehicles.json/exclusiveText；原生独占文字需改 gui.vromfs.bin/scripts/airinfo.nut（未提供写入）")
+        out["text"]["exclusiveText"] = (mod_ent or {}).get("exclusiveText", "")
+        out["text"]["modEntry"] = mod_ent
+        out["text"]["hasModEntry"] = bool(mod_ent)
+        if mod_ent:
+            out["notes"].append("独占载具文字写在 %s 的该条目 exclusiveText（优先于活动载具）；"
+                                "重启游戏（WOP 启动器重建 registry）后生效" % mod_ent["file"])
+        else:
+            out["notes"].append("该车不在任何 Mod/vehicles.json：独占载具文字需改 gui.vromfs.bin/scripts/airinfo.nut"
+                                "（本工具不改）；活动载具文字走 wpcost event + lang event/<id>（需该车有 wpcost 条目）")
         return out
 
     def _hist_year(self, unit):

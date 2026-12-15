@@ -3628,6 +3628,11 @@ _SD_EXTRA_LABELS = {
     "accelControlIntg": ("过载控制积分 accelControlIntg", ""),
     "accelControlIntgLim": ("过载控制积分限 accelControlIntgLim", ""),
     "accelControlDiff": ("过载控制微分 accelControlDiff", ""),
+    "emissionProfile": ("热诱弹辐射曲线 emissionProfile", ""),
+    "emission2": ("辐射曲线标度 emission2", ""),
+    "timeToHitToGain0": ("命中时间增益 timeToHitToGain0", ""),
+    "timeToHitToGain1": ("命中时间增益 timeToHitToGain1", ""),
+    "timeToHitToGain2": ("命中时间增益 timeToHitToGain2", ""),
     "pid0": ("PID0", ""), "pid1": ("PID1", ""), "pid2": ("PID2", ""), "pid3": ("PID3", ""),
 }
 _SD_ENUMS = {
@@ -3639,12 +3644,22 @@ _SD_ENUMS = {
 
 def _sd_labels(path):
     last = path.rsplit(".", 1)[-1]
+    if ".pid" in path:   # fix299：AIM-120 等的 PID 参数表（pid0/pid1 下 prop/intg/diff/intgLim/time）
+        _pl = {"prop": ("PID 比例 P prop", ""), "intg": ("PID 积分 I intg", ""),
+               "diff": ("PID 微分 D diff", ""), "intgLim": ("PID 积分限幅 intgLim", ""),
+               "time": ("PID 参数表时间点 time", "s")}
+        if last in _pl:
+            return _pl[last]
     if path in _SD_SPEC:
         lab, unit, _k = _SD_SPEC[path]
         return lab, unit
     if last in _SD_EXTRA_LABELS:
         lab, unit = _SD_EXTRA_LABELS[last]
         return lab, unit
+    if last in _SD_AERO_LABELS:
+        return _SD_AERO_LABELS[last]
+    if last.startswith("CyMachMult"):
+        return ("升力-马赫倍率曲线点 " + last, "（马赫, 倍率）")
     if last.startswith("pid"):
         return last, ""
     return last, ""
@@ -3686,6 +3701,289 @@ def _sd_kind(path, node):
     return "str"
 
 
+# ===================================================================== fix299：导弹气动（rocket 块）简易/详细 + 字段中文说明
+# 气动字段在 rocket 块（不是 guidance）：实测 732 个 rocketguns 里的分布见 KB §93。
+# 简易档 = 常用关键项（只列该弹实际有的）；详细档 = 全部气动叶子（含 CyMachMult* 马赫曲线点等）。
+# 说明文字来自社区逆向整理（贴吧“熊孩子skyking”帖），部分公式/数值有误差 → 以包内 blk 为准。
+_SD_AERO_SIMPLE = (
+    "dragCx", "CxK", "CyK", "CyMaxAoA", "wingAreaMult",
+    "finsAoaHor", "finsAoaVer", "finsLatAccel", "distFromCmToStab",
+)
+_SD_AERO_KEYS = set(_SD_AERO_SIMPLE) | {
+    "CxAoA", "brakeCxK", "maxDeltaAngle", "loadFactorMax", "machMax",
+    "rollStabilization", "rollStabilizationDelay",
+    "stabilityThreshold", "stabilityCaliberToArmorThreshold",
+    "stabilityReductionAfterRicochet", "stabilityReductionAfterPenetration",
+    "caliber", "length", "damageCaliber", "CyMachMult", "stability",
+}
+_SD_AERO_LABELS = {
+    "dragCx": ("基础阻力系数 dragCx", ""),
+    "CxK": ("阻力系数 K CxK", ""),
+    "CyK": ("升力系数 CyK", ""),
+    "CyMaxAoA": ("最大可用迎角 CyMaxAoA", "rad"),
+    "CxAoA": ("迎角附加阻力 CxAoA", ""),
+    "brakeCxK": ("制动/减速阻力 brakeCxK", ""),
+    "wingAreaMult": ("翼面积倍率 wingAreaMult", "×"),
+    "finsAoaHor": ("水平舵面有效迎角 finsAoaHor", "rad"),
+    "finsAoaVer": ("垂直舵面有效迎角 finsAoaVer", "rad"),
+    "finsLatAccel": ("舵面横向加速度上限 finsLatAccel", "G"),
+    "distFromCmToStab": ("重心到舵面距离 distFromCmToStab", "m"),
+    "maxDeltaAngle": ("初始最大偏角 maxDeltaAngle", "rad"),
+    "loadFactorMax": ("可承受过载上限 loadFactorMax", "G"),
+    "machMax": ("最大马赫 machMax", ""),
+    "rollStabilization": ("滚转稳定 rollStabilization", ""),
+    "rollStabilizationDelay": ("滚转稳定延迟 rollStabilizationDelay", "s"),
+    "stabilityThreshold": ("稳定性阈值 stabilityThreshold", ""),
+    "stabilityCaliberToArmorThreshold": ("稳定性口径/装甲阈值", ""),
+    "stabilityReductionAfterRicochet": ("跳弹后稳定性衰减", ""),
+    "stabilityReductionAfterPenetration": ("穿透后稳定性衰减", ""),
+    "caliber": ("口径 caliber", "m"),
+    "length": ("弹长 length", "m"),
+    "damageCaliber": ("伤害口径 damageCaliber", "m"),
+}
+# 字段中文说明（按叶字段名；CyMachMult* 前缀特殊处理）。只用于 tooltip/字段说明，不改任何取值/写入。
+_SD_DESC = {
+    # ---- 链路 / INS / 状态机（guidance 顶层）----
+    "lockTimeOut": "发射后经过这段时间（判断为严格大于）导引头才进入主动搜索/开锁；R-77-1 与 AIM-120 均为 0.75 s",
+    "lockDistance": "导引头允许进入主动搜索/锁定的距离条件（不是雷达最大探测距离）；R-77-1 16 km、AIM-120 20 km",
+    "prolongationTimeMax": "失锁后允许继续用预测（Held）制导的最长时间；累计丢失时间小于它仍可预测，超过即真正失锁；常见 1 s",
+    "inertialNavigation": "惯性导航（INS）中制导：发射后按载机指示/缓存的目标位置与速度外推预测，载机暂时不给新数据也能继续",
+    "inertialNavigationDriftSpeed": "INS 预测的目标状态漂移速度（时间越久外推误差越大）",
+    "inertialNavigationMandatory": "强制使用惯导中制导（不满足则不允许发射/锁定）",
+    "useTargetVel": "PN 是否使用目标速度/闭合速度估计（vg=W×(nR)+nD）；关掉则用导弹自身速度当 vg",
+    "uncageBeforeLaunch": "发射前即可解锁导引头（先锁定、后发射）；与 lockAfterLaunch（发射后才锁）相对",
+    "lockAfterLaunch": "发射后才允许锁定（LOAL）；与 uncageBeforeLaunch 相对",
+    "reacquireTarget": "失锁后允许重新搜索并复锁（mode4 重试）",
+    "warmUpTime": "导引头预热时间（发射前/启动需要的时间）",
+    "workTime": "导引头工作时间（超过后停止工作）",
+    "breakLockMaxTime": "脱锁允许的最长时间",
+    "acquisitionTime": "截获目标所需时间",
+    "launchSector": "允许发射的扇区角",
+    "controlConeFov": "控制锥视场（制导指令有效范围）",
+    "designationSourceType": "目标指示来源类型（sensor/camera/ins/radar/radarSs/helmet）",
+    "constantDesignationSourceType": "固定目标指示来源类型",
+    "designationError": "指示误差",
+    "positionError": "位置误差",
+    "lockMode": "锁定模式",
+    "lockOnAfterLaunch": "发射后锁定标志（LOAL）",
+    "enableLoftWithoutLock": "无锁时也允许抛射（Loft）",
+    "hasBallisticComputerAssist": "弹道计算机辅助",
+    "hasTimeToHitTimer": "显示命中时间计时",
+    "showSeekerZone": "显示导引头作用区",
+    "aimFromBody": "从车体瞄准",
+    "applyExtraDifficultyParameters": "附加难度参数",
+    "useThrustVectoring": "使用推力矢量",
+    "afterLaunchSpeedUp": "发射后加速（m/s）",
+    # ---- 雷达/半主动搜索门 & 回波检测 ----
+    "range": "搜索/锁定距离门范围（m）",
+    "rangeMax": "最大距离（m）",
+    "rangeMin": "最小距离（m）",
+    "rangeSurface": "对地距离（m）",
+    "launchAngleMax": "发射角上限",
+    "launchDistanceRange": "发射距离范围",
+    "lockAngleMax": "最大锁定角（目标偏离天线轴多少度内可锁）",
+    "angleMax": "最大跟踪角（跟踪时允许的最大偏角）",
+    "rateMax": "最大跟踪角速率",
+    "angleGateRate": "角门速率（角度门限变化速度）",
+    "angleHalfSens": "天线半敏感角（波束半宽，影响增益/偏角衰减）",
+    "sideLobesAttenuation": "旁瓣衰减（dB，抑制旁瓣回波/干扰）",
+    "distGateSearchRange": "距离门搜索范围（m，主动搜索时距离门可扫的范围）",
+    "dopplerSpeedGateSearchRange": "多普勒速度门搜索范围（速度门可扫范围）",
+    "signalWidthMin": "回波信号最小宽度门限（太窄的回波不算有效测量）",
+    "limitTimeOut": "距离/速度门限超时",
+    "fov": "导引头视场角（搜索/跟踪的角度范围）",
+    "gateWidth": "跟踪门宽度（目标偏离门中心太多会丢跟踪）",
+    "targetRadiusMin": "最小目标半径（过小目标/杂波门限）",
+    "targetSignatureType": "目标信号类型（infraRed 红外 / optic 光学 / radarIntercept 雷达反射）",
+    "groundVehiclesAsTarget": "以地面车辆为目标",
+    "surfaceAsTarget": "以地面/水面为目标",
+    "aircraftAsTarget": "以飞机为目标",
+    "groundClutter": "地面杂波抑制",
+    "useTargetId": "使用目标编号",
+    "multipathEffect": "多径效应（低空目标回波经地面反射造成角度/距离偏差）",
+    "windAngleMax": "风偏角上限",
+    "scanHalfSector": "扫描半扇区（雷达搜索左右扫的角度）",
+    "scanPeriod": "扫描周期（s）",
+    "semiActive": "半主动（SARH，需外部照射）",
+    "targetsResolution": "目标分辨率",
+    "filterAlpha": "Alpha-Beta 滤波 α（新测量修正比例；越大越跟新测量）",
+    "filterBetta": "Alpha-Beta 滤波 β（速度/角速率修正比例）",
+    "rateLimit": "速率限制（Alpha-Beta 滤波/角速率预测的上限，防丢测后预测发散）",
+    "designationSourceTypeMask": "指示来源掩码",
+    "mandatoryDesignationSources": "必需指示来源",
+    "arretAngles": "停锁角",
+    "allowOffsetAim": "允许偏置瞄准",
+    "boundaryTrack": "边界跟踪",
+    "beaconBand": "信标频段",
+    "reloadTime": "装填/换弹时间（秒）",
+    # ---- 红外导引头（IR）----
+    "emissionProfile": "热诱弹/目标辐射曲线（梯形：上升-保持-下降时间与强度；影响热诱弹对导引头的干扰效果）",
+    "emission2": "第二辐射曲线/内部标度（热诱弹分 band 曲线的标度系数）",
+    "bandMaskToReject": "拒斥频段掩码（哪些频段回波过强时触发“闭眼”拒斥）",
+    "rejectionReactionTime": "拒斥反应时间（s；持续满足拒斥条件多久才闭眼，不是瞬时）",
+    "signalRelRejectedTreshold": "相对拒斥阈值（回波强度相对目标的比例；超过即判为热诱弹/干扰）",
+    "rangeBand0": "频段0 探测距离（红外各波段作用距离）",
+    "rangeBand1": "频段1 探测距离（红外各波段作用距离）",
+    "rangeBand2": "频段2 探测距离（红外各波段作用距离）",
+    "rangeBand3": "频段3 探测距离（红外各波段作用距离）",
+    "rangeBand4": "频段4 探测距离（红外各波段作用距离）",
+    "rangeBand5": "频段5 探测距离（红外各波段作用距离）",
+    "rangeBand6": "频段6 探测距离（红外各波段作用距离）",
+    "rangeBand7": "频段7 探测距离（红外各波段作用距离）",
+    "rangeBand8": "频段8 探测距离（红外各波段作用距离）",
+    "minAngleToSun": "最小太阳角（太阳太近会致盲/丢跟踪）",
+    # ---- PN / Loft / PID（guidanceAutopilot 等）----
+    "propNavMult": "比例导引系数 N（a=vg×(G·N·W)）；R-77-1 与 AIM-120 均为 6，越大越“追”目标（更耗能量）",
+    "reqAccelMax": "PN 请求加速度上限（G；R-77-1 50g、AIM-120 35g）；只是请求上限，实际还受气动/速度/高度限制",
+    "regAccelMax": "PN 请求加速度上限（G；R-77-1 50g、AIM-120 35g）；只是请求上限，实际还受气动/速度/高度限制",
+    "baseIndSpeed": "PID 增益调度的基准速度（km/h；1800 km/h=500 m/s）；动压补偿 s=(Vbase/VEAS)² 按它算",
+    "accelControlProp": "自动驾驶仪 PID 的比例系数 P；有效增益 Kp=P√s（s 为动压补偿，低空低速会放大）",
+    "accelControlIntg": "自动驾驶仪 PID 的积分系数 I；有效增益 Ki=I√s，积分项 J 每步 +=Ki·e·dt 并有独立限幅",
+    "accelControlDiff": "自动驾驶仪 PID 的微分系数 D；有效增益 Kd=D·s，对加速度误差变化率作阻尼",
+    "accelControlIntgLim": "PID 积分项 J 的限幅（正负；防积分饱和）",
+    "loftEnabled": "开启 Loft 弹道抬升（发射后先爬高再俯冲，增射程）",
+    "loftElevation": "Loft 抛射仰角（R-77-1 24°、AIM-120 22°）；越大弹道越高",
+    "loftTargetElevation": "Loft 目标仰角",
+    "loftAngleToAccelMult": "Loft 仰角偏差→竖直加速度的系数（R-77-1 17.5、AIM-120 5，m/s² 每 rad）",
+    "loftTargetOmegaMax": "Loft 目标仰角变化率上限",
+    "orientationAutopilotLeadingMult": "姿态控制前置系数",
+    "pid0": "PID0 参数表", "pid1": "PID1 参数表", "pid2": "PID2 参数表", "pid3": "PID3 参数表",
+    "targetMach": "目标马赫（弹道表用）",
+    "fighterMach": "载机马赫（弹道表用）",
+    "altitude": "高度（弹道表用）",
+    "altDiff": "高度差（弹道表用）",
+    "timeMax": "最大飞行时间",
+    "timeMaxAltDiff": "最大时间高度差",
+    "rangeMaxAltDiff": "最大距离高度差",
+    "targetMach2Mult": "目标马赫平方系数",
+    "reqCrossVelRationMax": "最大横向速度比",
+    "timeOut": "超时",
+    # ---- 气动（rocket 块）----
+    "dragCx": "基础阻力系数（0.018 左右）；越小飞行/存速越远（配合 CxK 一起决定阻力）",
+    "CxK": "阻力系数 K：基础阻力 + 迎角附加阻力的修正；越大迎角阻力越大、转向掉速越明显",
+    "CyK": "升力系数 K：越大升力越大、转弯能力越强（部分弹种未单独写，用 CyMaxAoA/翼面积等推算）",
+    "CyMaxAoA": "最大可用迎角（升力折返点：超过后升力不再线性增长、“折返”）；越大可用攻角越大",
+    "CxAoA": "迎角附加阻力系数（按迎角追加的阻力）",
+    "brakeCxK": "制动/减速阻力系数（打开减速/制动时）",
+    "wingAreaMult": "翼面积倍率（升力、阻力按比例放大；越大升力/阻力都越大）",
+    "finsAoaHor": "水平舵面有效迎角（rad；舵面可用迎角/舵效相关）",
+    "finsAoaVer": "垂直舵面有效迎角（rad；舵面可用迎角/舵效相关）",
+    "finsLatAccel": "舵面横向加速度上限（G；直接限制转向过载；如 R-77-1 55g、AIM-120 35g）",
+    "distFromCmToStab": "重心到舵面距离（m；力臂越大控制力矩越大、响应越猛）",
+    "maxDeltaAngle": "初始最大偏角（rad）",
+    "loadFactorMax": "可承受过载上限（G；同时影响导弹能否跟得上目标机动）",
+    "machMax": "最大马赫数",
+    "rollStabilization": "滚转稳定开关",
+    "rollStabilizationDelay": "滚转稳定延迟（s）",
+    "stabilityThreshold": "稳定性阈值",
+    "stabilityCaliberToArmorThreshold": "稳定性口径/装甲阈值",
+    "stabilityReductionAfterRicochet": "跳弹后稳定性衰减",
+    "stabilityReductionAfterPenetration": "穿透后稳定性衰减",
+    "caliber": "口径（m）",
+    "length": "弹长（m）",
+    "damageCaliber": "伤害口径（m）",
+}
+_SD_DESC_NOTE = ("字段说明来自社区逆向整理（贴吧“熊孩子skyking”帖，2026-10-26）：部分公式/数值有 OCR/推算误差，"
+                 "以包内 blk 实际值为准；这里只加说明，不改任何取值/写入逻辑。气动字段在 rocket 块（CxK/CyK/CyMaxAoA/"
+                 "wingAreaMult/fins*/distFromCmToStab…），链路/导引头/PN/PID/Loft 在 guidance 块。")
+
+
+def _sd_desc(path, key):
+    """字段中文说明（按叶 key；CyMachMult* 曲线点前缀特判）。没有则 None。"""
+    k = str(key or "").rsplit(".", 1)[-1]
+    _p = str(path or "")
+    if ".pid" in _p:   # fix299：PID 参数表（按发射年龄插值）
+        _pd = {"prop": "PID 参数表比例项 P（按发射年龄插值；AIM-120 等用它代替固定 accelControlProp）",
+               "intg": "PID 参数表积分项 I（按发射年龄插值）",
+               "diff": "PID 参数表微分项 D（按发射年龄插值）",
+               "intgLim": "PID 参数表积分限幅 Ilim",
+               "time": "PID 参数表的时间点（发射年龄 s；该行 prop/intg/diff/intgLim 从此时刻起生效，段间线性插值）"}
+        if k in _pd:
+            return _pd[k]
+    if k.startswith("timeToHitToGain"):
+        return "预计命中时间 tgo 增益曲线的取值（tgo 越大增益越低，如 10s→1、25s→0.8、50s→0.5 为示例）；决定 PN 在不同剩余飞行时间下的导引强度"
+    if k in _SD_DESC:
+        return _SD_DESC[k]
+    if k.startswith("CyMachMult"):
+        return "升力-马赫倍率曲线点（数组 [马赫, 倍率]）：马赫数 → 升力系数倍率；详细档可逐点改"
+    if str(path or "").startswith("CyMachMult"):
+        return "升力-马赫倍率曲线点（数组 [马赫, 倍率]）：马赫数 → 升力系数倍率；详细档可逐点改"
+    return None
+
+
+def _aero_detail(rnode):
+    """rocket 块 → 气动字段两档：{simple:[…], detail:[…], simpleMissing:[…], allCount, note}。
+
+    字段结构与 seeker_detail 的 guidance 字段一致，id 以 `rocket.` 开头（如 rocket.CxK、
+    rocket.CyMachMult.CyMachMult0）；只导出该弹实际存在的叶子。simple=常用 9 项；detail=全部气动叶子。
+    """
+    out = {"simple": [], "detail": [], "simpleMissing": [], "allCount": 0, "note": ""}
+    if not isinstance(rnode, dict):
+        return out
+
+    def _mk(path, key, node):
+        lab, unit = _sd_labels(path)
+        kind = _sd_kind(path, node)
+        f = {"id": "rocket." + path, "key": str(key), "label": lab, "unit": unit,
+             "kind": kind, "value": _sd_plain(node), "group": "aero",
+             "tier": ("simple" if path in _SD_AERO_SIMPLE else "detail")}
+        if kind == "enum" and str(key) in _SD_ENUMS:
+            f["options"] = _SD_ENUMS[str(key)]
+        d = _sd_desc(path, key)
+        if d:
+            f["desc"] = d
+        return f
+
+    found = {}
+    order = []
+
+    def _walk(node, prefix):
+        for kk in node.keys():
+            vv = first(node, kk)
+            pth = prefix + "." + str(kk)
+            if isinstance(vv, dict):
+                _walk(vv, pth)
+                continue
+            if isinstance(vv, (tuple, list)):
+                # 曲线点/数组叶子（如 Float2）；若元素是块则跳过
+                if vv and not isinstance(vv[0], (int, float, bool, str)):
+                    continue
+            elif not isinstance(vv, (int, float, bool, str)):
+                continue
+            if pth not in found:
+                found[pth] = _mk(pth, kk, vv)
+                order.append(pth)
+
+    for k in rnode.keys():
+        ks = str(k)
+        if ks not in _SD_AERO_KEYS:
+            continue
+        v = first(rnode, k)
+        if isinstance(v, dict):
+            _walk(v, ks)
+        elif isinstance(v, (tuple, list)):
+            if v and not isinstance(v[0], (int, float, bool, str)):
+                continue
+            found[ks] = _mk(ks, ks, v)
+            order.append(ks)
+        elif isinstance(v, (int, float, bool, str)):
+            found[ks] = _mk(ks, ks, v)
+            order.append(ks)
+    detail = [found[p] for p in order]
+    out["detail"] = detail
+    out["allCount"] = len(detail)
+    simp = []
+    for k in _SD_AERO_SIMPLE:
+        if k in found:
+            simp.append(found[k])
+        else:
+            out["simpleMissing"].append(k)
+    out["simple"] = simp
+    if not detail:
+        out["note"] = "该弹 rocket 块里没有识别到气动字段"
+    return out
+
+
 def seeker_detail(rnode):
     """rocket 块 → 导引头/制导**全量**参数（按 guidance 块 schema 自动导出，fix270）。
 
@@ -3724,6 +4022,9 @@ def seeker_detail(rnode):
              "value": _sd_plain(v), "group": "top"}
         if kind == "enum":
             f["options"] = _SD_ENUMS[str(k)]
+        _d = _sd_desc(path, k)
+        if _d:
+            f["desc"] = _d
         top_fields.append(f)
     _add("top", top_fields, top=True)
 
@@ -3748,6 +4049,9 @@ def seeker_detail(rnode):
                      "value": _sd_plain(vv), "group": gid}
                 if kind == "enum":
                     f["options"] = _SD_ENUMS[str(kk)]
+                _d = _sd_desc(path, kk)
+                if _d:
+                    f["desc"] = _d
                 fields.append(f)
 
         _walk(v, "guidance." + gid)
@@ -3757,6 +4061,9 @@ def seeker_detail(rnode):
             sorted(g for g in block_fields if g not in _SD_GROUP_ORDER)
     for gid in order:
         _add(gid, block_fields[gid])
+    # fix299：气动两档（rocket 块）+ 字段说明备注
+    out["aero"] = _aero_detail(rnode)
+    out["descNote"] = _SD_DESC_NOTE
     return out
 
 
@@ -3797,20 +4104,28 @@ def _sd_set_leaf(parent, key, value):
 
 
 def set_seeker_detail(rnode, fields):
-    """按 `guidance.*` 点分路径写**实际存在**的标量/数组叶子（不限于白名单，fix270）。
-    布尔/整数/浮点/字符串/数组/枚举按现有叶子类型写；路径不存在则报错（不新建字段）。"""
+    """按 `guidance.*` / `rocket.*` 点分路径写**实际存在**的标量/数组叶子（fix270/fix299）。
+    布尔/整数/浮点/字符串/数组/枚举（含 Float2 曲线点）按现有叶子类型写；路径不存在则报错（不新建字段）。
+    `rocket.*` 是 fix299 的导弹气动字段（rocket 块，如 rocket.CxK / rocket.CyMachMult.CyMachMult0）。"""
     wrote = []
     gd = first(rnode, "guidance")
-    if not isinstance(gd, dict):
-        raise KeyError("没有 guidance 块")
     for path, val in (fields or {}).items():
         if val in (None, ""):
             continue
         p = str(path)
-        if not p.startswith("guidance."):
-            raise KeyError(f"字段路径必须以 guidance. 开头：{p}")
-        segs = p.split(".")[1:]
-        parent = gd
+        if p.startswith("rocket."):
+            segs = p.split(".")[1:]
+            root = rnode
+        elif p.startswith("guidance."):
+            if not isinstance(gd, dict):
+                raise KeyError("没有 guidance 块")
+            segs = p.split(".")[1:]
+            root = gd
+        else:
+            raise KeyError(f"字段路径必须以 guidance. 或 rocket. 开头：{p}")
+        if not segs:
+            raise KeyError(f"字段路径为空：{p}")
+        parent = root
         ok = True
         for seg in segs[:-1]:
             nxt = first(parent, seg)

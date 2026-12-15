@@ -112,6 +112,7 @@ function missileEditorHtml(w){
       <div class="hint" style="margin:2px 0 6px">
         <span title="导弹/火箭 = rocketGun + 顶层 rocket 块（不是炮的 bullet 列表）。改的是整份武器文件，同型号共享。可承受过载=loadFactorMax、动力段=timeFire、阻力=dragCx（+CxK 修正）">导弹/火箭参数（悬停看说明）</span>
         <b title="动力段射程 ≈ 初速(startSpeed) × 动力段时长(timeFire)；动力段后靠惯性滑行，受阻力(dragCx)衰减；上限看 maxDistance/rangeMax。推力 force 一般 1000~15000 N，改太低（如 &lt;1000）导弹飞不动">射程 ≈ startSpeed × timeFire · force 1000~15000 N</b>
+        <span class="hint" title="fix299：导弹气动（dragCx/CxK/CyK/CyMaxAoA/wingAreaMult/fins*/distFromCmToStab/CyMachMult 曲线…）已移到下方「导弹气动（简易 ● 详细）」，带中文说明；两档都能改并保存">气动 → 下方「导弹气动（简易 ● 详细）」</span>
       </div>
     ${seekerSel}
     ${absentHint}
