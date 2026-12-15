@@ -83,3 +83,28 @@ write_with_effects(path, value, drop=False, must=True)
 - 修：`_stabilizer_issues(tree)`：主炮 `trigger` 对应的 effects Weapon 缺 `gunStabilizer` → 判"已装但不完整"（`equipped('stabilizer')=False`，detail「已装但不完整 → 重新勾选稳定器修复：effects/<mod> 的武器快照缺 gunStabilizer…」）；`_heal_incomplete_stab` 在 `apply_one` 任意设备 on=True 前调用 `_inj_stabilizer` 补齐（同时补 `turret/{verDriveDm,horDriveDm,shootingDmPart}` 并把 `gunStabilizer`+turret 字段同步进 smoke effects 快照）。全库扫描仅虎王命中；原生 M1A2 SEP/T-80U/豹 2A4/猎豹/鼬鼠不误报。
 - 实测：当前虎王 `equipped('stabilizer')=False` + 上述 detail；`_heal_incomplete_stab` → 新增 16 叶子（turret 3 键 + smoke effects gunStabilizer 块 9 叶 + effects turret 3 键）；之后 `equipped=True`、detail「垂直/水平，限速 75/75」、roundtrip 0。
 - 用户：重启工具 → 虎王稳定器显示"未装/不完整" → 重新勾选稳定器 → 保存并安装 → 双稳恢复（以后开烟雾也不丢）。
+
+## 补记 fix288（2026-12-15，commit 4bcd377）：启用中的改装件 `effects/sensors` **整块覆盖**顶层 `sensors`（鼬鼠雷达全黑真因）+ 全库同类排查
+
+### 结论（纠正/细化前面的 effects 语义）
+- **`effects` 对 `sensors` 不是逐叶 merge，而是整块/列表覆盖**：改装件启用时，生效的传感器表 = 该改装件的 `effects/sensors`；原生带激光测距的雷达车都把雷达条目写进 `effects/sensors`（Gepard II=`[sr,fr]`、W2=`[adad search,adad track,LaserDesignator]`、Lvkv=`[triad,utaas,LaserDesignator]`、Maus/虎王含雷达），不是巧合。
+- **unit 的 `modifications/<mod>` 只覆盖自己写了的字段，其余吃全局 `char/config/modifications.blk`**：全局 `modern_tank_laser_rangefinder/effects/sensors=[LaserDesignatorSensor]`；unit 只写 `tier` 的车（**鼬鼠 1A4**、3 台 FCS 单元、mod_zbd100）启用该改装件后，顶层 `sensors` 里的雷达被替换成只有 LaserDesignator → **雷达黑**。虎王 unit 块有 `effects`（fix287 fresh 注入时 `_merge_radar_into_effects` 把雷达并进去了）所以没事。
+- 八轮复盘（fix245/263/275/277/279/281/283/285/286 全黑）：一直只改 `sensors/DamageParts/sensor/anim/onRadarAs/aac/AA7`，**从没检查/同步过激光测距改装件的 effects/sensors**；fix287 挪 `radio_station_dm` 是必要条件但不充分（虎王能显示证明那条有效；鼬鼠还差 effects 这层）。
+- 判据/修复：`_radar_sensor_override_issues(tree)`（Gepard/W2 源雷达车，某改装件的**有效** `effects/sensors` 与顶层雷达无交集 → 判未装、detail 提示重勾）；`_merge_radar_into_effects` 扩展为：unit 无 `effects/sensors` 且全局有 `effects/sensors` → 复制全局 effects 整块进 unit、再把雷达条目并进 sensors（雷达排前，和 W2 原生同构）；`_inj_radar` 已有雷达的修复路径也调用它；`_global_mod_effects(mod)` 读全局定义（缓存）。
+
+### 全库同类排查（2026-12-15，aces 18,601 个单元 blk / 871 台带顶层雷达 / 448 台有改装件 effects.sensors / 447 个 unit-mod 带 effects.sensors；脚本 `fix289/scan*.py`）
+1. **雷达会被改装件盖掉（有效 effects.sensors 里一个 type=radar 都没有）**：5 对（修复前 6 对，鼬鼠已修）——
+   - `jp_type_81_tansam_fcs` × `modern_tank_laser_rangefinder`（enabled；顶层 `jp_type_81_search`）
+   - `uk_sky_sabre_fcs` × `modern_tank_laser_rangefinder`（enabled；顶层 `sw_giraffe_amb`×2）
+   - `ussr_buk_m3_fcs` × `modern_tank_laser_rangefinder`（enabled；顶层 `su_9s18m3`×2）
+   - `mod_zbd100_zbd100` × `modern_tank_laser_rangefinder` / `laser_rangefinder_lws`（都 disabled；顶层 `sw_triad_search/utaas_track`）
+   → 前 3 台是 FCS 单元（防空系统火控/雷达车），和鼬鼠同一陷阱：用户存档启用了激光测距 → 雷达被盖。**修复方案见下（待确认）**。
+2. **不是“丢雷达”而是“换雷达/换跟踪器”**（有效 sensors 仍含 type=radar，或换成 Auto tracker）：`mirage_2000_5eg_mk2_greece` MAW 改装件把 `fr_thales_rdy` 换成 `fr_thales_rdy_2`；`tiger_had_france` MAW 换成 `ir_tracker`（radar/Auto tracker）；`germ_boxer_3105`/`il_hunter_afv`/`jp_harimau` 的 `laser_rangefinder_lws` 把 `su_bmp_auto_target_tracker` 换成 `fr_leclerc_auto_target_tracker`。→ 语义是改装件换型（可能有意），工具侧只需别误判。
+3. **多个改装件都带 effects.sensors**：5 台——`ah_1w`/`ah_1w_china`/`ah_60_iaf`/`mh_60l_dap`（`MAW_system_heli_false_thermal_targets_large` + `heli_counterMeasures`）与 `mod_zbd100_zbd100`（两套激光测距）。前者每个改装件的 sensors 都含雷达（不丢）；同时启用时谁覆盖谁（多个 effects.sensors 的合并/顺序）未验证，飞机域，暂不处理。
+4. **`effects/commonWeapons/Weapon` 与顶层同名枪（同 trigger 且同 blk）不一致**：278 对；**高影响键**（bullets/shotFreq/limits/limitsTable/gunStabilizer/stabilizerDmPart/turret/speed*…）12 对、其中 11 对 enabled。多数是原厂数据或**有意的改装件改写**（`cn_type_86` turret_improvement 改 speedYaw、`us_lav_ad` hydra_70 改 shotFreq、`germ_vsw_flak_41` skirts 改 shotFreq…）→ 不能盲目重建快照。**真正的坑是用户改过的顶层武器字段被启用中的改装件快照盖掉**：
+   - **虎王 `tank_smoke_screen_system_mod`**（当前 enabled=False）：effects Weapon 的 `bullets=70`（顶层 7000）、缺 `stabilizerDmPart`、`limitsTable` 旧 → 一旦启用该改装件，用户的 7000 发/稳定器引用/仰角表会被盖（fix286 只补了 gunStabilizer/turret，没同步整把快照）；
+   - **鼠式** smoke（enabled）：effects Weapon 缺 `stabilizerDmPart`；`us_m1a2_sep_abrams`/`uk_challenger_2_dorchester` 的改装件也缺 `stabilizerDmPart`（原厂数据；该字段非必需）。
+   - AA 跟踪字段 `targetMsl` 被同枪快照盖掉：0 台（fix282 的 `_sync_weapon_keys_to_effects` 后）；`gunStabilizer` 被盖：0 台（fix286 后，仅虎王曾中招）。
+   - 建议（待确认）：把「同枪 effects Weapon 快照」纳入工具写入同步（任何改 Weapon 的 kind 都走 `write_with_effects`/`_sync_weapon_keys_to_effects`，别只覆盖部分字段）；对 **用户编辑过顶层武器** 的车，在启用 smoke/保护改装件时提示“会覆盖 n 个字段”，并支持一键把该 effects Weapon 重建为顶层快照（只对同 trigger+同 blk 的条目；不同 blk=有意换炮不动）。
+5. **effects 覆盖的其他顶层键（unit-mod 计数）**：`damagePartsOverride` 1262（附加装甲/部件替换，设计如此）、`commonWeapons` 786、`rcostAddParam` 526、`sensors` 447、`aileronBooster`/`elevatorBooster`（飞机）、`nightVision` 383、`rangefinder*` 375、`counterMeasures` 48（**全在飞机/直升机**，坦克 0）、`ActiveProtectionSystem` 9（坦克 0）、`ammoStowages` 5、`tracks` 8、`allowSupportPlane` 115 等。`nightVision`：295 个坦克改装件用 `effects/nightVision`（gunnerThermal/... 热成像替代 IR，符合设计；effects 里保留了 IR 键）。
+6. **顺带发现（catalog 缺口）**：`data/radar-sources.json` 漏了 **39 个 `type=radar` 的 sensor blk**（`fr_thales_rdy_2`、`jp_j_apg_1`、`su_9s35/m1`、`su_5n63s`、`us_an_apg_59/66/69`、`uk_marconi_ai_mk24*`、`de_fumo_26/27`、`us_an_mpq_53`、`esm*` 等）→ `_is_radar_blk` 误判（如 mirage 的 RDY-2 不被当雷达）、雷达源下拉缺项；建议按 KB §60 判据（type==radar）重建 catalog，或 `_is_radar_blk` 查不到时回退读 sensor blk 的 type。
