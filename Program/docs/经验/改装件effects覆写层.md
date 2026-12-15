@@ -76,3 +76,10 @@ write_with_effects(path, value, drop=False, must=True)
   - 实测（当前装机 Wiesel，in-memory）：heal 后 snapshot==top（49 键、targetMsl 等 7 键全在、bullets=400、limits(-10,45)）、`stab eq=True`、`polluted=False`、`radar eq=True`、roundtrip 0；fresh（radar→stabilizer）快照含 AA 字段、roundtrip 0；虎王/猎豹/铠甲/PRTL 不动。
 - 备注：`jammedReloadTime=8.0` 是鼬鼠原生（顶层+武器 blk reloadTime 8.0），不是 effects 改的；effects 改坏的是 `shotFreq`（单发后 8s 弹链重装看起来像"每发装填 8s"）。
 - 教训（再次）：KB §五 早写「改 unit 字段前先想 effects；66/129 台坦克 smoke effects 有完整 Weapon 快照」；`_radar_aa_fields` 只写顶层主武器就是踩了这条。任何顶层 Weapon 改动必须同步 effects 副本。
+
+## 补记 fix286（2026-12-15，commit ebf1ba1）：虎王"双稳没了"= smoke effects 快照缺 gunStabilizer
+- 现象：用户「虎王双稳没了」。查 F:：虎王 blk 自 12-14 19:23 未变（今天 15:12 安装 aces 只改 Wiesel 一个成员）；top 有 `gunStabilizer`+`stabilizerDmPart=fire_control_system_dm`、DamageParts 有 fire_control/power_system；`tank_smoke_screen_system_mod/effects/commonWeapons/Weapon[gunner0]` **缺 gunStabilizer**（且缺 turret 驱动引用）。15:15 日志：用户在 203–214s 打开/切换 smoke 改装件（`too much modifications in a row` 限频），随后 231.9s 第二次虎王试车 → 启用 smoke 时 effects 的 Weapon 快照按 trigger 覆盖顶层 → 稳定器被盖掉（v3.9.4 `f18fc39`「同步 gunStabilizer 到 effects，否则历史模式不生效」）。全库 577 台带稳定器车统计：**只有虎王** 的 effects Weapon 缺 gunStabilizer。
+- 注意：**不能**用"缺 turret/{horDriveDm,verDriveDm}"当判据——326/577 台原生带稳定器车（Type 59、T-62、M1A2T…）turret 也没有这两个字段，照样工作；`463c9fd` v3.8.7 只是给坦歼补引用（对某些车有用），不是通用必需。`stabilizerDmPart` 不在模型命中部件里也有 255/577 原生 → 也不是判据。
+- 修：`_stabilizer_issues(tree)`：主炮 `trigger` 对应的 effects Weapon 缺 `gunStabilizer` → 判"已装但不完整"（`equipped('stabilizer')=False`，detail「已装但不完整 → 重新勾选稳定器修复：effects/<mod> 的武器快照缺 gunStabilizer…」）；`_heal_incomplete_stab` 在 `apply_one` 任意设备 on=True 前调用 `_inj_stabilizer` 补齐（同时补 `turret/{verDriveDm,horDriveDm,shootingDmPart}` 并把 `gunStabilizer`+turret 字段同步进 smoke effects 快照）。全库扫描仅虎王命中；原生 M1A2 SEP/T-80U/豹 2A4/猎豹/鼬鼠不误报。
+- 实测：当前虎王 `equipped('stabilizer')=False` + 上述 detail；`_heal_incomplete_stab` → 新增 16 叶子（turret 3 键 + smoke effects gunStabilizer 块 9 叶 + effects turret 3 键）；之后 `equipped=True`、detail「垂直/水平，限速 75/75」、roundtrip 0。
+- 用户：重启工具 → 虎王稳定器显示"未装/不完整" → 重新勾选稳定器 → 保存并安装 → 双稳恢复（以后开烟雾也不丢）。
