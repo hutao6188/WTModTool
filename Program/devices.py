@@ -925,7 +925,8 @@ def _radar_aa_fields(tree, src):
     out = []
     if not isinstance(src, dict):
         return out
-    # fix287：AA 菜单/AA 武器字段只给防空车（SPAA / 已有 aac）；虎王/鼠式重坦加雷达不挂 AA 面板
+    # fix287：AA 菜单/AA 武器字段只给防空车（SPAA / 已有 aac）；虎王/鼠式重坦加雷达不挂 AA 面板。
+    # fix288 用户澄清：虎王这套雷达本来就不支持锁定（不是 bug）→ 保持原样，不为锁定改虎王。
     aa = _is_aa_unit(tree)
     am = src.get("aa_menu")
     if aa and isinstance(am, dict) and W.first(tree, "antiAirComplexMenu") is None:
@@ -1174,6 +1175,40 @@ def _radar_unrelocate(tree):
     return fix
 
 
+def _radar_sensor_override_issues(tree):
+    """启用的改装件 effects/sensors 会把顶层 sensors 盖掉（unit 没写 effects 时吃全局定义）。
+
+    fix288 真因：鼬鼠 1A4 的 `modern_tank_laser_rangefinder` 只有 tier（unit 无 effects）→ 吃全局
+    `effects/sensors=[LaserDesignatorSensor]`；用户存档默认启用激光测距 → 顶层的雷达 sensors 被盖掉。
+    原生带激光雷达车（Gepard II/W2/Lvkv/Maus/虎王）都在 unit 的 effects/sensors 里列了雷达。"""
+    out = []
+    top = W.first(tree, "sensors")
+    radars = {str(W.gvt(x, "blk") or "").lower()
+              for x in (W.all_of(top, "sensor") or [])
+              if isinstance(x, dict) and _is_radar_blk(W.gvt(x, "blk"))}
+    if not radars:
+        return out
+    mods = W.first(tree, "modifications")
+    if not isinstance(mods, dict):
+        return out
+    for mk in mods.keys():
+        m = W.first(mods, str(mk))
+        eff = W.first(m, "effects") if isinstance(m, dict) else None
+        es = W.first(eff, "sensors") if isinstance(eff, dict) else None
+        if not isinstance(es, dict):
+            g = _global_mod_effects(str(mk))
+            es = W.first(g, "sensors") if isinstance(g, dict) else None
+        if not isinstance(es, dict):
+            continue
+        eblks = {str(W.gvt(x, "blk") or "").lower()
+                 for x in (W.all_of(es, "sensor") or []) if isinstance(x, dict)}
+        if not (eblks & radars):
+            out.append("改装件 %s 的 effects/sensors 覆盖了顶层雷达（缺 %s）→ 重新勾选雷达修复"
+                       "（会把雷达一起写进该改装件 effects/sensors）"
+                       % (mk, "/".join(sorted(str(b).rsplit("/", 1)[-1] for b in radars)[:2])))
+    return out
+
+
 def _radar_issues(tree):
     """现有雷达为什么引擎不认（equipped/detail 用）。"""
     out = []
@@ -1189,6 +1224,8 @@ def _radar_issues(tree):
         if not any(p.lower() in hb for p in gparts):
             out.append("DamageParts/sensor 组里没有模型里真实存在的天线命中部件（雷达没有可绑定的天线）"
                        "→ 重新勾选雷达修复（会把车上一个真实部件挪进 sensor 组当雷达天线）")
+    if _gep_radar:
+        out += _radar_sensor_override_issues(tree)
     # 雷达源配置检查（fix285）：Wiesel 1A4 模型没有雷达天线节点；猎豹 de_gepard_sr 的 FSM 带
     # parkAntenna（依赖雷达天线展开动画）→ 换成 Wiesel 2 的 uk_thales_adad_search/track
     # （FSM 只有 main/search 与 main/lock/track，无 parkAntenna；Wiesel2 同底盘原生雷达）。
@@ -1289,11 +1326,39 @@ def _is_radar_blk(b):
     bb = b.lower()
     return any(k in bb for k in ("radar", "_sr.", "_fr.", "search", "track"))
 
+_GLOBAL_MODS_CACHE = None
+
+
+def _global_mod_effects(mod_name):
+    """全局改装件定义里的 effects（`char/config/modifications.blk` → modifications/<mod>/effects）。
+
+    fix288 真因：unit 的 `modifications/<mod>` 只覆盖它自己写了的字段，其余吃全局定义。
+    `modern_tank_laser_rangefinder` 的**全局** effects/sensors = [LaserDesignatorSensor]；
+    鼬鼠 1A4 的 unit 块只有 `tier`（没有 effects）→ 一旦启用激光测距改装件（用户存档默认启用），
+    生效的 effects.sensors 就把顶层 `sensors` 里的雷达盖掉 → 雷达全黑。原生带激光雷达车
+    （Gepard II / W2 / Lvkv / Maus / 虎王）都在 unit 的 effects/sensors 里把雷达条目一起列上。"""
+    global _GLOBAL_MODS_CACHE
+    if _GLOBAL_MODS_CACHE is None:
+        _GLOBAL_MODS_CACHE = {}
+        try:
+            P = W.Package("char", Path(W.GAME) / "client" / "char.vromfs.bin")
+            P.open()
+            t = P.load(P.resolve("config/modifications.blk"))
+            _GLOBAL_MODS_CACHE = W.first(t, "modifications") or {}
+        except Exception:
+            _GLOBAL_MODS_CACHE = {}
+    m = W.first(_GLOBAL_MODS_CACHE, str(mod_name)) if isinstance(_GLOBAL_MODS_CACHE, dict) else None
+    return W.first(m, "effects") if isinstance(m, dict) else None
+
+
 def _merge_radar_into_effects(tree, sens_src, remove=False):
-    """把雷达 sensor 条目按 blk 去重合并进所有带 sensors 的 modifications/*/effects。
+    """把雷达 sensor 条目按 blk 去重合并进 modifications/*/effects/sensors。
 
     雷达与激光测距要**共存**：保留原有 LaserDesignatorSensor，只增/删雷达自己的条目。
-    """
+    fix288：unit 的改装件如果**没写 effects/sensors**，会吃全局 definition 的 effects/sensors
+    （如 modern_tank_laser_rangefinder → [LaserDesignatorSensor]）→ 启用时盖掉顶层雷达
+    （鼬鼠 1A4 全黑真因）。这类改装件：把全局 effects 整块复制进 unit（或只补 sensors），
+    再把雷达条目并进 sensors（等价于原生带激光雷达车的写法）。"""
     added = []
     donor = [copy.deepcopy(x) for x in (W.all_of(sens_src, "sensor") or []) if isinstance(x, dict)]
     if not donor:
@@ -1302,12 +1367,29 @@ def _merge_radar_into_effects(tree, sens_src, remove=False):
     mods = W.first(tree, "modifications")
     if not isinstance(mods, dict):
         return added
-    for mk in mods.keys():
+    for mk in list(mods.keys()):
         m = W.first(mods, str(mk))
-        eff = W.first(m, "effects") if isinstance(m, dict) else None
+        if not isinstance(m, dict):
+            continue
+        eff = W.first(m, "effects")
         sens = W.first(eff, "sensors") if isinstance(eff, dict) else None
         if not isinstance(sens, dict):
-            continue
+            if remove:
+                continue
+            g = _global_mod_effects(str(mk))
+            gs = W.first(g, "sensors") if isinstance(g, dict) else None
+            if not isinstance(gs, dict):
+                continue
+            try:
+                if isinstance(eff, dict):
+                    eff[Name.of("sensors")] = [copy.deepcopy(gs)]
+                else:
+                    m[Name.of("effects")] = [copy.deepcopy(g)]
+            except Exception:
+                continue
+            eff = W.first(m, "effects")
+            sens = W.first(eff, "sensors")
+            added.append("effects/%s=复制全局effects(带sensors：启用时会盖顶层雷达)" % mk)
         cur = [x for x in (W.all_of(sens, "sensor") or []) if isinstance(x, dict)]
         if remove:
             keep = [x for x in cur if str(W.gvt(x, "blk") or "").lower() not in dblks]
@@ -1318,7 +1400,7 @@ def _merge_radar_into_effects(tree, sens_src, remove=False):
             have = {str(W.gvt(x, "blk") or "").lower() for x in cur}
             new = [copy.deepcopy(x) for x, b in zip(donor, dblks) if b not in have]
             if new:
-                sens[Name.of("sensor")] = cur + new
+                sens[Name.of("sensor")] = new + cur   # 雷达条目排前面（与原生 W2/Gepard 一致）
                 added.append("effects/%s/sensors+%d" % (mk, len(new)))
     return added
 
@@ -1509,7 +1591,18 @@ def _inj_radar(tree, src, params):
         _ant = None
         if _gep or _mig or _has_w2_radar(tree):
             _ant = _ensure_radar_antenna_part(tree, added)
-        dirty = bool(fx) or bool(_anim_out) or _mig or _p1 or bool(_ant)
+        # fix288（鼬鼠全黑真因）：把当前雷达条目并进「启用时会盖顶层 sensors」的改装件 effects
+        # （如 modern_tank_laser_rangefinder；unit 没写 effects 时吃全局定义）→ 用当前树里的雷达条目
+        # （保留自选源），原生车已有雷达条目时是 no-op。
+        _m_eff = []
+        if _gep or _mig or _has_w2_radar(tree):
+            _cur_rad = [x for x in (W.all_of(W.first(tree, "sensors"), "sensor") or [])
+                        if isinstance(x, dict) and _is_radar_blk(W.gvt(x, "blk"))]
+            if _cur_rad:
+                _m_eff = _merge_radar_into_effects(
+                    tree, W.mk_section({Name.of("sensor"): _cur_rad}))
+                added += _m_eff
+        dirty = bool(fx) or bool(_anim_out) or _mig or _p1 or bool(_ant) or bool(_m_eff)
         if dirty:
             added += _radar_aa_fields(tree, src)
         added.append("目标已有雷达(%s)，跳过追加（修复已有条目）"
