@@ -118,8 +118,20 @@ $('#clDlgClose').onclick=clDetailClose;     // 右上 ✕ 关
    「上一页 / 下一页」按版本翻页，翻页自动收起详情并回到顶部。
    数据按 新 → 旧 排；正文沿用原来的 .changelog h4 / h5 / ul 结构，详情里的表格用 .cld-body table。 */
 const CHANGELOG_PAGES=[
+  {v:'v3.9.7', body:`
+    <h4>v3.9.7 · 2026-12-15 <span class="tag ok">最新</span></h4>
+    <p>本版重点：<b>备弹改多少、装填就能打多少</b>（弹药架自动同步）、<b>3D 弹药架可点选编辑</b>、<b>一键套娃重做</b>、<b>自制核弹三阶段 + QA 核弹实挂</b>、<b>制导转换收尾</b>。</p>
+    <ul>
+      <li><b>备弹 / 弹药架同步（fix297）</b>：游戏装填只认 <code>ammoStowages</code> 各格容量——<code>bullets</code> 只决定图标/属性卡显示与开场填弹目标，装不下的直接丢弃。以前只改「总弹量」会出现「图标显示 90、打完就装填不了」。现在改「总弹量」会<b>自动把弹药架 shells/charges 各格重分配</b>（合计=新总弹量，保留格数/首发弹架标记；M1A2/虎王 H 这类多块弹药架合并计算；改装件 <code>effects</code> 覆写一并同步）；「待发弹药」栏多块修复。旧存档（鼠式 680 vs 68、虎王 H 7000 vs 268）改一次总弹量、或在 3D 里点「按总弹量同步本车弹药架」即可对齐。</li>
+      <li><b>3D 弹药架可编辑</b>：3D 装甲视图勾「X 光内部模块」→ 点一格弹药架 → 左侧面板显示「弹药架」区：本格 <code>count</code> 可改、本组合计 / 总弹量、容量不足★/有余标记，以及「按总弹量同步本车弹药架」一键重分配。</li>
+      <li><b>一键套娃（fix296）</b>：id 改用编组名派生；重名自动加 <code>_(2)</code>/<code>_(3)</code> 后缀，不再报「id 已存在」；空挂点（如 F-15EX slot 9）自动跳过；失败自动回滚；对话框新增「清理旧套娃残留」；回收站同秒多条不再互相覆盖。</li>
+      <li><b>自制核弹（fix293/294）</b>：火箭/导弹也能核弹化（全弹种母体）；真实核爆模板（核爆特效 / 当量 / 压力伤害 / 云团）；TNT 当量 1～10000 kt 可调；QA 核弹已挂载：A-6E TRAM 整机预设 <code>qa_nuke_bomb30</code>（30kt 炸弹）、A-26B 整机预设 <code>qa_nuke_rocket50</code>（50kt 火箭）。</li>
+      <li><b>制导转换（fix295）</b>：<code>air-weapon-seekers.json</code> 随改装自动刷新（硫磺石转红外后游戏才认）；红外供体拆「对地红外（AGM-65D）/ 对空红外（AIM-9L）」，按弹种域只显示匹配供体 + 旧版坏弹迁移提示。</li>
+      <li><b>修复</b>：<code>fix_aces_acl.ps1</code> 语法错误（ACL 修复脚本）；文档口径更正（弹药架 <code>count</code> = 容量，不是「首发弹架」）。</li>
+    </ul>
+`},
   {v:'v3.9.6.3.dev', body:`
-    <h4>v3.9.6.3.dev · 2026-12-13 <span class="tag ok">最新</span></h4>
+    <h4>v3.9.6.3.dev · 2026-12-13</h4>
     <p>本版重点：<b>本地 MOD 载具支持</b>、<b>经济栏</b>、<b>历史权重重做</b>。</p>
     <ul>
       <li><b>本地 MOD 载具（P1/P2）</b>：自动扫描 <code>client/content/pkg_local</code> 明文 blk，科技树新增「MOD 载具」栏（平铺卡片/徽标/只读详情→可编辑）；编辑直接写回 pkg_local（Blk 文本序列化 + 自动备份 <code>work/_mod_backups</code> + 原子写），无需安装基础包。</li>

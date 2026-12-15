@@ -1,8 +1,8 @@
 /*!
  * WT 改模工具 · 更新日志译文（韩文）
  * ---------------------------------------------------------------------
- * 与 index.html 里 CHANGELOG_PAGES 同序、同 17 页：
- *   v3.8.0 v3.7.1 v3.7.0 v3.6.9 v3.6.8 v3.6.7 v3.6.6 v3.6.5 v3.6.4 v3.6.3 v2.9.0 v2.8.0 v2.5.2 v2.2.0 v2.0.4 v2.0.1 v1.1.2
+ * 与 index.html 里 CHANGELOG_PAGES 同序、同 27 页：
+ *   v3.9.7 v3.9.6.3.dev v3.9.3 v3.9.2 v3.9.1 v3.9.0 v3.8.9 v3.8.8 v3.8.7 v3.8.6 v3.8.0 v3.7.1 v3.7.0 v3.6.9 v3.6.8 v3.6.7 v3.6.6 v3.6.5 v3.6.4 v3.6.3 v2.9.0 v2.8.0 v2.5.2 v2.2.0 v2.0.4 v2.0.1 v1.1.2
  * 只翻文字：<h4>/<h5>/<ul>/<li>/<b>/<div class="announce">/<span class="tag ok"> 等标签与类名
  * 原样保留；<code> 里的路径 / 文件名 / 字段名不翻；版本号、日期、BR、数值不翻。
  * 由 index.html 的 clPageBody() / clPageDetail() 读取；中文模式不读本文件；
@@ -10,8 +10,18 @@
  * 术语沿用 i18n/data-ko.js 的既有译法（载具 / 弹药 / 挂载 / 穿深 / 科技树 / 改装件 / 备弹 / 权重 …）。
  */
 window.__I18N_CHANGELOG_KO=[
+`    <h4>v3.9.7 · 2026-12-15 <span class="tag ok">최신</span></h4>
+    <p>이번 버전의 핵심: <b>탄약 수를 바꾸면 그 수만큼 실제로 장전·발사 가능</b>(탄약고 자동 동기화), <b>3D 뷰에서 탄약고 편집</b>, <b>원클릭 중첩 개편</b>, <b>자작 핵탄 3단계 + QA 핵탄 실제 장착</b>, <b>유도 변환 마무리</b>.</p>
+    <ul>
+      <li><b>탄약 / 탄약고 동기화(fix297)</b>: 게임은 <code>ammoStowages</code> 각 칸의 용량만 보고 장전합니다(<code>bullets</code>는 HUD/스탯 표시와 초기 장전 목표일 뿐, 넘치는 분량은 버려짐). 예전에는 "총 탄약"만 바꾸면 "HUD는 90인데 중간부터 장전이 멈추는" 문제가 있었습니다. 이제 "총 탄약"을 바꾸면 <b>ammoStowages의 shells/charges 각 칸 count를 자동 재분배</b>(합계=새 총 탄약, 칸 수/선두 탄약고 플래그 유지; M1A2·티거 II H 같은 다중 블록도 합산; 개조 부품 <code>effects</code> 덮어쓰기도 동기화). 구세이브(마우스 680 대 68, 티거 II H 7000 대 268)도 총 탄약을 한 번 더 저장하거나 3D의 "총 탄약에 맞춰 탄약고 동기화" 버튼으로 맞춰집니다.</li>
+      <li><b>3D에서 탄약고 편집</b>: 3D 장갑 뷰에서 "X선 내부 모듈" 체크 → 탄약고 칸 클릭 → 좌측 패널 "탄약고" 영역: 칸 <code>count</code> 편집, 그룹 합계/총 탄약, 용량 부족★/여유 표시, "총 탄약에 맞춰 탄약고 동기화" 원클릭 버튼.</li>
+      <li><b>원클릭 중첩(fix296)</b>: id를 프리셋 그룹 이름에서 파생; 중복 시 "id가 이미 존재"로 실패하지 않고 <code>_(2)</code>/<code>_(3)</code> 접미사를 자동 부여; 빈 하드포인트(F-15EX slot 9 등)는 자동 건너뛰기; 실패 시 롤백; 대화상자에 "오래된 중첩 잔여물 정리" 버튼 추가; 휴지통의 동일 초 항목이 서로 덮어쓰지 않음.</li>
+      <li><b>자작 핵탄(fix293/294)</b>: 로켓/미사일도 핵탄화 가능(전 탄종 모체); 실제 핵폭발 템플릿(핵폭 FX/위력/압력 피해/구름); TNT 위력 1~10000 kt 조절; QA 핵탄 장착: A-6E TRAM 전체 프리셋 <code>qa_nuke_bomb30</code>(30kt 폭탄), A-26B 전체 프리셋 <code>qa_nuke_rocket50</code>(50kt 로켓).</li>
+      <li><b>유도 변환(fix295)</b>: <code>air-weapon-seekers.json</code>이 개조 후 자동 갱신(브림스톤을 IR로 바꿔도 게임이 인식); IR 공여체를 "대지 IR(AGM-65D)/대공 IR(AIM-9L)"로 분리, 탄종 도메인에 맞는 것만 표시 + 구버전 잘못된 변환 재변환 안내.</li>
+      <li><b>수정</b>: <code>fix_aces_acl.ps1</code> 구문 오류(ACL 복구 스크립트); 문서 정정(탄약고 <code>count</code>는 용량이지 "선두 탄약고"가 아님).</li>
+    </ul>`,
 `
-<h4>v3.9.6.3.dev · 2026-12-13 <span class="tag ok">최신</span></h4>
+<h4>v3.9.6.3.dev · 2026-12-13</h4>
 <p>주요 내용: <b>로컬 MOD 차량</b>, <b>경제 탭</b>, <b>역사 BR 재설계</b>.</p>
 <ul>
   <li><b>로컬 MOD 차량 (P1/P2)</b>: <code>client/content/pkg_local</code>의 텍스트 blk를 자동 스캔, 기술 트리에 "MOD 차량" 탭(카드/배지/상세→편집). 편집은 pkg_local로 직접 기록(텍스트 blk 직렬화+자동 백업+원자적 쓰기), 기본 패키지 설치 불필요.</li>
@@ -22,6 +32,14 @@ window.__I18N_CHANGELOG_KO=[
   <li>차량 상세에 "리소스" 카드 추가: AVIF/SVG/DDSx 메타데이터+이벤트/독점 텍스트(읽기 전용).</li>
 </ul>
 `,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
 `
     <h4>v3.8.0 · 2026-12-09 <span class="tag ok">최신</span></h4>
     <div class="announce">
@@ -313,8 +331,18 @@ window.__I18N_CHANGELOG_KO=[
       <li>수정: 레이저 측거 후 포신이 자동 보정되지 않던 문제.</li>
     </ul>`,
 ];
-/* 同一页的「详情」二级弹窗正文（目前只有 v3.6.3 有详情），其余页为 null */
+/* 同一页的「详情」二级弹窗正文（只有 v3.6.3 有详情），其余页为 null；与 CHANGELOG_PAGES 同序 */
 window.__I18N_CHANGELOG_DETAIL_KO=[
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
 null,
 null,
 null,

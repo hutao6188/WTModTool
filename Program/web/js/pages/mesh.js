@@ -6,7 +6,7 @@ export /* ======================================================================
  *   所以页面函数必须保持经典脚本语义：顶层 function 声明天然进 window，
  *   全局符号集合与迁移前逐项相同，无需 window shim。
  * 加载：index.html 里紧跟 legacy/03（在已有 pages/* 之后）：
- *   <script src="/js/pages/mesh.js?v=3.9.6.3.dev"></script>
+ *   <script src="/js/pages/mesh.js?v=3.9.7"></script>
  * 维护：本文件只做逐字符搬运，**不要在这里顺手重构**；改逻辑请另开提交。
  *      迁回/回滚：python B4-migrate.py restore mesh（team/work/wtmodtool/refactor2）。
  * ========================================================================== */
@@ -144,12 +144,16 @@ export function v3Shell(){
   </div>`;
 }
 
-export /* fix297：3D 里点「弹药架」子块（X 光内部件，DM 部件名 = ammoStowages 里某格）→ 显示/修改该格 count。
-   数据来自 /api/mesh 响应里的 ammoRacks（后端 ammo_rack_index：DM 名 → stow/group/格号/本格 count/
-   本组合计/总弹量/容量是否一致）。单格改动走 data-stow-slot（06-collect → kind stowage_slot）；
-   「按总弹量同步本车弹药架」按钮直接 POST stowage_sync（= vehicle_bullets 的弹药架同步半边），
-   专治「只改过 bullets 的旧存档」（鼠式 680 vs 68 这类）。 */
-function v3RackHtml(s){
+export /* 面板：选中部件的层 / 部位 / 状态 / 装甲；选到发动机时给马力输入框 */
+function v3Panel(){
+  const p=$('#v3d-panel'); if(!p) return;
+  const s=V3SEL, d=A, st=(V3&&V3.stats)||{};
+  const eng=st.engine||{};
+  /* fix297：3D 里点「弹药架」子块（X 光内部件；DM 部件名 = ammoStowages 里某格）→ 显示/改该格 count。
+     数据来自 /api/mesh 的 ammoRacks（后端 ammo_rack_index）。单格改动走 data-stow-slot
+     （06-collect → kind stowage_slot）；按钮 POST stowage_sync（= vehicle_bullets 的弹药架同步半边）。
+     注意：这两个函数必须留在 v3Panel 内部（顶层 function 会进 GLOBAL-API 暴露面，check_web_surface 会报多）。 */
+const v3RackHtml=(s)=>{
   const racks=(V3&&V3.ammoRacks)||{};
   const rk=(s&&s.part)?racks[s.part]:null;
   if(!rk) return '';
@@ -172,9 +176,8 @@ function v3RackHtml(s){
         title="把本车所有弹药架的 shells/charges 各格重新分配，使各组合计 = 总弹量（保留格数与 firstStage 标记；改装件 effects 覆写同步）">按总弹量同步本车弹药架</button>
       <span class="hint">本格数量改完点右上角「保存并安装到游戏」；点按钮=按总弹量重分配（写入内存后同样要保存安装）</span></div>
     <div class="hint" style="margin:2px 0">弹药架只有勾了「X 光内部模块」（?xray）才会出现；不勾时点不到弹药架子块。</div>`;
-}
-
-function bindV3Rack(){
+};
+  const bindV3Rack=()=>{
   const b=$('#v3_stow_sync');
   if(!b) return;
   b.onclick=async()=>{
@@ -184,19 +187,13 @@ function bindV3Rack(){
       const rr=(r.results||[])[0]||{};
       if(!r.ok||rr.ok===false){ toast('同步失败：'+esc(rr.error||r.error||''),12000,true); b.disabled=false; return; }
       const its=(rr.stowage||{}).items||[];
-      appliedChanges++; updateDirtyBadge();
+      appliedChanges++;
       toast('已按总弹量同步弹药架：'+its.length+' 架（'+(rr.changed?'已重分配各格 count':'本来一致')+'）——点「保存并安装到游戏」生效',12000);
       V3=null; V3KEY=null; V3SEL=null; V3SHOWN=null;
       await renderMesh();
     }catch(e){ toast('同步失败：'+esc((e&&e.message)||e),12000,true); b.disabled=false; }
   };
-}
-
-export /* 面板：选中部件的层 / 部位 / 状态 / 装甲；选到发动机时给马力输入框 */
-function v3Panel(){
-  const p=$('#v3d-panel'); if(!p) return;
-  const s=V3SEL, d=A, st=(V3&&V3.stats)||{};
-  const eng=st.engine||{};
+};
   /* 「当前高亮」条：和筛选彻底分开——筛选只管显示哪些块，这里只管"我现在点着哪一块"，
      并且永远有「清除高亮」这个可逆出口（玩家反馈：点了不知道选中了啥、也退不回去）。 */
   const hl=$('#v3d-hl');
