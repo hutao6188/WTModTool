@@ -104,5 +104,20 @@ class FieldsMixin:
                 y = W.num_plain(W.gv(node, "explosiveMass"))
                 y = (float(y) / 1000.0) if y else None
             if y:
-                W.set_int(ent, "totalNuclearYield", max(1, int(round(float(y)))))
+                yv = float(y)
+                W.set_int(ent, "totalNuclearYield", max(1, int(round(yv))))
+                # fix294：挂载时把核弹账本补齐——weaponDamage 按当量结算（每 kt 40000），
+                # 不是母体弹的 explosiveMass×100；火箭核弹（无 bomb 块、rocket 走 rocketGun）
+                # 的 weaponmask 按火箭类 32（母体 bulletType=smoke_tank 时 weapon_kind_of 判不出，
+                # 会沿用回退条目的炸弹 mask=8 → 游戏按炸弹类解析）。
+                # 只对「弹药行」生效（整机预设行带 sum_weapons，不改它的聚合统计）。
+                if W.first(ent, "sum_weapons") is None:
+                    try:
+                        W.set_int(ent, "weaponDamage", int(round(yv * 40000.0)))
+                        if W.first(tree, "bomb") is None and isinstance(W.rocket_of(tree), dict):
+                            W.set_int(ent, "weaponmask", 0x20)
+                        if W.first(tree, "container") is None:
+                            W.set_int(ent, "totalBombCount", 1)
+                    except Exception:
+                        pass
         return ent

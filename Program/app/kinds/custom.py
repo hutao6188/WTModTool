@@ -286,6 +286,11 @@ def custom_weapon(store, ch):
                             _set_int_checked(ent, "weaponDamage",
                                              int(round(float(_ny_led) * _NUKE_DAMAGE_PER_KT)))
                             _set_int_checked(ent, "totalBombCount", 1)
+                            # 火箭/导弹核弹：母体 bulletType 可能是 smoke_tank 等非常规值，
+                            # weapon_kind_of 判不出类别 → 会沿用回退条目的炸弹/ATGM mask；
+                            # 按火箭类（0x20，与原生火箭条目一致）写
+                            if W.first(tree, "bomb") is None and isinstance(W.rocket_of(tree), dict):
+                                _set_int_checked(ent, "weaponmask", 0x20)
                         try:
                             node2, _ = svc.ammo.mount_ammo_node(new_rel)
                             mask, bt = svc.ammo.weapon_kind_of(node2)
