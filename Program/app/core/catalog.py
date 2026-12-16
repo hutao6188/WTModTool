@@ -181,11 +181,27 @@ CATALOG_FILE = "data/unit-catalog.json"
 _CATALOG_ORIG = None
 
 
-def _catalog_invalidate():
-    """catalog 文件被直接改过 → 丢掉内存缓存（下次 _load_catalog 重读）。"""
+def _invalidate_catalog_cache():
+    """catalog 文件被改过 → 丢掉内存缓存（含 core.units._load_catalog 的那份）。
+
+    fix301：`_CATALOG` 在 core.units（_load_catalog 的缓存）与 core.catalog 里各有一个全局；
+    旧实现只清本模块的 `_CATALOG`，`core.units._CATALOG` 仍是旧值 → 装机后
+    `_reopen_after_install()` → `boot()` → `_index_units()` 读旧 catalog，
+    `/api/units` 的 BR 会回退到改前值，直到重启工具。这里两份一起清。
+    """
     global _CATALOG, _CATALOG_ORIG
     _CATALOG = None
     _CATALOG_ORIG = None
+    try:
+        from . import units as _units_mod
+        _units_mod._CATALOG = None
+    except Exception:
+        pass
+
+
+def _catalog_invalidate():
+    """catalog 文件被直接改过 → 丢掉内存缓存（下次 _load_catalog 重读）。"""
+    _invalidate_catalog_cache()
 
 
 def _catalog_original():
@@ -469,7 +485,7 @@ def _write_catalog_br(unit, fields):
     tmp.write_bytes(text.encode("utf-8"))
     os.replace(tmp, path)
 
-    _CATALOG = None            # 写回后缓存作废，下次读重新解析
+    _invalidate_catalog_cache()   # 写回后缓存作废（含 core.units._load_catalog 那份），下次读重新解析
 
     after = {
         "rank": u.get("rank"),
@@ -565,7 +581,7 @@ def _write_catalog_copy(unit, new_id, country, rank=None):
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_bytes(text.encode("utf-8"))
     os.replace(tmp, path)
-    _CATALOG = None
+    _invalidate_catalog_cache()
     return {"added": True, "key": new_id}
 
 
