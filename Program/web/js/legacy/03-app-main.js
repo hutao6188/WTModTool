@@ -1018,7 +1018,7 @@ async function revertPendingOne(id,btn){
   toast('已撤销这一条改动',2600);
 }
 async function revertPendingAll(){
-  if(!confirm('全部撤销本次所有内存改动？\n（不会改动游戏文件；会重新读取游戏归档，约 6 秒）')) return;
+  if(!confirm(I18N.t('ui.toast.007'))) return;
   const b=$('#btnPendingRevertAll'); if(b){ b.disabled=true; b.textContent='撤销中…'; }
   const j=await post('/api/reload',{});
   if(j&&j.error){
@@ -1698,7 +1698,7 @@ async function restoreVehicle(){
   if(!curUnit || !A) return;
   const unit=curUnit;
   if(A.restorable===false){ toast('mod 新增载具，无原版可还原'); return; }
-  if(!confirm(trText('ui.text.9912','确定把「{t1}」的本体数据还原为原版初始值？\n还原会覆盖该载具本次会话里所有未安装的本体改动（含本页未提交的输入），生成「待改动」；点「保存并安装到游戏」后才真正落地。',{t1:esc(A.name||unit)}))) return;
+  if(!confirm(trText('ui.text.9912','确定把「{t1}」的本体数据还原为原版初始值？\n还原会覆盖该载具本次会话里所有未安装的本体改动（含本页未提交的输入），生成「待改动」；点「保存并安装到游戏」后才真正落地。',{t1:A.name||unit}))) return;
   let j;
   try{ j=await post('/api/save',{changes:[{kind:'restore_vehicle', unit}]}); }
   catch(e){ toast('还原失败：'+esc((e&&e.message)||e),12000,true); return; }
@@ -2363,7 +2363,7 @@ $('#btnInstall').onclick=async()=>{
     return;
   }
   if(!changes.length&&!appliedChanges){ toast('没有检测到改动'); return; }
-  if(!confirm('将解包→写改动→重打包→digest 校验→备份→同时写入两处→七项完整性。\n请先完全关闭游戏。继续？'))return;
+  if(!confirm(I18N.t('ui.toast.156')))return;
   $('#btnInstall').disabled=true;$('#btnInstall').textContent='安装中…';
   toast('正在装机（重打包→digest→备份→双写→完整性），约 20~30 秒，别关窗口',60000);
   const j=await post('/api/save',{changes,install:true,tag:'webtool'});
@@ -2431,7 +2431,7 @@ $('#tabbox').addEventListener('input',()=>{
 });
 $('#supportClose').onclick=()=>{const b=$('#supportBubble');if(b)b.style.display='none'};
 $('#btnStop').onclick=async()=>{
-  if(!confirm('确定停止 WT 改模工具吗？（会结束 8850 端口的服务进程）')) return;
+  if(!confirm(I18N.t('ui.msg.013'))) return;
   try{ await post('/api/shutdown',{}); }catch(e){}
   toast('已停止，可以关闭此页面了');
   setTimeout(()=>{document.body.innerHTML='<div class="hint" style="padding:40px;text-align:center">WT 改模工具已停止。</div>'},300);
@@ -2465,7 +2465,7 @@ $('#btnBackups').onclick=async()=>{
     }else{ toast('清理失败：'+esc((j&&j.error)||'未知错误'),7000); cl.disabled=false; cl.textContent='清理旧备份'; }
   };
   $$('#dlg button[data-restore]').forEach(btn=>btn.onclick=async()=>{
-    if(!confirm('回滚到 '+btn.dataset.restore+' ？\n（会先校验备份版本与 sha256；当前状态会先自动备份）'))return;
+    if(!confirm(I18N.t('ui.msg.020',{t1:btn.dataset.restore})))return;
     const j=await post('/api/restore',{dir:btn.dataset.restore});
     closeDlg();
     if(j.ok&&j.ok!==false) toast('回滚完成，完整性 [OK] '+(j.integrity?.ok_lines??'?')+' 项',9000);

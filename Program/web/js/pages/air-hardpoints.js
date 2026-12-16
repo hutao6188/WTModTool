@@ -660,7 +660,7 @@ export function bindHardpoints(){
     const hp=(M.hardpoints||[]).find(x=>x.kind===kind && String(x.kind==='slot'?x.index:x.name)===String(raw));
     if(!hp){ toast('找不到这个挂点'); return; }
     const n=(hp.items||[]).length;
-    if(!confirm(n?('删除整个预设编组（含 '+n+' 个挂载）？'):'删除这个空的预设编组？')) return;
+    if(!confirm(n?I18N.t('ui.msg.021',{t1:n}):I18N.t('ui.msg.011'))) return;
     const changes=(hp.items||[]).map(it=>({kind:'hardpoint_remove_ammo',unit:curUnit,blk:it.blk,slotIndex,presetName}));
     if(!changes.length) changes.push({kind:'hardpoint_remove_ammo',unit:curUnit,blk:'',slotIndex,presetName});
     const j=await post('/api/save',{changes});
@@ -675,7 +675,7 @@ export function bindHardpoints(){
     const slotRaw=btn.dataset.hpSlot;
     const slotIndex=(kind==='slot') ? Number(slotRaw) : null;
     const presetName=(kind==='preset') ? slotRaw : null;
-    if(!confirm('删除这个挂载？\n'+blk)) return;
+    if(!confirm(I18N.t('ui.msg.012')+blk)) return;
     const j=await post('/api/save',{changes:[{kind:'hardpoint_remove_ammo',unit:curUnit,blk,slotIndex,presetName}]});
     if(j.ok){appliedChanges++;updateDirtyBadge();toast('已删除 '+esc(blk),5000);reloadAirPayload();}
     else toast('失败：'+esc(j.results?.[0]?.error||j.error));

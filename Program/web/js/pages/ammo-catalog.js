@@ -348,9 +348,10 @@ export async function cwRestoreLast(){
 export async function cwDel(blk){
   const it=findAmmoItem(blk)||{};
   const m=Number(it.mounted||0);
-  const msg='删除这件自制武器？\n'+(it.name||blk)+'\n\n会清掉：配方 + 容器文件'
-    +(m>0?('\n（它还挂在 '+m+' 个挂点上，删前建议先到「挂载」页卸掉）'):'')
-    +'\n删了就找不回来，确定？';
+  /* fix306：confirm 不在 DOM 里 → 显式走词表（017 头 / 018 在挂提示 / 019 尾部） */
+  const msg=I18N.t('ui.msg.017',{t1:it.name||blk})
+    +(m>0?I18N.t('ui.msg.018',{t1:m}):'')
+    +I18N.t('ui.msg.019');
   if(!confirm(msg)) return;
   const j=await post('/api/save',{changes:[{kind:'custom_weapon_remove',rel:blk,unmountAll:true}]});
   if(j.ok){
@@ -524,7 +525,7 @@ export function bindAmmoCatalog(){
   $$('#tabbox button[data-variant-del]').forEach(btn=>btn.onclick=async e=>{
     e.preventDefault(); e.stopPropagation();
     const blk=btn.dataset.variantDel;
-    if(!confirm('删除这个子弹药变体？\n'+blk)) return;
+    if(!confirm(I18N.t('ui.msg.001')+blk)) return;
     const j=await post('/api/save',{changes:[{kind:'ammo_variant_remove',blk}]});
     if(j.ok){toast('已删除 '+esc(blk),5000);await reloadAmmoCatalog();}
     else toast('失败：'+esc(j.results?.[0]?.error||j.error));

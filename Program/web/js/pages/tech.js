@@ -204,7 +204,7 @@ export function bindCrossStrip(){
 }
 
 export async function crossRemoveUnit(id, name){
-  if(!confirm('确定移除「'+name+'」？\n\n会清理：\n· Mod/wt_cross_nation/vehicles.json 里的这一条\n· 该副本生成的 native/*.blk\n· 遗留的 wpcost / shop / catalog 同名行（如果有）\n\n不碰其它载具；游戏重启后生效。')) return;
+  if(!confirm(I18N.t('ui.msg.002')+name+I18N.t('ui.msg.003'))) return;
   let j;
   try{ j=await post('/api/cross-mod',{action:'remove',id}); }
   catch(e){ toast('移除失败：'+esc(e.message||e),9000); return; }
@@ -243,7 +243,7 @@ export function openCrossManage(){
   const all=$('#cross_rm_all');
   if(all) all.onclick=async()=>{
     if(!list.length) return;
-    if(!confirm('确定把全部 '+list.length+' 个自定义/跨国载具都移除？\n（逐个清 vehicles.json + 生成的 blk，不可撤销；游戏重启后生效）')) return;
+    if(!confirm(I18N.t('ui.msg.022',{t1:list.length}))) return;
     let ok=0, bad=0, needs=false;
     for(const it of list){
       try{

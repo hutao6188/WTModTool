@@ -271,7 +271,7 @@ export async function renderElectronics(){
   $$('#tabbox [data-dvrestore]').forEach(btn=>{
     btn.addEventListener('click',async()=>{
       const key=btn.dataset.dvrestore;
-      if(!confirm('用注入前的快照把「'+key+'」整块恢复成原厂数据？\n（本工具对这块的其它改动会一并还原）')) return;
+      if(!confirm(I18N.t('ui.msg.007')+key+I18N.t('ui.msg.008'))) return;
       btn.disabled=true;
       const j=await post('/api/save',{changes:[{kind:'device_restore',unit:curUnit,key}]});
       btn.disabled=false;

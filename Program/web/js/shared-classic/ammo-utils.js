@@ -165,7 +165,8 @@ function bindAmmo(){
   $$('#tabbox button[data-bullet-del]').forEach(btn=>btn.onclick=async()=>{
     const [blk,belt,bname]=btn.dataset.bulletDel.split('|');
     if(!blk||!bname){toast('缺 blk / bulletName');return}
-    if(!confirm('从这条弹链删除这发弹药？\n'+bname)) return;
+    /* fix306：原生 confirm 不在 DOM 里，文案必须显式走词表（ui.toast.094 末尾自带换行） */
+    if(!confirm(I18N.t('ui.toast.094')+bname)) return;
     const _row=btn.closest('tr'); const _force=!!(_row&&_row.querySelector('[data-bullet-force]')&&_row.querySelector('[data-bullet-force]').checked);
     const j=await post('/api/save',{changes:[{kind:'bullet_remove',unit:curUnit,blk,belt,bulletName:bname,force:_force}]});
     const r=(j.results||[])[0]||{};

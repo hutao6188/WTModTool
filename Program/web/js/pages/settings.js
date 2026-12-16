@@ -397,7 +397,7 @@ async function openSettingsDialog(){
     chkBtn.disabled=false;
   };
   if(updBtn) updBtn.onclick=async()=>{
-    if(!confirm('更新会先备份当前代码文件，再覆盖 .py/.html/.bat 等代码文件（不碰 config.json / cache / work 备份 / 日志），替换后自动校验，失败自动回滚。\n\n确定立即更新？更新完成后需重启服务生效。'))return;
+    if(!confirm(I18N.t('ui.msg.016')))return;
     updBtn.disabled=true; updBtn.textContent='更新中…';
     if(updMsg) updMsg.textContent='正在下载并替换（成功后需重启服务）…';
     try{
