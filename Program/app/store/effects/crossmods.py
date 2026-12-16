@@ -725,3 +725,26 @@ class CrossModsMixin:
             b = b[:-1]
             vid = (prefix + b + fixed).lower()
         return vid
+
+    # ---- fix302：跨国/复制车 UI 图（资料卡大图/小图标/HUD 图标）随建随拷
+    def _cross_mod_sync_ui(self, unit_ids):
+        """给刚写入 Mod/wt_cross_nation 的副本补三张 loose UI 图（从 modBase 拷；幂等）。"""
+        try:
+            from ...kinds.modui import sync_mod_ui_images
+            return sync_mod_ui_images(self, unit_ids=[str(x) for x in (unit_ids or []) if x])
+        except Exception as exc:
+            note("跨国车 UI 图补齐失败（不影响复制）：%r" % (exc,))
+            return {"ok": False, "error": repr(exc)[:160]}
+
+    def _cross_mod_remove_ui(self, unit_ids):
+        """移除副本时清掉它的 loose UI 图（先备份）。"""
+        try:
+            from ...kinds.modui import remove_unit_ui_images
+            out = []
+            for uid in (unit_ids or []):
+                out.extend(remove_unit_ui_images(str(uid)))
+            return out
+        except Exception as exc:
+            note("跨国车 UI 图清理失败（不影响移除）：%r" % (exc,))
+            return []
+

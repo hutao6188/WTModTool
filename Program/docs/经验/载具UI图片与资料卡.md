@@ -168,3 +168,38 @@ else if (unit.event) {
 - **落盘**：`client/ui/...` loose（文件名严格=unit id、大小写保留；写前备份旧 loose `work/_backup_unit_ui/<ts>/<rel>`；`remove` 删 loose 回容器默认）；**立即生效不用保存并安装**。`/api/assets`、`/api/unitimg`、`/api/icon` 均 loose 优先（换图后工具预览立刻更新）。
 - **资料卡文字**：活动载具 = wpcost `event = wttool_event_<unit>` + `lang/menu.csv` `event/<id>` 行（24 列，六语同值，其余语列同值；清空只删 wpcost event、lang 旧行保留）→ 走「保存并安装」；独占载具 = `Mod/*/vehicles.json` 条目 `exclusiveText`（按 id/displayName/nativeFile 主干匹配；备份 `work/_backup_mod_vehicles/`；跨国副本同时写 `Program/_cross_nation.json` 台账 `exclusiveText`）→ **重启游戏**（WOP 启动器重建 registry）生效；原生车无 Mod 条目 → 提示需改 `gui/scripts/airinfo.nut`（本工具不改）。
 - **代码**：`app/kinds/unitcard.py`（`unit_ui_image` / `unit_card_text`）；`assets_page` 扩展只读字段（宽高/eventName/modEntry）；`agent` 测试 `fix298/t_all299.py`、`t_js299.mjs`；KB §93.3。
+
+## 补记（fix302，2026-12-16 晚）：Mod 车资料卡大图为什么空白（全库 47 台）
+
+**现象**：用户截图「铠甲 SM-SV」（`mod_wt_cross_nation_ussr_pantsyr_sm_sv_germany`）资料卡（stat card）大图**整块空白**。核查发现不是这一台：**F: 全部 47 个 WOP Mod 单位（`mod_*`）资料卡大图都没图**（用户只是先看到铠甲）。
+
+**根因（客户端两条路径，别混）**：
+- 资料卡大图 = `gui/scripts/unit/unitinfotexts.nut::getUnitTooltipImage(unit)`（`airinfo.nut` 的 `aircraft-image` 用它）：
+  - 特判：`mod_zbd100_zbd100` → `!ui/images/offline/zbd100_tooltip.png`；`mod_m1agds_m1agds`（`AGDS_UNIT`）→ `!ui/images/offline/m1agds_tooltip.png`；`unit.customTooltipImage`；原生 `germ_sub_type_7`（无大 AVIF）→ `image_for_air(unit)`；
+  - 其余一律 `!ui/{tanks|aircrafts|ships}/{unit.name}.avif`（**按自身 unit id**）。
+- WOP `gui/scripts/offline/modregistry.nut`（`get_wpcost_blk`）：`exclusiveText` 为空 → `target.customImage = entry.modBase`；非空 → `target.removeParam("customImage")`。`customImage` 只影响 `image_for_air`/`get_unit_icon_by_unit`（小图标/列表图），**不改变资料卡大图路径**。
+- 所以 Mod 车（`mod_*`）一直缺自己的 `ui/<kinddir>/<mod_*>.avif` → 资料卡大图空白；有 `exclusiveText` 的 3 台（`mod_m1agds_m1agds`、`mod_wt_cross_nation_ussr_pantsyr_sm_sv_germany`、`mod_wt_cross_nation_j_11_china`）连小图标/HUD 图标也缺（`customImage` 被删）。
+- 另外：`zbd100`/`m1agds` 的离线兜底图 `client/ui/images/offline/{zbd100,m1agds}_{tooltip,slot}.png`、`m1agds_group.png`、`{m1agds,zbd100}_ico.svg` 在 F: 也不存在（`client/ui` loose 曾被清理；容器 `images.vromfs.bin`/`gui` 里都没有）→ 这两台也空白。
+- `mod_wt_newvehicles_germ_sub_type_21`（XXI 型潜艇）：母体 `germ_sub_type_7` 原生就没有大 AVIF（游戏特判走小图 `image_for_air`），Mod 克隆名不命中特判 → 仍无大图。
+- `mod_wt_newvehicles_germ_leopard_1a3`：`modBase=germ_leopard_I`（大写 I），而图名是全小写 `tanks/germ_leopard_i.avif` → 必须**大小写不敏感**匹配。
+- 旧 `app/kinds/crossnation.py::_copy_ui_images` 只被老「char/shop 跨国」调用；WOP Mod 系统跨国（`Mod/wt_cross_nation/vehicles.json`，`crossmods.py`/`crossmods2.py`）**从没拷过 UI 图**；且旧实现把大图固定写 `tanks/`（飞机/舰船错目录）。
+
+**修法**：
+- 新 `app/kinds/modui.py`（kind `mod_ui_sync`，已登记 `app/kinds/__init__.py`）：
+  - `copy_unit_ui_images(new_id, base, kind=...)`：从 base 三张图（loose 优先→tex/atlases 容器；**大小写不敏感**）拷给 new_id：`client/ui/{tanks|aircrafts|ships}/<id>.avif`（kind 目录）、`client/ui/units/<id>.ddsx`、`client/ui/gameuiskin/<id>_ico.svg`；写前校验（AVIF 512×256 / DDSX / SVG；母体 80×40 的 HUD 图标直拷不套 40×40 上传校验）、备份旧 loose 到 `work/_backup_unit_ui/<ts>/`；own 已有则跳过；base 缺图 warning。
+  - `sync_mod_ui_images(store=None, game_root=None, write_root=None, unit_ids=None)`：读 `work/mod-runtime/registry.json`，给所有 Mod 车补齐（幂等）；`remove_unit_ui_images(uid)` 删 loose（先备份）。
+  - `mod_ui_sync` kind：`POST /api/save {changes:[{kind:'mod_ui_sync'}]}` 全库补齐（可 `units:[...]`）；~0.5s。
+- **WOP Mod 系统跨国** `crossmods2.py`：`_cross_mod_add`（普通/隐藏）、`_cross_mod_add_hidden`、`_cross_mod_duplicate` 保存后调 `_cross_mod_sync_ui([ids])`；`_cross_mod_remove` 调 `_cross_mod_remove_ui([vid])`（`crossmods.py` 新增两个方法）→ 以后新建跨国/复制车自动带三张图。
+- `crossnation.py::_copy_ui_images`/`_remove_ui_images` 改为委托 `modui`（按 kind 目录 + 大小写不敏感）。
+- **改图/资源页按 kind 目录**：`app/kinds/unitcard.py`（`_rel_for`/`_unit_kind`：avif → `tanks|aircrafts|ships/<id>.avif`；`unit_ui_image` 写/读/删/模板复制都按 kind）；`app/store/readers/tank.py::assets_page` 返回 `imageDir` 并按 kind 读大图；`web/js/pages/overview.js` 资源卡与 `unitCardDialog` 路径用 `imageDir` 显示。→ 现在给飞机/舰船 Mod 车「改图」会写到正确目录（不再只写 tanks/）。
+- **F: 数据**：
+  - `sync_mod_ui_images` → 47 台共写 **140 张 loose**（45 own AVIF 512×256 + 47 units DDSX + 47 HUD SVG；XXI 潜艇母体无 AVIF → 缺 avif 1 张）；`germ_leopard_I` 大小写不敏感命中。
+  - `client/ui/images/offline/` 补 7 张（AGDS/ZBD100）：`m1agds_tooltip.png`/`m1agds_group.png`（512×256）、`m1agds_slot.png`（128×128）← base `us_adats_bradley.avif` 用 Pillow(DSH 自带 python 12.3，AVIF 读 + PNG 写) 转；`zbd100_tooltip.png`（512×256）/`zbd100_slot.png`（128×128）← base `cn_vt_5.avif`；`m1agds_ico.svg`/`zbd100_ico.svg` ← base 车 HUD `gameuiskin/{us_adats_bradley,cn_vt_5}_ico.svg`。**是占位图**（用 base 车原图/图标；F: 上 WOP 原版 `m1agds_*`/`zbd100_*` 离线图已丢，`images.vromfs.bin`/`gui`/`work`/refs 全查无）——与 `customImage=modBase` 本来会显示的 base 图一致；要换正图可覆盖这 7 个 loose 文件。
+  - 备份：`work/_backup_fix302-20261216-235255/`（`before_state.json` 改前 loose 清单、`sync_result.json`、`images_offline_before/`（若原有））；live「改图」测试的旧 loose 备份在 `work/_backup_unit_ui/<ts>/`。**不改容器/不改 `client-build.json`**（ui loose 不在硬校验；重启游戏生效）。
+- **验证**（`E:\DSH\team\work\wtmodtool\fix302\`）：
+  - `t_ui302.py`（离线，临时 write_root）ALL PASS：copy air→`aircrafts/`、`germ_leopard_I` 大小写不敏感、潜艇缺 AVIF 仅 warning、sync 3 台 8 张/幂等、remove 删+备份、`unitcard._rel_for/_unit_kind`、`crossmods2` 挂钩 4+1 处。
+  - `verify_ui302.py`（F:）ALL PASS：47 台资料卡大图覆盖（45 own AVIF 有效 + AGDS/ZBD100 离线 PNG；仅 XXI 无）；小图标 47 台（45 DDSX 有效 + AGDS/ZBD100 slot PNG）；HUD 47 台 SVG；离线 7 张尺寸/PNG/SVG 合法；铠甲==`ussr_pantsyr_sm_sv` 原图字节、歼-11==`j_11` 原图字节、leopard/J-35/AGDS/ZBD100 已补；XXI 仅缺 avif。
+  - `live_ui302.py` ALL PASS：`/api/assets` 铠甲 `imageDir=tanks avif found(loose)`、歼-11/J-35 `aircrafts found`、XXI `ships not found`、AGDS/ZTZ100 `tanks found`；`POST mod_ui_sync` → `units=47 copied=0 skipped=140 warnings=1`（幂等）；`unit_ui_image` 模板复制：歼-11 from j_11 → `client/ui/aircrafts/mod_wt_cross_nation_j_11_china.avif`（512×256）；铠甲 from `ussr_pantsyr_sm_sv` → `client/ui/tanks/...avif`。
+  - `py_compile` / `node --check overview.js` 过；`check_i18n --strict` 全过；`check_web_surface` 仍 20 项既有失败（无新增）。
+- **已知/边界**：① XXI 型潜艇（`mod_wt_newvehicles_germ_sub_type_21`）大图仍空（母体 Type VII 原生无大 AVIF；现可用「改图」上传/从其它单位复制 AVIF → 写 `ships/`）；② `m1agds`/`zbd100` 的离线图是 base 占位，非专属美术；③ `client/ui` loose 若再被清理/WOP 重装，重跑 `POST /api/save {changes:[{kind:'mod_ui_sync'}]}`（离线 png 不会自动重建，需再补 `images/offline/`）；④ 非 Mod 原生车缺图不属本次（原生图都在 tex/atlases 容器里）。
+

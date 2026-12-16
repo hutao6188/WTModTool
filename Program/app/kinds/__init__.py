@@ -17,3 +17,4 @@ from . import custom  # noqa: F401
 from . import misc  # noqa: F401
 from . import historical  # noqa: F401
 from . import unitcard  # noqa: F401  fix299：资料卡图/文字
+from . import modui  # noqa: F401  fix302：Mod 车资料卡 UI 图补齐

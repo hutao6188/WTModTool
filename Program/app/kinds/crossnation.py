@@ -217,59 +217,26 @@ def _cross_nation_copy_impl(store, ch):
 
 
 
-_UI_IMAGES = (("tanks/%s.avif", "tex.vromfs.bin"),
-              ("units/%s.ddsx", "atlases.vromfs.bin"),
-              ("gameuiskin/%s_ico.svg", "atlases.vromfs.bin"))
-
-
 def _copy_ui_images(unit, new_id, game_root=None):
-    """跨国复制时同时生成三张 loose UI 图（母体有才复制；失败仅 warning）。"""
-    from pathlib import Path as _P
-    g = _P(game_root) if game_root else W.GAME
-    ui = g / "client" / "ui"
-    written, warnings = [], []
-    pkgs = {}
-    for rel_t, container in _UI_IMAGES:
-        try:
-            src = ui / (rel_t % unit)
-            raw = src.read_bytes() if src.is_file() else None
-            if raw is None:
-                if container not in pkgs:
-                    name = "tex" if container.startswith("tex") else "atlases"
-                    pkg = W.Package(name, g / "client" / "ui" / container)
-                    pkg.open()
-                    pkgs[container] = pkg
-                raw = pkgs[container].raw(rel_t % unit)
-            if raw is None:
-                warnings.append("母体没有 %s，跳过" % (rel_t % unit))
-                continue
-            dst = ui / (rel_t % new_id)
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            dst.write_bytes(raw)
-            written.append(str(dst.relative_to(g)))
-        except Exception as exc:
-            warnings.append("%s 复制失败：%r" % (rel_t % new_id, exc))
-    for pkg in pkgs.values():
-        try:
-            pkg.close()
-        except Exception:
-            pass
-    return written, warnings
+    """跨国复制时同时生成三张 loose UI 图（母体有才复制；失败仅 warning）。
+
+    fix302：按 kind 目录（tanks/aircrafts/ships）+ 大小写不敏感，与 Mod 系统跨国复制共用
+    `modui.copy_unit_ui_images`（旧实现固定写 tanks/ → 飞机/舰船跨国车图不生效）。
+    """
+    try:
+        from .modui import copy_unit_ui_images
+        rep = copy_unit_ui_images(new_id, unit, game_root=game_root)
+        return [x["path"] for x in (rep.get("copied") or [])], list(rep.get("warnings") or [])
+    except Exception as exc:
+        return [], ["UI 图复制失败：%r" % (exc,)]
 
 
 def _remove_ui_images(unit, game_root=None):
-    from pathlib import Path as _P
-    g = _P(game_root) if game_root else W.GAME
-    removed = []
-    for rel_t, _c in _UI_IMAGES:
-        p = g / "client" / "ui" / (rel_t % unit)
-        try:
-            if p.is_file():
-                p.unlink()
-                removed.append(str(p.relative_to(g)))
-        except Exception:
-            pass
-    return removed
+    try:
+        from .modui import remove_unit_ui_images
+        return remove_unit_ui_images(unit, game_root=game_root)
+    except Exception:
+        return []
 
 
 @register_kind('cross_nation_fix_tree', groups=(), needs=('catalog', 'pkg', 'preset'))

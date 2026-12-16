@@ -301,9 +301,20 @@ class TankReaderMixin:
                 return None
 
         # --- avif（资料卡图 / 科技树卡片大图 512×256）
-        raw = loose("tanks/%s.avif" % unit); src = "loose"
+        # fix302：按 kind 分目录（tanks/aircrafts/ships，与客户端 getUnitTooltipImage 一致）
+        _ukind = "tank"
+        try:
+            for _u in (self.units or []):
+                if str(_u.get("id") or "").lower() == str(unit or "").lower():
+                    _ukind = str(_u.get("kind") or "tank"); break
+        except Exception:
+            pass
+        _idir = {"air": "aircrafts", "helicopter": "aircrafts", "ship": "ships"}.get(_ukind, "tanks")
+        _arel = "%s/%s.avif" % (_idir, unit)
+        raw = loose(_arel); src = "loose"
         if raw is None:
-            raw = container(self.tex, "tanks/%s.avif" % unit); src = "tex.vromfs.bin"
+            raw = container(self.tex, _arel); src = "tex.vromfs.bin"
+        out["imageDir"] = _idir
         rec = {"found": raw is not None, "source": src if raw is not None else "",
                "bytes": len(raw or b""), "mime": "image/avif",
                "b64": _b64.b64encode(raw).decode() if raw else "",

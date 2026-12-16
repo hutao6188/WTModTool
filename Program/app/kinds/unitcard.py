@@ -55,6 +55,40 @@ def _game_root():
     return Path(g)
 
 
+_KIND_DIRS = {"tank": "tanks", "air": "aircrafts", "helicopter": "aircrafts", "ship": "ships"}
+_AIR_CLASSES = ("exp_fighter", "exp_assault", "exp_bomber", "exp_helicopter", "exp_strike_aircraft")
+_SHIP_CLASSES = ("exp_cruiser", "exp_destroyer", "exp_gun_boat", "exp_torpedo_boat", "exp_submarine")
+
+
+def _rel_for(slot, uid, kind="tank"):
+    """fix302：资料卡大图按 kind 分目录（tanks/aircrafts/ships，客户端 getUnitTooltipImage 同款）。"""
+    if slot == "avif":
+        return "%s/%s.avif" % (_KIND_DIRS.get(str(kind or "tank").lower(), "tanks"), uid)
+    return _SLOTS[slot]["rel"] % uid
+
+
+def _unit_kind(store, uid):
+    """unit → tank/air/ship（先查 STORE.units，再回退 catalog；未知按 tank）。"""
+    low = str(uid or "").lower()
+    try:
+        for u in (getattr(store, "units", None) or []):
+            if str(u.get("id") or "").lower() == low:
+                return str(u.get("kind") or "tank")
+    except Exception:
+        pass
+    try:
+        from ..core.units import _load_catalog
+        c = _load_catalog().get(low) or {}
+        cls = str(c.get("class") or "")
+        if cls in _AIR_CLASSES:
+            return "air"
+        if cls in _SHIP_CLASSES or str(c.get("rankType") or "") in ("Ship", "Boat"):
+            return "ship"
+    except Exception:
+        pass
+    return "tank"
+
+
 def _check_unit(unit):
     u = str(unit or "").strip()
     if not u or len(u) > 80 or not _UNIT_RE.match(u):
@@ -162,10 +196,10 @@ def _validate(slot, raw):
 
 
 # ------------------------------------------------------------------ 图片读写
-def _read_image(root, slot, uid):
+def _read_image(root, slot, uid, kind="tank"):
     """loose 优先 → 容器；返回 (raw|None, source)。"""
     spec = _SLOTS[slot]
-    rel = spec["rel"] % uid
+    rel = _rel_for(slot, uid, kind)
     p = root / "client" / "ui" / rel
     try:
         if p.is_file():
@@ -202,9 +236,9 @@ def _backup_loose(root, rel, ts):
     return str(dst)
 
 
-def _write_loose(root, slot, uid, raw, source, ts):
+def _write_loose(root, slot, uid, raw, source, ts, kind="tank"):
     spec = _SLOTS[slot]
-    rel = spec["rel"] % uid
+    rel = _rel_for(slot, uid, kind)
     info = _validate(slot, raw)          # 落盘前再次校验（模板/上传统一走这里）
     bkp = _backup_loose(root, rel, ts)
     dst = root / "client" / "ui" / rel
@@ -244,10 +278,11 @@ def unit_ui_image(store, ch):
     remove = bool(ch.get("remove"))
     src = str(ch.get("from") or "").strip()
     data = ch.get("dataB64")
+    kind = _unit_kind(store, unit)          # fix302：资料卡大图按 kind 目录（tanks/aircrafts/ships）
 
     def one(sl):
         if remove:
-            rel = _SLOTS[sl]["rel"] % unit
+            rel = _rel_for(sl, unit, kind)
             dst = root / "client" / "ui" / rel
             if not dst.is_file():
                 return {"slot": sl, "unit": unit, "path": "client/ui/" + rel, "removed": False,
@@ -262,14 +297,14 @@ def unit_ui_image(store, ch):
                     "note": "已撤销 loose 覆盖（恢复容器默认图）；不用「保存并安装」，重启/重进游戏后生效"}
         if src:
             tpl = _check_unit(src)
-            raw, where = _read_image(root, sl, tpl)
+            raw, where = _read_image(root, sl, tpl, kind=kind)
             if raw is None:
-                raise ValueError("模板车 %s 没有 %s（loose 与 %s 都没有）" % (tpl, _SLOTS[sl]["rel"] % tpl,
+                raise ValueError("模板车 %s 没有 %s（loose 与 %s 都没有）" % (tpl, _rel_for(sl, tpl, kind),
                                                                        _SLOTS[sl]["container"]))
-            return _write_loose(root, sl, unit, raw, "from:%s(%s)" % (tpl, where), ts)
+            return _write_loose(root, sl, unit, raw, "from:%s(%s)" % (tpl, where), ts, kind=kind)
         if data is not None:
             raw = _decode_b64(data, sl)
-            return _write_loose(root, sl, unit, raw, "upload", ts)
+            return _write_loose(root, sl, unit, raw, "upload", ts, kind=kind)
         raise ValueError("缺来源：请给 dataB64（上传文件）或 from（模板车 unit id），或 remove=true 撤销")
 
     if slot == "all":

@@ -89,7 +89,7 @@ function renderOverview(){
       const card=document.createElement('div'); card.className='card';
       card.innerHTML=`<h3>${L(11033,'资源')} <span class="sub">${esc(d.unit)}</span>
           <button type="button" class="sm primary" style="float:right" data-ov-edit onclick="unitCardDialog('${esc(d.unit)}')" title="${esc(L(11089,'改资料卡图 / 载具小图标 / HUD 图标 / 资料卡文字（event / exclusiveText）'))}">${esc(L(11088,'改图 / 改文字…'))}</button></h3>
-        <div class="hint">${esc(L(11056,'资料卡图（资料卡 / 科技树卡片大图）'))} <span class="mono">ui/tanks/${esc(d.unit)}.avif</span> · 512×256 AVIF <span class="tag ok">${esc(L(11094,'★ 改图主目标'))}</span></div>
+        <div class="hint">${esc(L(11056,'资料卡图（资料卡 / 科技树卡片大图）'))} <span class="mono">ui/${esc((a&&a.imageDir)||'tanks')}/${esc(d.unit)}.avif</span> · 512×256 AVIF <span class="tag ok">${esc(L(11094,'★ 改图主目标'))}</span></div>
         <div>${av.found?`<img data-ov-avif src="data:image/avif;base64,${av.b64}" style="max-width:100%;max-height:220px;border-radius:6px">`:`<span class="hint">${L(11034,'未找到')}</span>`}</div>
         <div class="hint">${esc(srcTxt(av))}</div>
         <div style="display:flex;gap:18px;flex-wrap:wrap;margin-top:8px">
@@ -116,9 +116,9 @@ export function unitCardDialog(initUnit){
     return String(dd).replace(/\{t(\d+)\}/g,(m,n)=>(pm&&pm['t'+n]!=null)?String(pm['t'+n]):m);
   };
   const E=(k,dd,pm)=>esc(T(k,dd,pm));
-  const st={a:null, msg:'', ok:true, cur:String(initUnit||''), busy:false};
+  const st={a:null, msg:'', ok:true, cur:String(initUnit||''), busy:false, dir:'tanks'};
   const SLOTS=[
-    {slot:'avif', key:'avif', t:()=>T(11056,'资料卡图（资料卡 / 科技树卡片大图）'), p:u=>'ui/tanks/'+u+'.avif',
+    {slot:'avif', key:'avif', t:()=>T(11056,'资料卡图（资料卡 / 科技树卡片大图）'), p:u=>'ui/'+(st.dir||'tanks')+'/'+u+'.avif',
      h:()=>T(11057,'512×256 AVIF（透明底，2:1）— 游戏里资料卡 / 科技树卡片上显示的那张大图；改图主目标'), ac:'.avif,image/avif', main:true},
     {slot:'ddsx', key:'ddsx', t:()=>T(11058,'载具小图标（资料卡/编组/列表小图标，不是资料卡大图）'), p:u=>'ui/units/'+u+'.ddsx',
      h:()=>T(11059,'WT DDSX（DXT5）：高 68，宽 64–128（常用 76×68，按原图宽高）— 不是资料卡大图'), ac:'.ddsx'},
@@ -128,6 +128,7 @@ export function unitCardDialog(initUnit){
   const img=(a,k)=>(a&&a.images&&a.images[k])||{};
   async function refresh(){
     st.a=await api('/api/assets/'+encodeURIComponent(st.cur));
+    st.dir=(st.a&&st.a.imageDir)||'tanks';
   }
   async function saveChange(ch){
     const r=await fetch('/api/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({changes:[ch]})});

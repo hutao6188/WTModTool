@@ -60,6 +60,7 @@ class CrossMods2Mixin:
             entries.append(rendered)
             self._cross_mod_save(entries)
             self._cross_mod_mark([rendered.get("id")], "跨国复制：新增隐藏载具")
+            self._cross_mod_sync_ui([rendered.get("id")])
             return {"ok": True, "id": rendered.get("id"), "count": len(entries),
                     "modLoader": info["version"], "schema": info["schema"],
                     "host": rendered.get("base"),
@@ -92,6 +93,7 @@ class CrossMods2Mixin:
         entries.append(rendered)
         self._cross_mod_save(entries)
         self._cross_mod_mark([vid], "跨国复制：新增副本")
+        self._cross_mod_sync_ui([vid])
         if info["schema"] == "new":
             fmt = ("0.9.5+ 换壳（base=%s / rank=%s / BR=%s / native=%s / economySource=%s / "
                    "techTreeFolderWith=%s）"
@@ -278,6 +280,7 @@ class CrossMods2Mixin:
             current.extend([e for e in rendered if e["id"] not in known])
             self._cross_mod_save(current)
             self._cross_mod_mark([e.get("id") for e in rendered], "跨国复制：隐藏载具批量写入")
+            self._cross_mod_sync_ui([e.get("id") for e in rendered])
             entries = current
         by_country, by_kind = {}, {}
         for ent, kind in zip(added, kinds):
@@ -359,6 +362,7 @@ class CrossMods2Mixin:
             return {"ok": False, "error": "没有可用的唯一 id（同名副本过多）"}
         self._cross_mod_save(entries)
         self._cross_mod_mark(created, "跨国复制：本国复制")
+        self._cross_mod_sync_ui(created)
         return {"ok": True, "created": created, "country": country, "gold": gold,
                 "modLoader": probe["version"], "schema": probe["schema"],
                 "count": len(entries),
@@ -521,6 +525,7 @@ class CrossMods2Mixin:
         keep = [e for e in entries if not (isinstance(e, dict) and str(e.get("id") or "") == vid)]
         self._cross_mod_save(keep)                       # ①
         self._cross_mod_mark([vid], "跨国复制：移除副本")
+        self._cross_mod_remove_ui([vid])                 # ①.5 fix302：清 loose UI 图
         files = self._cross_mod_prune_files(keep)        # ②
         legacy = None
         try:                                             # ③
