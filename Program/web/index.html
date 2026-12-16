@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <!--
   ============================================================================
   WT 改模工具（WT 离线改模）· 原创作品 · 版权声明
@@ -1569,8 +1569,8 @@ html.dark .ammo-card:hover{background:var(--color-bg-surface)}
   <div class="prog"><i id="barProg"></i></div>
   <span id="barDirty"></span>
 </div>
-<div id="mask"></div>
-<div id="dlg"></div>
+<div id="mask" aria-hidden="true"></div>
+<div id="dlg" role="dialog" aria-modal="true" tabindex="-1"></div>
 <!-- 更新日志「详情」二级弹窗：盖在 #dlg 之上（z-index 71 > 51），关闭后回到原来的版本页 -->
 <div id="clDlgMask" class="cld-mask"></div>
 <div id="clDlg" class="cld" role="dialog" aria-modal="true" aria-labelledby="clDlgTitle">
@@ -1580,7 +1580,7 @@ html.dark .ammo-card:hover{background:var(--color-bg-surface)}
   </div>
   <div class="cld-body"><div class="changelog" id="clDlgBody" data-i18n-skip="1"></div></div>
 </div>
-<div id="toast"></div>
+<div id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 <div id="wm-mark" aria-hidden="true">WT 改模工具 · 爱发电-无名氏</div>
 
 <!-- 3D 视图：three.js 走 ESM（本地 vendor，离线可用） -->
@@ -1650,7 +1650,6 @@ html.dark .ammo-card:hover{background:var(--color-bg-surface)}
 <script type="module" src="/js/main.js?v=3.9.7"></script>
 </body>
 </html>
-
 
 
 

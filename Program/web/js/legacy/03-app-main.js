@@ -67,6 +67,8 @@ $('#btnTheme').onclick=()=>applyTheme(!document.documentElement.classList.contai
   document.addEventListener('keydown',e=>{ if(e.key==='Escape') close(); });
 })();
 function toast(m,ms=3200,isErr){const t=$('#toast');t.innerHTML=m;t.classList.toggle('err',!!isErr);t.style.display='block';
+  /* fix305：toast 是单例节点，内容会互相覆盖；至少把语义/语气区分开，读屏可感知，错误不混进普通状态播报 */
+  t.setAttribute('role',isErr?'alert':'status');t.setAttribute('aria-live',isErr?'assertive':'polite');
   clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',ms)}
 /* 全局自定义提示：接管所有 title，用深色圆角框替代原生提示（原生提示在暗色主题下难读） */
 (function(){
@@ -827,6 +829,7 @@ function showSaveError(msg){
     let b=document.getElementById('saveErrBar');
     if(!b){
       b=document.createElement('div'); b.id='saveErrBar';
+      b.setAttribute('role','alert');
       b.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:44px;z-index:100001;'
         +'max-width:min(980px,94vw);background:#b42318;color:#fff;font:12.5px/1.55 system-ui,sans-serif;'
         +'padding:8px 12px;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.35);display:flex;gap:10px;align-items:flex-start';
@@ -1898,6 +1901,67 @@ document.addEventListener('click',e=>{
   if(e.target&&e.target.dataset&&e.target.dataset.close!==undefined) closeDlg();
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDlg()});
+/* ===== 弹窗可访问性（fix305）：dialog 语义 / 焦点圈定 / 焦点归还 =====
+ * 各页仍沿用旧的「dlg.innerHTML=…; dlg.classList.add('open')」写法（25 个文件、100+ 处）——
+ * 这里不改调用方，用 MutationObserver 感知 #dlg 的 open 类，统一补 aria-labelledby、
+ * 首焦点、Tab 圈定与关闭后的焦点归还；焦点圈定只对最上层弹窗生效（#clDlg 二级弹窗、
+ * .cmp-big-dlg 放大层、#installPanel 安装弹窗打开时让给它们）。 */
+(function(){
+  const dlg=document.getElementById('dlg');
+  if(!dlg||typeof MutationObserver!=='function') return;
+  const FOCUSABLE='a[href],area[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),iframe,summary,[tabindex]:not([tabindex="-1"])';
+  const visible=el=>!!(el&&el.getClientRects().length)&&!el.closest('[hidden]');
+  const focusables=()=>Array.from(dlg.querySelectorAll(FOCUSABLE)).filter(visible);
+  const higherLayerOpen=()=>{
+    const cl=document.getElementById('clDlg');
+    if(cl&&cl.classList.contains('open')) return true;
+    const big=document.getElementById('cmpBigMask');
+    if(big&&!big.hidden) return true;
+    const ip=document.getElementById('installPanel');
+    if(ip&&ip.open) return true;
+    return false;
+  };
+  /* 标题 id → aria-labelledby；没有标题且没给 aria-label 时不硬编一个中文名（六语界面会念中文） */
+  const syncLabel=()=>{
+    const h=dlg.querySelector('h3,h4');
+    if(h){
+      if(!h.id) h.id='dlgTitle';
+      dlg.setAttribute('aria-labelledby',h.id);
+    }else{
+      dlg.removeAttribute('aria-labelledby');
+    }
+  };
+  let wasOpen=dlg.classList.contains('open');
+  let lastFocused=null;
+  const onClassChange=()=>{
+    const open=dlg.classList.contains('open');
+    if(open&&!wasOpen){
+      lastFocused=document.activeElement;
+      syncLabel();
+      /* 等本轮 innerHTML 渲染完再聚焦容器本身（tabindex=-1），读屏会先念标题；Tab 再进入第一个控件 */
+      requestAnimationFrame(()=>{ if(dlg.classList.contains('open')){ try{dlg.focus({preventScroll:true});}catch(e){ try{dlg.focus();}catch(_){} } } });
+    }else if(!open&&wasOpen){
+      const t=lastFocused; lastFocused=null;
+      if(t&&t.isConnected&&typeof t.focus==='function'&&!higherLayerOpen()){
+        try{t.focus({preventScroll:true});}catch(e){}
+      }
+    }
+    wasOpen=open;
+  };
+  new MutationObserver(onClassChange).observe(dlg,{attributes:true,attributeFilter:['class']});
+  /* 弹窗开着时内容可能被重绘（如待写入面板刷新）→ 标题换了要同步 labelledby */
+  new MutationObserver(()=>{ if(dlg.classList.contains('open')) syncLabel(); }).observe(dlg,{childList:true});
+  /* Tab 圈定：在 topmost 的 #dlg 内循环；焦点跑到弹窗外时拉回 */
+  document.addEventListener('keydown',e=>{
+    if(e.key!=='Tab'||!dlg.classList.contains('open')||higherLayerOpen()) return;
+    const list=focusables();
+    if(!list.length){ e.preventDefault(); try{dlg.focus({preventScroll:true});}catch(_){} return; }
+    const first=list[0], last=list[list.length-1], a=document.activeElement;
+    if(!dlg.contains(a)){ e.preventDefault(); (e.shiftKey?last:first).focus(); return; }
+    if(!e.shiftKey&&a===last){ e.preventDefault(); first.focus(); }
+    else if(e.shiftKey&&a===first){ e.preventDefault(); last.focus(); }
+  },true);
+})();
 /* 导弹制导：整体换结构 + 还原武器原值（全局事件委托，弹药页/弹药库/修改弹窗通用） */
 document.addEventListener('click',async e=>{
   const refreshAmmo=async(blk)=>{
