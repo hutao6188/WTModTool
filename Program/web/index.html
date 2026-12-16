@@ -444,6 +444,15 @@ padding:16px 18px;display:none;z-index:51}
 border:1px solid var(--line);padding:12px 20px;border-radius:8px;display:none;z-index:60;max-width:92vw;
 font-size:15px;line-height:1.55;word-break:break-all;box-shadow:0 4px 16px rgba(0,0,0,.25)}
 #toast.err{border-color:var(--warn);background:rgba(120,40,30,.95);color:#fff}
+/* fix307：统一确认框（替代原生 confirm；alertdialog + 六语按钮）。独立叠层，不占 #dlg。 */
+#uiConfirmMask{position:fixed;inset:0;background:color-mix(in srgb,var(--color-text-primary) 55%,transparent);z-index:80}
+#uiConfirmMask[hidden]{display:none!important}
+#uiConfirm{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:min(520px,92vw);max-height:82vh;overflow:auto;
+  background:var(--color-bg-surface);color:var(--color-text-primary);border:1px solid var(--color-border-default);
+  border-radius:var(--radius-md,12px);padding:18px 20px;z-index:81;box-shadow:var(--shadow-2)}
+#uiConfirm[hidden]{display:none!important}
+#uiConfirmMsg{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.65}
+#uiConfirm .uic-foot{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
 /* 全局自定义提示框：深色圆角，替代浏览器原生 title 提示（原生提示在暗色主题下难读） */
 #wl-tip{position:fixed;z-index:9999;max-width:380px;background:var(--color-bg-surface);color:var(--color-text-primary);
   border:1px solid var(--color-border-default);
@@ -1571,6 +1580,15 @@ html.dark .ammo-card:hover{background:var(--color-bg-surface)}
 </div>
 <div id="mask" aria-hidden="true"></div>
 <div id="dlg" role="dialog" aria-modal="true" tabindex="-1"></div>
+<!-- fix307：统一确认框（替代原生 confirm）。默认焦点在「取消」，Esc = 取消；独立叠层，盖在 #dlg/#clDlg 之上。 -->
+<div id="uiConfirmMask" aria-hidden="true" hidden></div>
+<div id="uiConfirm" role="alertdialog" aria-modal="true" aria-labelledby="uiConfirmMsg" tabindex="-1" hidden>
+  <div id="uiConfirmMsg"></div>
+  <div class="uic-foot">
+    <button type="button" id="uiConfirmCancel" class="ghost"></button>
+    <button type="button" id="uiConfirmOk" class="primary"></button>
+  </div>
+</div>
 <!-- 更新日志「详情」二级弹窗：盖在 #dlg 之上（z-index 71 > 51），关闭后回到原来的版本页 -->
 <div id="clDlgMask" class="cld-mask"></div>
 <div id="clDlg" class="cld" role="dialog" aria-modal="true" aria-labelledby="clDlgTitle">
@@ -1650,8 +1668,6 @@ html.dark .ammo-card:hover{background:var(--color-bg-surface)}
 <script type="module" src="/js/main.js?v=3.9.7"></script>
 </body>
 </html>
-
-
 
 
 

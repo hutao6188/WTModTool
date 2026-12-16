@@ -165,8 +165,8 @@ function bindAmmo(){
   $$('#tabbox button[data-bullet-del]').forEach(btn=>btn.onclick=async()=>{
     const [blk,belt,bname]=btn.dataset.bulletDel.split('|');
     if(!blk||!bname){toast('缺 blk / bulletName');return}
-    /* fix306：原生 confirm 不在 DOM 里，文案必须显式走词表（ui.toast.094 末尾自带换行） */
-    if(!confirm(I18N.t('ui.toast.094')+bname)) return;
+    /* fix306/307：确认框文案显式走词表（ui.toast.094 末尾自带换行），交互走统一 uiConfirm */
+    if(!(await window.uiConfirm(I18N.t('ui.toast.094')+bname))) return;
     const _row=btn.closest('tr'); const _force=!!(_row&&_row.querySelector('[data-bullet-force]')&&_row.querySelector('[data-bullet-force]').checked);
     const j=await post('/api/save',{changes:[{kind:'bullet_remove',unit:curUnit,blk,belt,bulletName:bname,force:_force}]});
     const r=(j.results||[])[0]||{};
@@ -193,8 +193,8 @@ function bindAmmo(){
   $$('#tabbox button[data-belt-del]').forEach(btn=>btn.onclick=async()=>{
     const [blk,belt]=btn.dataset.beltDel.split('|');
     if(!blk||!belt){toast(I18N.t('ui.toast.198'));return}
-    /* confirm() 不是 DOM，i18n 的 DOM 层翻译碰不到 → 必须显式取译文（belt 是数据名，原样传入） */
-    if(!confirm(I18N.t('ui.text.9965',{t1:belt}))) return;
+    /* 确认框文案必须显式取译文（belt 是数据名，原样传入） */
+    if(!(await window.uiConfirm(I18N.t('ui.text.9965',{t1:belt})))) return;
     const j=await post('/api/save',{changes:[{kind:'belt_remove',unit:curUnit,blk,belt}]});
     const r=(j.results||[])[0]||{};
     if(j.ok&&r.ok){ toast(I18N.t('ui.toast.197',{t1:esc(belt)})+(r.note?'（'+esc(r.note)+'）':''),9000); reloadAmmo(); }

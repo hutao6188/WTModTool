@@ -204,7 +204,7 @@ export function bindCrossStrip(){
 }
 
 export async function crossRemoveUnit(id, name){
-  if(!confirm(I18N.t('ui.msg.002')+name+I18N.t('ui.msg.003'))) return;
+  if(!(await window.uiConfirm(I18N.t('ui.msg.002')+name+I18N.t('ui.msg.003')))) return;
   let j;
   try{ j=await post('/api/cross-mod',{action:'remove',id}); }
   catch(e){ toast('移除失败：'+esc(e.message||e),9000); return; }
@@ -243,7 +243,7 @@ export function openCrossManage(){
   const all=$('#cross_rm_all');
   if(all) all.onclick=async()=>{
     if(!list.length) return;
-    if(!confirm(I18N.t('ui.msg.022',{t1:list.length}))) return;
+    if(!(await window.uiConfirm(I18N.t('ui.msg.022',{t1:list.length})))) return;
     let ok=0, bad=0, needs=false;
     for(const it of list){
       try{

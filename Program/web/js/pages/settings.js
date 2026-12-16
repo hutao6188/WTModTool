@@ -397,7 +397,7 @@ async function openSettingsDialog(){
     chkBtn.disabled=false;
   };
   if(updBtn) updBtn.onclick=async()=>{
-    if(!confirm(I18N.t('ui.msg.016')))return;
+    if(!(await window.uiConfirm(I18N.t('ui.msg.016'))))return;
     updBtn.disabled=true; updBtn.textContent='更新中…';
     if(updMsg) updMsg.textContent='正在下载并替换（成功后需重启服务）…';
     try{

@@ -352,7 +352,7 @@ export async function cwDel(blk){
   const msg=I18N.t('ui.msg.017',{t1:it.name||blk})
     +(m>0?I18N.t('ui.msg.018',{t1:m}):'')
     +I18N.t('ui.msg.019');
-  if(!confirm(msg)) return;
+  if(!(await window.uiConfirm(msg))) return;
   const j=await post('/api/save',{changes:[{kind:'custom_weapon_remove',rel:blk,unmountAll:true}]});
   if(j.ok){
     const r=(j.results&&j.results[0])||{};
@@ -525,7 +525,7 @@ export function bindAmmoCatalog(){
   $$('#tabbox button[data-variant-del]').forEach(btn=>btn.onclick=async e=>{
     e.preventDefault(); e.stopPropagation();
     const blk=btn.dataset.variantDel;
-    if(!confirm(I18N.t('ui.msg.001')+blk)) return;
+    if(!(await window.uiConfirm(I18N.t('ui.msg.001')+blk))) return;
     const j=await post('/api/save',{changes:[{kind:'ammo_variant_remove',blk}]});
     if(j.ok){toast('已删除 '+esc(blk),5000);await reloadAmmoCatalog();}
     else toast('失败：'+esc(j.results?.[0]?.error||j.error));

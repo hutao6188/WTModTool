@@ -1018,7 +1018,7 @@ async function revertPendingOne(id,btn){
   toast('已撤销这一条改动',2600);
 }
 async function revertPendingAll(){
-  if(!confirm(I18N.t('ui.toast.007'))) return;
+  if(!(await window.uiConfirm(I18N.t('ui.toast.007')))) return;
   const b=$('#btnPendingRevertAll'); if(b){ b.disabled=true; b.textContent='撤销中…'; }
   const j=await post('/api/reload',{});
   if(j&&j.error){
@@ -1677,7 +1677,7 @@ function updateCrumbs(){
   const bb=$('#btnBackTree'); if(bb) bb.onclick=()=>showTree();
   const br=$('#btnRestoreVehicle'); if(br) br.onclick=restoreVehicle;
 }
-/* 原生 confirm()/alert() 的内容不在 DOM 里，i18n 的 MutationObserver 翻不到 → 显式按 key 取译文。
+/* 确认框文案不走 DOM 自动翻译（历史上是原生 confirm，现在走 uiConfirm）→ 显式按 key 取译文。
    中文（默认语言）时 I18N.t 返回的就是 zh 表原文（{tN} 已按 params 替换），输出与改前逐字一致；
    i18n 未加载 / 该 key 未收录时回退传入的中文原文（并自己替换 {tN}），不会出现空弹窗。 */
 function trText(key, zhText, params){
@@ -1698,7 +1698,7 @@ async function restoreVehicle(){
   if(!curUnit || !A) return;
   const unit=curUnit;
   if(A.restorable===false){ toast('mod 新增载具，无原版可还原'); return; }
-  if(!confirm(trText('ui.text.9912','确定把「{t1}」的本体数据还原为原版初始值？\n还原会覆盖该载具本次会话里所有未安装的本体改动（含本页未提交的输入），生成「待改动」；点「保存并安装到游戏」后才真正落地。',{t1:A.name||unit}))) return;
+  if(!(await window.uiConfirm(trText('ui.text.9912','确定把「{t1}」的本体数据还原为原版初始值？\n还原会覆盖该载具本次会话里所有未安装的本体改动（含本页未提交的输入），生成「待改动」；点「保存并安装到游戏」后才真正落地。',{t1:A.name||unit})))) return;
   let j;
   try{ j=await post('/api/save',{changes:[{kind:'restore_vehicle', unit}]}); }
   catch(e){ toast('还原失败：'+esc((e&&e.message)||e),12000,true); return; }
@@ -1919,6 +1919,8 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDlg()});
     if(big&&!big.hidden) return true;
     const ip=document.getElementById('installPanel');
     if(ip&&ip.open) return true;
+    const uc=document.getElementById('uiConfirmMask');
+    if(uc&&!uc.hidden) return true;
     return false;
   };
   /* 标题 id → aria-labelledby；没有标题且没给 aria-label 时不硬编一个中文名（六语界面会念中文） */
@@ -1962,6 +1964,54 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDlg()});
     else if(e.shiftKey&&a===first){ e.preventDefault(); last.focus(); }
   },true);
 })();
+/* ===== 统一确认框（fix307）：替代原生 confirm，alertdialog + 焦点圈定/归还 + 六语按钮 =====
+ * 调用：const ok = await uiConfirm(message, {okText?, cancelText?});
+ * 默认焦点落在「取消」（危险操作回车不误确认）；Esc = 取消；独立叠层（z-index 80/81），
+ * 不会覆盖/关闭已打开的 #dlg / #clDlg；关闭后焦点回到打开前元素。 */
+(function(){
+  const mask=document.getElementById('uiConfirmMask');
+  const dlg=document.getElementById('uiConfirm');
+  const msg=document.getElementById('uiConfirmMsg');
+  const okBtn=document.getElementById('uiConfirmOk');
+  const cancelBtn=document.getElementById('uiConfirmCancel');
+  window.uiConfirm=function(message,opts){
+    if(!(mask&&dlg&&msg&&okBtn&&cancelBtn)){
+      return Promise.resolve(typeof window.confirm==='function'?!!window.confirm(String(message==null?'':message)):false);
+    }
+    if(!mask.hidden) return Promise.resolve(false);   // 同一时刻只允许一个确认框
+    return new Promise(function(resolve){
+      let prev=null;
+      const close=function(ok){
+        if(mask.hidden) return;
+        mask.hidden=true; dlg.hidden=true; msg.textContent='';
+        document.removeEventListener('keydown',onKey,true);
+        const t=prev; prev=null;
+        try{ resolve(!!ok); }catch(e){}
+        if(t&&t.isConnected&&typeof t.focus==='function'){ try{t.focus({preventScroll:true});}catch(e){} }
+      };
+      function onKey(e){
+        if(mask.hidden) return;
+        if(e.key==='Escape'){ e.preventDefault(); e.stopImmediatePropagation(); close(false); return; }
+        if(e.key==='Tab'){
+          e.preventDefault(); e.stopImmediatePropagation();
+          const list=[cancelBtn,okBtn];
+          const i=list.indexOf(document.activeElement);
+          const next=e.shiftKey?(i<=0?list.length-1:i-1):(i<0||i===list.length-1?0:i+1);
+          list[next].focus();
+        }
+      }
+      prev=document.activeElement;
+      msg.textContent=String(message==null?'':message);
+      okBtn.textContent=(opts&&opts.okText)||((window.I18N&&I18N.t)?I18N.t('ui.text.11111'):'OK');
+      cancelBtn.textContent=(opts&&opts.cancelText)||((window.I18N&&I18N.t)?I18N.t('ui.text.118'):'Cancel');
+      mask.hidden=false; dlg.hidden=false;
+      okBtn.onclick=function(){ close(true); };
+      cancelBtn.onclick=function(){ close(false); };
+      document.addEventListener('keydown',onKey,true);
+      try{cancelBtn.focus({preventScroll:true});}catch(e){ try{cancelBtn.focus();}catch(_){} }
+    });
+  };
+})();
 /* 导弹制导：整体换结构 + 还原武器原值（全局事件委托，弹药页/弹药库/修改弹窗通用） */
 document.addEventListener('click',async e=>{
   const refreshAmmo=async(blk)=>{
@@ -2002,7 +2052,7 @@ document.addEventListener('click',async e=>{
   const rv=e.target.closest('[data-revert-weapon]');
   if(rv){
     const blk=rv.dataset.revertWeapon;
-    if(!confirm(trText('ui.text.9913','还原此武器文件到归档原值（丢弃该武器本会话的全部 in-memory 改动，含 _default 副本）？\n\n注意：这里只还原炮/武器文件（weapon.bullets、弹参数等）。wpcost 的「备弹 ammoCount / maxCount」不在武器文件里，不会被它还原——要还原备弹请点备弹旁的「还原备弹」按钮。'))) return;
+    if(!(await window.uiConfirm(trText('ui.text.9913','还原此武器文件到归档原值（丢弃该武器本会话的全部 in-memory 改动，含 _default 副本）？\n\n注意：这里只还原炮/武器文件（weapon.bullets、弹参数等）。wpcost 的「备弹 ammoCount / maxCount」不在武器文件里，不会被它还原——要还原备弹请点备弹旁的「还原备弹」按钮。')))) return;
     const j=await post('/api/save',{changes:[{kind:'revert_weapon',blk}]});
     if(j.ok){
       const r=(j.results||[])[0]||{};
@@ -2018,7 +2068,7 @@ document.addEventListener('click',async e=>{
   if(ra){
     const mod=ra.dataset.mod||'';
     if(!mod){ toast('缺少弹种定位（modKey）',5000,true); return; }
-    if(!confirm(trText('ui.text.9914','把该弹种的备弹 ammoCount/maxCount 还原为原版（client 归档原值）？\n\n只动这两个数，不动别的弹种，也不动炮文件；生成待改动，点「保存并安装到游戏」才落地。'))) return;
+    if(!(await window.uiConfirm(trText('ui.text.9914','把该弹种的备弹 ammoCount/maxCount 还原为原版（client 归档原值）？\n\n只动这两个数，不动别的弹种，也不动炮文件；生成待改动，点「保存并安装到游戏」才落地。')))) return;
     const j=await post('/api/save',{changes:[{kind:'revert_ammo_count',unit:curUnit,mod}]});
     if(j.ok){
       const r=(j.results||[])[0]||{};
@@ -2328,7 +2378,7 @@ async function bulkEditDialog(){
     if(!raw||isNaN(val)||val<=0){ toast(I18N.t('ui.text.10774')); return; }
     if(mode==='mul'&&(val<0.05||val>100)){ toast(I18N.t('ui.text.10775')); return; }
     if(mode==='abs'&&(val<1||val>100000)){ toast(I18N.t('ui.text.10776')); return; }
-    if(!confirm(I18N.t('ui.text.10777',{t1:mode==='abs'?val:String(val),t2:scope}))) return;
+    if(!(await window.uiConfirm(I18N.t('ui.text.10777',{t1:mode==='abs'?val:String(val),t2:scope})))) return;
     const btn=$('#bk_go'); btn.disabled=true;
     let offset=0, changed=0, skipped=0, total=null, rounds=0;
     try{
@@ -2363,7 +2413,7 @@ $('#btnInstall').onclick=async()=>{
     return;
   }
   if(!changes.length&&!appliedChanges){ toast('没有检测到改动'); return; }
-  if(!confirm(I18N.t('ui.toast.156')))return;
+  if(!(await window.uiConfirm(I18N.t('ui.toast.156'))))return;
   $('#btnInstall').disabled=true;$('#btnInstall').textContent='安装中…';
   toast('正在装机（重打包→digest→备份→双写→完整性），约 20~30 秒，别关窗口',60000);
   const j=await post('/api/save',{changes,install:true,tag:'webtool'});
@@ -2431,7 +2481,7 @@ $('#tabbox').addEventListener('input',()=>{
 });
 $('#supportClose').onclick=()=>{const b=$('#supportBubble');if(b)b.style.display='none'};
 $('#btnStop').onclick=async()=>{
-  if(!confirm(I18N.t('ui.msg.013'))) return;
+  if(!(await window.uiConfirm(I18N.t('ui.msg.013')))) return;
   try{ await post('/api/shutdown',{}); }catch(e){}
   toast('已停止，可以关闭此页面了');
   setTimeout(()=>{document.body.innerHTML='<div class="hint" style="padding:40px;text-align:center">WT 改模工具已停止。</div>'},300);
@@ -2465,7 +2515,7 @@ $('#btnBackups').onclick=async()=>{
     }else{ toast('清理失败：'+esc((j&&j.error)||'未知错误'),7000); cl.disabled=false; cl.textContent='清理旧备份'; }
   };
   $$('#dlg button[data-restore]').forEach(btn=>btn.onclick=async()=>{
-    if(!confirm(I18N.t('ui.msg.020',{t1:btn.dataset.restore})))return;
+    if(!(await window.uiConfirm(I18N.t('ui.msg.020',{t1:btn.dataset.restore}))))return;
     const j=await post('/api/restore',{dir:btn.dataset.restore});
     closeDlg();
     if(j.ok&&j.ok!==false) toast('回滚完成，完整性 [OK] '+(j.integrity?.ok_lines??'?')+' 项',9000);

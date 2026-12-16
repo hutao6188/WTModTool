@@ -4204,5 +4204,6 @@
  "ui.text.11107": "Operation failed: ",
  "ui.text.11108": "Backup: {t1}",
  "ui.text.11109": "guiSHA256 does not match the manifest (gui may have been replaced; apply or restore again)",
- "ui.text.11110": "Reading…"
+ "ui.text.11110": "Reading…",
+ "ui.text.11111": "OK"
 }

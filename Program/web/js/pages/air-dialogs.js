@@ -71,12 +71,12 @@ function newHardpointAmmoDialog(slotIndex, groupName){
       dt.querySelector('summary').addEventListener('click',e=>{e.stopPropagation();},true);
     });
     setText('#ha_cnt', `共 ${shown.length} 条`);
-    $$('#ha_list button[data-pick]').forEach(b=>b.onclick=()=>{
+    $$('#ha_list button[data-pick]').forEach(b=>b.onclick=async()=>{
       const it=allItems.find(x=>x.blk===b.dataset.pick);
       if(overLen(it) && !forceOn()){
         /* 允许但提示：超限挂载可能穿模，确认后才选中（原生 confirm 不是 DOM → 必须走 I18N.t）；
            勾选「强制挂载」时跳过该提示，直接放行。 */
-        if(!confirm(I18N.t('ui.text.10028',{t1:num(slotMaxLen),t2:num(it.length)}))) return;
+        if(!(await window.uiConfirm(I18N.t('ui.text.10028',{t1:num(slotMaxLen),t2:num(it.length)})))) return;
       }
       sel=it;
       $$('#ha_list button[data-pick]').forEach(x=>x.classList.toggle('on',x===b));
@@ -407,7 +407,7 @@ async function nestRackDialog(){
   // 新方案用编组名当 id 前缀，不会再产生这类条目。
   const cleanBtn=$('#nr_clean');
   if(cleanBtn) cleanBtn.onclick=async()=>{
-    if(!confirm(I18N.t('ui.text.11051'))) return;
+    if(!(await window.uiConfirm(I18N.t('ui.text.11051')))) return;
     cleanBtn.disabled=true;
     try{
       const j=await post('/api/save',{changes:[{kind:'nest_cleanup'}]});
@@ -723,4 +723,3 @@ window.eraArmorDecorDialog = eraArmorDecorDialog;
 window.rackEditDialog = rackEditDialog;
 window.modAmmoDialog = modAmmoDialog;
 window.newRackDialog = newRackDialog;
-

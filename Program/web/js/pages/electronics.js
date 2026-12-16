@@ -37,7 +37,7 @@ function electronicsHtml(d){
 
 export async function restoreSensors(){
   if(!curUnit){ toast('先选载具',8000); return; }
-  if(!confirm(I18N.t('ui.text.10955')+'?\n'+curUnit)) return;
+  if(!(await window.uiConfirm(I18N.t('ui.text.10955')+'?\n'+curUnit))) return;
   const r=await api('/api/save',{method:'POST',body:{changes:[{kind:'sensors_restore',unit:curUnit}]}});
   const it=(r&&r.results&&r.results[0])||{};
   if(it.ok){ toast(I18N.t('ui.text.10956',{t1:(it.changed||[]).join('，')}),9000); renderElectronics(); }
@@ -271,7 +271,7 @@ export async function renderElectronics(){
   $$('#tabbox [data-dvrestore]').forEach(btn=>{
     btn.addEventListener('click',async()=>{
       const key=btn.dataset.dvrestore;
-      if(!confirm(I18N.t('ui.msg.007')+key+I18N.t('ui.msg.008'))) return;
+      if(!(await window.uiConfirm(I18N.t('ui.msg.007')+key+I18N.t('ui.msg.008')))) return;
       btn.disabled=true;
       const j=await post('/api/save',{changes:[{kind:'device_restore',unit:curUnit,key}]});
       btn.disabled=false;
