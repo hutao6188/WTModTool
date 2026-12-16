@@ -4206,5 +4206,20 @@
  "ui.text.11109": "guiSHA256 does not match the manifest (gui may have been replaced; apply or restore again)",
  "ui.text.11110": "Reading…",
  "ui.text.11111": "OK",
- "ui.text.11112": "Other countries"
+ "ui.text.11112": "Other countries",
+ "ui.text.11113": "Forced cut on hit (DamageEffects)",
+ "ui.text.11114": "On hit/kill the game force-cuts parts via DamageEffects (cut) or cross-part cuts (e.g. fuselage hit → tail). Read-only here; hp and cut are independent (raising hp does not stop cut).",
+ "ui.text.11115": "Rules of this part",
+ "ui.text.11116": "Hits on other parts that force-cut this part",
+ "ui.text.11117": "Trigger",
+ "ui.text.11118": "Threshold damage",
+ "ui.text.11119": "Cut",
+ "ui.text.11120": "Cross-part targets",
+ "ui.text.11121": "Other effects",
+ "ui.text.11122": "Any hit",
+ "ui.text.11123": "Unconditional",
+ "ui.text.11124": "No cut rules for this part",
+ "ui.text.11125": "cut / cross-part rules exist only on aircraft/helicopters (not tanks/ships)",
+ "ui.text.11127": "Source part",
+ "ui.text.11126": "Expand rules for all parts ({t1} parts / {t2} rules)"
 }

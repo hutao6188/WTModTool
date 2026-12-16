@@ -510,6 +510,16 @@ class TankReaderMixin:
         # 问题 8：给每个部件补「中文名 / 在车上哪个位置 / 3D 里有没有独立模型」
         model = W.gvt(t, "model")
         self._annotate_parts(parts, unit, model, kind)
+        # fix309（只读阶段）：air/heli 部件附 DamageEffects 受击切断规则（cut / 跨部件）
+        _de = None
+        if kind in ("air", "helicopter"):
+            try:
+                _de = W.damage_effects(t)
+            except Exception:
+                _de = {"parts": {}, "forcedBy": {}}
+            for _p in parts:
+                _p["effects"] = _de["parts"].get(_p["name"]) or {}
+                _p["forcedBy"] = _de["forcedBy"].get(_p["name"]) or []
         n_3d = sum(1 for p in parts if p.get("in3d") is True)
         n_no3d = sum(1 for p in parts if p.get("in3d") is False)
         eng = W.first(W.first(t, "VehiclePhys"), "engine")
@@ -572,6 +582,8 @@ class TankReaderMixin:
             "optics": self._optics_info(t),
             "transmission": self._transmission_info(t),
             "tree": top, "groups": gsum, "parts": parts,
+            "damageEffects": ({"count": _de.get("count", 0),
+                               "partCount": len(_de.get("parts") or {})} if _de else None),
             "stats": {"total": len(parts), "groups": len(groups),
                       "coreArmor": len(shown),
                       # 问题 8：3D 里真实有独立模型的部件数 / 没有几何的部件数

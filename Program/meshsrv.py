@@ -1025,7 +1025,10 @@ def _decorate(geom, stats, tank_page, warnings):
                "destroyedBase": bool(s.get("destroyedBase")),
                "armor": ({"thickness": p["thickness"], "quality": p["quality"],
                           "class": p["class"], "max": p["max"], "hp": p["hp"],
-                          "inherited": p["inherited"]} if p else None)}
+                          "inherited": p["inherited"],
+                          # fix309（只读）：受击强制切断规则（DamageEffects；air/heli 才有）
+                          "effects": p.get("effects") or {},
+                          "forcedBy": p.get("forcedBy") or []} if p else None)}
         if p:
             matched += 1
         layers[layer] += 1
@@ -1322,6 +1325,17 @@ def air_structure(unit, tank_page):
                     pass
                 if arm:
                     pinfo[str(pk)] = {"group": str(gk), "armor": arm}
+
+    # fix309（只读）：把 DamageEffects 受击切断规则挂到 3D 结构件 armor（tank_page 部件已带 effects/forcedBy）
+    try:
+        _de_by = {p.get("name"): p for p in ((tank_page or {}).get("parts") or [])}
+        for _nm, _pi in pinfo.items():
+            _tp = _de_by.get(_nm)
+            if _tp is not None and isinstance(_pi.get("armor"), dict):
+                _pi["armor"]["effects"] = _tp.get("effects") or {}
+                _pi["armor"]["forcedBy"] = _tp.get("forcedBy") or []
+    except Exception:
+        pass
 
     _fa = {}
     try:

@@ -39,3 +39,19 @@
 
 ## 6. 验收（实现时）
 离线：读 `ah_64a/mi_24d/z_10` 规则与原始树一致；kind 单测（临时目录/单测写回）；`node --check`、`py_compile`、`check_i18n --strict`、`check_web_surface` 基线 20 不增；live：3D/装甲页显示 tail/fin/fuse 规则；改 `tail_dm.onHit` 65→999/cut→0、删 `fuse_dm.onHit` 的 `tail_dm` 键 → pending 正确 → 保存并安装 → 重读一致；还原测试；备份 `work/_backup_fixNNN-*`；游戏关闭检查。
+
+## 7. Stage 1（只读展示）已落地（fix309，2026-12-17；**写入/快捷操作待核对后再开**）
+
+> 用户确认机制后先做只读：`tail_dm` 规则给 lead/用户核对；核对通过再做 `damage_effect` kind + 快捷操作。
+
+- **wtlib.py `damage_effects(tree)`**：解析 `DamageEffects` → `{"parts": {name: {"onHit": [规则…], "onKill": […]}}, "order": [...], "forcedBy": {target: [{part, mode, index, value, damage, damageType, cut}]}, "count": n}`；规则 = `{damage?, damageType?, cut?, targets:{<part>:v}, others:{…}}`（跨部件 key 判定：`*_dm` 且数值；`others` 保留 flame/smoke/nothing/...）。只读、不改树；兼容 `part` 多块 / `name` 多值两形态。
+- **readers/air.py**：`armor.groups[].parts[]` 每部件加 `effects` / `forcedBy`；`armor.damageEffects={count,partCount}`。
+- **readers/tank.py**：air/heli 的 `parts[]` 加 `effects` / `forcedBy`；页面顶层加 `damageEffects` 摘要；tank/ship 不加（`None`）。
+- **meshsrv.py**：`_decorate` 的 `s.armor` 加 `effects`/`forcedBy`；`air_structure` 的 `pinfo[*].armor` 同（结构件；结构件也挂上：engine*/transmission* 等）。
+- **air.js**：`renderAirArmor` 新增卡片 `#airDmgFxCard`「受击强制切断（DamageEffects）」，`<details class="fold">`（摘要：`{t1} 个部件 / {t2} 条`）→ `damageEffectsAllHtml` 按部件列：本部件规则表（阶段/阈值 damage/切断 cut/跨部件目标/其它效果）+ 「其它部件命中会强制切本部件」（来源部件/阶段/阈值/`目标=值`）。只读，无输入框。
+- **mesh.js**：`v3Panel` 选中部件（`s.armor.effects/forcedBy`）显示同样只读折叠块（`deFxBoxHtml`；engine 分支与 armor 分支都有）。helper 嵌套在 `renderAirArmor`/`v3Panel` 内（不新增顶层/导出名，`check_web_surface` 保持基线 20）。
+- **i18n**：`ui.text.11113..11127`（六语 `data-*.js` + `<lang>.json`，`check_i18n --strict` 通过）。
+- **测试**：`fix309/t_read.py`（wtlib：ah_64a/mi_24d/z_10/tiger_uht，tail_dm 30/50/65→.25/.5/1.0；fuse_dm forcedBy 50/70/100；mi_24d 20/30/50/70/100/200）；`fix309/live_read.py`（重启后 `/api/air`、`/api/tank`、`/api/mesh` 均带 effects/forcedBy；非 air 无；ready/pending=0）**ALL PASS**；`node --check`（air/mesh）、`py_compile`、`check_i18n --strict`、`check_web_surface`=20（不增）。
+- 装机：18 文件同步安装版（hash 一致）；tool 重启 ready。
+- **下一步（Stage 2，待核对）**：`damage_effect` kind（`app/kinds/armor.py`，`set/delete/add` + `silence_part`/`raise_part` 快捷）、UI 可编辑输入（`data-de-*` + `06-collect.js` 收集）、快捷按钮（关闭本部件强制切断 / 提高阈值 ×3）、保存/刷新/联动、离线+装机验证。
+

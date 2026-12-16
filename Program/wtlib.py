@@ -5089,6 +5089,107 @@ def air_damage_groups(tree):
     return out
 
 
+def _de_scalar(x):
+    """DamageEffects 值解包（单元素 list / 标量包装 → Python 原生）。"""
+    if hasattr(x, "keys"):
+        return {str(k): _de_scalar(x[k]) for k in x.keys()}
+    if isinstance(x, list):
+        if len(x) == 1:
+            return _de_scalar(x[0])
+        return [_de_scalar(i) for i in x]
+    for a in ("value", "v"):
+        if hasattr(x, a):
+            try:
+                v = getattr(x, a)
+                if v is not x:
+                    return _de_scalar(v)
+            except Exception:
+                pass
+    if isinstance(x, bool):
+        return bool(x)
+    if isinstance(x, int):
+        return int(x)
+    if isinstance(x, float):
+        return float(x)
+    if isinstance(x, str):
+        return str(x)
+    return str(x)
+
+
+def damage_effects(tree):
+    """DamageEffects → 受击/击毁强制效果（cut + 跨部件 <part>_dm）。
+
+    返回 {"parts": {name: {"onHit": [...], "onKill": [...]}}, "order": [...],
+          "forcedBy": {target: [{part, mode, index, value, damage, damageType, cut}]},
+          "count": 规则数}
+    每条规则：{"damage"?, "damageType"?, "cut"?, "targets": {<部件>: 值}, "others": {…}}。
+    只读辅助（fix309）：不改树；air/heli 的 cut/跨部件规则；tank/ship 的 part 规则不参与 cut 摘要。
+    """
+    out = {"parts": {}, "order": [], "forcedBy": {}, "count": 0}
+    de = first(tree, "DamageEffects")
+    if not isinstance(de, dict):
+        return out
+    try:
+        part = de["part"]
+    except Exception:
+        return out
+    items = part if isinstance(part, list) else ([part] if isinstance(part, dict) else [])
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        try:
+            raw_name = it["name"]
+        except Exception:
+            continue
+        nm0 = _de_scalar(raw_name)
+        names = [str(x) for x in (nm0 if isinstance(nm0, list) else [nm0]) if x not in (None, "")]
+        if not names:
+            continue
+        info = {}
+        for mode in ("onHit", "onKill"):
+            try:
+                rv = it[mode]
+            except Exception:
+                rv = None
+            if rv is None:
+                continue
+            rules = rv if isinstance(rv, list) else ([rv] if isinstance(rv, dict) else [])
+            lst = []
+            for r in rules:
+                if not isinstance(r, dict):
+                    continue
+                canon = {"targets": {}, "others": {}}
+                for k in r.keys():
+                    ks = str(k)
+                    val = _de_scalar(r[k])
+                    if ks in ("damage", "cut", "damageType"):
+                        canon[ks] = val
+                    elif ks.endswith("_dm") and isinstance(val, (int, float)) and not isinstance(val, bool):
+                        canon["targets"][ks] = val
+                    else:
+                        canon["others"][ks] = val
+                lst.append(canon)
+            if lst:
+                info[mode] = lst
+        if not info:
+            continue
+        for nm in names:
+            if nm not in out["parts"]:
+                out["parts"][nm] = {}
+                out["order"].append(nm)
+            for mode, lst in info.items():
+                out["parts"][nm].setdefault(mode, []).extend(lst)
+                for idx, canon in enumerate(lst):
+                    for tgt, tv in canon["targets"].items():
+                        out["forcedBy"].setdefault(tgt, []).append({
+                            "part": nm, "mode": mode, "index": idx, "value": tv,
+                            "damage": canon.get("damage"), "damageType": canon.get("damageType"),
+                            "cut": canon.get("cut"),
+                        })
+                    out["count"] += 1
+    return out
+
+
 # ---- 安定面/舵面系数（fm blk）
 AIR_TOP_FIELDS = (
     "AileronEffectiveSpeed", "RudderEffectiveSpeed", "ElevatorsEffectiveSpeed",

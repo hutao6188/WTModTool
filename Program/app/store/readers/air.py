@@ -248,6 +248,15 @@ class AirReaderMixin:
             for p in g["parts"]:
                 p.setdefault("group", g["group"])
             self._annotate_parts(g["parts"], unit, _model_air, "air")
+        # fix309（只读阶段）：DamageEffects 受击切断规则（cut / 跨部件），按部件挂 effects/forcedBy
+        try:
+            _de = W.damage_effects(t)
+        except Exception:
+            _de = {"parts": {}, "forcedBy": {}, "order": [], "count": 0}
+        for g in gsum:
+            for p in g["parts"]:
+                p["effects"] = _de["parts"].get(p["name"]) or {}
+                p["forcedBy"] = _de["forcedBy"].get(p["name"]) or []
         _all_air_parts = [p for g in gsum for p in g["parts"]]
         n3d = sum(1 for p in _all_air_parts if p.get("in3d") is True)
         nno3d = sum(1 for p in _all_air_parts if p.get("in3d") is False)
@@ -281,7 +290,10 @@ class AirReaderMixin:
             "fmBlk": fm_rel, "materialBlk": ac_rel, "model": W.gvt(t, "model"),
             "armor": {"groups": gsum,
                       "materialBlk": ac_rel,
-                      "materialShared": True},   # 材质是全局库，改一处影响所有飞机
+                      "materialShared": True,   # 材质是全局库，改一处影响所有飞机
+                      # fix309：受击强制切断规则摘要（只读；完整规则在各 part.effects / part.forcedBy）
+                      "damageEffects": {"count": _de.get("count", 0),
+                                        "partCount": len(_de.get("parts") or {})}},
             "skinMaterials": skin_materials,     # 蒙皮等效厚度（③）
             "aero": aero,
             "engines": _eng_box,

@@ -146,6 +146,39 @@ export function v3Shell(){
 
 export /* 面板：选中部件的层 / 部位 / 状态 / 装甲；选到发动机时给马力输入框 */
 function v3Panel(){
+/* fix309（只读阶段）：3D 面板 DamageEffects 受击强制切断规则（与装甲页同一套数据） */
+function deFmtNum(v){ const n=Number(v); return isFinite(n)?String(Math.round(n*1000)/1000):String(v==null?'':v); }
+function deFxHtml(name, cn, fx, forcedBy){
+  fx=fx||{}; forcedBy=forcedBy||[];
+  const selfRows=[];
+  ['onHit','onKill'].forEach(md=>{
+    (fx[md]||[]).forEach(r=>{
+      const tg=Object.entries(r.targets||{}).map(([k,v])=>`${esc(k)}=${esc(deFmtNum(v))}`).join(' ');
+      const oth=Object.entries(r.others||{}).map(([k,v])=>`${k}=${typeof v==='number'?deFmtNum(v):String(v)}`).join(' ');
+      selfRows.push(`<tr><td>${esc(md)}</td>
+        <td>${r.damage==null?esc(I18N.t('ui.text.11122')):esc(deFmtNum(r.damage))}${r.damageType?` <span class="hint">${esc(String(r.damageType))}</span>`:''}</td>
+        <td>${r.cut==null?'—':esc(deFmtNum(r.cut))}</td><td>${tg||'—'}</td>
+        <td class="hint">${esc(oth||'—')}</td></tr>`);
+    });
+  });
+  const inRows=forcedBy.map(fb=>`<tr><td class="mono">${esc(fb.part)}</td><td>${esc(fb.md)}</td>
+      <td>${fb.damage==null?esc(I18N.t('ui.text.11123')):esc(deFmtNum(fb.damage))}${fb.damageType?` <span class="hint">${esc(String(fb.damageType))}</span>`:''}</td>
+      <td>${esc(name)}=${esc(deFmtNum(fb.value))}</td></tr>`).join('');
+  return `<div class="de-fx" data-de-fx="${esc(name)}" style="margin:6px 0 10px;padding:6px 8px;border:1px solid var(--line);border-radius:8px">
+    <div><b>${esc(cn||name)}</b> <span class="mono">${esc(name)}</span></div>
+    <div style="margin-top:4px"><span class="tag">${esc(I18N.t('ui.text.11115'))}</span></div>
+    ${selfRows.length?`<table><thead><tr><th>${esc(I18N.t('ui.text.11117'))}</th><th>${esc(I18N.t('ui.text.11118'))}</th><th>${esc(I18N.t('ui.text.11119'))}</th><th>${esc(I18N.t('ui.text.11120'))}</th><th>${esc(I18N.t('ui.text.11121'))}</th></tr></thead><tbody>${selfRows.join('')}</tbody></table>`:`<div class="hint">${esc(I18N.t('ui.text.11124'))}</div>`}
+    ${inRows?`<div class="hint" style="margin:6px 0 2px">${esc(I18N.t('ui.text.11116'))}</div><table><thead><tr><th>${esc(I18N.t('ui.text.11115'))}</th><th>${esc(I18N.t('ui.text.11117'))}</th><th>${esc(I18N.t('ui.text.11118'))}</th><th>${esc(I18N.t('ui.text.11120'))}</th></tr></thead><tbody>${inRows}</tbody></table>`:''}</div>`;
+}
+function deFxBoxHtml(s){
+  const a=(s&&s.armor)||null;
+  if(!a) return '';
+  const fx=a.effects||{}, fb=a.forcedBy||[];
+  if(!Object.keys(fx).length && !fb.length) return '';
+  return `<div class="de-fx-box" style="margin-top:10px"><h4 style="margin:8px 0 4px">${esc(I18N.t('ui.text.11113'))}</h4>
+    <div class="hint">${esc(I18N.t('ui.text.11114'))}</div>${deFxHtml(s.part||s.name, s.cn||s.name, fx, fb)}</div>`;
+}
+
   const p=$('#v3d-panel'); if(!p) return;
   const s=V3SEL, d=A, st=(V3&&V3.stats)||{};
   const eng=st.engine||{};
@@ -256,7 +289,7 @@ const v3RackHtml=(s)=>{
       <div class="row"><label>maxRPM</label><input id="v3_eng_rpm" data-eng="maxRPM"
         value="${num(e.maxRPM)}" data-orig="${num(e.maxRPM)}" placeholder="留空不改"></div>
       ${s.armor?`<div class="row"><label title="${esc(ARMOR_TIPS.hp)}">生命值 hp</label><input data-g="${esc(s.group||'')}" data-n="${esc(s.part||s.name)}" data-f="hp" data-link="armor|${esc(s.group||'')}|${esc(s.part||s.name)}|hp" value="${num(s.armor.hp)}" data-orig="${num(s.armor.hp)}" placeholder="留空不改" title="${esc(ARMOR_TIPS.hp)}"></div>`:''}
-      <div class="hint" style="margin-top:6px">${esc(eng.note||'')}</div>`+rackHtml;
+      <div class="hint" style="margin-top:6px">${esc(eng.note||'')}</div>`+deFxBoxHtml(s)+rackHtml;
     bindV3PanelInputs();          // 必须等 innerHTML 落进 DOM 之后才能挂监听
     bindV3Rack();
     return;
@@ -281,7 +314,7 @@ const v3RackHtml=(s)=>{
     <div class="row"><label title="${esc(ARMOR_TIPS.armorEffectiveThicknessMax)}">有效上限</label>${inp('max',a.max,'留空不改',ARMOR_TIPS.armorEffectiveThicknessMax)}</div>
     <div class="row"><label>有效抗穿</label><div class="mono" id="v3-eff" title="有效抗穿 ≈ 标称厚度 × 装甲质量（未含角度修正）">${eff}</div></div>
     <div class="hint" style="margin-top:8px">★ = 真正乘到抗穿上的系数。厚度只影响 X 光显示。
-      ${a.inherited&&a.inherited.quality?'<br>当前质量是<b>继承组值</b>，填数会写在这块板自己的节点上。':''}</div>`+rackHtml;
+      ${a.inherited&&a.inherited.quality?'<br>当前质量是<b>继承组值</b>，填数会写在这块板自己的节点上。':''}</div>`+deFxBoxHtml(s)+rackHtml;
   bindV3PanelInputs();            // 同上：先落 DOM 再挂监听
   bindV3Rack();
 }

@@ -294,6 +294,52 @@ function loadAirThen(render){
 export function renderAirArmor(){
   if(!loadAirThen(renderAirArmor)) return;
   const d=AIR;
+/* fix309（只读阶段）：DamageEffects 受击强制切断规则展示（cut / 跨部件）。
+ * 只读；写入/快捷操作在后续阶段开放。 */
+function deFmtNum(v){ const n=Number(v); return isFinite(n)?String(Math.round(n*1000)/1000):String(v==null?'':v); }
+function deFxBlockHtml(name, cn, fx, forcedBy){
+  fx=fx||{}; forcedBy=forcedBy||[];
+  const selfRows=[];
+  ['onHit','onKill'].forEach(md=>{
+    (fx[md]||[]).forEach(r=>{
+      const tg=Object.entries(r.targets||{}).map(([k,v])=>`${esc(k)}=${esc(deFmtNum(v))}`).join(' ');
+      const oth=Object.entries(r.others||{}).map(([k,v])=>`${k}=${typeof v==='number'?deFmtNum(v):String(v)}`).join(' ');
+      selfRows.push(`<tr><td>${esc(md)}</td>
+        <td>${r.damage==null?esc(I18N.t('ui.text.11122')):esc(deFmtNum(r.damage))}${r.damageType?` <span class="hint">${esc(String(r.damageType))}</span>`:''}</td>
+        <td>${r.cut==null?'—':esc(deFmtNum(r.cut))}</td>
+        <td>${tg||'—'}</td>
+        <td class="hint">${esc(oth||'—')}</td></tr>`);
+    });
+  });
+  const selfTbl=selfRows.length
+    ? `<table><thead><tr><th>${esc(I18N.t('ui.text.11117'))}</th><th>${esc(I18N.t('ui.text.11118'))}</th><th>${esc(I18N.t('ui.text.11119'))}</th><th>${esc(I18N.t('ui.text.11120'))}</th><th>${esc(I18N.t('ui.text.11121'))}</th></tr></thead><tbody>${selfRows.join('')}</tbody></table>`
+    : `<div class="hint">${esc(I18N.t('ui.text.11124'))}</div>`;
+  const inRows=forcedBy.map(fb=>`<tr><td class="mono">${esc(fb.part)}</td>
+      <td>${esc(fb.md)}</td>
+      <td>${fb.damage==null?esc(I18N.t('ui.text.11123')):esc(deFmtNum(fb.damage))}${fb.damageType?` <span class="hint">${esc(String(fb.damageType))}</span>`:''}</td>
+      <td>${esc(name)}=${esc(deFmtNum(fb.value))}</td></tr>`).join('');
+  const inTbl=inRows
+    ? `<div class="hint" style="margin:6px 0 2px">${esc(I18N.t('ui.text.11116'))}</div>
+       <table><thead><tr><th>${esc(I18N.t('ui.text.11127'))}</th><th>${esc(I18N.t('ui.text.11117'))}</th><th>${esc(I18N.t('ui.text.11118'))}</th><th>${esc(I18N.t('ui.text.11120'))}</th></tr></thead><tbody>${inRows}</tbody></table>`
+    : '';
+  return `<div class="de-fx" data-de-fx="${esc(name)}" style="margin:6px 0 10px;padding:6px 8px;border:1px solid var(--line);border-radius:8px">
+    <div><b>${esc(cn||name)}</b> <span class="mono">${esc(name)}</span></div>
+    <div style="margin-top:4px"><span class="tag">${esc(I18N.t('ui.text.11115'))}</span></div>
+    ${selfTbl}${inTbl}</div>`;
+}
+function damageEffectsAllHtml(groups){
+  const seen=new Set(); const blocks=[];
+  (groups||[]).forEach(g=>(g.parts||[]).forEach(p=>{
+    if(seen.has(p.name)) return;
+    const fx=p.effects||{}, fb=p.forcedBy||[];
+    const hasSelf=['onHit','onKill'].some(m=>(fx[m]||[]).length);
+    if(!hasSelf && !fb.length) return;
+    seen.add(p.name);
+    blocks.push(deFxBlockHtml(p.name, p.cn||airCn(p.name), fx, fb));
+  }));
+  return blocks.length?blocks.join(''):`<div class="hint">${esc(I18N.t('ui.text.11124'))}</div>`;
+}
+
   const armG=d.armor.groups.filter(g=>g.section==='armor');
   const skinG=d.armor.groups.filter(g=>g.section!=='armor');
   // 问题 8：服务端给了部件的 in3d/where 才显示「位置 / 3D」两列
@@ -307,6 +353,12 @@ export function renderAirArmor(){
       <span class="hint">${esc(I18N.t('ui.text.10877'))}</span>
     </label>
     <div id="airInnerParts">${airSkinPartsHtml(d.armor.groups||[])}</div>
+  </div>
+  <div class="card" id="airDmgFxCard"><h3>${esc(I18N.t('ui.text.11113'))}</h3>
+    <div class="alert info">${esc(I18N.t('ui.text.11114'))}</div>
+    <details class="fold"><summary>${esc(I18N.t('ui.text.11126',{t1:((d.armor&&d.armor.damageEffects)||{}).partCount||0,t2:((d.armor&&d.armor.damageEffects)||{}).count||0}))}</summary>
+      ${damageEffectsAllHtml(d.armor.groups||[])}
+    </details>
   </div>
   <div class="card"><h3>${esc(I18N.t('ui.text.10630'))}</h3>
     <div class="alert info">${esc(I18N.t('ui.text.10631'))}</div>
