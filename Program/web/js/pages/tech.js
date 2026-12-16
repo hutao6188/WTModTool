@@ -18,7 +18,7 @@ function buildFilters(){
   const cs=['全部',...new Set(UNITS.map(u=>u.country))];
   const _modN=UNITS.filter(u=>u.mod).length;
   const _cs=_modN&&!cs.includes('mod')?cs.concat(['mod']):cs;
-  const _cname=c=>c==='mod'?(window.I18N?I18N.t('ui.text.11019'):'MOD 载具'):c;
+  const _cname=c=>c==='mod'?(window.I18N?I18N.t('ui.text.11019'):'MOD 载具'):(c==='其他国家'&&window.I18N?I18N.t('ui.text.11112'):c);
   $('#countryChips').innerHTML=`<span class="lbl">国家</span>`+_cs.map(c=>
     `<button type="button" class="${FILTER.country===c?'on':''}" data-c="${c}" aria-pressed="${FILTER.country===c}">${_cname(c)}${c==='mod'&&_modN?` <span class="tag warn">${_modN}</span>`:''}</button>`).join('');
   // 海军二级筛选：水域（远洋 / 绿水）。只对舰船显示。
@@ -174,17 +174,19 @@ export function crossUnitsStripHtml(){
         title="从工具里移除这个自定义载具（清 vehicles.json 条目 + 生成的 blk + 遗留 wpcost/shop 行）">×</button></div>`;
   }).join('');
   const hidden=CROSS_UNITS.length-shown.length;
-  return `<div class="tt-custom-strip">
-    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+  return `<details class="tt-custom-strip">
+    <summary class="tt-custom-head">
       <b>自定义 / 跨国载具</b><span class="tag q">${CROSS_UNITS.length} 个</span>
-      <span class="hint">这些副本不在游戏原版科技树（shop.blk）里，所以在下面的树格里没有位置；属性、图、移除都在这里。</span>
       <span class="sp" style="flex:1"></span>
-      ${hidden?`<span class="hint">当前筛选外还有 ${hidden} 个</span>`:''}
-      <button type="button" class="sm ghost" data-cross-manage="1" title="列出自定义/跨国载具，逐个或一键移除">管理 / 全部移除</button>
+    </summary>
+    <div class="tt-custom-body">
+      ${hidden?`<div class="hint">当前筛选外还有 ${hidden} 个</div>`:''}
+      <div class="hint">这些副本不在游戏原版科技树（shop.blk）里，所以在下面的树格里没有位置；属性、图、移除都在这里。</div>
+      <div class="tt-custom-actions"><button type="button" class="sm ghost" data-cross-manage="1" title="列出自定义/跨国载具，逐个或一键移除">管理 / 全部移除</button></div>
+      ${shown.length?`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${cards}</div>`
+        :`<div class="hint" style="margin-top:6px">当前筛选下没有自定义/跨国载具${hidden?'（换国家/类型筛选可看到）':''}</div>`}
     </div>
-    ${shown.length?`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${cards}</div>`
-      :`<div class="hint" style="margin-top:6px">当前筛选下没有自定义/跨国载具${hidden?'（换国家/类型筛选可看到）':''}</div>`}
-  </div>`;
+  </details>`;
 }
 
 export function bindCrossStrip(){
@@ -200,7 +202,10 @@ export function bindCrossStrip(){
   $$('#unitlist [data-cross-rm]').forEach(b=>{
     b.onclick=ev=>{ ev.stopPropagation(); crossRemoveUnit(b.dataset.crossRm, b.dataset.crossNm||b.dataset.crossRm); };
   });
-  $$('#unitlist [data-cross-manage]').forEach(b=>b.onclick=ev=>{ev.stopPropagation(); openCrossManage();});
+  $$('#unitlist [data-cross-manage]').forEach(b=>b.onclick=ev=>{
+    ev.preventDefault(); ev.stopPropagation();   // 不让点击冒泡到卡片/详情
+    openCrossManage();
+  });
 }
 
 export async function crossRemoveUnit(id, name){

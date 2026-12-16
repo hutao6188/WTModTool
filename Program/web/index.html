@@ -1453,6 +1453,202 @@ html.dark .ammo-card:hover{background:var(--color-bg-surface)}
 <script src="/i18n/data-wordmap.js"></script>
 <script src="/i18n/data-name.js"></script>
 <script src="/i18n/i18n.js"></script>
+<!-- ===== fix308：UI 大优化（2026-12-17）后置覆盖层 =====
+     只覆盖视觉/布局，不改功能与 id；整块放在最后，便于单独回退（备份见 team/work/wtmodtool/fix308/backup）。 -->
+<style id="ui-overhaul-2026">
+/* 1) 字体/圆角稍放大，减阅读疲劳；新增两级阴影给卡片/浮层共用 */
+:root{
+  --font-2xs:11px; --font-xs:11.5px; --font-sm:12.5px; --font-md:13px; --font-base:13.5px;
+  --font-h:15px; --font-lg:16px;
+  --color-text-tertiary:#64748b;
+  --radius-sm:7px; --radius-md:11px; --radius-lg:16px;
+  --ui-shadow-sm:0 1px 2px rgba(16,36,68,.05),0 6px 18px rgba(16,36,68,.05);
+  --ui-shadow-md:0 4px 14px rgba(16,36,68,.10),0 22px 48px rgba(16,36,68,.12);
+}
+html.dark{
+  --ui-shadow-sm:0 1px 2px rgba(0,0,0,.35),0 6px 18px rgba(0,0,0,.25);
+  --ui-shadow-md:0 6px 20px rgba(0,0,0,.45),0 24px 56px rgba(0,0,0,.35);
+}
+body{font-size:var(--font-base);
+  background:radial-gradient(1100px 520px at 88% -12%,color-mix(in srgb,var(--color-brand-primary) 8%,transparent),transparent 68%),var(--color-bg-canvas)}
+#layout{background:radial-gradient(1100px 520px at 88% -12%,color-mix(in srgb,var(--color-brand-primary) 7%,transparent),transparent 68%),var(--color-bg-canvas)}
+
+/* 2) 顶栏：品牌 + 搜索/视图 + 工具 一行；动作行只留常用，其余进「更多」；声明胶囊不再另起一行 */
+header{padding:10px 18px 12px;gap:10px;background:var(--color-bg-surface);
+  box-shadow:0 1px 0 var(--color-border-subtle),0 6px 22px color-mix(in srgb,var(--color-text-primary) 5%,transparent)}
+.hdr-row{gap:8px 12px}
+.hdr-grp{gap:10px;padding:0 14px}
+.hdr-grp + .hdr-grp{border-left-color:var(--color-border-subtle)}
+.hdr-main{row-gap:8px}
+.hdr-act{padding-top:10px;border-top-color:var(--color-border-subtle)}
+h1{display:flex;align-items:center;gap:8px;font-size:18px;letter-spacing:.3px}
+.brand-mark{width:30px;height:30px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;flex:none;color:#fff;
+  background:linear-gradient(135deg,var(--color-brand-primary),color-mix(in srgb,var(--color-brand-primary) 55%,#22c1c3));
+  box-shadow:0 6px 14px color-mix(in srgb,var(--color-brand-primary) 28%,transparent)}
+.brand-mark svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.hdr-brand{gap:8px}
+.hdr-search{flex:1 1 auto;min-width:0}
+.search-wrap{position:relative;display:flex;align-items:center;flex:1 1 300px;min-width:180px;max-width:460px}
+.search-ico{position:absolute;left:11px;width:16px;height:16px;fill:none;stroke:var(--color-text-tertiary);stroke-width:1.8;stroke-linecap:round;pointer-events:none}
+#q{width:100%!important;min-height:34px;border-radius:10px;border-color:var(--color-border-subtle);background:var(--color-bg-subtle);padding:7px 12px 7px 33px}
+#q:hover{border-color:var(--color-border-default)}
+#q:focus{background:var(--color-bg-surface);border-color:var(--color-brand-primary);box-shadow:0 0 0 3px var(--color-brand-subtle)}
+.mode-switch{height:34px;padding:3px;border-radius:10px}
+.mode-switch button{height:28px;padding:0 14px;border-radius:8px;font-size:12.5px}
+.hdr-tools{gap:8px}
+#btnMore{min-height:34px;border-color:var(--color-border-subtle);background:var(--color-bg-subtle);border-radius:10px}
+#btnMore:hover{background:var(--color-bg-muted)}
+#btnTheme{width:34px;height:34px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:10px;border-color:transparent;background:transparent}
+#btnTheme:hover{background:var(--color-bg-subtle)}
+.hdr-end{margin-left:auto}
+.hdr-decl{border-left:0!important;padding-left:0;flex:0 1 auto;min-width:0}
+.decl-pill{background:color-mix(in srgb,var(--color-status-danger-bg) 55%,transparent);
+  border-color:color-mix(in srgb,var(--color-status-danger) 22%,transparent);padding:4px 6px 4px 12px;gap:8px;min-height:32px}
+.free-notice{font-size:11.5px;letter-spacing:.1px}
+.hdr-actions{gap:8px}
+#btnBulk,#btnLaunchGame{min-height:34px;border-color:var(--color-border-subtle);background:var(--color-bg-surface)}
+#btnBulk:hover,#btnLaunchGame:hover{background:var(--color-bg-subtle);border-color:var(--color-border-default)}
+#btnInstall{min-height:36px;padding:8px 22px;font-size:14px;border-radius:10px}
+#dirtyBadge{display:inline-flex;align-items:center;gap:7px;min-height:32px;padding:6px 12px;border:1px solid var(--color-border-default);
+  border-radius:99px;background:var(--color-bg-surface);color:var(--color-text-secondary);font-size:12.5px;font-weight:600;cursor:pointer;
+  transition:border-color .12s,background .12s}
+#dirtyBadge::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--color-text-disabled);flex:none}
+#dirtyBadge.warn{background:var(--color-status-warning-bg);border-color:color-mix(in srgb,var(--color-status-warning) 35%,transparent);color:var(--color-status-warning)}
+#dirtyBadge.warn::before{background:var(--color-status-warning)}
+#dirtyBadge:hover{border-color:var(--color-border-hover)}
+#dirtyBadge:focus-visible{outline:2px solid var(--color-border-focus);outline-offset:2px}
+
+/* 3) 更多菜单：承载维护/危险操作；长文案可换行，限高可滚 */
+.more-menu{min-width:270px;max-width:min(380px,calc(100vw - 24px));max-height:min(72vh,640px);overflow:auto;padding:6px;
+  border-radius:14px;border-color:var(--color-border-subtle);box-shadow:var(--ui-shadow-md)}
+.more-menu button{min-height:34px;padding:7px 10px;border-radius:9px;font-size:12.5px;line-height:1.35;white-space:normal;text-align:left}
+.more-menu button:hover{background:var(--color-brand-subtle);border-color:transparent}
+.more-menu .more-sep{height:1px;background:var(--color-border-subtle);margin:6px 4px}
+.more-menu .more-font{border-top:0;gap:10px;padding:6px 10px}
+
+/* 4) 一级图标栏：统一线性 SVG 图标 + 选中左侧指示条 */
+#rail{width:74px;min-width:74px;padding:10px 5px;gap:4px;background:var(--color-bg-surface);border-right-color:var(--color-border-subtle)}
+.rail-btn{gap:4px;padding:9px 2px;border-radius:11px;font-size:11px;line-height:1.15;white-space:normal;overflow-wrap:anywhere;text-align:center;color:var(--color-text-secondary)}
+.rail-btn .ri{display:flex;align-items:center;justify-content:center;width:22px;height:22px;font-size:18px}
+.rail-btn .ri svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.rail-btn.on{background:var(--color-brand-subtle);color:var(--color-brand-primary);box-shadow:inset 3px 0 0 var(--color-brand-primary);font-weight:700}
+.rail-btn.rail-end{margin-bottom:34px;border-top-color:var(--color-border-subtle)}
+
+/* 5) 左栏：加宽、筛选紧凑、自定义载具收成可折叠 details */
+#side{width:clamp(290px,22vw,360px);background:var(--color-bg-surface);border-right-color:var(--color-border-subtle)}
+#side .filters{padding:12px 12px 10px;gap:8px;background:var(--color-bg-surface);border-bottom-color:var(--color-border-subtle)}
+body.view-tree #side .filters{flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px}
+body.view-tree #side .filters .segbar{flex:0 1 auto}
+.segbar{padding:3px;border-radius:10px;background:var(--color-bg-subtle);border-color:var(--color-border-subtle)}
+.segbar .lbl{font-size:11.5px;color:var(--color-text-tertiary);padding:0 7px 0 4px}
+.segbar button{padding:4px 9px;border-radius:8px;font-size:12.5px}
+.segbar button.on{background:var(--color-bg-surface);border-color:var(--color-border-default);color:var(--color-brand-primary);box-shadow:0 1px 2px rgba(16,36,68,.06)}
+.segbar:empty{display:none}
+.tt-custom-strip{padding:9px 10px;border-radius:12px;margin-bottom:10px;
+  background:color-mix(in srgb,var(--color-status-warning-bg) 72%,transparent);
+  border-color:color-mix(in srgb,var(--color-status-warning) 28%,transparent)}
+.tt-custom-strip>summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap;cursor:pointer;list-style:none;min-height:28px;
+  color:var(--color-text-primary);font-size:12.5px}
+.tt-custom-strip>summary::-webkit-details-marker{display:none}
+.tt-custom-strip>summary::before{content:'';width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;
+  transform:rotate(-45deg);flex:none;opacity:.65;transition:transform .15s}
+.tt-custom-strip[open]>summary::before{transform:rotate(45deg)}
+.tt-custom-strip>summary b{font-size:13px}
+.tt-custom-strip .tt-custom-body{margin-top:8px}
+.tt-custom-strip .tt-custom-actions{display:flex;justify-content:flex-end;margin-top:8px}
+.tt-custom-strip .hint{font-size:11.5px;line-height:1.55}
+.tt-custom-strip .ttv{background:var(--color-bg-surface)}
+.u{padding:9px 12px;border-bottom-color:var(--color-border-subtle)}
+.u .n{font-size:13px;line-height:1.35}
+.u .i{font-size:11.5px;margin-top:2px;color:var(--color-text-tertiary)}
+.u.on,.tt-list .u.on{background:var(--color-brand-subtle);border-left:3px solid var(--color-brand-primary);padding-left:9px}
+.rk-group>summary.rk-head{font-size:11.5px;padding:5px 12px;background:var(--color-bg-subtle);border-bottom-color:var(--color-border-subtle)}
+
+/* 6) 详情区：卡片更舒展，表格更好扫读 */
+.crumbs{padding:14px 22px 4px;font-size:12.5px;gap:6px}
+#tabGroups{padding:6px 20px 0;gap:2px}
+#tabGroups button{padding:6px 14px;font-size:12.5px;border-radius:9px}
+#tabs{padding:0 20px;background:var(--color-bg-surface)}
+#tabs button{padding:11px 16px;font-size:13px;border-radius:9px 9px 0 0}
+#tabbox{padding:16px 22px 64px}
+.card{padding:16px 18px;margin-bottom:16px;border-radius:14px;box-shadow:var(--ui-shadow-sm)}
+.card h3{font-size:15px;margin:0 0 12px;padding-bottom:10px}
+table{font-size:13px}
+th,td{padding:7px 10px}
+th{font-size:12px}
+td{font-size:13px}
+.hint{font-size:12px;line-height:1.6}
+/* 未选载具：收起面包屑/分组/页签，显示统一的居中欢迎态（文案用既有词条 未选载具 / 从左侧列表选择载具） */
+body:not(.view-ammo) #content:has(#crumbs > b:only-child) #crumbs,
+body:not(.view-ammo) #content:has(#crumbs > b:only-child) #tabGroups,
+body:not(.view-ammo) #content:has(#crumbs > b:only-child) #tabs,
+body:not(.view-ammo) #content:has(#crumbs > b:only-child) #tabbox{display:none}
+#emptyState{display:none}
+body:not(.view-ammo) #content:has(#crumbs > b:only-child) #emptyState{display:flex}
+.empty-state{flex:1;min-height:0;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:32px;text-align:center;color:var(--color-text-secondary)}
+.empty-ico{width:64px;height:64px;border-radius:20px;display:flex;align-items:center;justify-content:center;
+  background:var(--color-brand-subtle);color:var(--color-brand-primary);margin-bottom:4px}
+.empty-ico svg{width:34px;height:34px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.empty-title{font-size:16px;font-weight:700;color:var(--color-text-primary)}
+.empty-desc{font-size:13px;line-height:1.6;color:var(--color-text-tertiary);max-width:360px}
+
+/* 7) 科技树：降噪（旗子更淡、卡片刻度统一）；仅视觉，不碰位置/连线 */
+.tfb>i{opacity:.18;filter:saturate(.92)}
+html.dark .tfb>i{opacity:.2}
+.ttv{background:var(--color-bg-surface);border-color:var(--color-border-subtle);border-radius:10px;box-shadow:0 1px 2px rgba(16,36,68,.05)}
+.ttv:hover{box-shadow:0 4px 12px rgba(16,36,68,.10)}
+.ttv .ttn{font-size:11.5px}
+.ttv .tti{font-size:10px}
+.tt-sec{font-size:12.5px}
+.tt-rank{border-right-color:var(--color-border-subtle)}
+
+/* 8) 状态栏 / 浮层 */
+#bar{height:30px;font-size:12px;padding:0 14px;gap:10px}
+#wm-mark{bottom:36px}
+#dlg{border-radius:16px;box-shadow:var(--ui-shadow-md);border-color:var(--color-border-subtle)}
+#toast{border-radius:12px;box-shadow:var(--ui-shadow-md);font-size:14px}
+#uiConfirm{border-radius:16px;box-shadow:var(--ui-shadow-md)}
+
+/* 9) 响应式收口 */
+@media (max-width:1366px){
+  #side{width:290px}
+  header{padding:9px 14px 11px;gap:8px}
+  .hdr-grp{padding:0 10px;gap:8px}
+  #tabbox{padding:14px 16px 60px}
+  .crumbs{padding:12px 16px 4px}
+  #tabGroups,#tabs{padding-left:16px;padding-right:16px}
+  .decl-pill .free-notice{max-width:230px;overflow:hidden;text-overflow:ellipsis;display:inline-block;vertical-align:bottom}
+}
+@media (max-width:1100px){
+  #side{width:270px}
+  .decl-pill .free-notice{display:none}
+  .segbar button{padding:3px 6px;font-size:12px}
+  .segbar .lbl{padding:0 4px 0 2px;font-size:11px}
+  #side .filters{gap:6px}
+}
+@media (max-width:900px){
+  #rail{width:52px;min-width:52px;padding:8px 3px}
+  .rail-btn{font-size:0;gap:0;padding:8px 2px}
+  .rail-btn .ri{width:24px;height:24px}
+  #side{width:240px}
+  .hdr-search{flex:1 1 0}
+  .search-wrap{max-width:none;min-width:120px}
+  .hdr-grp{gap:6px}
+  .decl-pill{padding:4px 6px}
+}
+@media (max-width:760px){
+  #side{width:220px}
+  .hdr-decl{display:none}
+}
+/* 宽屏：动作行不换行，声明胶囊吃掉剩余宽度并把超长声明（ru/长文案）在内部换行，避免整个顶栏多长一行 */
+@media (min-width:1367px){
+  .hdr-act{flex-wrap:nowrap}
+  .hdr-act .hdr-decl{flex:1 1 0;min-width:0;justify-content:flex-end}
+  .hdr-act .decl-pill{max-width:100%;min-width:0}
+  .hdr-act .decl-pill .free-notice{white-space:normal;overflow-wrap:anywhere;flex:0 1 auto;min-width:0;line-height:1.35}
+  .hdr-act .decl-pill .support-bubble{flex:none}
+}
+</style>
 </head>
 <body>
 <script src="/js/legacy/01-boot-version-errbar.js?v=3.9.7"></script>
@@ -1460,13 +1656,16 @@ html.dark .ammo-card:hover{background:var(--color-bg-surface)}
 <header>
   <!-- ===== 第一行：浏览区（品牌 | 浏览 | 工具 | 声明）===== -->
   <div class="hdr-row hdr-main" role="group" aria-label="顶栏浏览区">
-    <div class="hdr-grp">
-      <h1>WT 改模工具 <span class="badge">v3.9.7</span></h1>
+    <div class="hdr-grp hdr-brand">
+      <h1><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 0 5.4-5.4l-2.3 2.3-2-2 2.3-2.3Z"/></svg></span>WT 改模工具 <span class="badge">v3.9.7</span></h1>
       <span id="st" class="badge warn">连接中…</span>
       <span id="cnt" class="badge"></span>
     </div>
-    <div class="hdr-grp">
-      <input id="q" placeholder="搜索载具名或 ID…" style="width:210px">
+    <div class="hdr-grp hdr-search">
+      <div class="search-wrap">
+        <svg class="search-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+        <input id="q" placeholder="搜索载具名或 ID…">
+      </div>
       <div id="viewSwitch" class="mode-switch" role="tablist" aria-label="载具视图">
         <button id="viewTree" class="on" role="tab" aria-selected="true" title="科技树视图（按游戏 shop.blk）">科技树</button>
         <button id="viewList" role="tab" aria-selected="false" title="老版列表视图（按等级分组）">列表</button>
@@ -1489,21 +1688,18 @@ html.dark .ammo-card:hover{background:var(--color-bg-surface)}
               <option value="yahei">微软雅黑</option>
             </select>
           </label>
+          <div class="more-sep" role="separator"></div>
+          <button id="btnFixAcl" class="ghost" role="menuitem" title="修复 aces/char/lang 文件权限，并尝试重开归档（装机后界面一直显示旧值 / 服务未就绪时用）">修复权限</button>
+          <button id="btnSyncMods" class="ghost" role="menuitem" title="把工具加过的所有改装件（电子模块/设备块/自建件）一次性同步到后端：data/modification-catalog.json + Save/<账号>/profile.sqlite3（研究/拥有/启用），历史上加过但游戏里还是灰的载具会一起修好。">一键同步改装件账本</button>
+          <button id="btnFixCrew" class="ghost" role="menuitem" title="乘员经验/技能点越界修复（clamp 到 1e7）">修复乘员经验溢出</button>
+          <button id="btnHistBrHdr" class="ghost" role="menuitem" title="按服役年份一键重排全部载具 BR（保 rank，不动研发链）；应用前自动备份到 data/br-backup.json">一键改为历史史实权重</button>
+          <button id="btnRestoreBrHdr" class="ghost" role="menuitem" title="按 data/br-backup.json 还原全部载具 BR（返回现有科技树权重）">返回现有科技树权重</button>
+          <button id="btnStop" class="ghost menu-danger" role="menuitem" title="结束本工具进程（server.py，8850 端口）">停止</button>
         </div>
         <!-- 设置入口已移到左侧图标栏底部（唯一入口）；这里保留 id 供旧脚本/快捷方式调用，不显示不占位 -->
         <button id="btnSettings" class="ghost" hidden>设置</button>
       </div>
       <button id="btnTheme" class="ghost hdr-icon" title="切换深色/浅色主题" aria-label="切换深色/浅色主题">🌙</button>
-    </div>
-    <div class="hdr-grp hdr-end hdr-decl">
-      <!-- 声明组：免费声明 + 支持一下 收进一枚小胶囊，固定最右 -->
-      <span class="decl-pill">
-        <span class="free-notice" title="永久声明">本模组为免费创作，任何收费售卖均为诈骗，谨防上当受骗</span>
-        <span id="supportBubble" class="support-bubble">
-          <a href="https://ifdian.net/a/WarThunder_free_mod" target="_blank" rel="noopener" title="创作不易，支持一下">创作不易，支持一下</a>
-          <button id="supportClose" class="support-close" title="关闭" aria-label="关闭">×</button>
-        </span>
-      </span>
     </div>
   </div>
   <!-- ===== 第二行：动作区（状态 | 动作）===== -->
@@ -1518,17 +1714,21 @@ html.dark .ammo-card:hover{background:var(--color-bg-surface)}
       <span id="dirtyBadge" class="badge" role="button" tabindex="0" aria-haspopup="dialog"
             title="改了几个字段就算几项（已进内存、尚未安装的也计入；点开：预览本次所有改动 / 单条撤销）">已改 0 项</span>
     </div>
-    <div class="hdr-grp">
+    <div class="hdr-grp hdr-actions">
       <button id="btnBulk" class="ghost" title="一键批量修改全员数据（如把所有车马力改成 X 或 ×N）">批量修改</button>
       <button id="btnInstall" class="primary" disabled>保存并安装到游戏</button>
       <button id="btnLaunchGame" class="ghost" title="一键启动游戏（已在运行则把窗口切到前台；aces 不可读会先尝试修权限）">启动游戏</button>
-      <button id="btnFixAcl" class="ghost" title="修复 aces/char/lang 文件权限，并尝试重开归档（装机后界面一直显示旧值 / 服务未就绪时用）">修复权限</button>
-      <button id="btnSyncMods" class="ghost" title="把工具加过的所有改装件（电子模块/设备块/自建件）一次性同步到后端：data/modification-catalog.json + Save/<账号>/profile.sqlite3（研究/拥有/启用），历史上加过但游戏里还是灰的载具会一起修好。">一键同步改装件账本</button>
-      <button id="btnFixCrew" class="ghost" title="乘员经验/技能点越界修复（clamp 到 1e7）">修复乘员经验溢出</button>
-      <button id="btnHistBrHdr" class="ghost" title="按服役年份一键重排全部载具 BR（保 rank，不动研发链）；应用前自动备份到 data/br-backup.json" style="background:#d9a400;color:#1b1b1b;border-color:#b98b00;font-weight:600">一键改为历史史实权重</button>
-      <button id="btnRestoreBrHdr" class="ghost" title="按 data/br-backup.json 还原全部载具 BR（返回现有科技树权重）">返回现有科技树权重</button>
-      <button id="btnStop" class="ghost hdr-danger" title="结束本工具进程（server.py，8850 端口）">停止</button>
       <span id="installWhy" hidden></span>
+    </div>
+    <div class="hdr-grp hdr-end hdr-decl">
+      <!-- 声明组：免费声明 + 支持一下 收进一枚小胶囊，固定最右（fix308 移到动作行，避免顶栏多占一行） -->
+      <span class="decl-pill">
+        <span class="free-notice" title="永久声明">本模组为免费创作，任何收费售卖均为诈骗，谨防上当受骗</span>
+        <span id="supportBubble" class="support-bubble">
+          <a href="https://ifdian.net/a/WarThunder_free_mod" target="_blank" rel="noopener" title="创作不易，支持一下">创作不易，支持一下</a>
+          <button id="supportClose" class="support-close" title="关闭" aria-label="关闭">×</button>
+        </span>
+      </span>
     </div>
   </div>
   <!-- 跨国复制 / 备份：入口已在左侧图标栏（#rail 的 data-rail=cross / backup 点这两个按钮），
@@ -1539,12 +1739,13 @@ html.dark .ammo-card:hover{background:var(--color-bg-surface)}
 
 <div id="layout">
   <nav id="rail" aria-label="主栏目">
-    <button class="rail-btn" data-rail="ammo" title="弹药管理" aria-label="弹药管理"><span class="ri">🔫</span>弹药</button>
-    <button class="rail-btn" data-rail="mod" title="玩家自制武器" aria-label="玩家自制武器"><span class="ri">🧪</span>自制</button>
-    <button class="rail-btn" data-rail="cross" title="跨国复制（载具复制到他国）" aria-label="跨国复制（载具复制到他国）"><span class="ri">⇄</span>跨国</button>
-    <button class="rail-btn" data-rail="backup" title="备份 / 回滚" aria-label="备份 / 回滚"><span class="ri">💾</span>备份</button>
+    <button class="rail-btn" data-rail="vehicle" title="载具视图" aria-label="载具视图"><span class="ri" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 14h18v4H3z"/><path d="M6 14v-3h11v3"/><path d="M12 11V7h7v4"/><path d="M7 18v2M17 18v2"/></svg></span>载具</button>
+    <button class="rail-btn" data-rail="ammo" title="弹药管理" aria-label="弹药管理"><span class="ri" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3c1.8 1.2 2.8 3 2.8 5.2V10H9.2V8.2C9.2 6 10.2 4.2 12 3z"/><path d="M9.2 10h5.6v8.5H9.2z"/><path d="M10 18.5h4"/></svg></span>弹药</button>
+    <button class="rail-btn" data-rail="mod" title="玩家自制武器" aria-label="玩家自制武器"><span class="ri" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9.5 3h5"/><path d="M11 3v5.3L6.4 17a2 2 0 0 0 1.8 3h7.6a2 2 0 0 0 1.8-3L13 8.3V3"/><path d="M8.4 15h7.2"/></svg></span>自制</button>
+    <button class="rail-btn" data-rail="cross" title="跨国复制（载具复制到他国）" aria-label="跨国复制（载具复制到他国）"><span class="ri" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 8h14"/><path d="m15 5 3 3-3 3"/><path d="M20 16H6"/><path d="m9 13-3 3 3 3"/></svg></span>跨国</button>
+    <button class="rail-btn" data-rail="backup" title="备份 / 回滚" aria-label="备份 / 回滚"><span class="ri" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16v4H4z"/><path d="M5.5 11v8h13v-8"/><path d="M10 14h4"/></svg></span>备份</button>
     <!-- 设置：全站唯一入口，钉在图标栏最底部（固定位置最容易找到，又不和顶栏重复） -->
-    <button class="rail-btn rail-end" data-rail="setting" title="设置：科技树背景旗 / 游戏目录" aria-label="设置"><span class="ri">⚙</span>设置</button>
+    <button class="rail-btn rail-end" data-rail="setting" title="设置：科技树背景旗 / 游戏目录" aria-label="设置"><span class="ri" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h6M14 18h6"/><circle cx="16" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="12" cy="18" r="2"/></svg></span>设置</button>
   </nav>
   <aside id="side">
     <div class="filters">
@@ -1570,6 +1771,11 @@ html.dark .ammo-card:hover{background:var(--color-bg-surface)}
       <button data-t="mesh" role="tab">3D</button>
     </div>
     <div id="tabbox"></div>
+    <div id="emptyState" class="empty-state">
+      <span class="empty-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/><circle cx="18" cy="16" r="3"/><path d="m20.5 18.5 2 2"/></svg></span>
+      <div class="empty-title">未选载具</div>
+      <div class="empty-desc">从左侧列表选择载具</div>
+    </div>
   </section>
 </div>
 
@@ -1668,6 +1874,3 @@ html.dark .ammo-card:hover{background:var(--color-bg-surface)}
 <script type="module" src="/js/main.js?v=3.9.7"></script>
 </body>
 </html>
-
-
-

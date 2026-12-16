@@ -2642,4 +2642,6 @@ function applyTreeFlagBg(){
       showTree();
     }
   }
+  /* fix308：侧栏新增「载具」栏目，启动时也要点亮当前模式（此前默认 vehicle 时没有任何按钮高亮） */
+  if(typeof syncRail==='function') syncRail();
 })();
