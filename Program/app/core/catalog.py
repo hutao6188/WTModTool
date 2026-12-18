@@ -217,6 +217,26 @@ def _catalog_original():
     return _CATALOG_ORIG
 
 
+def _historical_mod_br(unit):
+    """历史权重 · 特殊模式（Mod/historical_br）里该车的 BR；没有该模组/该车 → None。
+
+    只读，给权重页标注用；普通 BR 仍然以 unit-catalog/wpcost 为准。"""
+    try:
+        p = W.GAME / "Mod" / "historical_br" / "battle-ratings.json"
+        v = json.loads(p.read_text(encoding="utf-8-sig"))
+        units = v.get("units") or {}
+        key = str(unit)
+        if key in units:
+            return units[key]
+        low = key.lower()
+        for k, x in units.items():
+            if str(k).lower() == low:
+                return x
+    except Exception:
+        pass
+    return None
+
+
 def _catalog_br(unit):
     """unit-catalog.json 里该 unit 的分房权重字段。
 
@@ -242,6 +262,7 @@ def _catalog_br(unit):
             "simulator": br.get("simulator"),
         },
         "battleRatingsByMode": brm,
+        "historicalBattleRating": _historical_mod_br(unit),
     }
 
 

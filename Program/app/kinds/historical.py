@@ -1,11 +1,16 @@
 # -*- coding: utf-8 -*-
-"""kind 域：history（历史服务年代 → BR 映射 / 回滚）。
+"""kind 域：history（历史服务年代 → 历史权重 · 特殊模式）。
 
-- `historical_br`：读 data/historical-years.json（{"<id>": 年份}），
-  按 (rankType, rank) 分组，组内按年份线性映射到该组现有 BR 区间，
-  再做「年代差 ≥ 8 年 ⇒ BR 差 ≥ 1.0」时间线约束；无年份车保留原值。
-  应用前把当前 BR 全量备份到 data/br-backup.json。
-- `restore_br`：读 data/br-backup.json 全量回写。
+fix318 起「历史权重」不再覆盖普通街机/历史/全真 BR：
+- `historical_br`：读 data/historical-years.json（{"<id>": 年份}），按服役年代映射出
+  「历史权重 · 特殊模式」用的 BR 表，写入 Mod/historical_br/battle-ratings.json
+  （WOP Mod 包，启用后游戏里出现 空战/陆战/海战 · 历史权重 三个模式）。
+  **不写** data/unit-catalog.json / char.vromfs.bin 的普通 BR。
+- `restore_br`：停用 historical_br 模组（Mod/config.json enabled.historical_br=false）——
+  历史权重模式随之消失，普通模式本来就没被改过，不受影响。
+
+普通 BR 的旧备份 data/br-backup.json（fix318 已按它还原过普通 BR）保留作回滚资料，
+本模块不再写它。
 
 设计口径（fix159/160）：
   * 保 rank，只改 BR，不动研发链；
@@ -264,64 +269,139 @@ def _clamp(v):
     return round(min(BR_MAX_LIMIT, max(BR_MIN_LIMIT, float(v))), 2)
 
 
-def _backup_all(units):
-    path = _data_path(BACKUP_FILE)
-    if path.is_file():
-        return {"already": True, "path": str(path)}
-    snap = {}
-    for uid, u in units.items():
-        if not isinstance(u, dict):
-            continue
-        snap[uid] = {
-            "battleRating": u.get("battleRating"),
-            "battleRatings": dict(u.get("battleRatings") or {}),
-            "battleRatingsByMode": json.loads(json.dumps(u.get("battleRatingsByMode") or {})),
-        }
-    path.write_text(json.dumps(snap, ensure_ascii=False, indent=1), encoding="utf-8")
-    return {"already": False, "path": str(path), "units": len(snap)}
+# ------------------------------------------------------------------ fix318 Mod 输出
+HIST_MOD_ID = "historical_br"
+HIST_MOD_DIR = "Mod/historical_br"
+HIST_MOD_FILE = "battle-ratings.json"
+HIST_MOD_MANIFEST = {
+    "apiVersion": 1, "id": "historical_br", "name": "历史权重 · 特殊模式", "version": "1.0.0",
+    "description": "按服役年代重排的历史权重，独立于普通街机/历史权重。启用后，模式选择里出现 "
+                   "空战/陆战/海战 · 历史权重；只有这些模式按本表分房。地图沿用普通街机 + 历史的地图池；"
+                   "关闭本模组后这些模式与历史权重一起消失，普通模式不受影响。",
+    "defaultEnabled": True, "battleRatings": "battle-ratings.json",
+}
+
+
+def _mod_dir():
+    return Path(W.GAME) / "Mod" / "historical_br"
+
+
+def _mod_config_path():
+    return Path(W.GAME) / "Mod" / "config.json"
+
+
+def _read_mod_config():
+    p = _mod_config_path()
+    if not p.is_file():
+        return {"apiVersion": 1, "enabled": {}}
+    try:
+        v = json.loads(p.read_text(encoding="utf-8-sig"))
+        if isinstance(v, dict) and isinstance(v.get("enabled"), dict):
+            return v
+    except Exception:
+        pass
+    return {"apiVersion": 1, "enabled": {}}
+
+
+def _write_mod_enabled(enabled):
+    cfg = _read_mod_config()
+    cfg.setdefault("enabled", {})[HIST_MOD_ID] = bool(enabled)
+    _mod_config_path().write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return cfg
+
+
+def load_hist_table():
+    """{unit_id: 历史模式 BR}：读 Mod/historical_br/battle-ratings.json（没有/坏了→{}）。"""
+    p = _mod_dir() / HIST_MOD_FILE
+    try:
+        v = json.loads(p.read_text(encoding="utf-8-sig"))
+        u = v.get("units")
+        if isinstance(u, dict):
+            return {str(k): float(x) for k, x in u.items()
+                    if isinstance(x, (int, float))}
+    except Exception:
+        pass
+    return {}
+
+
+def _registry_mod_units():
+    """WOP mod_loader 编译出的 mod 载具（不在 data/unit-catalog.json 里那一批）。"""
+    try:
+        reg = json.loads((Path(W.GAME) / "work" / "mod-runtime" / "registry.json")
+                         .read_text(encoding="utf-8-sig"))
+        return reg.get("units") or {}
+    except Exception:
+        return {}
+
+
+def _run_prepare_mods():
+    """调用游戏自带的 tools/prepare_mods.py：把 Mod/historical_br 编进 work/mod-runtime/registry.json。
+    游戏下次启动也会自己跑这一步；这里先跑是为了让结果立即可见 / 把错误及时报出来。"""
+    try:
+        import subprocess as _sp, sys as _sys
+        script = Path(W.GAME) / "tools" / "prepare_mods.py"
+        if not script.is_file():
+            return {"ran": False, "note": "没有 tools/prepare_mods.py，等游戏启动时自行 prepare"}
+        r = _sp.run([_sys.executable, "-X", "utf8", str(script)], cwd=str(W.GAME),
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+        out = (r.stdout or "").strip()
+        last = out.splitlines()[-1] if out else ""
+        try:
+            info = json.loads(last)
+        except Exception:
+            info = {}
+        if r.returncode != 0:
+            return {"ran": False, "note": "prepare_mods 失败：" + ((r.stderr or "")[-300:] or last[-300:])}
+        if "historical_br" not in (info.get("loaded") or []):
+            errs = [x for x in (info.get("report") or []) if x.get("id") == "historical_br"]
+            return {"ran": False, "note": "prepare_mods 没有加载 historical_br：" + str(errs)[:300],
+                    "info": info}
+        return {"ran": True, "info": info,
+                "note": "registry 已更新（模组已加载）；若游戏正在运行，重开游戏后生效"}
+    except Exception as exc:
+        return {"ran": False, "note": "prepare_mods 调用失败：%r" % (exc,)}
 
 
 def _run_historical_br(store, ch):
-    """一键改为历史服役年代权重（保 rank，只改 BR）。"""
-    svc = for_kind(store, ('pkg', 'unit'), 'historical_br')
+    """生成「历史权重 · 特殊模式」BR 表并写入 historical_br 模组（绝不再改普通 BR）。"""
     units = _load_catalog_units()
     years = _load_years()
     plan, uncovered, group_stats = _compute_plan(units, years)
-    backup = _backup_all(units)
-    applied = unchanged = 0
-    errors = []
-    _total = len(plan)
-    _progress_set(active=True, doing="historical_br", done=0, total=_total, label="改动中")
-    _done = 0
-    for uid, p in plan.items():
+    hist = {uid: float(p["new"]) for uid, p in plan.items()}
+    for it in uncovered:
+        uid = it.get("unit")
+        u = units.get(uid) or {}
         try:
-            if abs(p["new"] - p["old"]) < 0.001:
-                unchanged += 1
-                continue
-            _r = _write_catalog_br(uid, {
-                "battleRating": p["new"], "arcade": p["new"],
-                "realistic": p["realistic"], "simulator": p["simulator"],
-                "bym": p["bym"],
-            })
-            # 游戏科技树/卡片显示读的是 char wpcost.economicRank*（catalog 只管分房/收益）
-            # → 必须用 catalog 实际写入值反算 wpcost（与 _kind_br 同款）。
-            _upd = (_r or {}).get("brUpdates") or {}
-            if _upd:
-                try:
-                    _kh = svc.unit.wpcost_key(uid)
-                except Exception:
-                    _kh = None
-                try:
-                    _write_wpcost_br(svc.pkg.char, uid, _upd, key_hint=_kh)
-                except Exception:
-                    pass
-            applied += 1
-        except Exception as exc:  # 单台失败不影响其它
-            errors.append("%s: %r" % (uid, exc))
-        _done += 1
-        if _done % 100 == 0 or _done == _total:
-            _progress_set(active=True, doing="historical_br", done=_done, total=_total,
-                          label="改动中")
+            hist[uid] = float(u.get("battleRating"))
+        except (TypeError, ValueError):
+            pass
+    # mod_loader 编出来的载具（不在 unit-catalog.json 里）：无年份资料 → 保持其 battleRating
+    for name, u in _registry_mod_units().items():
+        if name not in hist and isinstance(u, dict) and u.get("battleRating") is not None:
+            try:
+                hist[name] = float(u["battleRating"])
+            except (TypeError, ValueError):
+                pass
+
+    _progress_set(active=True, doing="historical_br", done=0, total=len(units), label="改动中")
+    mod_dir = _mod_dir()
+    mod_dir.mkdir(parents=True, exist_ok=True)
+    manifest = mod_dir / "mod.json"
+    if not manifest.is_file():
+        manifest.write_text(json.dumps(HIST_MOD_MANIFEST, ensure_ascii=False, indent=2) + "\n",
+                            encoding="utf-8")
+    doc = {
+        "schema": 1,
+        "kind": "historical_service_year_battle_rating",
+        "description": "unit id -> 历史权重模式的 BR；只有 offline_*_historical 模式读取此表。"
+                       "普通街机/历史/全真权重仍来自 unit-catalog.json 与 wpcost。",
+        "units": {k: round(float(v), 1) for k, v in sorted(hist.items())},
+    }
+    (mod_dir / HIST_MOD_FILE).write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n",
+                                         encoding="utf-8")
+    _write_mod_enabled(True)
+    prep = _run_prepare_mods()
+    _progress_set(active=False, doing="historical_br", done=len(units), total=len(units), label="完成")
     uncovered_units = []
     for it in sorted(uncovered, key=lambda x: (str(x.get("reason") or ""), str(x.get("unit")))):
         uid = it.get("unit")
@@ -329,80 +409,29 @@ def _run_historical_br(store, ch):
             nm = store.unit_name(uid)
         except Exception:
             nm = ""
-        uncovered_units.append({"id": uid, "name": nm or uid,
-                                "year": it.get("year"),
+        uncovered_units.append({"id": uid, "name": nm or uid, "year": it.get("year"),
                                 "reason": it.get("reason") or "no_year"})
-    try:
-        _sync_units_memory(store, {uid: p["new"] for uid, p in plan.items()})
-    except Exception:
-        pass
-    _progress_set(active=False, doing="historical_br", done=_total, total=_total, label="完成")
-    return {"ok": True, "applied": applied, "unchanged": unchanged,
+    return {"ok": True, "applied": len(hist), "unchanged": 0,
             "uncovered": len(uncovered), "uncoveredUnits": uncovered_units,
-            "total": len(units),
-            "groups": group_stats, "backup": backup,
-            "errors": errors[:20], "errorCount": len(errors),
-            "note": "历史权重已写入 data/unit-catalog.json（%d 台改、%d 台不变、%d 台未覆盖：其中一战/间战 %d 台、无年份 %d 台）"
-                    % (applied, unchanged, len(uncovered),
-                       sum(1 for x in uncovered if x.get("reason") == "prewar"),
-                       sum(1 for x in uncovered if x.get("reason") == "no_year"))}
+            "total": len(units), "groups": group_stats,
+            "note": "历史权重已写入 Mod/historical_br（%d 台；无年份/未覆盖 %d 台保持原权重）；"
+                    "普通街机/历史/全真 BR 未改。%s"
+                    % (len(hist), len(uncovered), prep.get("note") or ""),
+            "prep": prep,
+            "errors": [], "errorCount": 0}
 
 
 def _run_restore_br(store, ch):
-    """返回现有科技树权重：读 data/br-backup.json 全量回写。"""
-    p = _data_path(BACKUP_FILE)
-    if not p.is_file():
-        raise KeyError("没有 BR 备份（data/%s 不存在）：还没点过「一键改为历史权重」" % BACKUP_FILE)
-    svc = for_kind(store, ('pkg', 'unit'), 'restore_br')
-    snap = json.loads(p.read_text(encoding="utf-8-sig"))
-    if not isinstance(snap, dict) or not snap:
-        raise KeyError("BR 备份为空或格式不对：data/%s" % BACKUP_FILE)
-    restored = 0
-    errors = []
-    _total = len(snap)
-    _progress_set(active=True, doing="restore_br", done=0, total=_total, label="还原中")
-    _done = 0
-    for uid, rec in snap.items():
-        if not isinstance(rec, dict):
-            continue
-        try:
-            top = rec.get("battleRating")
-            if top is None:
-                top = (rec.get("battleRatings") or {}).get("arcade")
-            if top is None:
-                continue
-            _br_in = {
-                "battleRating": float(top), "arcade": float(top),
-                "realistic": (rec.get("battleRatings") or {}).get("realistic"),
-                "simulator": (rec.get("battleRatings") or {}).get("simulator"),
-                "bym": rec.get("battleRatingsByMode") or {},
-            }
-            _r2 = _write_catalog_br(uid, _br_in)
-            _upd2 = (_r2 or {}).get("brUpdates") or {}
-            if _upd2:
-                try:
-                    _kh2 = svc.unit.wpcost_key(uid)
-                except Exception:
-                    _kh2 = None
-                try:
-                    _write_wpcost_br(svc.pkg.char, uid, _upd2, key_hint=_kh2)
-                except Exception:
-                    pass
-            restored += 1
-        except Exception as exc:
-            errors.append("%s: %r" % (uid, exc))
-        _done += 1
-        if _done % 100 == 0 or _done == _total:
-            _progress_set(active=True, doing="restore_br", done=_done, total=_total, label="还原中")
-    try:
-        _sync_units_memory(store, {str(uid).lower(): ((rec.get("battleRating") if isinstance(rec, dict) else None))
-                                   for uid, rec in snap.items() if isinstance(rec, dict)})
-    except Exception:
-        pass
-    _progress_set(active=False, doing="restore_br", done=_total, total=_total, label="完成")
-    return {"ok": True, "restored": restored, "errors": errors[:20],
-            "errorCount": len(errors),
-            "note": "已按 data/%s 还原 %d 台车的 BR" % (BACKUP_FILE, restored)}
+    """停用 historical_br 模组（不碰普通 BR——它们本来就没被历史权重改过）。"""
+    table = load_hist_table()
+    _progress_set(active=True, doing="restore_br", done=0, total=len(table), label="还原中")
+    _write_mod_enabled(False)
+    prep = _run_prepare_mods()
+    _progress_set(active=False, doing="restore_br", done=len(table), total=len(table), label="完成")
+    return {"ok": True, "restored": len(table), "errors": [], "errorCount": 0,
+            "note": "已停用 historical_br 模组（历史权重模式会随重开游戏消失；普通权重本来就没被改过）。"
+                    + (prep.get("note") or ""),
+            "prep": prep}
 
 
 def _bg_run(store, fn, ch, doing):
@@ -438,25 +467,25 @@ def _bg_run(store, fn, ch, doing):
     _threading.Thread(target=_worker, daemon=True, name="hist-" + doing).start()
 
 
-@register_kind('historical_br', groups=('economy',), needs=('pkg', 'unit'))
+@register_kind('historical_br', groups=('economy',))
 def historical_br(store, ch):
-    """历史权重：默认后台异步（单次 POST 立即返回），进度/结果走 PROGRESS/RESULT。"""
+    """历史权重 · 特殊模式：生成/刷新 Mod/historical_br（后台异步）。"""
     if ch.get("sync"):
         return _run_historical_br(store, ch)
     if PROGRESS.get("active"):
         raise KeyError("已有历史权重任务在运行，请等它完成")
     _bg_run(store, _run_historical_br, ch, "historical_br")
     return {"ok": True, "async": True, "started": True,
-            "note": "后台开始调整历史 BR；用 /api/status 的 hist 进度，完成后见 histResult"}
+            "note": "后台开始生成历史权重模组；用 /api/status 的 hist 进度，完成后见 histResult"}
 
 
-@register_kind('restore_br', groups=('economy',), needs=('pkg', 'unit'))
+@register_kind('restore_br', groups=('economy',))
 def restore_br(store, ch):
-    """返回现有权重：默认后台异步。"""
+    """停用 historical_br 模组（后台异步）。"""
     if ch.get("sync"):
         return _run_restore_br(store, ch)
     if PROGRESS.get("active"):
         raise KeyError("已有历史权重任务在运行，请等它完成")
     _bg_run(store, _run_restore_br, ch, "restore_br")
     return {"ok": True, "async": True, "started": True,
-            "note": "后台开始还原 BR；用 /api/status 的 hist 进度，完成后见 histResult"}
+            "note": "后台开始停用历史权重模组；用 /api/status 的 hist 进度，完成后见 histResult"}

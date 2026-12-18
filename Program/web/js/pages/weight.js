@@ -21,11 +21,13 @@ function brBaseTitle(kind){
 
 export function brHtml(d){
   const br=(d&&d.br)||{};
-  const histCard=`<div class="card"><h3>历史服役年代权重</h3>
-  <div class="alert info">按 data/historical-years.json 的服役年份重排 BR（保 rank，不动研发链）；无年份的车保持原权重。应用前自动备份到 data/br-backup.json。</div>
+  const histBrNow=(br&&br.historicalBattleRating!=null)?String(br.historicalBattleRating):null;
+  const histCard=`<div class="card"><h3>历史权重 · 特殊模式 <span class="sub">Mod/historical_br</span></h3>
+  <div class="alert info">按 data/historical-years.json 的服役年份重排 BR，写成独立 WOP 模组 <code>Mod/historical_br</code>：游戏模式选择里会多出「空战 / 陆战 / 海战 · 历史权重」，<b>只有这些模式</b>用这套 BR；普通街机 / 历史 / 全真权重保持原值。地图用普通街机 + 历史的地图池。</div>
+  ${histBrNow!=null?`<div style="margin:4px 0 8px">本车历史权重（仅历史权重模式）：<b style="color:var(--acc)">BR ${esc(histBrNow)}</b></div>`:''}
   <div style="display:flex;gap:8px;flex-wrap:wrap">
-    <button class="primary" id="btnHistBr">一键改为历史史实权重</button>
-    <button class="ghost" id="btnRestoreBr">返回现有科技树权重</button>
+    <button class="primary" id="btnHistBr">生成 / 刷新历史权重模组</button>
+    <button class="ghost" id="btnRestoreBr">停用历史权重模组</button>
     <span class="hint" id="histBrMsg"></span></div></div>`;
   if(!br.found){
     return histCard + `<div class="card"><h3>（分房 BR） <span class="sub">${esc(d.unit)}</span></h3>
