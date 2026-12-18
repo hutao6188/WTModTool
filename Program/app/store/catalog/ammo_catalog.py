@@ -665,6 +665,13 @@ class AmmoCatalogMixin:
                     break
             if isinstance(srcm, dict):
                 nm = W.copy.deepcopy(srcm)
+                # 新增弹种不能继承源弹种的 reqModification（源是本车某条弹链的
+                # ammo_pack，本车未必有/未必已解锁；带着它新弹在游戏里会被锁住，
+                # 表现就是「弹药显示数量 1、点购买没反应」）。
+                for _rm in ("reqModification", "prevModification", "weaponUpgrade1",
+                             "weaponUpgrade2", "weaponUpgrade3", "tutorialMission"):
+                    if Name.of(_rm) in nm:
+                        del nm[Name.of(_rm)]
                 eff = W.first(nm, "effects")
                 if isinstance(eff, dict):
                     W.set_str(eff, "additiveBulletMod", new_mod)
