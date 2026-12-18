@@ -1692,8 +1692,8 @@ html.dark .tfb>i{opacity:.2}
           <button id="btnFixAcl" class="ghost" role="menuitem" title="修复 aces/char/lang 文件权限，并尝试重开归档（装机后界面一直显示旧值 / 服务未就绪时用）">修复权限</button>
           <button id="btnSyncMods" class="ghost" role="menuitem" title="把工具加过的所有改装件（电子模块/设备块/自建件）一次性同步到后端：data/modification-catalog.json + Save/<账号>/profile.sqlite3（研究/拥有/启用），历史上加过但游戏里还是灰的载具会一起修好。">一键同步改装件账本</button>
           <button id="btnFixCrew" class="ghost" role="menuitem" title="乘员经验/技能点越界修复（clamp 到 1e7）">修复乘员经验溢出</button>
-          <button id="btnHistBrHdr" class="ghost" role="menuitem" title="按服役年份生成 / 刷新「历史权重 · 特殊模式」模组（Mod/historical_br）：只有游戏里新增的历史权重模式用这套 BR；普通街机 / 历史 / 全真 BR 不动">同步历史权重模组</button>
-          <button id="btnRestoreBrHdr" class="ghost" role="menuitem" title="停用「历史权重 · 特殊模式」模组（Mod/config.json → enabled.historical_br=false）：重开游戏后该模式消失；普通 BR 没被改过，不受影响">停用历史权重模组</button>
+          <button id="btnHistBrHdr" class="ghost" role="menuitem" title="生成 / 刷新「真实历史 / 真实年份 · 特殊模式」模组（Mod/historical_br）：真实历史按服役年份分段；真实年份 1935=1.0 每年前进一档、1946 起从 6.0 继续。只有这些模式用对应表；普通街机 / 历史 / 全真 BR 不动">同步真实历史 / 真实年份模组</button>
+          <button id="btnRestoreBrHdr" class="ghost" role="menuitem" title="停用「真实历史 / 真实年份 · 特殊模式」模组（Mod/config.json → enabled.historical_br=false）：重开游戏后这些模式消失；普通 BR 没被改过，不受影响">停用真实历史 / 真实年份模组</button>
           <button id="btnStop" class="ghost menu-danger" role="menuitem" title="结束本工具进程（server.py，8850 端口）">停止</button>
         </div>
         <!-- 设置入口已移到左侧图标栏底部（唯一入口）；这里保留 id 供旧脚本/快捷方式调用，不显示不占位 -->

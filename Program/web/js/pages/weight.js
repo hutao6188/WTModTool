@@ -22,12 +22,13 @@ function brBaseTitle(kind){
 export function brHtml(d){
   const br=(d&&d.br)||{};
   const histBrNow=(br&&br.historicalBattleRating!=null)?String(br.historicalBattleRating):null;
-  const histCard=`<div class="card"><h3>历史权重 · 特殊模式 <span class="sub">Mod/historical_br</span></h3>
-  <div class="alert info">按 data/historical-years.json 的服役年份重排 BR，写成独立 WOP 模组 <code>Mod/historical_br</code>：游戏模式选择里会多出「空战 / 陆战 / 海战 · 历史权重」，<b>只有这些模式</b>用这套 BR；普通街机 / 历史 / 全真权重保持原值。地图用普通街机 + 历史的地图池。</div>
-  ${histBrNow!=null?`<div style="margin:4px 0 8px">本车历史权重（仅历史权重模式）：<b style="color:var(--acc)">BR ${esc(histBrNow)}</b></div>`:''}
+  const yearlyBrNow=(br&&br.yearlyBattleRating!=null)?String(br.yearlyBattleRating):null;
+  const histCard=`<div class="card"><h3>真实历史 / 真实年份 · 特殊模式 <span class="sub">Mod/historical_br</span></h3>
+  <div class="alert info">两套特殊权重写成 WOP 模组 <code>Mod/historical_br</code>：<b>真实历史</b>（旧「历史权重」：按服役年份分段映射）→ <code>真实历史-历史-空战/陆战/海战</code>，地图用普通街机+历史并集；<b>真实年份</b>（1935=1.0，每年前进一档 1/3；1946 起从 6.0 继续，15.0 封顶）→ <code>真实年份-街机/历史-空战/陆战/海战</code>，按难度用各自的普通地图池。<b>只有这些模式</b>用对应表；普通街机 / 历史 / 全真权重保持原值。</div>
+  ${(histBrNow!=null||yearlyBrNow!=null)?`<div style="margin:4px 0 8px">本车特殊权重：${histBrNow!=null?`真实历史 <b style="color:var(--acc)">BR ${esc(histBrNow)}</b>`:''}${histBrNow!=null&&yearlyBrNow!=null?' · ':''}${yearlyBrNow!=null?`真实年份 <b style="color:var(--acc)">BR ${esc(yearlyBrNow)}</b>`:''}（仅对应模式）</div>`:''}
   <div style="display:flex;gap:8px;flex-wrap:wrap">
-    <button class="primary" id="btnHistBr">生成 / 刷新历史权重模组</button>
-    <button class="ghost" id="btnRestoreBr">停用历史权重模组</button>
+    <button class="primary" id="btnHistBr">生成 / 刷新特殊权重模组</button>
+    <button class="ghost" id="btnRestoreBr">停用特殊权重模组</button>
     <span class="hint" id="histBrMsg"></span></div></div>`;
   if(!br.found){
     return histCard + `<div class="card"><h3>（分房 BR） <span class="sub">${esc(d.unit)}</span></h3>

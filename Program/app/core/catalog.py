@@ -217,14 +217,15 @@ def _catalog_original():
     return _CATALOG_ORIG
 
 
-def _historical_mod_br(unit):
-    """历史权重 · 特殊模式（Mod/historical_br）里该车的 BR；没有该模组/该车 → None。
+def _historical_mod_br(unit, field="units"):
+    """特殊模式（Mod/historical_br）里该车的 BR；没有该模组/该车 → None。
 
+    field: "units" = 真实历史表, "yearlyUnits" = 真实年份表。
     只读，给权重页标注用；普通 BR 仍然以 unit-catalog/wpcost 为准。"""
     try:
         p = W.GAME / "Mod" / "historical_br" / "battle-ratings.json"
         v = json.loads(p.read_text(encoding="utf-8-sig"))
-        units = v.get("units") or {}
+        units = v.get(field) or {}
         key = str(unit)
         if key in units:
             return units[key]
@@ -235,6 +236,11 @@ def _historical_mod_br(unit):
     except Exception:
         pass
     return None
+
+
+def _yearly_mod_br(unit):
+    """真实年份（Mod/historical_br → yearlyUnits）里该车的 BR。"""
+    return _historical_mod_br(unit, "yearlyUnits")
 
 
 def _catalog_br(unit):
@@ -263,6 +269,7 @@ def _catalog_br(unit):
         },
         "battleRatingsByMode": brm,
         "historicalBattleRating": _historical_mod_br(unit),
+        "yearlyBattleRating": _yearly_mod_br(unit),
     }
 
 

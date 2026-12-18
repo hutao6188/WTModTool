@@ -274,12 +274,34 @@ HIST_MOD_ID = "historical_br"
 HIST_MOD_DIR = "Mod/historical_br"
 HIST_MOD_FILE = "battle-ratings.json"
 HIST_MOD_MANIFEST = {
-    "apiVersion": 1, "id": "historical_br", "name": "历史权重 · 特殊模式", "version": "1.0.0",
-    "description": "按服役年代重排的历史权重，独立于普通街机/历史权重。启用后，模式选择里出现 "
-                   "空战/陆战/海战 · 历史权重；只有这些模式按本表分房。地图沿用普通街机 + 历史的地图池；"
-                   "关闭本模组后这些模式与历史权重一起消失，普通模式不受影响。",
+    "apiVersion": 1, "id": "historical_br", "name": "真实历史 / 真实年份 · 特殊模式", "version": "1.1.0",
+    "description": "两套特殊权重（真实历史 / 真实年份），独立于普通街机/历史权重。"
+                   "启用后模式选择里出现 真实历史-历史-* 与 真实年份-街机/历史-*；只有这些模式按本表分房。"
+                   "真实历史用街机+历史地图并集；真实年份按难度用各自的普通地图池。"
+                   "关闭本模组后这些模式与权重表一起消失，普通模式不受影响。",
     "defaultEnabled": True, "battleRatings": "battle-ratings.json",
 }
+
+# fix319: 「真实年份」——1935=1.0，每年前进一个 BR 档(1/3)；1946 起从 6.0 继续（步 15），15.0 封顶（步 42）。
+YEARLY_START_YEAR = 1935
+YEARLY_WW2_END = 1945
+YEARLY_COLD_START = 1946
+YEARLY_COLD_START_STEP = 15   # 6.0 = 1.0 + 15/3
+YEARLY_MAX_STEP = 42          # 15.0
+
+
+def _yearly_step(year):
+    y = int(year)
+    if y <= YEARLY_START_YEAR:
+        return 0
+    if y <= YEARLY_WW2_END:
+        return y - YEARLY_START_YEAR
+    return YEARLY_COLD_START_STEP + (y - YEARLY_COLD_START)
+
+
+def _yearly_br(year):
+    step = min(max(_yearly_step(year), 0), YEARLY_MAX_STEP)
+    return round(1.0 + step / 3.0, 1)
 
 
 def _mod_dir():
@@ -316,6 +338,20 @@ def load_hist_table():
     try:
         v = json.loads(p.read_text(encoding="utf-8-sig"))
         u = v.get("units")
+        if isinstance(u, dict):
+            return {str(k): float(x) for k, x in u.items()
+                    if isinstance(x, (int, float))}
+    except Exception:
+        pass
+    return {}
+
+
+def load_yearly_table():
+    """{unit_id: 真实年份模式 BR}：读 battle-ratings.json 的 yearlyUnits。"""
+    p = _mod_dir() / HIST_MOD_FILE
+    try:
+        v = json.loads(p.read_text(encoding="utf-8-sig"))
+        u = v.get("yearlyUnits")
         if isinstance(u, dict):
             return {str(k): float(x) for k, x in u.items()
                     if isinstance(x, (int, float))}
@@ -383,6 +419,24 @@ def _run_historical_br(store, ch):
             except (TypeError, ValueError):
                 pass
 
+    # fix319: 真实年份表（同一年表，街机/历史两个难度共用；无年份车 / mod 载具保持 battleRating）
+    yearly = {}
+    for uid, u in units.items():
+        y = years.get(str(uid).lower())
+        if y is not None:
+            yearly[uid] = _yearly_br(y)
+        else:
+            try:
+                yearly[uid] = float(u.get("battleRating"))
+            except (TypeError, ValueError):
+                pass
+    for name, u in _registry_mod_units().items():
+        if name not in yearly and isinstance(u, dict) and u.get("battleRating") is not None:
+            try:
+                yearly[name] = float(u["battleRating"])
+            except (TypeError, ValueError):
+                pass
+
     _progress_set(active=True, doing="historical_br", done=0, total=len(units), label="改动中")
     mod_dir = _mod_dir()
     mod_dir.mkdir(parents=True, exist_ok=True)
@@ -391,11 +445,14 @@ def _run_historical_br(store, ch):
         manifest.write_text(json.dumps(HIST_MOD_MANIFEST, ensure_ascii=False, indent=2) + "\n",
                             encoding="utf-8")
     doc = {
-        "schema": 1,
+        "schema": 2,
         "kind": "historical_service_year_battle_rating",
-        "description": "unit id -> 历史权重模式的 BR；只有 offline_*_historical 模式读取此表。"
+        "description": "units=真实历史（offline_*_historical）的 BR；yearlyUnits=真实年份（offline_*_yearly_*）的 BR。"
                        "普通街机/历史/全真权重仍来自 unit-catalog.json 与 wpcost。",
         "units": {k: round(float(v), 1) for k, v in sorted(hist.items())},
+        "yearlyDescription": "真实年份：1935=1.0，每年前进一个 BR 档(1/3)；1946 起从 6.0 继续每年前进一档，15.0 封顶；"
+                             "无年份车保持原 battleRating。",
+        "yearlyUnits": {k: round(float(v), 1) for k, v in sorted(yearly.items())},
     }
     (mod_dir / HIST_MOD_FILE).write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n",
                                          encoding="utf-8")
@@ -411,12 +468,12 @@ def _run_historical_br(store, ch):
             nm = ""
         uncovered_units.append({"id": uid, "name": nm or uid, "year": it.get("year"),
                                 "reason": it.get("reason") or "no_year"})
-    return {"ok": True, "applied": len(hist), "unchanged": 0,
+    return {"ok": True, "applied": len(hist), "unchanged": 0, "yearly": len(yearly),
             "uncovered": len(uncovered), "uncoveredUnits": uncovered_units,
             "total": len(units), "groups": group_stats,
-            "note": "历史权重已写入 Mod/historical_br（%d 台；无年份/未覆盖 %d 台保持原权重）；"
+            "note": "已写入 Mod/historical_br：真实历史 %d 台 / 真实年份 %d 台（无年份/未覆盖 %d 台保持原权重）；"
                     "普通街机/历史/全真 BR 未改。%s"
-                    % (len(hist), len(uncovered), prep.get("note") or ""),
+                    % (len(hist), len(yearly), len(uncovered), prep.get("note") or ""),
             "prep": prep,
             "errors": [], "errorCount": 0}
 
@@ -429,7 +486,7 @@ def _run_restore_br(store, ch):
     prep = _run_prepare_mods()
     _progress_set(active=False, doing="restore_br", done=len(table), total=len(table), label="完成")
     return {"ok": True, "restored": len(table), "errors": [], "errorCount": 0,
-            "note": "已停用 historical_br 模组（历史权重模式会随重开游戏消失；普通权重本来就没被改过）。"
+            "note": "已停用 historical_br 模组（真实历史 / 真实年份 模式会随重开游戏消失；普通权重本来就没被改过）。"
                     + (prep.get("note") or ""),
             "prep": prep}
 
@@ -469,14 +526,14 @@ def _bg_run(store, fn, ch, doing):
 
 @register_kind('historical_br', groups=('economy',))
 def historical_br(store, ch):
-    """历史权重 · 特殊模式：生成/刷新 Mod/historical_br（后台异步）。"""
+    """真实历史 / 真实年份 特殊模式：生成/刷新 Mod/historical_br（后台异步）。"""
     if ch.get("sync"):
         return _run_historical_br(store, ch)
     if PROGRESS.get("active"):
         raise KeyError("已有历史权重任务在运行，请等它完成")
     _bg_run(store, _run_historical_br, ch, "historical_br")
     return {"ok": True, "async": True, "started": True,
-            "note": "后台开始生成历史权重模组；用 /api/status 的 hist 进度，完成后见 histResult"}
+            "note": "后台开始生成 真实历史 / 真实年份 模组；用 /api/status 的 hist 进度，完成后见 histResult"}
 
 
 @register_kind('restore_br', groups=('economy',))
