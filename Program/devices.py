@@ -359,7 +359,9 @@ def _sync_stabilizer_to_effects(tree, w, added, remove=False, donor_weapon=None,
                     if v is not None and W.first(etur, f) is None:
                         etur[Name.of(f)] = [copy.deepcopy(v)]
                         added.append("effects/%s/turret/%s" % (mk, f))
-    if hit or remove or not create_mod or src_gs is None:
+    # 老车即便已有 smoke 等 effects 覆写副本，也照建专用「双向稳定器」改装件
+    # （像激光测距仪一样是可勾选改装件），而不是只并进 smoke 副本里。
+    if remove or not create_mod or src_gs is None:
         return added
     # ---- 没有任何 effects 副本：新建专用改装件（effects Weapon = 目标顶层整把武器完整快照）----
     wep = _stab_full_snapshot(w)
