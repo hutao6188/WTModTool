@@ -1,5 +1,5 @@
 {
- "version": "3.9.7",
+ "version": "3.9.1",
  "pageIds": [
   "air",
   "ammo",
@@ -7,6 +7,7 @@
   "backup",
   "changelog",
   "compare",
+  "economy",
   "electronics",
   "mesh",
   "overview",
@@ -18,6 +19,21 @@
   "weight"
  ],
  "modules": [
+  {
+   "file": "/js/pages/economy.js",
+   "page": "economy",
+   "exports": [
+    "renderEconomy"
+   ],
+   "imports": [
+    {
+     "from": "/js/shared/dom.js",
+     "names": [
+      "esc"
+     ]
+    }
+   ]
+  },
   {
    "file": "/js/pages/ammo.js",
    "page": "ammo",
@@ -63,6 +79,7 @@
     "bindAmmoCatalog",
     "bombFlagTags",
     "cwDel",
+    "cwRestoreLast",
     "findAmmoItem",
     "flushAmmoEdits",
     "mountVariantDialog",
@@ -319,9 +336,7 @@
   {
    "file": "/js/pages/smoke.js",
    "page": "smoke",
-   "exports": [
-    "renderSmoke"
-   ],
+   "exports": [],
    "imports": []
   },
   {
@@ -704,6 +719,7 @@
   "/js/pages/compare-data.js",
   "/js/pages/compare-hover.js",
   "/js/pages/compare-picker.js",
+  "/js/pages/economy.js",
   "/js/pages/electronics-radar.js",
   "/js/pages/electronics.js",
   "/js/pages/mesh.js",
@@ -711,34 +727,36 @@
   "/js/pages/power.js",
   "/js/pages/settings.js",
   "/js/pages/ship.js",
-  "/js/pages/smoke.js",
   "/js/pages/tech.js",
   "/js/pages/weight.js"
  ],
  "esmLibs": [
   "/js/main.js",
   "/js/shared/api.js",
+  "/js/shared/damage-effects.js",
   "/js/shared/dirty.js",
   "/js/shared/dom.js",
   "/js/shared/i18n.js",
+  "/js/shared/install-progress.js",
   "/js/shared/state.js"
  ],
  "pageTotals": {
-  "air": 2491,
-  "ammo": 2202,
-  "armor": 394,
+  "air": 2539,
+  "ammo": 2258,
+  "armor": 406,
   "backup": 123,
-  "changelog": 681,
+  "changelog": 720,
   "compare": 2541,
-  "electronics": 860,
-  "mesh": 652,
-  "overview": 278,
+  "economy": 37,
+  "electronics": 898,
+  "mesh": 701,
+  "overview": 280,
   "power": 142,
-  "settings": 408,
+  "settings": 455,
   "ship": 256,
   "smoke": 74,
-  "tech": 633,
-  "weight": 79
+  "tech": 679,
+  "weight": 126
  },
  "note": "F1 全局 API 面清单：谁定义 / 谁调用 / 何时可删。改 web/js 后跑 python tools/check_web_surface.py --generate 再跑校验。",
  "loadOrder": [
@@ -793,7 +811,7 @@
   },
   "/js/legacy/03-app-main.js": {
    "kind": "legacy",
-   "lines": 2396,
+   "lines": 2648,
    "page": null,
    "module": false,
    "exports": [],
@@ -893,6 +911,7 @@
     "ROMAN",
     "SEEKER_FLDS",
     "SHOW_PLACEHOLDER",
+    "SLOW_NAMES",
     "TAB_GROUPS",
     "TAB_GROUP_OF",
     "TREE_COL",
@@ -914,12 +933,20 @@
     "_ammoMore",
     "_ammoScroll",
     "_apiRaw",
+    "_barProgPct",
     "_dirtySyncTimer",
     "_flushInFlight",
     "_loadState",
     "_openSeq",
     "_pollBusy",
     "_saveState",
+    "_slowBegin",
+    "_slowBox",
+    "_slowEnd",
+    "_slowName",
+    "_slowSt",
+    "_slowStop",
+    "_slowTick",
     "afterSave",
     "ammoEffect",
     "api",
@@ -1021,7 +1048,7 @@
   },
   "/js/legacy/04-glossary-watermark.js": {
    "kind": "legacy",
-   "lines": 140,
+   "lines": 235,
    "page": null,
    "module": false,
    "exports": [],
@@ -1033,7 +1060,7 @@
   },
   "/js/legacy/05-syncbar-longapi.js": {
    "kind": "legacy",
-   "lines": 84,
+   "lines": 95,
    "page": null,
    "module": false,
    "exports": [],
@@ -1042,7 +1069,7 @@
   },
   "/js/legacy/06-collect.js": {
    "kind": "legacy",
-   "lines": 571,
+   "lines": 627,
    "page": null,
    "module": false,
    "exports": [],
@@ -1054,11 +1081,15 @@
   },
   "/js/main.js": {
    "kind": "shim",
-   "lines": 87,
+   "lines": 91,
    "page": null,
    "module": true,
    "exports": [],
    "imports": [
+    {
+     "from": "/js/pages/economy.js?v=3.9.7",
+     "names": []
+    },
     {
      "from": "/js/shared/dom.js?v=3.9.7",
      "names": [
@@ -1110,6 +1141,17 @@
       "installBlockedReason",
       "refreshBadge"
      ]
+    },
+    {
+     "from": "/js/shared/damage-effects.js?v=3.9.7",
+     "names": [
+      "deFxEditorHtml",
+      "bindDamageEffects"
+     ]
+    },
+    {
+     "from": "/js/shared/install-progress.js?v=3.9.7",
+     "names": []
     },
     {
      "from": "/js/pages/ammo.js?v=3.9.7",
@@ -1230,7 +1272,7 @@
   },
   "/js/pages/air-dialogs.js": {
    "kind": "page",
-   "lines": 701,
+   "lines": 726,
    "page": "air",
    "module": true,
    "exports": [
@@ -1302,7 +1344,7 @@
   },
   "/js/pages/air-hardpoints.js": {
    "kind": "page",
-   "lines": 714,
+   "lines": 715,
    "page": "air",
    "module": true,
    "exports": [
@@ -1366,7 +1408,7 @@
   },
   "/js/pages/air.js": {
    "kind": "page",
-   "lines": 719,
+   "lines": 741,
    "page": "air",
    "module": true,
    "exports": [
@@ -1447,7 +1489,7 @@
   },
   "/js/pages/ammo-catalog.js": {
    "kind": "page",
-   "lines": 623,
+   "lines": 659,
    "page": "ammo",
    "module": true,
    "exports": [
@@ -1460,6 +1502,7 @@
     "bindAmmoCatalog",
     "bombFlagTags",
     "cwDel",
+    "cwRestoreLast",
     "findAmmoItem",
     "flushAmmoEdits",
     "mountVariantDialog",
@@ -1480,6 +1523,7 @@
     "bindAmmoCatalog",
     "bombFlagTags",
     "cwDel",
+    "cwRestoreLast",
     "findAmmoItem",
     "flushAmmoEdits",
     "mountVariantDialog",
@@ -1492,7 +1536,7 @@
   },
   "/js/pages/ammo-create.js": {
    "kind": "page",
-   "lines": 656,
+   "lines": 673,
    "page": "ammo",
    "module": true,
    "exports": [
@@ -1527,13 +1571,12 @@
    "imports": [],
    "exposes": [
     "explosivesDialog",
-    "newBeltDialog",
     "newBulletDialog"
    ]
   },
   "/js/pages/ammo-editors.js": {
    "kind": "page",
-   "lines": 125,
+   "lines": 126,
    "page": "ammo",
    "module": true,
    "exports": [
@@ -1552,7 +1595,7 @@
   },
   "/js/pages/ammo.js": {
    "kind": "page",
-   "lines": 616,
+   "lines": 618,
    "page": "ammo",
    "module": true,
    "exports": [
@@ -1605,7 +1648,7 @@
   },
   "/js/pages/armor.js": {
    "kind": "page",
-   "lines": 394,
+   "lines": 406,
    "page": "armor",
    "module": true,
    "exports": [
@@ -1621,10 +1664,10 @@
    ],
    "imports": [],
    "exposes": [
+    "ARMOR_LIMIT",
     "armorGroupRow",
     "armorPartRow",
     "batchDialog",
-    "cnPart",
     "isNoisePart",
     "partWeight",
     "pushKinds",
@@ -1643,13 +1686,12 @@
    ],
    "imports": [],
    "exposes": [
-    "crossNationDialog",
     "duplicateDialog"
    ]
   },
   "/js/pages/changelog.js": {
    "kind": "page",
-   "lines": 681,
+   "lines": 720,
    "page": "changelog",
    "module": true,
    "exports": [
@@ -1676,7 +1718,6 @@
     "clGoPage",
     "clI18nArr",
     "clI18nText",
-    "clLang",
     "clPageBody",
     "clPageDetail",
     "renderChangelog",
@@ -2010,6 +2051,29 @@
     "renderCmpVehicles"
    ]
   },
+  "/js/pages/economy.js": {
+   "kind": "page",
+   "lines": 37,
+   "page": "economy",
+   "module": true,
+   "exports": [
+    "renderEconomy"
+   ],
+   "imports": [
+    {
+     "from": "/js/shared/dom.js",
+     "names": [
+      "esc"
+     ]
+    }
+   ],
+   "exposes": [
+    "F",
+    "T",
+    "fmt",
+    "renderEconomy"
+   ]
+  },
   "/js/pages/electronics-radar.js": {
    "kind": "page",
    "lines": 289,
@@ -2039,7 +2103,7 @@
   },
   "/js/pages/electronics.js": {
    "kind": "page",
-   "lines": 571,
+   "lines": 609,
    "page": "electronics",
    "module": true,
    "exports": [
@@ -2067,6 +2131,7 @@
     "bindRadarSimple",
     "devicesHtml",
     "electronicsHtml",
+    "fillRadarSources",
     "radarSimpleHtml",
     "refreshElectronicsRow",
     "renderElectronics",
@@ -2075,7 +2140,7 @@
   },
   "/js/pages/mesh.js": {
    "kind": "page",
-   "lines": 652,
+   "lines": 701,
    "page": "mesh",
    "module": true,
    "exports": [
@@ -2112,7 +2177,7 @@
   },
   "/js/pages/overview.js": {
    "kind": "page",
-   "lines": 278,
+   "lines": 280,
    "page": "overview",
    "module": true,
    "exports": [
@@ -2139,14 +2204,13 @@
    "imports": [],
    "exposes": [
     "overheatDialog",
-    "powerFieldsHtml",
     "renderPower",
     "zoOpt"
    ]
   },
   "/js/pages/settings.js": {
    "kind": "page",
-   "lines": 408,
+   "lines": 455,
    "page": "settings",
    "module": true,
    "exports": [
@@ -2164,7 +2228,6 @@
     "flagGridHtml",
     "loadFlagList",
     "openSettingsDialog",
-    "saveTreeFlag",
     "treeFlagCode",
     "viewErrorLog"
    ]
@@ -2194,7 +2257,6 @@
     "oldShipWeaponsHtml",
     "renderShipArmor",
     "renderShipWeapons",
-    "shipCn",
     "shipGroupRow",
     "shipGuard",
     "shipPartRow",
@@ -2206,18 +2268,14 @@
    "kind": "page",
    "lines": 74,
    "page": "smoke",
-   "module": true,
-   "exports": [
-    "renderSmoke"
-   ],
+   "module": false,
+   "exports": [],
    "imports": [],
-   "exposes": [
-    "renderSmoke"
-   ]
+   "exposes": []
   },
   "/js/pages/tech.js": {
    "kind": "page",
-   "lines": 633,
+   "lines": 679,
    "page": "tech",
    "module": true,
    "exports": [
@@ -2257,7 +2315,6 @@
     "applyViewUI",
     "bindCrossStrip",
     "bindTreeClicks",
-    "buildFilters",
     "crossCountryName",
     "crossKindName",
     "crossKindOf",
@@ -2288,7 +2345,7 @@
   },
   "/js/pages/weight.js": {
    "kind": "page",
-   "lines": 79,
+   "lines": 126,
    "page": "weight",
    "module": true,
    "exports": [
@@ -2298,7 +2355,6 @@
    ],
    "imports": [],
    "exposes": [
-    "brBaseTitle",
     "brHtml",
     "renderBR"
    ]
@@ -2319,6 +2375,53 @@
     "getText",
     "legacyApi",
     "post"
+   ]
+  },
+  "/js/shared/damage-effects.js": {
+   "kind": "shim",
+   "lines": 188,
+   "page": null,
+   "module": true,
+   "exports": [
+    "bindDamageEffects",
+    "deFmtNum",
+    "deFxEditorHtml"
+   ],
+   "imports": [
+    {
+     "from": "/js/shared/dom.js",
+     "names": [
+      "esc",
+      "toast"
+     ]
+    },
+    {
+     "from": "/js/shared/api.js",
+     "names": [
+      "post"
+     ]
+    },
+    {
+     "from": "/js/shared/state.js",
+     "names": [
+      "valueOf"
+     ]
+    }
+   ],
+   "exposes": [
+    "T",
+    "_bound",
+    "_onDone",
+    "askOk",
+    "bindDamageEffects",
+    "deClick",
+    "deFmtNum",
+    "deFxEditorHtml",
+    "deIncomingRow",
+    "deInput",
+    "deOpsHtml",
+    "deRuleRow",
+    "deTargetInput"
    ]
   },
   "/js/shared/dirty.js": {
@@ -2386,6 +2489,30 @@
     "t"
    ]
   },
+  "/js/shared/install-progress.js": {
+   "kind": "shim",
+   "lines": 84,
+   "page": null,
+   "module": true,
+   "exports": [
+    "close",
+    "open",
+    "update"
+   ],
+   "imports": [],
+   "exposes": [
+    "$id",
+    "LABELS",
+    "close",
+    "closeTimer",
+    "lastBusy",
+    "lastStage",
+    "open",
+    "openedAt",
+    "paint",
+    "update"
+   ]
+  },
   "/js/shared/state.js": {
    "kind": "shim",
    "lines": 44,
@@ -2415,7 +2542,7 @@
   },
   "/js/shared-classic/ammo-utils.js": {
    "kind": "shared-classic",
-   "lines": 236,
+   "lines": 287,
    "page": null,
    "module": false,
    "exports": [],
@@ -2442,7 +2569,6 @@
     "kindOfArmorPart",
     "kindOfSub",
     "kindsFromLayersBuckets",
-    "part3dTag",
     "sortParts"
    ]
   }
@@ -2472,6 +2598,7 @@
     "/js/pages/compare-charts.js",
     "/js/pages/compare-data.js",
     "/js/pages/compare-picker.js",
+    "/js/pages/economy.js",
     "/js/pages/electronics-radar.js",
     "/js/pages/electronics.js",
     "/js/pages/mesh.js",
@@ -2484,7 +2611,9 @@
     "/js/pages/weight.js",
     "/js/shared-classic/ammo-utils.js",
     "/js/shared-classic/armor-utils.js",
-    "/js/shared/dom.js"
+    "/js/shared/damage-effects.js",
+    "/js/shared/dom.js",
+    "/js/shared/install-progress.js"
    ]
   },
   "setHtml": {
@@ -2528,6 +2657,7 @@
     "/js/pages/compare-data.js",
     "/js/pages/compare-hover.js",
     "/js/pages/compare-picker.js",
+    "/js/pages/economy.js",
     "/js/pages/electronics-radar.js",
     "/js/pages/electronics.js",
     "/js/pages/mesh.js",
@@ -2540,6 +2670,7 @@
     "/js/pages/weight.js",
     "/js/shared-classic/ammo-utils.js",
     "/js/shared-classic/armor-utils.js",
+    "/js/shared/damage-effects.js",
     "/js/shared/dom.js"
    ]
   },
@@ -2628,7 +2759,9 @@
     "/js/pages/power.js",
     "/js/pages/settings.js",
     "/js/pages/tech.js",
+    "/js/pages/weight.js",
     "/js/shared-classic/ammo-utils.js",
+    "/js/shared/damage-effects.js",
     "/js/shared/dom.js"
    ]
   },
@@ -2654,10 +2787,51 @@
    "kind": "legacy",
    "usedBy": []
   },
+  "SLOW_NAMES": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "_slowName": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "_slowBox": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "_slowSt": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "_slowTick": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "_slowStop": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "_slowBegin": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "_slowEnd": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
   "api": {
    "owner": "/js/legacy/03-app-main.js",
    "kind": "legacy",
    "usedBy": [
+    "/js/legacy/04-glossary-watermark.js",
     "/js/legacy/06-collect.js",
     "/js/main.js",
     "/js/pages/air-dialogs.js",
@@ -2673,12 +2847,12 @@
     "/js/pages/electronics-radar.js",
     "/js/pages/electronics.js",
     "/js/pages/mesh.js",
+    "/js/pages/overview.js",
     "/js/pages/power.js",
     "/js/pages/settings.js",
     "/js/pages/tech.js",
     "/js/shared-classic/ammo-utils.js",
-    "/js/shared/api.js",
-    "/js/pages/overview.js"
+    "/js/shared/api.js"
    ]
   },
   "showNotReadyBanner": {
@@ -2708,8 +2882,10 @@
     "/js/pages/power.js",
     "/js/pages/settings.js",
     "/js/pages/tech.js",
+    "/js/pages/weight.js",
     "/js/shared-classic/ammo-utils.js",
-    "/js/shared/api.js"
+    "/js/shared/api.js",
+    "/js/shared/damage-effects.js"
    ]
   },
   "LINK_PANEL_REFRESH": {
@@ -3163,6 +3339,7 @@
    "owner": "/js/legacy/03-app-main.js",
    "kind": "legacy",
    "usedBy": [
+    "/js/legacy/04-glossary-watermark.js",
     "/js/pages/ammo-catalog.js"
    ]
   },
@@ -3272,11 +3449,13 @@
     "/js/pages/air-engine.js",
     "/js/pages/ammo-catalog.js",
     "/js/pages/ammo-create.js",
+    "/js/pages/ammo-editors.js",
     "/js/pages/compare-3d.js",
     "/js/pages/compare-picker.js",
     "/js/pages/settings.js",
     "/js/pages/tech.js",
-    "/js/pages/weight.js"
+    "/js/pages/weight.js",
+    "/js/shared/damage-effects.js"
    ]
   },
   "AMMO_CAT": {
@@ -3596,6 +3775,11 @@
    "kind": "legacy",
    "usedBy": []
   },
+  "_barProgPct": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
   "WARM_LABELS": {
    "owner": "/js/legacy/03-app-main.js",
    "kind": "legacy",
@@ -3620,7 +3804,9 @@
    "owner": "/js/legacy/03-app-main.js",
    "kind": "legacy",
    "usedBy": [
-    "/js/pages/backup.js"
+    "/js/legacy/04-glossary-watermark.js",
+    "/js/pages/backup.js",
+    "/js/pages/weight.js"
    ]
   },
   "ROMAN": {
@@ -3919,12 +4105,17 @@
     "/js/shared-classic/ammo-utils.js"
    ]
   },
-  "GUIDANCE_CONVERT_TYPES": {
+  "GUIDANCE_TARGETS": {
    "owner": "/js/legacy/03-app-main.js",
    "kind": "legacy",
    "usedBy": [
     "/js/shared-classic/ammo-utils.js"
    ]
+  },
+  "GUIDANCE_CONVERT_TYPES": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
   },
   "DART_C": {
    "owner": "/js/legacy/03-app-main.js",
@@ -4531,6 +4722,11 @@
     "/js/pages/ammo-create.js"
    ]
   },
+  "cwRestoreLast": {
+   "owner": "/js/pages/ammo-catalog.js",
+   "kind": "module-page",
+   "usedBy": []
+  },
   "cwDel": {
    "owner": "/js/pages/ammo-catalog.js",
    "kind": "module-page",
@@ -4605,11 +4801,6 @@
     "/js/shared-classic/ammo-utils.js"
    ]
   },
-  "newBeltDialog": {
-   "owner": "/js/pages/ammo-dialogs.js",
-   "kind": "module-page",
-   "usedBy": []
-  },
   "explosivesDialog": {
    "owner": "/js/pages/ammo-dialogs.js",
    "kind": "module-page",
@@ -4630,6 +4821,11 @@
    "usedBy": [
     "/js/shared-classic/ammo-utils.js"
    ]
+  },
+  "aeroModeSet": {
+   "owner": "/js/pages/ammo-editors.js",
+   "kind": "module-page",
+   "usedBy": []
   },
   "seekerFieldsHtml": {
    "owner": "/js/pages/ammo-editors.js",
@@ -4736,11 +4932,6 @@
     "/js/shared-classic/ammo-utils.js"
    ]
   },
-  "cnPart": {
-   "owner": "/js/pages/armor.js",
-   "kind": "module-page",
-   "usedBy": []
-  },
   "armorPartRow": {
    "owner": "/js/pages/armor.js",
    "kind": "module-page",
@@ -4785,18 +4976,8 @@
    "kind": "module-page",
    "usedBy": []
   },
-  "crossNationDialog": {
-   "owner": "/js/pages/backup.js",
-   "kind": "module-page",
-   "usedBy": []
-  },
   "duplicateDialog": {
    "owner": "/js/pages/backup.js",
-   "kind": "module-page",
-   "usedBy": []
-  },
-  "clLang": {
-   "owner": "/js/pages/changelog.js",
    "kind": "module-page",
    "usedBy": []
   },
@@ -5393,6 +5574,11 @@
    "kind": "module-page",
    "usedBy": []
   },
+  "renderEconomy": {
+   "owner": "/js/pages/economy.js",
+   "kind": "module-page",
+   "usedBy": []
+  },
   "avionicsHtml": {
    "owner": "/js/pages/electronics-radar.js",
    "kind": "module-page",
@@ -5540,8 +5726,8 @@
     "/js/legacy/03-app-main.js"
    ]
   },
-  "powerFieldsHtml": {
-   "owner": "/js/pages/power.js",
+  "unitCardDialog": {
+   "owner": "/js/pages/overview.js",
    "kind": "module-page",
    "usedBy": []
   },
@@ -5559,11 +5745,6 @@
   },
   "overheatDialog": {
    "owner": "/js/pages/power.js",
-   "kind": "module-page",
-   "usedBy": []
-  },
-  "saveTreeFlag": {
-   "owner": "/js/pages/settings.js",
    "kind": "module-page",
    "usedBy": []
   },
@@ -5598,11 +5779,6 @@
   },
   "viewErrorLog": {
    "owner": "/js/pages/settings.js",
-   "kind": "module-page",
-   "usedBy": []
-  },
-  "shipCn": {
-   "owner": "/js/pages/ship.js",
    "kind": "module-page",
    "usedBy": []
   },
@@ -5655,20 +5831,6 @@
   },
   "renderShipWeapons": {
    "owner": "/js/pages/ship.js",
-   "kind": "module-page",
-   "usedBy": [
-    "/js/legacy/03-app-main.js"
-   ]
-  },
-  "renderSmoke": {
-   "owner": "/js/pages/smoke.js",
-   "kind": "module-page",
-   "usedBy": [
-    "/js/legacy/03-app-main.js"
-   ]
-  },
-  "buildFilters": {
-   "owner": "/js/pages/tech.js",
    "kind": "module-page",
    "usedBy": [
     "/js/legacy/03-app-main.js"
@@ -5757,7 +5919,9 @@
    "owner": "/js/pages/tech.js",
    "kind": "module-page",
    "usedBy": [
-    "/js/legacy/03-app-main.js"
+    "/js/legacy/03-app-main.js",
+    "/js/legacy/04-glossary-watermark.js",
+    "/js/pages/weight.js"
    ]
   },
   "techTreeCountryPicker": {
@@ -5831,11 +5995,6 @@
    "kind": "module-page",
    "usedBy": []
   },
-  "brBaseTitle": {
-   "owner": "/js/pages/weight.js",
-   "kind": "module-page",
-   "usedBy": []
-  },
   "brHtml": {
    "owner": "/js/pages/weight.js",
    "kind": "module-page",
@@ -5891,14 +6050,6 @@
     "/js/pages/ammo-create.js",
     "/js/pages/ammo-dialogs.js",
     "/js/pages/ammo.js"
-   ]
-  },
-  "part3dTag": {
-   "owner": "/js/shared-classic/armor-utils.js",
-   "kind": "shared-classic",
-   "usedBy": [
-    "/js/pages/air.js",
-    "/js/pages/armor.js"
    ]
   },
   "kindOfArmorPart": {
@@ -5957,16 +6108,6 @@
     "/js/pages/air.js",
     "/js/pages/armor.js"
    ]
-  },
-  "aeroModeSet": {
-   "owner": "/js/pages/ammo-editors.js",
-   "kind": "module-page",
-   "usedBy": []
-  },
-  "unitCardDialog": {
-   "owner": "/js/pages/overview.js",
-   "kind": "module-page",
-   "usedBy": []
   }
  },
  "crossRefs": [
@@ -5976,7 +6117,10 @@
    "symbols": [
     "$",
     "INTEGRITY_BROKEN",
+    "api",
+    "loadUnits",
     "post",
+    "syncDirtyFromServer",
     "toast",
     "updateDirtyBadge"
    ]
@@ -6188,6 +6332,7 @@
     "SEEKER_FLDS",
     "cnLabel",
     "esc",
+    "mode",
     "num",
     "tipKey"
    ]
@@ -6372,6 +6517,14 @@
   },
   {
    "from": "/js/legacy/03-app-main.js",
+   "to": "/js/pages/economy.js",
+   "symbols": [
+    "$",
+    "esc"
+   ]
+  },
+  {
+   "from": "/js/legacy/03-app-main.js",
    "to": "/js/pages/electronics-radar.js",
    "symbols": [
     "$",
@@ -6548,8 +6701,11 @@
     "$",
     "BR_BYM_LABEL",
     "esc",
+    "loadUnits",
     "mode",
-    "num"
+    "num",
+    "post",
+    "toast"
    ]
   },
   {
@@ -6560,7 +6716,7 @@
     "AMMO_SHOW_SHARED",
     "ARMOR_TIPS",
     "BULLET_TYPES",
-    "GUIDANCE_CONVERT_TYPES",
+    "GUIDANCE_TARGETS",
     "GUIDANCE_TYPE_CN",
     "ROCKET_FLDS",
     "api",
@@ -6598,6 +6754,17 @@
   },
   {
    "from": "/js/legacy/03-app-main.js",
+   "to": "/js/shared/damage-effects.js",
+   "symbols": [
+    "$",
+    "esc",
+    "mode",
+    "post",
+    "toast"
+   ]
+  },
+  {
+   "from": "/js/legacy/03-app-main.js",
    "to": "/js/shared/dirty.js",
    "symbols": [
     "dirtyCount"
@@ -6613,6 +6780,13 @@
     "setHtml",
     "setText",
     "toast"
+   ]
+  },
+  {
+   "from": "/js/legacy/03-app-main.js",
+   "to": "/js/shared/install-progress.js",
+   "symbols": [
+    "$"
    ]
   },
   {
@@ -7007,23 +7181,29 @@
    ]
   },
   {
-   "from": "/js/pages/smoke.js",
-   "to": "/js/legacy/03-app-main.js",
-   "symbols": [
-    "renderSmoke"
-   ]
-  },
-  {
    "from": "/js/pages/tech.js",
    "to": "/js/legacy/03-app-main.js",
    "symbols": [
     "applyViewUI",
-    "buildFilters",
     "loadCrossUnits",
     "loadLayouts",
     "renderUnits",
     "setUnitView",
     "unitById"
+   ]
+  },
+  {
+   "from": "/js/pages/tech.js",
+   "to": "/js/legacy/04-glossary-watermark.js",
+   "symbols": [
+    "renderUnits"
+   ]
+  },
+  {
+   "from": "/js/pages/tech.js",
+   "to": "/js/pages/weight.js",
+   "symbols": [
+    "renderUnits"
    ]
   },
   {
@@ -7115,8 +7295,7 @@
    "from": "/js/shared-classic/armor-utils.js",
    "to": "/js/pages/air.js",
    "symbols": [
-    "bindAirInputs",
-    "part3dTag"
+    "bindAirInputs"
    ]
   },
   {
@@ -7134,7 +7313,6 @@
     "bindAirInputs",
     "cssq",
     "kindOfArmorPart",
-    "part3dTag",
     "sortParts"
    ]
   },
@@ -7177,20 +7355,8 @@
  ],
  "inlineHandlers": [
   {
-   "name": "closeCmpBig",
-   "where": "/index.html"
-  },
-  {
-   "name": "cmpBigRotate",
-   "where": "/index.html"
-  },
-  {
-   "name": "if",
-   "where": "/index.html"
-  },
-  {
-   "name": "customWeaponDialog",
-   "where": "/js/pages/air-dialogs.js"
+   "name": "aeroModeSet",
+   "where": "/js/pages/ammo-editors.js"
   },
   {
    "name": "airAutoTune",
@@ -7205,32 +7371,40 @@
    "where": "/js/pages/air-engine.js"
   },
   {
+   "name": "closeCmpBig",
+   "where": "/index.html"
+  },
+  {
+   "name": "cmpBigRotate",
+   "where": "/index.html"
+  },
+  {
+   "name": "customWeaponDialog",
+   "where": "/js/pages/air-dialogs.js"
+  },
+  {
    "name": "customWeaponDialog",
    "where": "/js/pages/air-hardpoints.js"
+  },
+  {
+   "name": "customWeaponDialog",
+   "where": "/js/pages/ammo-catalog.js"
+  },
+  {
+   "name": "customWeaponDialog",
+   "where": "/js/pages/ammo.js"
+  },
+  {
+   "name": "cwRestoreLast",
+   "where": "/js/pages/ammo-catalog.js"
   },
   {
    "name": "eraArmorDecorDialog",
    "where": "/js/pages/air-hardpoints.js"
   },
   {
-   "name": "rackEditDialog",
-   "where": "/js/pages/air-hardpoints.js"
-  },
-  {
-   "name": "customWeaponDialog",
-   "where": "/js/pages/ammo-catalog.js"
-  },
-  {
-   "name": "rackEditDialog",
-   "where": "/js/pages/ammo-catalog.js"
-  },
-  {
-   "name": "aeroModeSet",
-   "where": "/js/pages/ammo-editors.js"
-  },
-  {
-   "name": "customWeaponDialog",
-   "where": "/js/pages/ammo.js"
+   "name": "if",
+   "where": "/index.html"
   },
   {
    "name": "newBeltDialog",
@@ -7239,6 +7413,14 @@
   {
    "name": "openAmmoDistributeDialog",
    "where": "/js/pages/ammo.js"
+  },
+  {
+   "name": "rackEditDialog",
+   "where": "/js/pages/air-hardpoints.js"
+  },
+  {
+   "name": "rackEditDialog",
+   "where": "/js/pages/ammo-catalog.js"
   },
   {
    "name": "restoreSensors",
@@ -7271,6 +7453,13 @@
    "module": false,
    "page": null
   },
+  "window.__lastBtn": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "shim",
+   "usedBy": [],
+   "module": false,
+   "page": null
+  },
   "window.__bootT0": {
    "owner": "/js/legacy/03-app-main.js",
    "kind": "shim",
@@ -7293,6 +7482,27 @@
    "page": null
   },
   "window._status": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "shim",
+   "usedBy": [],
+   "module": false,
+   "page": null
+  },
+  "window.uiConfirm": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "shim",
+   "usedBy": [],
+   "module": false,
+   "page": null
+  },
+  "window.confirm": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "shim",
+   "usedBy": [],
+   "module": false,
+   "page": null
+  },
+  "window.openAmmoEditor": {
    "owner": "/js/legacy/03-app-main.js",
    "kind": "shim",
    "usedBy": [],
@@ -7838,7 +8048,7 @@
    "module": true,
    "page": "ammo"
   },
-  "window.openAmmoEditor": {
+  "window.cwRestoreLast": {
    "owner": "/js/pages/ammo-catalog.js",
    "kind": "shim",
    "usedBy": [],
@@ -7944,6 +8154,13 @@
    "page": "ammo"
   },
   "window.seekerDetailHtml": {
+   "owner": "/js/pages/ammo-editors.js",
+   "kind": "shim",
+   "usedBy": [],
+   "module": true,
+   "page": "ammo"
+  },
+  "window.aeroModeSet": {
    "owner": "/js/pages/ammo-editors.js",
    "kind": "shim",
    "usedBy": [],
@@ -8082,6 +8299,13 @@
    "usedBy": [],
    "module": true,
    "page": "ammo"
+  },
+  "window.__armorLimit": {
+   "owner": "/js/pages/armor.js",
+   "kind": "shim",
+   "usedBy": [],
+   "module": true,
+   "page": "armor"
   },
   "window.cnPart": {
    "owner": "/js/pages/armor.js",
@@ -8839,6 +9063,13 @@
    "module": true,
    "page": "compare"
   },
+  "window.renderEconomy": {
+   "owner": "/js/pages/economy.js",
+   "kind": "shim",
+   "usedBy": [],
+   "module": true,
+   "page": "economy"
+  },
   "window.avionicsHtml": {
    "owner": "/js/pages/electronics-radar.js",
    "kind": "shim",
@@ -9035,6 +9266,13 @@
    "module": true,
    "page": "overview"
   },
+  "window.unitCardDialog": {
+   "owner": "/js/pages/overview.js",
+   "kind": "shim",
+   "usedBy": [],
+   "module": true,
+   "page": "overview"
+  },
   "window.powerFieldsHtml": {
    "owner": "/js/pages/power.js",
    "kind": "shim",
@@ -9193,7 +9431,7 @@
    "owner": "/js/pages/smoke.js",
    "kind": "shim",
    "usedBy": [],
-   "module": true,
+   "module": false,
    "page": "smoke"
   },
   "window.buildFilters": {
@@ -9457,6 +9695,27 @@
   },
   "window.toast": {
    "owner": "/js/shared/dom.js",
+   "kind": "shim",
+   "usedBy": [],
+   "module": true,
+   "page": null
+  },
+  "window.__installProgress": {
+   "owner": "/js/shared/install-progress.js",
+   "kind": "shim",
+   "usedBy": [],
+   "module": true,
+   "page": null
+  },
+  "window.__installProgressOpen": {
+   "owner": "/js/shared/install-progress.js",
+   "kind": "shim",
+   "usedBy": [],
+   "module": true,
+   "page": null
+  },
+  "window.__installProgressClose": {
+   "owner": "/js/shared/install-progress.js",
    "kind": "shim",
    "usedBy": [],
    "module": true,

@@ -644,6 +644,10 @@ def check(budget_only=False):
         fails.append(msg)
         print('FAIL  ' + msg)
 
+    def warn(msg):
+        warns.append(msg)
+        print('WARN  ' + msg)
+
     def ok(msg):
         print('ok    ' + msg)
 

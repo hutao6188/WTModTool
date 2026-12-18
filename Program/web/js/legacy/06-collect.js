@@ -64,6 +64,26 @@ function collectChanges(){
     Object.values(per).forEach(x=>ch.push(x));
   }
 
+  // ---- 受击强制切断（DamageEffects，fix334）：data-de="part|mode|index"（阈值/切断/跨部件目标值）
+  {
+    const defx={};
+    $$('#tabbox input[data-de]').forEach(inp=>{
+      if(inp.value===inp.dataset.orig) return;
+      const key=String(inp.dataset.de||''); if(!key) return;
+      const p=key.split('|'); if(p.length<3) return;
+      const k=p[0]+'|'+p[1]+'|'+p[2];
+      const it=defx[k]||(defx[k]={kind:'damage_effect',unit:curUnit,part:p[0],mode:p[1],index:+p[2],op:'set'});
+      if(inp.dataset.deF){                       // 阈值 damage / 切断 cut（留空 = 不改）
+        if(inp.value.trim()==='') return;
+        it[inp.dataset.deF]=inp.value;
+      } else if(inp.dataset.deT){                // 跨部件目标值（留空 = 删除该目标键）
+        it.targets=it.targets||{};
+        it.targets[inp.dataset.deT]= inp.value.trim()==='' ? null : inp.value;
+      }
+    });
+    Object.values(defx).forEach(x=>{ if(x.targets || x.damage!==undefined || x.cut!==undefined) ch.push(x); });
+  }
+
   // ---- 复合材质成分比例（armorclasses.blk，全局）
   {
     const mix={};

@@ -55,3 +55,44 @@
 - 装机：18 文件同步安装版（hash 一致）；tool 重启 ready。
 - **下一步（Stage 2，待核对）**：`damage_effect` kind（`app/kinds/armor.py`，`set/delete/add` + `silence_part`/`raise_part` 快捷）、UI 可编辑输入（`data-de-*` + `06-collect.js` 收集）、快捷按钮（关闭本部件强制切断 / 提高阈值 ×3）、保存/刷新/联动、离线+装机验证。
 
+
+
+## 8. Stage 2 已落地（fix334，2026-12-19）：可编辑
+
+- **kind `damage_effect`**（`app/kinds/armor.py`，groups=('armor',)，needs=('pkg','unit')）→ 写逻辑在
+  `wtlib.damage_effect_edit(tree, ch)`；`/api/save` → pending → 「保存并安装到游戏」落盘。
+  payload：`{unit, part, op, mode?, index?, damage?, cut?, targets?, target?, factor?}`
+  - `set`：改一条规则的 `damage`（0..1e6）/ `cut`（0..1）/ `targets`（`{<部件>_dm: 0..1}`；值 null=删该目标键）
+  - `delete`：删一条规则（删空则该阶段键移除）；`delete_target`：删某目标键
+  - `add`：给 (part, mode) 追加一条新规则（至少 damage/cut/targets 之一；damage 省略=无条件）
+  - `silence`：关闭本部件强制切断 —— 本部件规则 `cut`→0、本部件规则的目标值→0、其它部件规则里指向本部件的目标值→0
+    （不动 hp / 视觉 / 阈值 / 其它字段）；返回 cutZeroed / ownTargetsZeroed / incomingZeroed
+  - `raise`：阈值 ×factor（默认 3，1..100）—— 本部件规则 + 指向本部件的规则里的 `damage`；无 damage 的无条件规则不动
+    （返回 raised / unconditional）
+  - 校验：part 必须存在；mode ∈ onHit/onKill；index 必须命中；目标键须 `_dm` 结尾且存在于 DamageEffects/DamageParts；
+    越界/非数硬拒（错误进 results[].error，数据不变）。
+  - 只改指定字段/目标键：`others`（flame/smoke/leak/fire/expl/fHitCritical/nothing/canCut…）与 `damageType` 原样保留；
+    hp 仍归 `air_part`（DamageParts），与 cut 独立。
+- **前端**：`web/js/shared/damage-effects.js`（新共享组件，经 `window.__WTSHARED.damageEffects` 暴露，`main.js` 挂载）：
+  `deFxEditorHtml(...)` + `bindDamageEffects(onDone)`；装甲页 `air.js`（`#airDmgFxCard` 折叠区）与 3D 面板 `mesh.js`
+  （`v3Panel` 的 `deFxBoxHtml`）共用；输入框 `data-de / data-de-f / data-de-t`、删除 `data-de-del / data-de-delt`、
+  快捷 `data-de-act=silence|raise`；`legacy/06-collect.js` 收集 `input[data-de]` → `damage_effect` set（跨部件目标留空 = null 删键）。
+  快捷/删除按钮立即 POST `/api/save`，成功后 toast 并重新拉 `/api/air` 或 `/api/mesh` 重画（进待改动，仍需点「保存并安装到游戏」）。
+- **i18n**：`ui.text.11114` 文案改为可编辑口径；新增 `11128..11142`（六语 js+json 同步；`check_i18n --strict` 过）。
+- **静态**：`node --check`（新共享模块 / main.js / air.js / mesh.js / 06-collect.js）通过；`py_compile` 通过；
+  `check_web_surface --generate` 后 11 项 FAIL 均为既有漂移（03 预算 / 导出声明 / tech→weight / economy→shared 等，未新增）；
+  `selftest_schema` 全绿（kind 28/103）；`check_arch` 仍 21 条既有违规（未新增）。
+- **验证**：
+  - `fix334/t_backend.py` 28 项（wtlib 纯函数：set/targets/delete/delete_target/add/silence/raise/错误校验/保留其它字段）；
+  - `fix334/e2e_http.py` 31 项（沙箱 8851：/api/air 读回、/api/mesh 带 effects/forcedBy、set→readback、targets null 删键、
+    silence/raise/add/delete、错误拒绝且数据不变、坦克单位拒绝、pending 记录）；
+  - `fix334/cdp_ui_test.py` 17 项（Edge headless + CDP 真实页面：打开 ah_64a→装甲页→编辑器有 320 个 data-de 输入 /
+    68 快捷按钮 / 128 删除按钮；改输入后 `collectChanges()` 产出两条 damage_effect set；点击「关闭本部件强制切断」→
+    toast「cut 7 处、本部件目标 2 处、其它部件指向它 12 处 → 0」→ 页面重画 cut=0 / 目标=0 → 服务端同步；
+    视觉 flame 保留、damage 未被 silence 改动；`data-de-delt` 点击 + uiConfirm 删除 tailcontrol_dm 成功）；
+  - 3D 面板：读到 `#v3d-panel` 的 `input[data-de]` 38 个 / 快捷 4 / 删除 12（选 fuse_dm 时）→ 同一组件已生效；
+  - 安装版 8850：22 文件同步（hash 一致，备份 `fix334/backup-installed/`）→ 重启 ready 3.9.7 → 只读浏览器验证
+    `window.__WTSHARED.damageEffects` 存在、ah_64a 装甲页 320 输入 / 68 快捷 / 128 删除、tail_dm onHit#3 damage=65 cut=1、
+    错误条空、pending 仍 0。
+- **不适用**：坦克/舰船的 DamageEffects 是模块损坏语义（无 cut / 跨部件 *_dm），仍只读不展示、kind 对它们会报「没有部件」；
+  仅单机离线（改 cut 会改断尾/严重损伤判定）。

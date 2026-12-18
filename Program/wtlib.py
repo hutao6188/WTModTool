@@ -5190,6 +5190,301 @@ def damage_effects(tree):
     return out
 
 
+# ---- DamageEffects 写入（fix334）：受击/击毁强制切断规则可编辑（cut / 跨部件 *_dm / 阈值）
+DE_MODES = ("onHit", "onKill")
+
+
+def _de_try_num(v):
+    """尝试转 float；bool/None/非数/NaN/Inf 返回 None。"""
+    import math
+    if isinstance(v, bool) or v is None:
+        return None
+    try:
+        f = float(v)
+    except Exception:
+        return None
+    return f if math.isfinite(f) else None
+
+
+def _de_items(tree):
+    """DamageEffects.part 的原始条目（DictSection 列表）。"""
+    de = first(tree, "DamageEffects")
+    if not isinstance(de, dict):
+        return []
+    try:
+        raw = de["part"]
+    except Exception:
+        return []
+    items = raw if isinstance(raw, list) else ([raw] if isinstance(raw, dict) else [])
+    return [it for it in items if isinstance(it, dict)]
+
+
+def _de_item_names(it):
+    """一条 part 条目声明的部件名（name 可能是单值或多值）。"""
+    try:
+        v = _de_scalar(it["name"])
+    except Exception:
+        return []
+    return [str(x) for x in (v if isinstance(v, list) else [v]) if x not in (None, "")]
+
+
+def _de_raw_rules(it, mode):
+    """该 part 条目下某阶段（onHit/onKill）的原始规则列表对象；不存在返回 None。"""
+    if mode not in DE_MODES:
+        return None
+    try:
+        v = it[Name.of(mode)]
+    except Exception:
+        return None
+    return v if isinstance(v, list) else None
+
+
+def _de_rule_keys(r):
+    return {str(k) for k in r.keys()}
+
+
+def _de_known_targets(tree):
+    """可作为跨部件目标的部件名（DamageEffects 规则里出现过的 + DamageParts 里的）。"""
+    names = set()
+    for it in _de_items(tree):
+        names.update(_de_item_names(it))
+    dmg = first(tree, "DamageParts")
+    if isinstance(dmg, dict):
+        for gk in dmg.keys():
+            g = first(dmg, gk)
+            if isinstance(g, dict):
+                for pk in g.keys():
+                    names.add(str(pk))
+    return names
+
+
+def _de_find(tree, part, mode, index):
+    """按 damage_effects() 合并后的序号定位一条规则 → (item, 原始规则列表, 列表内下标)。"""
+    if mode not in DE_MODES:
+        raise KeyError("mode 只能是 onHit 或 onKill")
+    try:
+        idx = int(index)
+    except Exception:
+        raise KeyError("缺少规则序号 index")
+    if idx < 0:
+        raise KeyError("index 不能为负数")
+    g = 0
+    for it in _de_items(tree):
+        if part not in _de_item_names(it):
+            continue
+        rules = _de_raw_rules(it, mode)
+        if not rules:
+            continue
+        for ri, r in enumerate(rules):
+            if not isinstance(r, dict):
+                continue
+            if g == idx:
+                return it, rules, ri
+            g += 1
+    raise KeyError("找不到规则 %s.%s[%d]（可能已被改动，请刷新后重试）" % (part, mode, idx))
+
+
+def _de_num(v, lo, hi, label):
+    f = _de_try_num(v)
+    if f is None:
+        raise ValueError("%s 必须是数字" % label)
+    if f < lo or f > hi:
+        raise ValueError("%s 超出允许范围 %g..%g（当前 %g）" % (label, lo, hi, f))
+    return f
+
+
+def _de_target_key(k, known):
+    k = str(k)
+    if not k.endswith("_dm"):
+        raise ValueError("跨部件目标名必须以 _dm 结尾：%s" % k)
+    if k not in known:
+        raise ValueError("跨部件目标不存在：%s" % k)
+    return k
+
+
+def damage_effect_edit(tree, ch):
+    """编辑 DamageEffects 受击/击毁强制切断规则（fix334，只动指定字段/目标键）。
+
+    ch = {part, op, mode?, index?, damage?, cut?, targets?, target?, factor?}
+      op='set'            改一条规则：damage / cut / targets（targets 值为 null 或空串 = 删该目标键）
+      op='delete'         删一条规则
+      op='delete_target'  删一条规则的某个跨部件目标键（target=）
+      op='add'            给 (part, mode) 追加一条新规则（至少 damage/cut/targets 之一）
+      op='silence'        关闭本部件强制切断：本部件规则 cut→0、本部件规则的目标值→0、
+                          其它部件规则里指向本部件的目标值→0（不改 hp/视觉/阈值）
+      op='raise'          提高阈值：本部件规则 + 指向本部件的规则里 damage×factor（默认 3；
+                          无 damage 的无条件规则不动，计入 unconditional）
+    保留 flame/smoke/nothing/leak/... 等其它字段与 damageType；返回 {"changed": bool, ...}。
+    """
+    part = str(ch.get("part") or "")
+    op = str(ch.get("op") or "set")
+    items = _de_items(tree)
+    if op not in ("set", "delete", "delete_target", "add", "silence", "raise"):
+        raise ValueError("不支持的 op：%s" % op)
+    if not part:
+        raise KeyError("缺少部件名 part")
+    own_names = set()
+    for it in items:
+        own_names.update(_de_item_names(it))
+
+    # ---------------- 整部件快捷操作
+    if op == "silence":
+        if part not in own_names:
+            raise KeyError("DamageEffects 里没有部件 %s" % part)
+        cut_n = own_n = in_n = 0
+        for it in items:
+            names = set(_de_item_names(it))
+            is_own = part in names
+            for mode in DE_MODES:
+                for r in (_de_raw_rules(it, mode) or []):
+                    if not isinstance(r, dict):
+                        continue
+                    rk = _de_rule_keys(r)
+                    if is_own and "cut" in rk:
+                        cur = _de_try_num(_de_scalar(r["cut"]))
+                        if cur is None or cur != 0.0:
+                            set_float(r, "cut", 0.0)
+                            cut_n += 1
+                    for tk in [k for k in rk if k.endswith("_dm")]:
+                        if is_own:
+                            cur = _de_try_num(_de_scalar(r[tk]))
+                            if cur is None or cur != 0.0:
+                                set_float(r, tk, 0.0)
+                                own_n += 1
+                        elif tk == part:
+                            cur = _de_try_num(_de_scalar(r[tk]))
+                            if cur is None or cur != 0.0:
+                                set_float(r, tk, 0.0)
+                                in_n += 1
+        return {"op": op, "part": part, "changed": bool(cut_n or own_n or in_n),
+                "cutZeroed": cut_n, "ownTargetsZeroed": own_n, "incomingZeroed": in_n}
+
+    if op == "raise":
+        if part not in own_names:
+            raise KeyError("DamageEffects 里没有部件 %s" % part)
+        factor = _de_num(ch.get("factor", 3), 1.0001, 100.0, "factor")
+        raised = uncond = 0
+        for it in items:
+            names = set(_de_item_names(it))
+            is_own = part in names
+            for mode in DE_MODES:
+                for r in (_de_raw_rules(it, mode) or []):
+                    if not isinstance(r, dict):
+                        continue
+                    rk = _de_rule_keys(r)
+                    targets = [k for k in rk if k.endswith("_dm")]
+                    own_cut = is_own and ("cut" in rk or targets)
+                    incoming = (not is_own) and (part in targets)
+                    if not (own_cut or incoming):
+                        continue
+                    if "damage" in rk:
+                        cur = _de_try_num(_de_scalar(r["damage"]))
+                        if cur is None:
+                            uncond += 1
+                            continue
+                        nv = min(cur * factor, 1e6)
+                        if nv != cur:
+                            set_float(r, "damage", nv)
+                            raised += 1
+                    else:
+                        uncond += 1
+        return {"op": op, "part": part, "factor": factor,
+                "changed": raised > 0, "raised": raised, "unconditional": uncond}
+
+    # ---------------- 单条规则操作
+    if op in ("set", "delete", "delete_target"):
+        mode = str(ch.get("mode") or "")
+        it, rules, ri = _de_find(tree, part, mode, ch.get("index"))
+        r = rules[ri]
+        if op == "delete":
+            rules.pop(ri)
+            removed_mode = False
+            if not rules:
+                try:
+                    del it[Name.of(mode)]
+                    removed_mode = True
+                except Exception:
+                    pass
+            return {"op": op, "part": part, "mode": mode, "index": int(ch["index"]),
+                    "changed": True, "modeRemoved": removed_mode}
+        if op == "delete_target":
+            target = str(ch.get("target") or "")
+            if target not in _de_rule_keys(r):
+                raise KeyError("这条规则里没有目标 %s" % target)
+            del r[Name.of(target)]
+            return {"op": op, "part": part, "mode": mode, "index": int(ch["index"]),
+                    "target": target, "changed": True}
+        # set
+        changed = False
+        rk = _de_rule_keys(r)
+        if ch.get("damage") is not None:
+            v = _de_num(ch["damage"], 0.0, 1e6, "damage")
+            cur = _de_try_num(_de_scalar(r["damage"])) if "damage" in rk else None
+            if cur is None or cur != v:
+                set_float(r, "damage", v)
+                changed = True
+        if ch.get("cut") is not None:
+            v = _de_num(ch["cut"], 0.0, 1.0, "cut")
+            cur = _de_try_num(_de_scalar(r["cut"])) if "cut" in rk else None
+            if cur is None or cur != v:
+                set_float(r, "cut", v)
+                changed = True
+        targets = ch.get("targets") or {}
+        if not isinstance(targets, dict):
+            raise ValueError("targets 必须是对象")
+        if targets:
+            known = _de_known_targets(tree)
+            for k, val in targets.items():
+                tk = _de_target_key(k, known)
+                rk = _de_rule_keys(r)
+                if val is None or val == "":
+                    if tk in rk:
+                        del r[Name.of(tk)]
+                        changed = True
+                    continue
+                v = _de_num(val, 0.0, 1.0, tk)
+                cur = _de_try_num(_de_scalar(r[tk])) if tk in rk else None
+                if cur is None or cur != v:
+                    set_float(r, tk, v)
+                    changed = True
+        return {"op": op, "part": part, "mode": mode, "index": int(ch["index"]),
+                "changed": changed}
+
+    # ---------------- add
+    mode = str(ch.get("mode") or "")
+    if mode not in DE_MODES:
+        raise KeyError("mode 只能是 onHit 或 onKill")
+    if part not in own_names:
+        raise KeyError("DamageEffects 里没有部件 %s（不能给它新增规则）" % part)
+    rule = DictSection()
+    if ch.get("damage") is not None:
+        set_float(rule, "damage", _de_num(ch["damage"], 0.0, 1e6, "damage"))
+    if ch.get("cut") is not None:
+        set_float(rule, "cut", _de_num(ch["cut"], 0.0, 1.0, "cut"))
+    targets = ch.get("targets") or {}
+    if isinstance(targets, dict):
+        known = _de_known_targets(tree)
+        for k, val in targets.items():
+            if val is None or val == "":
+                continue
+            tk = _de_target_key(k, known)
+            set_float(rule, tk, _de_num(val, 0.0, 1.0, tk))
+    if not [k for k in rule.keys()]:
+        raise ValueError("新增规则至少要有 damage / cut / 跨部件目标 之一")
+    for cand in items:
+        if part not in _de_item_names(cand):
+            continue
+        rules = _de_raw_rules(cand, mode)
+        if rules is None:
+            cand[Name.of(mode)] = [rule]
+            newidx = 0
+        else:
+            newidx = len(rules)
+            rules.append(rule)
+        return {"op": op, "part": part, "mode": mode, "index": newidx, "changed": True}
+    raise KeyError("DamageEffects 里没有部件 %s" % part)
+
+
 # ---- 安定面/舵面系数（fm blk）
 AIR_TOP_FIELDS = (
     "AileronEffectiveSpeed", "RudderEffectiveSpeed", "ElevatorsEffectiveSpeed",

@@ -15,6 +15,7 @@ import { api, post, getText } from '/js/shared/api.js?v=3.9.7';
 import { t, apply as applyI18n, lang, setLang } from '/js/shared/i18n.js?v=3.9.7';
 import { readGlobal, valueOf, unit, kind, tab, units, filter, opt } from '/js/shared/state.js?v=3.9.7';
 import { dirtyCount, hasDirty, installBlockedReason, refreshBadge } from '/js/shared/dirty.js?v=3.9.7';
+import { deFxEditorHtml, bindDamageEffects } from '/js/shared/damage-effects.js?v=3.9.7';
 import '/js/shared/install-progress.js?v=3.9.7';
 
 /* ==== ESM pages（由 B4-esm.py 生成；顺序 = 旧 <script> 顺序）==== */
@@ -58,6 +59,7 @@ const shared = {
   i18n: { t, apply: applyI18n, lang, setLang },
   state: { readGlobal, valueOf, unit, kind, tab, units, filter, opt },
   dirty: { dirtyCount, hasDirty, installBlockedReason, refreshBadge },
+  damageEffects: { deFxEditorHtml, bindDamageEffects },   // fix334：DamageEffects 受击强制切断可编辑组件
 };
 
 /* ready-gate（task-18 C1）：页面已改成 ES module（defer 求值），legacy/03 的启动 IIFE 必须等这里

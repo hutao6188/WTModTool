@@ -294,39 +294,8 @@ function loadAirThen(render){
 export function renderAirArmor(){
   if(!loadAirThen(renderAirArmor)) return;
   const d=AIR;
-/* fix309（只读阶段）：DamageEffects 受击强制切断规则展示（cut / 跨部件）。
- * 只读；写入/快捷操作在后续阶段开放。 */
-function deFmtNum(v){ const n=Number(v); return isFinite(n)?String(Math.round(n*1000)/1000):String(v==null?'':v); }
-function deFxBlockHtml(name, cn, fx, forcedBy){
-  fx=fx||{}; forcedBy=forcedBy||[];
-  const selfRows=[];
-  ['onHit','onKill'].forEach(md=>{
-    (fx[md]||[]).forEach(r=>{
-      const tg=Object.entries(r.targets||{}).map(([k,v])=>`${esc(k)}=${esc(deFmtNum(v))}`).join(' ');
-      const oth=Object.entries(r.others||{}).map(([k,v])=>`${k}=${typeof v==='number'?deFmtNum(v):String(v)}`).join(' ');
-      selfRows.push(`<tr><td>${esc(md)}</td>
-        <td>${r.damage==null?esc(I18N.t('ui.text.11122')):esc(deFmtNum(r.damage))}${r.damageType?` <span class="hint">${esc(String(r.damageType))}</span>`:''}</td>
-        <td>${r.cut==null?'—':esc(deFmtNum(r.cut))}</td>
-        <td>${tg||'—'}</td>
-        <td class="hint">${esc(oth||'—')}</td></tr>`);
-    });
-  });
-  const selfTbl=selfRows.length
-    ? `<table><thead><tr><th>${esc(I18N.t('ui.text.11117'))}</th><th>${esc(I18N.t('ui.text.11118'))}</th><th>${esc(I18N.t('ui.text.11119'))}</th><th>${esc(I18N.t('ui.text.11120'))}</th><th>${esc(I18N.t('ui.text.11121'))}</th></tr></thead><tbody>${selfRows.join('')}</tbody></table>`
-    : `<div class="hint">${esc(I18N.t('ui.text.11124'))}</div>`;
-  const inRows=forcedBy.map(fb=>`<tr><td class="mono">${esc(fb.part)}</td>
-      <td>${esc(fb.md)}</td>
-      <td>${fb.damage==null?esc(I18N.t('ui.text.11123')):esc(deFmtNum(fb.damage))}${fb.damageType?` <span class="hint">${esc(String(fb.damageType))}</span>`:''}</td>
-      <td>${esc(name)}=${esc(deFmtNum(fb.value))}</td></tr>`).join('');
-  const inTbl=inRows
-    ? `<div class="hint" style="margin:6px 0 2px">${esc(I18N.t('ui.text.11116'))}</div>
-       <table><thead><tr><th>${esc(I18N.t('ui.text.11127'))}</th><th>${esc(I18N.t('ui.text.11117'))}</th><th>${esc(I18N.t('ui.text.11118'))}</th><th>${esc(I18N.t('ui.text.11120'))}</th></tr></thead><tbody>${inRows}</tbody></table>`
-    : '';
-  return `<div class="de-fx" data-de-fx="${esc(name)}" style="margin:6px 0 10px;padding:6px 8px;border:1px solid var(--line);border-radius:8px">
-    <div><b>${esc(cn||name)}</b> <span class="mono">${esc(name)}</span></div>
-    <div style="margin-top:4px"><span class="tag">${esc(I18N.t('ui.text.11115'))}</span></div>
-    ${selfTbl}${inTbl}</div>`;
-}
+/* fix334：DamageEffects 受击强制切断 → 可编辑表格 + 快捷按钮（shared/damage-effects.js）。
+ * 输入收集在 legacy/06-collect.js；快捷/删除按钮 POST 后由这里重新拉 /api/air 重画。 */
 function damageEffectsAllHtml(groups){
   const seen=new Set(); const blocks=[];
   (groups||[]).forEach(g=>(g.parts||[]).forEach(p=>{
@@ -335,7 +304,7 @@ function damageEffectsAllHtml(groups){
     const hasSelf=['onHit','onKill'].some(m=>(fx[m]||[]).length);
     if(!hasSelf && !fb.length) return;
     seen.add(p.name);
-    blocks.push(deFxBlockHtml(p.name, p.cn||airCn(p.name), fx, fb));
+    blocks.push(window.__WTSHARED.damageEffects.deFxEditorHtml(p.name, p.cn||airCn(p.name), fx, fb));
   }));
   return blocks.length?blocks.join(''):`<div class="hint">${esc(I18N.t('ui.text.11124'))}</div>`;
 }
@@ -378,6 +347,7 @@ function damageEffectsAllHtml(groups){
     </details>
   </div>`;
   bindAirInputs();
+  window.__WTSHARED.damageEffects.bindDamageEffects(()=>{ AIR=null; renderAirArmor(); });
   // 发动机简报（fm 数据；改数值去「动力」页）
   (function(){
     const box=$('#airEnginesBrief'); if(!box) return;

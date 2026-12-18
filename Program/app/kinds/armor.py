@@ -393,3 +393,24 @@ def aps(store, ch):
     if removed:
         svc.pkg.aces.put(rel, t)
     return {"blk": rel, "state": "off"}
+
+
+@register_kind('damage_effect', groups=('armor',), needs=('pkg', 'unit'))
+def damage_effect(store, ch):
+    """飞机/直升机受击/击毁强制切断（DamageEffects 的 cut / 跨部件 *_dm）。
+
+    payload: {unit, part, op, mode?, index?, damage?, cut?, targets?, target?, factor?}
+      op='set'            改一条规则：damage / cut / targets（targets 值为 null = 清掉该目标键）
+      op='delete'         删一条规则
+      op='delete_target'  删一条规则的某个跨部件目标键
+      op='add'            给 (part, mode) 追加一条新规则
+      op='silence'        关闭本部件强制切断（本部件 cut / 本部件目标 / 其它部件指向本部件 → 0）
+      op='raise'          阈值 ×factor（本部件规则 + 指向本部件的规则；无阈值规则不参与）
+    只改指定字段/目标键，flame/smoke/leak/fire/expl/nothing/damageType 等其它字段原样保留；
+    hp 是 DamageParts 的字段（走 air_part），与 cut 相互独立。"""
+    svc = for_kind(store, ('pkg', 'unit'), 'damage_effect')
+    rel, t = svc.unit.tree(ch["unit"])
+    res = W.damage_effect_edit(t, ch)
+    if res.get("changed"):
+        svc.pkg.aces.put(rel, t)
+    return {"blk": rel, **res}

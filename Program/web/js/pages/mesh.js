@@ -147,36 +147,14 @@ export function v3Shell(){
 export /* 面板：选中部件的层 / 部位 / 状态 / 装甲；选到发动机时给马力输入框 */
 function v3Panel(){
 /* fix309（只读阶段）：3D 面板 DamageEffects 受击强制切断规则（与装甲页同一套数据） */
-function deFmtNum(v){ const n=Number(v); return isFinite(n)?String(Math.round(n*1000)/1000):String(v==null?'':v); }
-function deFxHtml(name, cn, fx, forcedBy){
-  fx=fx||{}; forcedBy=forcedBy||[];
-  const selfRows=[];
-  ['onHit','onKill'].forEach(md=>{
-    (fx[md]||[]).forEach(r=>{
-      const tg=Object.entries(r.targets||{}).map(([k,v])=>`${esc(k)}=${esc(deFmtNum(v))}`).join(' ');
-      const oth=Object.entries(r.others||{}).map(([k,v])=>`${k}=${typeof v==='number'?deFmtNum(v):String(v)}`).join(' ');
-      selfRows.push(`<tr><td>${esc(md)}</td>
-        <td>${r.damage==null?esc(I18N.t('ui.text.11122')):esc(deFmtNum(r.damage))}${r.damageType?` <span class="hint">${esc(String(r.damageType))}</span>`:''}</td>
-        <td>${r.cut==null?'—':esc(deFmtNum(r.cut))}</td><td>${tg||'—'}</td>
-        <td class="hint">${esc(oth||'—')}</td></tr>`);
-    });
-  });
-  const inRows=forcedBy.map(fb=>`<tr><td class="mono">${esc(fb.part)}</td><td>${esc(fb.md)}</td>
-      <td>${fb.damage==null?esc(I18N.t('ui.text.11123')):esc(deFmtNum(fb.damage))}${fb.damageType?` <span class="hint">${esc(String(fb.damageType))}</span>`:''}</td>
-      <td>${esc(name)}=${esc(deFmtNum(fb.value))}</td></tr>`).join('');
-  return `<div class="de-fx" data-de-fx="${esc(name)}" style="margin:6px 0 10px;padding:6px 8px;border:1px solid var(--line);border-radius:8px">
-    <div><b>${esc(cn||name)}</b> <span class="mono">${esc(name)}</span></div>
-    <div style="margin-top:4px"><span class="tag">${esc(I18N.t('ui.text.11115'))}</span></div>
-    ${selfRows.length?`<table><thead><tr><th>${esc(I18N.t('ui.text.11117'))}</th><th>${esc(I18N.t('ui.text.11118'))}</th><th>${esc(I18N.t('ui.text.11119'))}</th><th>${esc(I18N.t('ui.text.11120'))}</th><th>${esc(I18N.t('ui.text.11121'))}</th></tr></thead><tbody>${selfRows.join('')}</tbody></table>`:`<div class="hint">${esc(I18N.t('ui.text.11124'))}</div>`}
-    ${inRows?`<div class="hint" style="margin:6px 0 2px">${esc(I18N.t('ui.text.11116'))}</div><table><thead><tr><th>${esc(I18N.t('ui.text.11115'))}</th><th>${esc(I18N.t('ui.text.11117'))}</th><th>${esc(I18N.t('ui.text.11118'))}</th><th>${esc(I18N.t('ui.text.11120'))}</th></tr></thead><tbody>${inRows}</tbody></table>`:''}</div>`;
-}
 function deFxBoxHtml(s){
   const a=(s&&s.armor)||null;
   if(!a) return '';
   const fx=a.effects||{}, fb=a.forcedBy||[];
   if(!Object.keys(fx).length && !fb.length) return '';
+  /* fix334：受击强制切断改为可编辑（shared/damage-effects.js；快捷/删除按钮 POST 后本页重取 /api/mesh） */
   return `<div class="de-fx-box" style="margin-top:10px"><h4 style="margin:8px 0 4px">${esc(I18N.t('ui.text.11113'))}</h4>
-    <div class="hint">${esc(I18N.t('ui.text.11114'))}</div>${deFxHtml(s.part||s.name, s.cn||s.name, fx, fb)}</div>`;
+    <div class="hint">${esc(I18N.t('ui.text.11114'))}</div>${window.__WTSHARED.damageEffects.deFxEditorHtml(s.part||s.name, s.cn||s.name, fx, fb)}</div>`;
 }
 
   const p=$('#v3d-panel'); if(!p) return;
@@ -700,6 +678,7 @@ export async function renderMesh(){
   const m=$('#v3d-msg'); if(m) m.style.display='none';
   v3List();
   v3Panel();
+  window.__WTSHARED.damageEffects.bindDamageEffects(async ()=>{ V3=null; V3KEY=null; V3SEL=null; V3SHOWN=null; await renderMesh(); });
   if(V3.warnings&&V3.warnings.length) toast('模型提示：'+V3.warnings.map(esc).join('；'),6000);
   if((st.engine||{}).inXray&&!V3.xray) toast(esc(st.engine.note),6000);
 }
