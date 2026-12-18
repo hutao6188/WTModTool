@@ -282,12 +282,11 @@ HIST_MOD_MANIFEST = {
     "defaultEnabled": True, "battleRatings": "battle-ratings.json",
 }
 
-# fix319: 「真实年份」——1935=1.0，每年前进一个 BR 档(1/3)；1946 起从 6.0 继续（步 15），15.0 封顶（步 42）。
+# fix319/fix320: 「真实年份」——1935=1.0，每年前进一个 BR 档(1/3)；1946 起从 6.0 继续（步 15）；**不封顶**（fix320 去掉 15.0 的 min 钳制）。
 YEARLY_START_YEAR = 1935
 YEARLY_WW2_END = 1945
 YEARLY_COLD_START = 1946
 YEARLY_COLD_START_STEP = 15   # 6.0 = 1.0 + 15/3
-YEARLY_MAX_STEP = 42          # 15.0
 
 
 def _yearly_step(year):
@@ -300,7 +299,7 @@ def _yearly_step(year):
 
 
 def _yearly_br(year):
-    step = min(max(_yearly_step(year), 0), YEARLY_MAX_STEP)
+    step = max(_yearly_step(year), 0)   # fix320: 不封顶（2025 年 = 32.3）
     return round(1.0 + step / 3.0, 1)
 
 
@@ -450,7 +449,7 @@ def _run_historical_br(store, ch):
         "description": "units=真实历史（offline_*_historical）的 BR；yearlyUnits=真实年份（offline_*_yearly_*）的 BR。"
                        "普通街机/历史/全真权重仍来自 unit-catalog.json 与 wpcost。",
         "units": {k: round(float(v), 1) for k, v in sorted(hist.items())},
-        "yearlyDescription": "真实年份：1935=1.0，每年前进一个 BR 档(1/3)；1946 起从 6.0 继续每年前进一档，15.0 封顶；"
+        "yearlyDescription": "真实年份：1935=1.0，每年前进一个 BR 档(1/3)；1946 起从 6.0 继续每年前进一档，不封顶（fix320）；"
                              "无年份车保持原 battleRating。",
         "yearlyUnits": {k: round(float(v), 1) for k, v in sorted(yearly.items())},
     }
