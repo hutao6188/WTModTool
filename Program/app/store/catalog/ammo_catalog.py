@@ -667,15 +667,7 @@ class AmmoCatalogMixin:
                 nm = W.copy.deepcopy(srcm)
                 eff = W.first(nm, "effects")
                 if isinstance(eff, dict):
-                    # 机炮弹链类改装（源 effects 用 bulletMod，如 mg151_* / mg_*）：
-                    # 游戏选弹链读的是 bulletMod，必须指到新 section；不能保留模板的旧 bulletMod、
-                    # 也不能同时塞 additiveBulletMod（否则新弹链永远不会被选中 —— 「机炮没加成」根因）。
-                    if W.gvt(eff, "bulletMod") is not None:
-                        W.set_str(eff, "bulletMod", new_mod)
-                        if W.first(eff, "additiveBulletMod") is not None:
-                            del eff[Name.of("additiveBulletMod")]
-                    else:
-                        W.set_str(eff, "additiveBulletMod", new_mod)
+                    W.set_str(eff, "additiveBulletMod", new_mod)
                 mt[Name.of(new_mod)] = [nm]
                 self.char.put(W.MODS, mods)
                 mods_ok = True
