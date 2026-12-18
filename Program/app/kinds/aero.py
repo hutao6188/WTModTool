@@ -175,3 +175,57 @@ def container_dragcx(store, ch):
     if tw:
         out["twins"] = tw
     return out
+
+
+@register_kind('air_limits', groups=('aero',), needs=('pkg', 'unit'))
+def air_limits(store, ch):
+    """飞机结构/速度上限直写（fm blk 已存在的叶子）：给「高速不损坏 / 结构上限」用。
+
+    payload: {unit, fields: {"路径/字段": 值}}
+      路径按 / 分层，例："Aerodynamics/WingPlane/Strength/VNE"、"Aerodynamics/WingPlane/Strength/MNE"、
+      "VneControl"、"Mass/GearDestructionIndSpeed"、"flapsLimByMach"。
+      值：数字，或 [x,y]/[a,b,c,d]（沿用原 Float2/3/4 类型写回）。
+      只改已存在叶子；不存在 → 返回 skipped（不凭空造字段）；非有限数/负值/超大 → 报错不写。
+    """
+    svc = for_kind(store, ('pkg', 'unit'), 'air_limits')
+    fm_rel, tried = svc.unit.fm_rel(ch["unit"])
+    if not fm_rel:
+        raise KeyError("找不到该机的气动模型（%s）：试过 %s" % (ch["unit"], "、".join(tried or [])))
+    fm = svc.pkg.aces.load(fm_rel)
+    wrote, skipped = [], []
+    for path, val in (ch.get("fields") or {}).items():
+        if val is None or val == "":
+            continue
+        segs = [s for s in str(path).split("/") if s]
+        node = fm
+        for s in segs[:-1]:
+            node = W.first(node, s)
+            if not isinstance(node, dict):
+                node = None
+                break
+        key = segs[-1]
+        cur = W.first(node, key) if isinstance(node, dict) else None
+        if cur is None:
+            skipped.append(str(path))
+            continue
+        try:
+            if isinstance(cur, (list, tuple)):
+                cls = type(cur)
+                raw = val if isinstance(val, (list, tuple)) else [val]
+                vals = [float(x) for x in raw]
+                if len(vals) != len(cur):
+                    raise ValueError("分量数应为 %d" % len(cur))
+                if any((v != v) or abs(v) == float("inf") or v < 0 or v > 1e7 for v in vals):
+                    raise ValueError("分量越界")
+                node[W.Name.of(key)] = [cls.of(tuple(vals))]
+            else:
+                fv = float(val)
+                if (fv != fv) or abs(fv) == float("inf") or fv < 0 or fv > 1e7:
+                    raise ValueError("数值越界")
+                W.set_float(node, key, fv)
+            wrote.append(str(path))
+        except Exception as e:
+            raise KeyError("字段 %s 写失败：%r" % (path, e))
+    if wrote:
+        svc.pkg.aces.put(fm_rel, fm)
+    return {"fmBlk": fm_rel, "wrote": wrote, "skipped": skipped}
