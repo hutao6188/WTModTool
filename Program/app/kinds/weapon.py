@@ -232,6 +232,33 @@ def gun_dispersion(store, ch):
     return {"blk": rel, "wrote": wrote}
 
 
+@register_kind('gun_overheat', groups=('ammo',), needs=('ammo', 'pkg'))
+def gun_overheat(store, ch):
+    """枪炮过热：把 overheat 两点曲线往「长时连射才起热」拉。
+    payload: {blk, time?: 起热秒数（默认 200）}
+    写炮文件顶层 overheat 与 *_new_gun 改装件的 overheat（所有用该炮文件的载具共享）。"""
+    svc = for_kind(store, ('ammo', 'pkg'), 'gun_overheat')
+    rel, gun = svc.ammo.gun(ch["blk"])
+    t = float(ch.get("time") or 200)
+    if t < 1 or t > 1000000:
+        raise KeyError("time 超出合理范围 1~1000000")
+    blocks = []
+    if isinstance(W.first(gun, "overheat"), dict):
+        blocks.append(W.first(gun, "overheat"))
+    for k in list(gun.keys()):
+        if str(k).endswith("_new_gun"):
+            ng = W.first(gun, str(k))
+            oh = W.first(ng, "overheat") if isinstance(ng, dict) else None
+            if isinstance(oh, dict):
+                blocks.append(oh)
+    for oh in blocks:
+        oh[Name.of("overheat")] = [W.Float2.of((t, 0.0)), W.Float2.of((t * 2, 0.001))]
+    if not blocks:
+        raise KeyError("该炮文件没有 overheat 块")
+    svc.pkg.aces.put(rel, gun)
+    return {"blk": rel, "wrote": len(blocks), "time": t}
+
+
 @register_kind('ballistic_flag', groups=('firecontrol',), needs=('pkg', 'unit'))
 def ballistic_flag(store, ch):
     """只单独写一个火控/瞄准布尔（例如 EEGS 的 haveCCRPForGun）。
