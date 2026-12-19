@@ -520,7 +520,11 @@ class SyncMixin:
                         added.setdefault(u, []).append(mod)
                     # ② 存档：无论 catalog 是否已有，都确保"已研究/已拥有/已启用"；
                     #    但只在游戏 catalog 认识这个 unit 时才写（别写孤儿 id）
-                    if prof is not None and str(u).lower() in _valid_units:
+                    # 弹药类（tier0 且带 ammoCount）不写 owned：客户端 offline/modifications.nut
+                    # purchased() 一旦在 owned 里看到该弹药就 return 1（=「已拥有」），导致
+                    # 「数量 1/…、显示不足、点购买没反应」。弹药应靠 *_ammo_pack 解锁，
+                    # 库存读 ammunition[name]。
+                    if prof is not None and str(u).lower() in _valid_units and not _is_ammo:
                         _mods_root = prof.setdefault("modifications", {})
                         _pkeep = _ci_key(_mods_root, u) or u
                         _dup_prof = _ci_merge(_mods_root, _pkeep)
