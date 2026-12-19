@@ -259,6 +259,30 @@ def gun_overheat(store, ch):
     return {"blk": rel, "wrote": len(blocks), "time": t}
 
 
+@register_kind('bullet_edit', groups=('ammo',), needs=('ammo', 'pkg'))
+def bullet_edit(store, ch):
+    """原地改一条弹链里某一发弹的标量字段（caliber/mass/speed/Cx/bulletType/explosiveMass…）。
+    payload: {blk, belt, index, fields:{...}}
+    用 W.set_bullet 写；bulletType 必须真实存在。"""
+    svc = for_kind(store, ('ammo', 'pkg'), 'bullet_edit')
+    rel, gun = svc.ammo.gun(ch["blk"])
+    belt = svc.ammo.belt(gun, str(ch.get("belt") or ""))
+    idx = int(ch.get("index") or 0)
+    if idx < 0 or idx >= len(belt.get("bullets") or []):
+        raise KeyError("弹序号越界")
+    bn = belt["bullets"][idx]
+    fields = {k: v for k, v in (ch.get("fields") or {}).items() if v not in (None, "")}
+    if "bulletType" in fields:
+        bt = str(fields["bulletType"])
+        if not svc.pkg.aces.resolve("gamedata/damage_model/projectile_types/%s.blk" % bt):
+            raise ValueError("bulletType 不存在：%s" % bt)
+    if not fields:
+        raise KeyError("没有可写字段")
+    W.set_bullet(bn, fields=fields)
+    svc.pkg.aces.put(rel, gun)
+    return {"blk": rel, "belt": belt["id"], "index": idx, "wrote": list(fields.keys())}
+
+
 @register_kind('ballistic_flag', groups=('firecontrol',), needs=('pkg', 'unit'))
 def ballistic_flag(store, ch):
     """只单独写一个火控/瞄准布尔（例如 EEGS 的 haveCCRPForGun）。
