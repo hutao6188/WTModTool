@@ -55,6 +55,47 @@ def armor_group(store, ch):
     return {"blk": rel}
 
 
+@register_kind('armor_rematerial', groups=('armor',), needs=('pkg', 'unit'))
+def armor_rematerial(store, ch):
+    """把载具 DamageParts 的一个材质分组改名为目标材质（游戏按「分组名」读材质，不是 armorClass）。
+    「蒙皮换材质」用：dural → steel_tank_armor 这类。merge=true 时并入同名目标组。
+    payload: {unit, group:"dural", material:"steel_tank_armor", merge:true}"""
+    svc = for_kind(store, ('pkg', 'unit'), 'armor_rematerial')
+    rel, t = svc.unit.tree(ch["unit"])
+    dmg = W.first(t, "DamageParts")
+    src = str(ch.get("group") or "").strip()
+    dst = str(ch.get("material") or "").strip()
+    if not src or not dst:
+        raise KeyError("需要 group 与 material")
+    if not isinstance(dmg, dict) or W.first(dmg, src) is None:
+        raise KeyError(f"分组不存在 {src}")
+    if src == dst:
+        return {"blk": rel, "from": src, "to": dst, "moved": 0}
+    src_node = W.first(dmg, src)
+    dst_node = W.first(dmg, dst)
+    if dst_node is not None and not bool(ch.get("merge")):
+        raise KeyError(f"目标组 {dst} 已存在（要并入请传 merge=true）")
+    # 组级 armorClass 是历史误写（游戏不读），改名/并入时一并清掉
+    if isinstance(src_node, dict):
+        src_node.pop(Name.of("armorClass"), None)
+    moved = 0
+    if dst_node is None:
+        dmg[Name.of(dst)] = src_node
+        del dmg[Name.of(src)]
+        moved = len(src_node.keys()) if isinstance(src_node, dict) else 1
+    else:
+        if not isinstance(src_node, dict) or not isinstance(dst_node, dict):
+            raise KeyError(f"源组 {src} 或目标组 {dst} 不是分组")
+        for k in list(src_node.keys()):
+            if Name.of(k) in dst_node:
+                raise KeyError(f"部件名冲突：{dst}/{k}")
+            dst_node[Name.of(k)] = src_node[k]
+            moved += 1
+        del dmg[Name.of(src)]
+    svc.pkg.aces.put(rel, t)
+    return {"blk": rel, "from": src, "to": dst, "moved": moved}
+
+
 @register_kind('armor_batch', groups=('armor',), needs=('pkg', 'unit'))
 def armor_batch(store, ch):
     """按部位批量改装甲：front/side/top/bottom 四组数值。
