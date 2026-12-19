@@ -283,6 +283,17 @@ def bullet_edit(store, ch):
     return {"blk": rel, "belt": belt["id"], "index": idx, "wrote": list(fields.keys())}
 
 
+@register_kind('ammo_reregister', groups=('ammo',), needs=('ammo', 'catalog', 'lang', 'pkg', 'unit'))
+def ammo_reregister(store, ch):
+    """重登记一条弹种/弹链（覆盖旧的 wpcost/mods.blk 条目），修历史错误注册。
+    payload: {unit, srcMod, newMod, label?, short?, tier?}"""
+    svc = for_kind(store, ('ammo', 'catalog', 'lang', 'pkg', 'unit'), 'ammo_reregister')
+    r = svc.ammo.register_ammo(str(ch["unit"]), str(ch["srcMod"]), str(ch["newMod"]),
+                               str(ch.get("label") or ch["newMod"]), ch.get("short"),
+                               int(ch.get("tier") or 0))
+    return {"ok": True, **r}
+
+
 @register_kind('ballistic_flag', groups=('firecontrol',), needs=('pkg', 'unit'))
 def ballistic_flag(store, ch):
     """只单独写一个火控/瞄准布尔（例如 EEGS 的 haveCCRPForGun）。

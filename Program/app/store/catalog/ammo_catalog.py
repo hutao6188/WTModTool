@@ -602,22 +602,37 @@ class AmmoCatalogMixin:
         if src is None:
             raise KeyError(f"wpcost 里没有可复制的弹药条目（源 {src_mod}）")
 
-        entry = W.copy.deepcopy(src)
-        # 研发弹：给新弹种建同名 *_ammo_pack 研发改装件，并把 reqModification 指向它
-        # （像原厂弹一样「研究弹药包→解锁弹种」，而不是复制源弹种的 ammo_pack）。
-        _pack = new_mod + "_ammo_pack"
+        # 0) 判断源是「机炮弹链（effects.bulletMod）」还是「坦克弹种（effects.additiveBulletMod）」：
+        #    机炮只写 bulletMod=新弹链（不要 ammo_pack），坦克才建 *_ammo_pack 研发件。
+        _is_bullet_mod = False
         try:
-            W.set_str(entry, "reqModification", _pack)
+            _mods0 = self.char.load(W.MODS)
+            _mt0 = W.first(_mods0, "modifications")
+            for _k in cands:
+                if _k and isinstance(W.first(_mt0, _k), dict):
+                    _s0 = W.first(_mt0, _k)
+                    _e0 = W.first(_s0, "effects")
+                    _is_bullet_mod = isinstance(_e0, dict) and W.first(_e0, "bulletMod") is not None
+                    break
         except Exception:
             pass
-        _pack_entry = W.mk_section({
-            Name.of("tier"): [W.Int(1)],
-            Name.of("reqExp"): [W.Int(1500)],
-            Name.of("value"): [W.Int(2900)],
-            Name.of("costGold"): [W.Int(0)],
-            Name.of("openCostGold"): [W.Int(110)],
-        })
-        m[Name.of(_pack)] = [_pack_entry]
+
+        entry = W.copy.deepcopy(src)
+        # 研发弹：坦克弹种才建同名 *_ammo_pack；机炮弹链（bulletMod）不需要弹药包。
+        if not _is_bullet_mod:
+            _pack = new_mod + "_ammo_pack"
+            try:
+                W.set_str(entry, "reqModification", _pack)
+            except Exception:
+                pass
+            _pack_entry = W.mk_section({
+                Name.of("tier"): [W.Int(1)],
+                Name.of("reqExp"): [W.Int(1500)],
+                Name.of("value"): [W.Int(2900)],
+                Name.of("costGold"): [W.Int(0)],
+                Name.of("openCostGold"): [W.Int(110)],
+            })
+            m[Name.of(_pack)] = [_pack_entry]
         try:
             W.set_int(entry, "tier", int(tier))
         except Exception:
@@ -676,24 +691,31 @@ class AmmoCatalogMixin:
                     break
             if isinstance(srcm, dict):
                 nm = W.copy.deepcopy(srcm)
-                _pack = new_mod + "_ammo_pack"
-                # 研发弹：reqModification 指向本弹种自己的 *_ammo_pack（不继承源弹种的）
-                try:
-                    W.set_str(nm, "reqModification", _pack)
-                except Exception:
-                    pass
                 eff = W.first(nm, "effects")
-                if isinstance(eff, dict):
-                    W.set_str(eff, "additiveBulletMod", new_mod)
-                mt[Name.of(new_mod)] = [nm]
-                # 研发改装件定义（弹药包）
-                _pack_def = W.mk_section({
-                    Name.of("image"): [W.Str("!#ui/gameuiskin#tank_ammo.avif")],
-                    Name.of("tier"): [W.Int(1)],
-                    Name.of("modClass"): [W.Str("firepower")],
-                    Name.of("deactivationIsAllowed"): [W.Bool(False)],
-                })
-                mt[Name.of(_pack)] = [_pack_def]
+                if _is_bullet_mod:
+                    # 机炮弹链：effects.bulletMod = 新弹链 id（不是 additiveBulletMod，也没有弹药包）
+                    nm.pop(Name.of("additiveBulletMod"), None)
+                    if isinstance(eff, dict):
+                        W.set_str(eff, "bulletMod", new_mod)
+                    mt[Name.of(new_mod)] = [nm]
+                else:
+                    _pack = new_mod + "_ammo_pack"
+                    # 研发弹：reqModification 指向本弹种自己的 *_ammo_pack（不继承源弹种的）
+                    try:
+                        W.set_str(nm, "reqModification", _pack)
+                    except Exception:
+                        pass
+                    if isinstance(eff, dict):
+                        W.set_str(eff, "additiveBulletMod", new_mod)
+                    mt[Name.of(new_mod)] = [nm]
+                    # 研发改装件定义（弹药包）
+                    _pack_def = W.mk_section({
+                        Name.of("image"): [W.Str("!#ui/gameuiskin#tank_ammo.avif")],
+                        Name.of("tier"): [W.Int(1)],
+                        Name.of("modClass"): [W.Str("firepower")],
+                        Name.of("deactivationIsAllowed"): [W.Bool(False)],
+                    })
+                    mt[Name.of(_pack)] = [_pack_def]
                 self.char.put(W.MODS, mods)
                 mods_ok = True
         except Exception as e:
