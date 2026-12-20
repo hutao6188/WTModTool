@@ -7143,6 +7143,306 @@ def backups(limit=40):
     return items[:limit]
 
 
+# ================================================================== fix342（5.3.7）：一键回原厂
+# 注意：本函数只实现 + 在临时/假 game 目录自测；真实 F: 执行需用户/lead 明确确认。
+FACTORY_RESET_CONFIRM = "RESET"
+FACTORY_CONTAINERS = (("aces", "client/aces.vromfs.bin"), ("char", "client/char.vromfs.bin"),
+                      ("lang", "client/lang.vromfs.bin"), ("gui", "client/gui.vromfs.bin"),
+                      ("game", "client/game.vromfs.bin"))
+FACTORY_BASELINE_CANDIDATES = {
+    "aces": (("work/backups/aces-original.vromfs.bin", "原厂备份 aces-original（work/backups）", "true-original"),
+             ("data/client-base/{ver}/aces.vromfs.bin", "client-base 洁净基准包（原厂+工具改动，非纯原版）", "clean-base")),
+    "gui": (("work/backups/gui-original.vromfs.bin", "原厂备份 gui-original（work/backups）", "true-original"),),
+    "game": (("work/backups/game-original.vromfs.bin", "原厂备份 game-original（work/backups）", "true-original"),),
+    "char": (),
+    "lang": (),
+}
+
+
+def factory_reset_plan():
+    """只读预检：哪些容器有原厂基线 / 缺哪些 / 会还原什么、清什么、保留什么。"""
+    try:
+        m = _manifest()
+    except Exception:
+        m = {}
+    ver = str(m.get("clientVersion") or "2.61.0.11")
+    containers = []
+    for name, rel in FACTORY_CONTAINERS:
+        target = GAME / rel
+        src = None; label = ""; kind = ""
+        for cand, lab, kd in FACTORY_BASELINE_CANDIDATES.get(name, ()):
+            p = GAME / cand.replace("{ver}", ver)
+            if p.is_file():
+                src, label, kind = p, lab, kd
+                break
+        c = {"name": name, "target": str(target), "exists": target.is_file(),
+             "currentSize": target.stat().st_size if target.is_file() else 0,
+             "baseline": str(src) if src else None, "baselineLabel": label or "（未找到基线）",
+             "baselineKind": kind, "baselineSize": src.stat().st_size if src else 0,
+             "available": bool(src)}
+        if src:
+            try:
+                c["baselineSha256"] = _sha256_file(src)
+            except Exception:
+                c["baselineSha256"] = ""
+        containers.append(c)
+    avail = [c["name"] for c in containers if c["available"]]
+    missing = [c["name"] for c in containers if not c["available"]]
+    rb_cur = GAME / "tools/rebuild_mod_resources.py"
+    rb_bak = GAME / "tools/rebuild_mod_resources.py.bak-wttool"
+    patched = False; cur_txt = ""
+    try:
+        cur_txt = rb_cur.read_text(encoding="utf-8", errors="replace") if rb_cur.is_file() else ""
+        patched = ("[WT-TOOL-ACESACL]" in cur_txt) or ("_repair_aces_acl" in cur_txt)
+    except Exception:
+        pass
+    rb = {"script": str(rb_cur), "backup": str(rb_bak), "patched": patched,
+          "restorable": rb_bak.is_file(),
+          "willRestore": bool(rb_bak.is_file() and (patched or (rb_cur.is_file() and rb_bak.read_bytes() != rb_cur.read_bytes())))}
+    mod = GAME / "Mod"
+    dirs = []
+    try:
+        dirs = sorted([p.name for p in mod.iterdir() if p.is_dir()]) if mod.is_dir() else []
+    except Exception:
+        dirs = []
+    noload = (mod / "noloadoutbr").is_dir()
+    # 其它「可能由本工具创建」的 Mod 目录：含用户数据/无法确认归属 → 一律保留，只列出来
+    maybe = [n for n in dirs if n in ("wt_cross_nation", "wt_newvehicles", "historical_br")]
+    keep_dirs = [n for n in dirs if n != "noloadoutbr"]
+    mc = mod / "config.json"
+    enabled_off = False
+    try:
+        if mc.is_file():
+            mcj = json.loads(mc.read_text(encoding="utf-8-sig"))
+            en = mcj.get("enabled") if isinstance(mcj, dict) else None
+            enabled_off = isinstance(en, dict) and ("noloadoutbr" in en)
+    except Exception:
+        pass
+    state = {}
+    for key, p in (("draftCurrent", WT_HOME / "data" / "drafts" / "current.json"),
+                   ("fieldHistory", WT_HOME / "data" / "field-history.json"),
+                   ("installHistory", WT_HOME / "data" / "install-history.json")):
+        state[key] = {"path": str(p), "exists": p.is_file(), "size": p.stat().st_size if p.is_file() else 0}
+    kept_user = ["_custom_weapons.json", "_change_country.json", "_cross_nation.json", "_ammo_unlocks.json",
+                 "config.json", "Mod/*（除 noloadoutbr 外一律保留，含 wt_cross_nation/wt_newvehicles/historical_br/用户 Mod）",
+                 "data/field-glossary.json 等工具数据", "data/ui_flags 等缓存"]
+    warnings = []
+    if missing:
+        warnings.append("缺少纯原厂基线的容器（将保持现状，不假装已还原）：" + "、".join(missing))
+    if "aces" in avail and next(c for c in containers if c["name"] == "aces").get("baselineKind") == "clean-base":
+        warnings.append("aces 使用 client-base 洁净基准包（原厂+历史工具改动），不是纯原版；work/backups/aces-original.vromfs.bin 不存在")
+    return {"ok": True, "confirm": FACTORY_RESET_CONFIRM, "version": ver,
+            "containers": containers, "available": avail, "missing": missing,
+            "rebuild": rb, "mod": {"dirs": dirs, "noloadoutbr": noload, "maybeToolOwnedKept": maybe,
+                                   "keepDirs": keep_dirs, "configKeyNoloadoutbr": enabled_off},
+            "state": state, "keptUserData": kept_user, "warnings": warnings,
+            "canRun": bool(avail)}
+
+
+def _factory_safety_backup(ver, containers, plan):
+    """回原厂前把当前状态备份到 work/_before-factoryreset-<ts> 并 pin（永不自动清）。"""
+    ts = time.strftime("%Y%m%d-%H%M%S")
+    safety = GAME / f"work/_before-factoryreset-{ts}"
+    i = 1
+    while safety.exists():
+        i += 1; safety = GAME / f"work/_before-factoryreset-{ts}-{i}"
+    safety.mkdir(parents=True, exist_ok=True)
+    files = {}
+    for nm in ("aces.vromfs.bin", "char.vromfs.bin", "lang.vromfs.bin", "gui.vromfs.bin", "game.vromfs.bin"):
+        p = GAME / "client" / nm
+        if p.is_file():
+            shutil.copy2(p, safety / nm); files[nm] = _sha256_file(p)
+    if BASE_ACES.is_file():
+        shutil.copy2(BASE_ACES, safety / "aces.base.vromfs.bin"); files["aces.base.vromfs.bin"] = _sha256_file(BASE_ACES)
+    extra = ((MANIFEST, "client-build.json"), (GAME / "data" / "unit-catalog.json", "unit-catalog.json"),
+             (GAME / "tools" / "rebuild_mod_resources.py", "rebuild_mod_resources.py"),
+             (GAME / "Mod" / "config.json", "Mod_config.json"))
+    for src, tag in extra:
+        if src.is_file():
+            shutil.copy2(src, safety / tag); files[tag] = _sha256_file(src)
+    # fix342：Mod/noloadoutbr 目录也备份，失败回滚时能完整恢复
+    try:
+        _nl = GAME / "Mod" / "noloadoutbr"
+        if _nl.is_dir():
+            shutil.copytree(_nl, safety / "Mod_noloadoutbr")
+    except Exception:
+        pass
+    meta = {"toolVersion": TOOL_VERSION, "tag": "factoryreset", "clientVersion": str(ver or ""),
+            "when": time.strftime("%Y-%m-%d %H:%M:%S"), "game": str(GAME), "files": files,
+            "note": "factory reset 自动安全备份（pinned，永不自动清理）",
+            "factoryPlan": {"available": plan.get("available"), "missing": plan.get("missing"),
+                            "modNoloadoutbr": (plan.get("mod") or {}).get("noloadoutbr")}}
+    (safety / "backup.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    write_backup_changes(safety, [], tag="factory-reset",
+                         extra={"action": "factory-reset", "count": 0, "changes": [],
+                                "targets": plan.get("available"), "missing": plan.get("missing")})
+    try:
+        (safety / BACKUP_DF_PIN).write_text(time.strftime("%Y-%m-%d %H:%M:%S") + "\n", encoding="utf-8")
+    except Exception:
+        pass
+    return safety
+
+
+def factory_reset(apply=False, confirm="", allow_partial=True):
+    """一键回原厂（5.3.7）。默认只返回 plan；apply=True 需 confirm='RESET'。
+
+    规则（保守、不删用户 Mod/自制数据）：
+    * 只恢复「找到纯原厂/洁净基线」的容器：work/backups/*-original（真实原厂备份）优先；
+      aces 可回退 data/client-base/<ver>/aces.vromfs.bin（洁净基准包，注释会标明非纯原版）。
+      char/lang 当前没有可用原厂基线 → 保持现状并在 skipped/missing 中明确列出（不篡改）。
+    * 还原 tools/rebuild_mod_resources.py 补丁（← .bak-wttool，若存在）。
+    * 移除本工具已知入口 Mod/noloadoutbr + Mod/config.json.enabled 里的 noloadoutbr 键；
+      其它 Mod 目录（wt_cross_nation/wt_newvehicles/historical_br/用户 Mod）**保留**，仅列出。
+    * 清空工具运行态：data/drafts/current.json、data/field-history.json、data/install-history.json，
+      以及（handler 中）内存 pending / 缓存（draft_clear / boot）。
+    * 用户数据（_custom_weapons.json/_change_country.json/_cross_nation.json/_ammo_unlocks.json/
+      config.json/Mod 其余）一律保留。
+    * 先备份当前状态到 work/_before-factoryreset-* 并 pin；失败/完整性不符 → 用安全备份整单回滚。
+    * 同步执行（非 job）；未做取消/进度；真实 F: 只在用户/lead 明确确认后才可调用。
+    """
+    plan = factory_reset_plan()
+    if not apply:
+        return {"ok": True, "dryRun": True, **plan}
+    if str(confirm) != FACTORY_RESET_CONFIRM:
+        return {"ok": False, "code": "confirm_required",
+                "error": "一键回原厂需要显式确认：传入 confirm='%s'（会改游戏容器；请先阅读预检清单）" % FACTORY_RESET_CONFIRM,
+                "plan": plan}
+    try:
+        running = _running_game_images()
+    except Exception:
+        running = []
+    if running:
+        return {"ok": False, "error": "游戏/启动器还在运行：%s —— 完全退出后再回原厂（未改动任何文件）" % "、".join(running), "plan": plan}
+    targets = [c for c in plan["containers"] if c.get("available")]
+    if not targets:
+        return {"ok": False, "error": "找不到任何可用的原厂基线（work/backups/*-original 或 data/client-base/<ver>/aces.vromfs.bin）；未改动任何文件", "plan": plan}
+    if plan.get("missing") and not allow_partial:
+        return {"ok": False, "code": "partial_not_allowed",
+                "error": "缺少这些容器的原厂基线：%s（不允许部分回原厂）；未改动任何文件" % "、".join(plan["missing"]), "plan": plan}
+    locked = []
+    for c in targets:
+        p = Path(c["target"])
+        try:
+            if p.exists() and _exclusive_open_probe(p) is True:
+                locked.append(c["name"])
+        except Exception:
+            pass
+    if locked:
+        return {"ok": False, "error": "目标容器被其他程序占用：%s —— 关闭占用后再试（未改动任何文件）" % "、".join(locked), "plan": plan}
+    safety = _factory_safety_backup(plan.get("version"), targets, plan)
+    steps = []
+    integ = None
+    try:
+        for c in targets:
+            name = c["name"]; target = Path(c["target"]); src = Path(c["baseline"])
+            stage_replace(target, src)
+            steps.append("恢复 %s ← %s" % (name, c.get("baselineLabel") or src.name))
+            if name == "aces" and BASE_ACES.parent.exists():
+                try:
+                    wd = work_dir("factoryreset")
+                    bt = wd / "factory.aces.base.next"
+                    dropped, _ = clean_container_to(src, bt, mode="base")
+                    stage_replace(BASE_ACES, bt)
+                    steps.append("同步 data/client-base 洁净 aces（剔除 %d 个 Mod 覆盖/测试成员）" % (len(dropped) if isinstance(dropped, list) else 0))
+                except Exception as e:
+                    steps.append("base aces 同步失败（继续）：%r" % (e,))
+        # 重算清单（以当前清单为底，所有校验项按磁盘实际文件重算；base aces 也重算）
+        m_now = _manifest()
+        m2, recalc = _manifest_after_restore(m_now, [c["name"] + ".vromfs.bin" for c in targets if c["name"] in ("aces", "char", "lang")])
+        tmp = MANIFEST.with_suffix(".tmp")
+        tmp.write_text(json.dumps(m2, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp, MANIFEST)
+        steps.append("重算 client-build.json 哈希（%d 项）" % len(recalc or {}))
+        # 还原 rebuild_mod_resources.py 补丁
+        rb = plan.get("rebuild") or {}
+        if rb.get("willRestore") and Path(rb["backup"]).is_file():
+            stage_replace(Path(rb["script"]), Path(rb["backup"]))
+            steps.append("还原 tools/rebuild_mod_resources.py 补丁（← .bak-wttool）")
+        # 移除 noloadoutbr 入口 + config 键
+        nl = GAME / "Mod" / "noloadoutbr"
+        if nl.is_dir():
+            shutil.rmtree(nl)
+            steps.append("移除 Mod/noloadoutbr（本工具创建）")
+        mc = GAME / "Mod" / "config.json"
+        if mc.is_file():
+            try:
+                mcj = json.loads(mc.read_text(encoding="utf-8-sig"))
+                if isinstance(mcj, dict) and isinstance(mcj.get("enabled"), dict) and "noloadoutbr" in mcj["enabled"]:
+                    mcj["enabled"].pop("noloadoutbr", None)
+                    mt = mc.with_suffix(".tmp")
+                    mt.write_text(json.dumps(mcj, ensure_ascii=False, indent=2), encoding="utf-8")
+                    os.replace(mt, mc)
+                    steps.append("移除 Mod/config.json.enabled.noloadoutbr")
+            except Exception as e:
+                steps.append("清理 Mod/config.json noloadoutbr 键失败（继续）：%r" % (e,))
+        # 完整性门禁（内置 SHA-256，全项按 m2 校验）
+        txt = native_integrity_text(m2)
+        integ = parse_integrity_log(txt, m2)
+        integ["source"] = "native"
+        if not integ.get("ok"):
+            raise RuntimeError(integrity_error(integ))
+        steps.append("完整性校验通过（%s 项）" % integ.get("ok_lines"))
+    except Exception as e:
+        # 回滚：把安全备份里的容器/清单/脚本/Mod config 原样写回
+        restored = []
+        try:
+            for nm, tag in (("aces.vromfs.bin", "aces.vromfs.bin"), ("char.vromfs.bin", "char.vromfs.bin"),
+                            ("lang.vromfs.bin", "lang.vromfs.bin"), ("gui.vromfs.bin", "gui.vromfs.bin"),
+                            ("game.vromfs.bin", "game.vromfs.bin"), ("aces.base.vromfs.bin", None),
+                            ("client-build.json", None), ("unit-catalog.json", None),
+                            ("rebuild_mod_resources.py", None), ("Mod_config.json", None)):
+                sp = safety / nm
+                if not sp.is_file():
+                    continue
+                if nm == "aces.base.vromfs.bin":
+                    stage_replace(BASE_ACES, sp)
+                elif nm == "client-build.json":
+                    stage_replace(MANIFEST, sp)
+                elif nm == "unit-catalog.json":
+                    stage_replace(GAME / "data" / "unit-catalog.json", sp)
+                elif nm == "rebuild_mod_resources.py":
+                    stage_replace(GAME / "tools" / "rebuild_mod_resources.py", sp)
+                elif nm == "Mod_config.json":
+                    stage_replace(GAME / "Mod" / "config.json", sp)
+                else:
+                    stage_replace(GAME / "client" / nm, sp)
+                restored.append(nm)
+            try:
+                _nls = safety / "Mod_noloadoutbr"
+                if _nls.is_dir():
+                    _nlt = GAME / "Mod" / "noloadoutbr"
+                    if _nlt.is_dir():
+                        shutil.rmtree(_nlt)
+                    shutil.copytree(_nls, _nlt)
+                    restored.append("Mod/noloadoutbr")
+            except Exception:
+                pass
+        except Exception as e2:
+            restored.append("rollback-error:%r" % (e2,))
+        return {"ok": False, "rolledBack": True, "steps": steps,
+                "error": "回原厂失败，已用安全备份回滚：%s" % str(e)[:500],
+                "restored": restored, "safety_backup": str(safety), "integrity": integ}
+    # 成功：清工具运行态文件（用户数据不动）
+    cleared = {}
+    for key, p in (("draftCurrent", WT_HOME / "data" / "drafts" / "current.json"),
+                   ("fieldHistory", WT_HOME / "data" / "field-history.json"),
+                   ("installHistory", WT_HOME / "data" / "install-history.json")):
+        try:
+            if p.is_file():
+                p.unlink()
+            cleared[key] = True
+        except Exception:
+            cleared[key] = False
+    steps.append("清空工具运行态：草稿 current.json / field-history.json / install-history.json")
+    return {"ok": True, "dryRun": False, "applied": [c["name"] for c in targets],
+            "skipped": plan.get("missing") or [], "steps": steps,
+            "safety_backup": str(safety), "cleared": cleared,
+            "integrity": {"ok": bool(integ and integ.get("ok")), "ok_lines": (integ or {}).get("ok_lines"),
+                          "bad_lines": (integ or {}).get("bad_lines")},
+            "keptUserData": plan.get("keptUserData") or [], "remainingModDirs": plan.get("mod", {}).get("keepDirs") or [],
+            "manifestRecalc": {k: str(v)[:12] for k, v in (recalc or {}).items()}}
+
+
 # ------------------------------------------------------------------ 旧接口兼容
 class Session:
     """旧的整包会话（CLI 用）。新代码请用 Package + Installer。"""

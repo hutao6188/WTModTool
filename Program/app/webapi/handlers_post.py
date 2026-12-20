@@ -213,6 +213,15 @@ class PostRoutesMixin:
             rep["touched"] = _rt.STORE.touched_groups(payload.get("changes") or [])
         except Exception:
             rep["touched"] = []
+        # fix342（5.3.2）：字段级历史（只记本次成功 apply 后新出现/值变化的 pending 字段）
+        try:
+            if list(getattr(_rt.STORE, "_last_applied_changes", None) or []):
+                _hrec = _rt.STORE.history_record_apply(payload)
+                if isinstance(_hrec, dict) and _hrec.get("ok"):
+                    rep["history"] = {"recorded": _hrec.get("recorded", 0), "batchId": _hrec.get("batchId")}
+                    rep["historyRecorded"] = _hrec.get("recorded", 0)
+        except Exception as _he:
+            rep["historyError"] = repr(_he)
         _async_started = False
         _sync = bool(payload.get("sync"))
         if payload.get("install") and rep["ok"]:
@@ -370,6 +379,65 @@ class PostRoutesMixin:
             pass
         return self._send(200, {"ok": True, "draft": _rt.STORE.draft_info()})
         return _WT_CONT
+
+    # fix342（5.3.7）：一键回原厂（默认 dry-run/需 confirm='RESET'；本轮只实现+mock 测试，不在真实 F: 执行）
+    def _route_post_factory_reset(self, p, payload):
+        if not _rt.STORE.ready:
+            return self._send(503, {"ok": False, **self._not_ready_payload()})
+        if _rt.STORE.busy:
+            return self._send(409, _busy_json(_rt.STORE))
+        confirm = str(payload.get("confirm") or "")
+        try:
+            if not confirm:
+                return self._send(400, {"ok": False, "code": "confirm_required",
+                                        "error": "一键回原厂需要显式确认：danger 操作，请先看 /api/factory-reset/info 清单并在 confirm 传 'RESET'",
+                                        "plan": W.factory_reset_plan()})
+            rep = W.factory_reset(apply=True, confirm=confirm,
+                                  allow_partial=(payload.get("allowPartial", True) is not False))
+            if rep.get("ok"):
+                try:
+                    for pk in _rt.STORE.packages:
+                        pk.close(); pk.edited.clear(); pk.dropped.clear(); pk._trees.clear()
+                    _rt.STORE.ready = False
+                    _rt.STORE.boot()
+                    try:
+                        _rt.STORE.history_reset_seen()
+                    except Exception:
+                        pass
+                    try:
+                        _rt.STORE.draft_clear("factory-reset")
+                    except Exception:
+                        pass
+                    rep["ready"] = _rt.STORE.ready
+                    rep["units"] = len(_rt.STORE.units)
+                    rep["draft"] = _rt.STORE.draft_info()
+                except Exception as e:
+                    rep["postError"] = repr(e)
+            _code = 400 if rep.get("code") == "confirm_required" else 200
+            return self._send(_code, rep)
+        except Exception as e:
+            return self._send(500, {"ok": False, "error": str(e)})
+
+    # fix342（5.3.2）：字段级历史撤销（单条 / ids / 最近一批 / batchId）
+    def _route_post_history_undo(self, p, payload):
+        if not _rt.STORE.ready:
+            return self._send(503, {"ok": False, **self._not_ready_payload()})
+        if _rt.STORE.busy:
+            return self._send(409, _busy_json(_rt.STORE))
+        rep = _rt.STORE.history_undo(
+            ident=payload.get("id"),
+            ids=payload.get("ids") if isinstance(payload.get("ids"), list) else None,
+            last=bool(payload.get("last")),
+            batch_id=payload.get("batchId") or payload.get("batch_id"),
+            force=bool(payload.get("force")))
+        # 撤销后若 pending 已清空 → 草稿（fix338）也清掉，避免重启恢复把已撤销改动重新应用
+        try:
+            if rep.get("ok") and rep.get("pendingCount") == 0:
+                _rt.STORE.draft_clear("history-undo")
+        except Exception:
+            pass
+        rep["draft"] = _rt.STORE.draft_info()
+        return self._send(200, rep)
 
     # fix341（5.3）：备份增强 —— pin 切换 / 立即校验
     def _route_post_backup_pin(self, p, payload):

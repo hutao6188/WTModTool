@@ -13,6 +13,7 @@ import wtlib as W
 import server
 from app import runtime as _rt
 from app.store import drafts as _drafts
+from app.store import save as _save_mod
 from app.webapi.handlers_post import PostRoutesMixin
 from app.core import PROGRAM_DIR
 
@@ -55,6 +56,8 @@ def main():
     tmp = Path(tempfile.mkdtemp(prefix="fix338_drafts_"))
     old_dir = _drafts.DRAFTS_DIR
     old_rt = _rt.STORE
+    _old_hist_file = _save_mod.FIELD_HISTORY_FILE
+    _save_mod.FIELD_HISTORY_FILE = tmp / "field-history.json"
     _drafts.DRAFTS_DIR = tmp
     try:
         print("\n[A] 首次保存 → 草稿落盘（data/drafts/current.json）")
@@ -165,6 +168,7 @@ def main():
         import traceback; traceback.print_exc(); FAIL.append("exception")
     finally:
         _drafts.DRAFTS_DIR = old_dir
+        _save_mod.FIELD_HISTORY_FILE = _old_hist_file
         _rt.STORE = old_rt
         shutil.rmtree(tmp, ignore_errors=True)
     print("\n==== " + ("全部通过" if not FAIL else ("失败 %d 项: %s" % (len(FAIL), FAIL))) + " ====")

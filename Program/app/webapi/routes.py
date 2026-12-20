@@ -87,6 +87,8 @@ _GET_ROUTES = [
     (lambda h, p: p == '/api/gui-patch', "_route_get_gui_patch"),  # fix300：GUI 界面补丁状态
     (lambda h, p: p == '/api/jobs' or p.startswith('/api/jobs/'), "_route_get_jobs"),  # fix339：装机 job 进度
     (lambda h, p: p == '/api/glossary', "_route_get_glossary"),  # fix340（1.1）：参数术语表
+    (lambda h, p: p == '/api/history', "_route_get_history"),  # fix342：字段级历史
+    (lambda h, p: p == '/api/factory-reset/info', "_route_get_factory_info"),  # fix342：一键回原厂预检
 ]
 
 
@@ -116,5 +118,7 @@ _POST_ROUTES = [
     (lambda h, p: p == '/api/gui-patch', "_route_post_gui_patch"),  # fix300：GUI 界面补丁 应用/还原
     (lambda h, p: p.startswith('/api/jobs/') and p.endswith('/cancel'), "_route_post_job_cancel"),  # fix339：取消装机 job
     (lambda h, p: p == '/api/backups/pin', "_route_post_backup_pin"),  # fix341：备份 pin
+    (lambda h, p: p == '/api/history/undo', "_route_post_history_undo"),  # fix342：历史撤销
+    (lambda h, p: p == '/api/factory-reset', "_route_post_factory_reset"),  # fix342：一键回原厂
     (lambda h, p: p == '/api/backups/verify', "_route_post_backup_verify"),  # fix341：立即校验备份
 ]

@@ -199,6 +199,10 @@ class DraftsMixin:
         self._draft_ts = ""
         self._draft_orphan = False
         self._draft_version = int(self._draft_version) + 1
+        try:
+            self._hist_seen = {}      # fix342：待改动清空 → 历史记录基线也重置（重新编辑同值仍会记历史）
+        except Exception:
+            pass
         if had or n:
             try:
                 note("草稿已清除（%s，%d 项）" % (reason, n))

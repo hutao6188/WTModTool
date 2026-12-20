@@ -812,7 +812,7 @@
   },
   "/js/legacy/03-app-main.js": {
    "kind": "legacy",
-   "lines": 2765,
+   "lines": 2917,
    "page": null,
    "module": false,
    "exports": [],
@@ -999,6 +999,8 @@
     "numDecimals",
     "onSaveDraftResponse",
     "openAmmoCompare",
+    "openFactoryResetDialog",
+    "openHistoryDialog",
     "openPendingPanel",
     "openUnit",
     "optSelect",
@@ -2482,7 +2484,7 @@
   },
   "/js/shared/glossary.js": {
    "kind": "shim",
-   "lines": 380,
+   "lines": 385,
    "page": null,
    "module": true,
    "exports": [
@@ -4369,6 +4371,16 @@
    "usedBy": []
   },
   "dirtyDebounce": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "openFactoryResetDialog": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "openHistoryDialog": {
    "owner": "/js/legacy/03-app-main.js",
    "kind": "legacy",
    "usedBy": []

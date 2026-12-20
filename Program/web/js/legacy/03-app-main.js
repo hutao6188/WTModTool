@@ -2603,6 +2603,104 @@ $('#btnStop').onclick=async()=>{
   toast('已停止，可以关闭此页面了');
   setTimeout(()=>{document.body.innerHTML='<div class="hint" style="padding:40px;text-align:center">WT 改模工具已停止。</div>'},300);
 };
+/* fix342（5.3.7）：一键回原厂基线（危险操作，需输入 RESET 确认；只恢复有原厂基线的容器） */
+async function openFactoryResetDialog(){
+  const T=(k,zh,p)=>{ try{ if(window.I18N&&I18N.t){const v=I18N.t(k,p); if(v&&v!==k)return v;} }catch(e){} let z=String(zh||''); if(p) Object.keys(p).forEach(kk=>{ z=z.split('{'+kk+'}').join(String(p[kk])); }); return z; };
+  let plan=null;
+  try{ plan=await api('/api/factory-reset/info'); }catch(e){ toast(T('ui.text.11263','回原厂失败：{t1}',{t1:(e&&e.message)||e}),8000,true); return; }
+  if(!plan||plan.ok===false){ toast('读取回原厂预检失败：'+esc((plan&&plan.error)||'未知错误'),9000,true); return; }
+  const cont=plan.containers||[];
+  const rows=cont.map(c=>`<tr><td><b>${esc(c.name)}</b></td><td>${c.available?('✅ '+esc(c.baselineLabel||'基线')):'<span style="color:var(--bad)">— 缺基线（保持现状）</span>'}</td><td class="hint">${c.exists?(Math.round((c.currentSize||0)/104857.6)/10)+' MB':'不存在'}</td></tr>`).join('');
+  const rb=plan.rebuild||{}; const md=plan.mod||{}; const st=plan.state||{};
+  const stateTxt=['draftCurrent','fieldHistory','installHistory'].map(k=>`${k}:${(st[k]&&st[k].exists)?'有':'无'}`).join(' · ');
+  const dlg=$('#dlg');
+  dlg.innerHTML=`<h3>${esc(T('ui.text.11254','一键回原厂基线（危险操作）'))}</h3>
+    <div class="alert warn">${esc(T('ui.text.11255','会改写游戏容器（只恢复有原厂基线的容器）；先自动备份当前状态到 work/_before-factoryreset-* 并固定（pinned）；失败会用该备份回滚。不会删除用户 Mod / 自制武器 / 配置。'))}</div>
+    <table><thead><tr><th>容器</th><th>原厂基线</th><th>当前大小</th></tr></thead><tbody>${rows}</tbody></table>
+    <div class="hint" style="margin-top:6px">${esc(T('ui.text.11256','将还原：tools/rebuild_mod_resources.py 补丁 ← .bak-wttool（当前补丁=${t1}，备份存在=${t2}）；移除 Mod/noloadoutbr（${t3}）+ config 键；清空草稿/字段历史/安装历史与内存 pending。',{t1:rb.patched?'是':'否',t2:rb.restorable?'是':'否',t3:md.noloadoutbr?'存在':'不存在'}))}</div>
+    <div class="hint">${esc(T('ui.text.11257','保留（不删）：_custom_weapons.json / _change_country.json / _cross_nation.json / _ammo_unlocks.json / config.json / 其它 Mod 目录（wt_cross_nation、wt_newvehicles、historical_br 及用户 Mod）。'))}</div>
+    <div class="hint">state: ${esc(stateTxt)} · pendingFiles=${esc(plan.pendingFiles??'—')}</div>
+    ${(plan.missing||[]).length?`<div class="alert warn">${esc(T('ui.text.11258','缺少原厂基线的容器（将保持现状，不会假装已还原）：{t1}',{t1:(plan.missing||[]).join('、')}))}</div>`:''}
+    ${(plan.warnings||[]).length?`<div class="hint" style="color:var(--warn)">⚠ ${esc((plan.warnings||[]).join('；'))}</div>`:''}
+    <div class="toolbar" style="margin-top:8px"><label>${esc(T('ui.text.11259','输入 RESET 确认执行'))}</label><input id="fr_confirm" placeholder="RESET" autocomplete="off" style="width:160px"><button type="button" class="primary" id="fr_go" disabled>${esc(T('ui.text.11260','执行一键回原厂'))}</button></div>
+    <div class="foot"><button type="button" class="ghost" data-close>${esc(T('ui.text.11162','关闭'))}</button></div>`;
+  dlg.classList.add('open'); $('#mask').classList.add('open');
+  $$('#dlg button[data-close]').forEach(b=>b.onclick=closeDlg);
+  const inp=$('#fr_confirm'), go=$('#fr_go');
+  if(inp) inp.oninput=()=>{ if(go) go.disabled=(inp.value.trim()!=='RESET'); };
+  if(go) go.onclick=async()=>{
+    if(!inp||inp.value.trim()!=='RESET') return;
+    go.disabled=true; go.textContent=T('ui.text.11261','正在回原厂…（请勿关闭页面）');
+    try{
+      const j=await post('/api/factory-reset',{confirm:'RESET'});
+      closeDlg();
+      if(j&&j.ok){
+        toast(T('ui.text.11262','已回原厂：{t1}；安全备份 {t2}（pinned）',{t1:(j.applied||[]).join('、'),t2:j.safety_backup||''}),18000);
+        appliedChanges=0; curKind=null; M=null; AIR=null; try{ UNIT_CACHE.clear(); }catch(e){}
+        await loadUnits(); if(curUnit) openUnit(curUnit);
+      }else{
+        toast(T('ui.text.11263','回原厂失败：{t1}',{t1:(j&&j.error)||'未知错误'}),20000,true);
+        if(j&&j.rolledBack){ try{ await loadUnits(); }catch(e){} }
+      }
+    }catch(e){ toast(T('ui.text.11263','回原厂失败：{t1}',{t1:(e&&e.message)||e}),16000,true); }
+  };
+}
+
+/* fix342（5.3.2）：字段级改动历史面板 —— 列表 / 按载具筛选 / 单条撤销 / 撤销上一步 */
+async function openHistoryDialog(){
+  const T=(k,zh,p)=>{ try{ if(window.I18N&&I18N.t){const v=I18N.t(k,p); if(v&&v!==k)return v;} }catch(e){} let z=String(zh||''); if(p) Object.keys(p).forEach(kk=>{ z=z.split('{'+kk+'}').join(String(p[kk])); }); return z; };
+  let lastQ='';
+  const load=async(unit)=>{
+    lastQ=unit||'';
+    let raw=null;
+    try{ raw=await api('/api/history?limit=300'+(unit?('&unit='+encodeURIComponent(unit)):'')); }
+    catch(e){ toast(T('ui.text.11253','撤销失败：{t1}',{t1:(e&&e.message)||e}),8000,true); return; }
+    if(!raw||raw.ok===false){ toast(T('ui.text.11253','撤销失败：{t1}',{t1:(raw&&raw.error)||'读取失败'}),10000,true); return; }
+    const items=raw.items||[];
+    const dlg=$('#dlg');
+    dlg.innerHTML=`<h3>${esc(T('ui.text.11236','改动历史（字段级）'))} <span class="badge">${items.length}</span> <span class="sub">${esc(T('ui.text.11237','最近 {t1} 批 / {t2} 字段（环形）',{t1:raw.batches??'?',t2:raw.total??'?'}))}</span></h3>
+      <div class="alert info">${esc(T('ui.text.11238','每次保存成功都会记录字段级 old→new；撤销只改内存待改动（还需要正常「保存并安装」才生效）；结构/新增/删除类记录请在「待改动预览」里整文件撤销。'))}</div>
+      <div class="toolbar"><label>${esc(T('ui.text.11239','按载具/字段筛选'))}</label><input id="hist_q" value="${esc(unit||'')}" placeholder="${esc(T('ui.text.11240','载具 ID / 名称 / 字段 / 文件'))}" style="width:280px"><button type="button" class="sm" id="hist_search">${esc(T('ui.text.11241','筛选'))}</button><span class="sp"></span><button type="button" class="sm primary" id="hist_undo_last">${esc(T('ui.text.11242','撤销上一步'))}</button></div>
+      <div style="max-height:52vh;overflow:auto"><table><thead><tr><th>${esc(T('ui.text.11243','时间 / 批次'))}</th><th>${esc(T('ui.text.11244','载具 / 文件'))}</th><th>${esc(T('ui.text.11245','字段'))}</th><th>${esc(T('ui.text.11246','旧值 → 新值'))}</th><th></th></tr></thead><tbody>
+      ${items.length?items.map(e=>`<tr style="${e.undone?'opacity:.55':''}"><td style="white-space:nowrap">${esc(e.ts||'')}<div class="hint">${esc(e.batchId||'')} · ${esc(e.kind||'')}</div></td><td>${esc(e.unit||e.ctx||'—')}<div class="hint">${esc(e.label||'')} · ${esc(String(e.path||'').split('/').pop()||'')}</div></td><td><code>${esc(e.field||'')}</code><div class="hint">${esc(e.op||'')}</div></td><td>${esc(JSON.stringify(e.old))} → ${esc(JSON.stringify(e.new))}</td><td>${e.op==='changed'&&!e.undone?`<button type="button" class="sm" data-hist-undo="${esc(e.id)}">${esc(T('ui.text.11247','撤销此条'))}</button>`:(e.undone?`<span class="tag">${esc(T('ui.text.11248','已撤销'))}</span>`:`<span class="hint">${esc(T('ui.text.11249','结构类：用待改动预览'))}</span>`)}</td></tr>`).join(''):`<tr><td colspan="5" class="hint">${esc(T('ui.text.11250','没有历史记录（保存一次后才会出现）'))}</td></tr>`}
+      </tbody></table></div>
+      <div class="foot"><button type="button" class="ghost" data-close>${esc(T('ui.text.11162','关闭'))}</button></div>`;
+    dlg.classList.add('open'); $('#mask').classList.add('open');
+    $$('#dlg button[data-close]').forEach(b=>b.onclick=closeDlg);
+    const q=$('#hist_q');
+    const doSearch=()=>load((q&&q.value||'').trim());
+    const sb=$('#hist_search'); if(sb) sb.onclick=doSearch;
+    if(q) q.addEventListener('keydown',ev=>{ if(ev.key==='Enter'){ ev.preventDefault(); doSearch(); } });
+    const afterUndo=async(j,what)=>{
+      if(j&&j.ok){
+        toast(T('ui.text.11251','已撤销 {t1} 项；改动已回到待安装（记得保存并安装）',{t1:(j.undone||[]).length}),11000);
+        try{ if(typeof syncDirtyFromServer==='function') await syncDirtyFromServer(); }catch(e){}
+        try{ updateDirtyBadge(); }catch(e){}
+        await load(lastQ);
+      }else{
+        toast(T('ui.text.11253','撤销失败：{t1}',{t1:(j&&j.error)||'未知错误'}),12000,true);
+      }
+    };
+    $$('#dlg button[data-hist-undo]').forEach(btn=>btn.onclick=async()=>{
+      btn.disabled=true;
+      try{ await afterUndo(await post('/api/history/undo',{id:btn.dataset.histUndo}),'one'); }
+      catch(e){ toast(T('ui.text.11253','撤销失败：{t1}',{t1:(e&&e.message)||e}),10000,true); btn.disabled=false; }
+    });
+    const ul=$('#hist_undo_last');
+    if(ul) ul.onclick=async()=>{
+      ul.disabled=true;
+      try{
+        const pre=await api('/api/history?limit=1');
+        const latest=((pre&&pre.items)||[])[0];
+        if(!latest||latest.undone){ toast('没有可撤销的历史记录',6000); ul.disabled=false; return; }
+        if(!(await window.uiConfirm(T('ui.text.11252','撤销最近一批改动（批次 {t1}）？只改内存待改动，仍需保存并安装。',{t1:latest.batchId||''})))){ ul.disabled=false; return; }
+        await afterUndo(await post('/api/history/undo',{last:true}),'last');
+      }catch(e){ toast(T('ui.text.11253','撤销失败：{t1}',{t1:(e&&e.message)||e}),10000,true); ul.disabled=false; }
+    };
+  };
+  await load('');
+}
+
 $('#btnBackups').onclick=async()=>{
   const raw=await api('/api/backups');
   const list=Array.isArray(raw)?raw:((raw&&raw.items)||[]);
@@ -2640,10 +2738,12 @@ $('#btnBackups').onclick=async()=>{
       </td></tr>`).join('')}
     </tbody></table>
     ${histHtml}
-    <div class="foot"><button class="ghost" data-cleanup title="按保留策略清理：pinned 不删；回滚前安全备份只留最近 ${meta.restoreKeep??3} 份">清理旧备份</button>
+    <div class="foot"><button type="button" class="ghost" data-history>${esc(T('ui.text.11235','改动历史'))}</button><button type="button" class="ghost" data-factory title="危险操作：恢复原厂基线（只恢复有基线的容器；先自动备份并 pin；保留用户 Mod/自制数据）">${esc(T('ui.text.11254','一键回原厂基线（危险操作）'))}</button><button class="ghost" data-cleanup title="按保留策略清理：pinned 不删；回滚前安全备份只留最近 ${meta.restoreKeep??3} 份">清理旧备份</button>
       <button class="ghost" data-close>关闭</button></div>`;
   $('#dlg').classList.add('open');$('#mask').classList.add('open');
   $$('#dlg button[data-close]').forEach(b=>b.onclick=closeDlg);
+  $$('#dlg button[data-history]').forEach(b=>b.onclick=()=>{ closeDlg(); openHistoryDialog(); });
+  $$('#dlg button[data-factory]').forEach(b=>b.onclick=()=>{ closeDlg(); openFactoryResetDialog(); });
   const cl=$('#dlg button[data-cleanup]');
   if(cl) cl.onclick=async()=>{
     cl.disabled=true; cl.textContent='清理中…';

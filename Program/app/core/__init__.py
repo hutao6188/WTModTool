@@ -27,6 +27,7 @@ from .text import (  # noqa: F401
     _write_bytes_atomic, _write_text_atomic,
     _ci_key,
     _ci_merge,
+    GLOSSARY_FILE, DOMAINS, TIERS, REQUIRED, validate_glossary, load_glossary, find_entries,
 )
 from .cache import (  # noqa: F401
     CACHE_DIR, CACHE_VER, ITEM_VER, MEMBER_VER, _IMG_CACHE, _SERVER_SIG, _archive_fp,
