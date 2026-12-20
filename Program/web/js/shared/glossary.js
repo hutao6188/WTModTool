@@ -243,6 +243,23 @@ export function closeGlossary() {
 }
 
 /* ---------------- 常用置顶卡 + 字段 title enrichment ---------------- */
+function _validateGlossEl(el) {
+  try {
+    const lo = el.dataset.glossMin, hi = el.dataset.glossMax;
+    if (lo == null && hi == null) return;
+    const raw = String(el.value == null ? '' : el.value).trim();
+    let bad = false;
+    if (raw !== '' && !isNaN(Number(raw))) {
+      const n = Number(raw);
+      if (lo != null && n < Number(lo)) bad = true;
+      if (hi != null && n > Number(hi)) bad = true;
+    }
+    el.style.outline = bad ? '2px solid #f87171' : '';
+    el.style.outlineOffset = bad ? '1px' : '';
+    const bt = el.dataset.glossBaseTitle || el.title || '';
+    el.title = bad ? (bt + ' ⚠ 超出范围 ' + (lo == null ? '' : lo) + '~' + (hi == null ? '' : hi)) : bt;
+  } catch (_) {}
+}
 function _decorateInputs(doc) {
   try {
     const root = document.getElementById('tabbox');
@@ -254,7 +271,29 @@ function _decorateInputs(doc) {
       try { els = [...root.querySelectorAll(sel)]; } catch (_) { els = []; }
       for (const el of els) {
         if (!el.dataset.glossId) el.dataset.glossId = e.domain + ':' + e.id;
-        if (!el.title) el.title = `${e.cn}：${e.desc || ''}（${e.id}${e.unit ? ' · ' + e.unit : ''}）`;
+        const rng = (Array.isArray(e.range) && e.range.length === 2) ? e.range : null;
+        if (!el.title) {
+          el.title = `${e.cn}：${e.desc || ''}（${e.id}${e.unit ? ' · ' + e.unit : ''}${rng ? ' · ' + rng[0] + '~' + rng[1] : ''}${e.example != null ? ' · 例 ' + e.example : ''}）`;
+          el.dataset.glossBaseTitle = el.title;
+        }
+        if (rng) { el.dataset.glossMin = String(rng[0]); el.dataset.glossMax = String(rng[1]); }
+        if (!el.placeholder && e.example != null && (el.tagName === 'INPUT') && el.type !== 'checkbox' && el.type !== 'radio') el.placeholder = String(e.example);
+        if (!el.dataset.glossDecorated) {
+          el.dataset.glossDecorated = '1';
+          // fix346（1.4）：数值输入右侧小字：单位 + 合法范围；越界即时标红（_validateGlossEl）
+          try {
+            const txt = [e.unit || '', rng ? (rng[0] + '~' + rng[1]) : ''].filter(Boolean).join(' ');
+            if (txt) {
+              const sp = document.createElement('span');
+              sp.className = 'gloss-unit';
+              sp.style.cssText = 'font-size:10px;opacity:.65;margin-left:4px;white-space:nowrap';
+              sp.textContent = txt;
+              sp.title = '单位 / 合法范围（越界会标红提示）';
+              el.insertAdjacentElement('afterend', sp);
+            }
+          } catch (_) {}
+          _validateGlossEl(el);
+        }
       }
     }
   } catch (_) {}
@@ -352,6 +391,7 @@ function _bindOnce() {
   const onEdit = ev => {
     const el = ev.target;
     if (!el || !el.dataset || !el.dataset.glossId) return;
+    _validateGlossEl(el);   // fix346：越界即时标红
     _bumpRecent(el.dataset.glossId);
     if (_cardTimer) clearTimeout(_cardTimer);
     _cardTimer = setTimeout(() => { _cardTimer = null; _updateCard(false); }, 350);
