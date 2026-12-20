@@ -2608,17 +2608,39 @@ $('#btnBackups').onclick=async()=>{
   const list=Array.isArray(raw)?raw:((raw&&raw.items)||[]);
   const meta=Array.isArray(raw)?{}:(raw||{});
   if(!Array.isArray(list)&&!list.length&&!(raw&&(raw.ok||raw.items))){toast('读取备份失败');return}
+  // fix341（5.3）：备份增强 UI —— pin / 大小 / 来源版本 / 包含文件 / changes 摘要 / 立即校验 / 安装历史
+  const T=(k,zh,p)=>{ try{ if(window.I18N&&I18N.t){const v=I18N.t(k,p); if(v&&v!==k)return v;} }catch(e){} let z=String(zh||''); if(p) Object.keys(p).forEach(kk=>{ z=z.split('{'+kk+'}').join(String(p[kk])); }); return z; };
   const totalMB=((meta.totalBytes||list.reduce((a,b)=>a+(b.size||b.aces||0),0))/1048576).toFixed(0);
-  $('#dlg').innerHTML=`<h3>备份 / 回滚</h3>
-    <div class="alert info">每次装机前都会把容器 + 清单整体备份到 <code>work/_before-&lt;tag&gt;-&lt;时间戳&gt;</code>，并附 <code>backup.json</code>（版本 + 各文件 sha256，回滚前会校验）。
-    按要求只保留最近 <b>${meta.keep??8}</b> 份、总量上限 <b>${meta.maxMb??800} MB</b>；当前共 <b>${meta.count??list.length}</b> 份 / <b>${totalMB} MB</b>（下表最多列 40 条）。
-    回滚前会先校验备份版本与摘要，不符直接拒绝（不会写坏客户端）；回滚会先把“当前”状态再备份一次，所以回滚本身也能回滚。</div>
-    <table><thead><tr><th>时间</th><th>目录</th><th>内容</th><th></th></tr></thead><tbody>
-    ${list.map(b=>`<tr><td>${esc(b.time)}</td><td class="pname">${esc(b.name)}</td>
-      <td class="hint">${b.aces?(b.aces/1048576).toFixed(1)+'MB aces ':''}${b.has_char?'char ':''}${b.has_lang?'lang ':''}${b.has_meta?'校验✅ ':'无校验 '}${b.has_catalog?'catalog ':''}</td>
-      <td><button class="sm" data-restore="${esc(b.dir)}">回滚到它</button></td></tr>`).join('')}
+  const fsize=n=>{ n=Number(n||0); return n>=1048576 ? (n/1048576).toFixed(1)+' MB' : Math.max(1,Math.round(n/1024))+' KB'; };
+  const changeHtml=b=>{
+    if(!b.hasChanges || !(b.changes||[]).length) return `<span class="hint">${esc(T('ui.text.11224','未记录 changes'))}</span>`;
+    const rows=(b.changes||[]).slice(0,20).map(c=>`<div style="margin:2px 0"><code>${esc(c.kind||'?')}</code> ${esc(JSON.stringify(c.target||{}))} <span class="hint">${esc(JSON.stringify(c.params||{}).slice(0,180))}</span></div>`).join('');
+    return `<details><summary>${esc(T('ui.text.11216','改了什么（{t1} 项）',{t1:b.changesCount||b.changes.length}))}</summary><div style="max-height:180px;overflow:auto">${rows}</div></details>`;
+  };
+  const hist=(meta.history||[]).slice(0,20);
+  const histHtml=hist.length?`<details style="margin-top:10px"><summary>${esc(T('ui.text.11223','安装历史（最近 {t1} 次）',{t1:hist.length}))}</summary>
+    <div style="max-height:220px;overflow:auto"><table><thead><tr><th>时间</th><th>结果</th><th>备份</th><th>改动</th></tr></thead><tbody>
+    ${hist.map(h=>`<tr><td>${esc(h.ts||'')}</td><td>${h.ok?'✅':(h.cancelled?'⏹':'❌')} ${esc(h.error?String(h.error).slice(0,80):'')}</td><td class="hint">${esc(h.backupName||'—')}</td><td>${esc(T('ui.text.11216','改了什么（{t1} 项）',{t1:h.changesCount||0}))}${h.changes&&h.changes.length?`<div class="hint">${esc((h.changes||[]).slice(0,6).map(c=>c.kind+' '+JSON.stringify(c.target||{})).join('；'))}</div>`:''}</td></tr>`).join('')}
+    </tbody></table></div></details>`:'';
+  $('#dlg').innerHTML=`<h3>${esc(T('ui.text.11232','备份列表'))} / 回滚</h3>
+    <div class="alert info">${esc(T('ui.text.11212','备份增强：固定（pinned）备份不会被自动清理；回滚前安全备份（_before-restore-*）单独只保留最近 {t1} 份。',{t1:meta.restoreKeep??3}))}
+    每次装机前会把容器 + 清单整体备份到 <code>work/_before-&lt;tag&gt;-&lt;时间戳&gt;</code>，并附 <code>backup.json</code> 与 <code>changes.json</code>（本次安装改了什么）。
+    当前共 <b>${meta.count??list.length}</b> 份（已固定 <b>${meta.pinnedCount??0}</b> / 回滚前安全备份 <b>${meta.restoreCount??0}</b>）/ <b>${totalMB} MB</b>；普通备份保留最近 <b>${meta.keep??8}</b> 份、上限 <b>${meta.maxMb??800} MB</b>。回滚前会校验版本与摘要；回滚会先备份“当前”状态；恢复前若发现『备份未包含的校验文件』与备份清单不一致，会列出差异由你确认（不静默采纳）。</div>
+    <table><thead><tr><th>时间 / 版本</th><th>目录 / 状态</th><th>内容 / 改了什么</th><th>操作</th></tr></thead><tbody>
+    ${list.map(b=>`<tr data-bdir="${esc(b.dir)}">
+      <td style="white-space:nowrap">${esc(b.time)}<div class="hint">${esc(T('ui.text.11221','来源版本 {t1} · 工具 {t2}',{t1:b.sourceVersion||'—',t2:b.toolVersion||'—'}))}</div></td>
+      <td class="pname" style="max-width:230px" title="${esc(b.dir)}">${esc(b.name)}
+        <div>${b.pinned?'<span class="tag ok">📌 '+esc(T('ui.text.11215','固定'))+'</span> ':''}${b.isRestore?'<span class="tag warn">'+esc(T('ui.text.11222','回滚前安全备份（自动保留最近 {t1} 份）',{t1:meta.restoreKeep??3}))+'</span> ':''}${b.note?'<span class="hint">'+esc(b.note)+'</span>':''}</div></td>
+      <td class="hint" style="max-width:330px">${esc(fsize(b.size))} · ${esc((b.files||[]).join(', '))}<div>${changeHtml(b)}</div></td>
+      <td>
+        <button type="button" class="sm ghost" data-pin="${b.pinned?0:1}" data-bdir="${esc(b.dir)}" title="${esc(b.pinned?T('ui.text.11214','取消固定'):T('ui.text.11213','已固定的备份不会被自动清理（pin）'))}">${b.pinned?'★ '+esc(T('ui.text.11214','取消固定')):'☆ '+esc(T('ui.text.11215','固定'))}</button>
+        ${b.isRestore?'':`<button type="button" class="sm" data-verify="${esc(b.dir)}">${esc(T('ui.text.11217','立即校验'))}</button>
+        <button type="button" class="sm" data-restore="${esc(b.dir)}">回滚到它</button>`}
+        <div class="hint" data-vres="${esc(b.dir)}"></div>
+      </td></tr>`).join('')}
     </tbody></table>
-    <div class="foot"><button class="ghost" data-cleanup title="按保留策略删掉旧备份（保留最近 ${meta.keep??8} 份、上限 ${meta.maxMb??800} MB）">清理旧备份</button>
+    ${histHtml}
+    <div class="foot"><button class="ghost" data-cleanup title="按保留策略清理：pinned 不删；回滚前安全备份只留最近 ${meta.restoreKeep??3} 份">清理旧备份</button>
       <button class="ghost" data-close>关闭</button></div>`;
   $('#dlg').classList.add('open');$('#mask').classList.add('open');
   $$('#dlg button[data-close]').forEach(b=>b.onclick=closeDlg);
@@ -2627,16 +2649,46 @@ $('#btnBackups').onclick=async()=>{
     cl.disabled=true; cl.textContent='清理中…';
     const j=await post('/api/backups/cleanup',{});
     if(j&&j.ok){
-      toast(`已清理 ${(j.removed||[]).length} 份旧备份，释放 ${((j.freedBytes||0)/1048576).toFixed(1)} MB；剩余 ${j.kept} 份`,8000);
+      toast(`已清理 ${(j.removed||[]).length}${(j.removedRestore||[]).length?('+安全备份'+j.removedRestore.length):''} 份旧备份，释放 ${((j.freedBytes||0)/1048576).toFixed(1)} MB；剩余 ${j.kept} 份（pinned ${j.keptPinned??0}，安全备份 ${j.keptRestore??0}）`,9000);
       closeDlg(); $('#btnBackups').click();
     }else{ toast('清理失败：'+esc((j&&j.error)||'未知错误'),7000); cl.disabled=false; cl.textContent='清理旧备份'; }
   };
+  $$('#dlg button[data-pin]').forEach(btn=>btn.onclick=async()=>{
+    btn.disabled=true;
+    try{
+      const j=await post('/api/backups/pin',{dir:btn.dataset.bdir,pinned:btn.dataset.pin==='1'});
+      if(j&&j.ok){ toast(T('ui.text.11231','备份已固定 / 已取消固定'),5000); closeDlg(); $('#btnBackups').click(); }
+      else { toast('设置失败：'+esc((j&&j.error)||'未知错误'),7000); btn.disabled=false; }
+    }catch(e){ toast('设置失败：'+esc((e&&e.message)||e),7000); btn.disabled=false; }
+  });
+  $$('#dlg button[data-verify]').forEach(btn=>btn.onclick=async()=>{
+    const dir=btn.dataset.verify;
+    btn.disabled=true; const old=btn.textContent; btn.textContent=T('ui.text.11218','校验中…');
+    try{
+      const j=await post('/api/backups/verify',{dir});
+      const v=j&&j.verify||{};
+      const msg=(j&&j.ok)? T('ui.text.11219','校验通过（{t1} 项）',{t1:(v.checked||[]).length}) : T('ui.text.11220','校验失败：{t1}',{t1:((v.errors||[]).join('；')||(j&&j.error)||'未知错误').slice(0,300)});
+      const tgt=[...document.querySelectorAll('#dlg [data-vres]')].find(el=>el.getAttribute('data-vres')===dir)||null;
+      if(tgt){ tgt.textContent=msg; tgt.style.color=(j&&j.ok)?'var(--ok,#51dec5)':'var(--bad,#f87171)'; }
+      toast(msg, j&&j.ok?5000:10000, !(j&&j.ok));
+    }catch(e){ toast('校验失败：'+esc((e&&e.message)||e),8000,true); }
+    btn.disabled=false; btn.textContent=old;
+  });
   $$('#dlg button[data-restore]').forEach(btn=>btn.onclick=async()=>{
-    if(!(await window.uiConfirm(I18N.t('ui.msg.020',{t1:btn.dataset.restore}))))return;
-    const j=await post('/api/restore',{dir:btn.dataset.restore});
+    const dir=btn.dataset.restore;
+    if(!(await window.uiConfirm(I18N.t('ui.msg.020',{t1:dir}))))return;
+    let j=await post('/api/restore',{dir});
+    if(j&&j.code==='restore_adopt_required'){
+      // fix341（5.3）：严格恢复 —— 默认不 adopt；列出差异让用户明确选择
+      const diffs=j.diffs||[];
+      const lines=diffs.slice(0,8).map(d=>`${d.key} (${d.file||''})\n  备份: ${String(d.expected||'').slice(0,12)}… / 当前: ${String(d.actual||'').slice(0,12)}…`).join('\n');
+      const msg=T('ui.text.11226','以下『备份未包含的校验文件』当前磁盘与备份清单不一致（共 {t1} 项）：',{t1:diffs.length})+'\n'+lines+'\n\n'+T('ui.text.11227','保持现状并重算清单（允许采纳）？');
+      if(!(await window.uiConfirm(msg))){ toast(T('ui.text.11229','中止'),5000); return; }
+      j=await post('/api/restore',{dir,allowAdopt:true});
+    }
     closeDlg();
-    if(j.ok&&j.ok!==false) toast('回滚完成，完整性 [OK] '+(j.integrity?.ok_lines??'?')+' 项',9000);
-    else toast('回滚失败：'+esc(j.error||('回滚后完整性异常 '+(j.integrity?.bad_lines??'?'))),12000);
+    if(j&&j.ok&&j.ok!==false) toast(T('ui.text.11230','已采纳差异并恢复完成（完整性 [OK] {t1} 项）',{t1:j.integrity?.ok_lines??'?'})+(j.adopted&&j.adopted.length?(' · adopted '+j.adopted.length):''),10000);
+    else toast('回滚失败：'+esc((j&&j.error)||('回滚后完整性异常 '+(j?.integrity?.bad_lines??'?'))),12000,true);
     appliedChanges=0; curKind=null; M=null; AIR=null;
     await loadUnits(); if(curUnit) openUnit(curUnit);
   });

@@ -413,8 +413,15 @@ class InstallMixin:
                 out["error"] = "写 %s 失败：%r" % (f, e)
         return out
 
-    def install(self, tag="webtool", cancel_event=None, on_progress=None):
+    def install(self, tag="webtool", cancel_event=None, on_progress=None, changes=None):
         _aces_before = None
+        _t0 = time.time()
+        # fix341（5.3）：本次安装 changes 摘要（写进备份 changes.json + data/install-history.json）
+        try:
+            _ch_raw = list(changes) if changes is not None else list(getattr(self, "_draft_changes", None) or [])
+            _ch_sum = W.summarize_changes(_ch_raw)
+        except Exception:
+            _ch_raw, _ch_sum = [], []
         try:
             import hashlib as _hl0
             _ap0 = W.GAME / "client" / "aces.vromfs.bin"
@@ -514,7 +521,7 @@ class InstallMixin:
                         except Exception:
                             pass
                 inst = W.Installer(self.packages, tag=tag, progress=_prog,
-                                   cancel_event=cancel_event)   # fix339：取消标志
+                                   cancel_event=cancel_event, changes=_ch_raw)   # fix339：取消标志；fix341：changes.json
                 rep = inst.run()
                 self.progress = inst.report.get("steps", [])
                 if rep.get("ok"):
@@ -660,6 +667,23 @@ class InstallMixin:
             except Exception as _sce:
                 rep["selfCheckError"] = repr(_sce)
             self.last_install = {**rep, "when": time.strftime("%Y-%m-%d %H:%M:%S")}
+            try:
+                _bk = self.last_install.get("backup")
+                _ig = self.last_install.get("integrity") if isinstance(self.last_install.get("integrity"), dict) else {}
+                W.record_install_history({
+                    "ts": time.strftime("%Y-%m-%d %H:%M:%S"),
+                    "tag": str(tag or "webtool"), "ok": bool(self.last_install.get("ok")),
+                    "cancelled": bool(self.last_install.get("cancelled")),
+                    "backup": _bk or "", "backupName": (str(_bk).replace("\\", "/").rsplit("/", 1)[-1] if _bk else ""),
+                    "sha": self.last_install.get("sha") or {},
+                    "integrityOk": bool(_ig.get("ok")) if _ig else None,
+                    "integrityLines": _ig.get("ok_lines") if _ig else None,
+                    "changesCount": len(_ch_sum), "changes": _ch_sum,
+                    "error": str(self.last_install.get("error") or "")[:500],
+                    "durationSec": round(time.time() - _t0, 1),
+                })
+            except Exception:
+                pass
             note(("安装成功" if rep["ok"] else "安装失败") + f"：{rep.get('error') or ''}")
             for k, v in (rep.get("sha") or {}).items():
                 note(f"  {k} sha256 = {v[:16]}…")
@@ -671,6 +695,17 @@ class InstallMixin:
         except Exception:
             self.last_install = {"ok": False, "error": traceback.format_exc(),
                                  "when": time.strftime("%Y-%m-%d %H:%M:%S")}
+            try:
+                W.record_install_history({
+                    "ts": time.strftime("%Y-%m-%d %H:%M:%S"), "tag": str(tag or "webtool"),
+                    "ok": False, "cancelled": False, "backup": "", "backupName": "",
+                    "sha": {}, "integrityOk": None, "integrityLines": None,
+                    "changesCount": len(_ch_sum), "changes": _ch_sum,
+                    "error": self.last_install["error"][-500:],
+                    "durationSec": round(time.time() - _t0, 1),
+                })
+            except Exception:
+                pass
             note("安装异常：" + self.last_install["error"].splitlines()[-1])
             return self.last_install
         finally:

@@ -1717,11 +1717,12 @@ class InstallCancelled(Exception):
 class Installer:
     """把各容器的改动打回包 → digest 自检 → 备份 → 双写 → 清单 → 七项完整性。"""
 
-    def __init__(self, packages, tag="webtool", progress=None, cancel_event=None):
+    def __init__(self, packages, tag="webtool", progress=None, cancel_event=None, changes=None):
         self.packages = list(packages)
         self.tag = tag
         self.progress = progress or (lambda msg, **kw: None)
         self.cancel_event = cancel_event   # fix339：threading.Event；set 后在安全点取消并回滚
+        self.changes = changes             # fix341：本次安装的 changes（写进备份 changes.json）
         self.report = {"ok": False, "steps": [], "sha": {}, "backup": None,
                        "integrity": None, "work": None, "error": None}
 
@@ -1901,6 +1902,12 @@ class Installer:
                     "game": str(GAME), "files": files_sha}
             (bak / "backup.json").write_text(
                 json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+        except Exception:
+            pass
+        # fix341（5.3）：本次安装 changes 摘要 → 备份目录 changes.json
+        try:
+            if getattr(self, "changes", None) is not None:
+                write_backup_changes(bak, self.changes, tag=self.tag)
         except Exception:
             pass
         self.report["backup"] = str(bak)
@@ -6448,6 +6455,174 @@ BACKUP_KEEP = 8             # 保留最近 N 份装机备份（P1-3）
 BACKUP_MAX_MB = 800         # 备份目录总量上限（MB），超了从最旧的删
 
 
+# fix341（5.3）：备份增强 —— pinned / changes.json / 恢复安全备份单独保留 / 严格恢复 / 安装历史
+BACKUP_RESTORE_KEEP = 3      # work/_before-restore-*（回滚前的安全备份）单独只保留最近 N 份
+BACKUP_CHANGES_SCHEMA = "wtmodtool-backup-changes-v1"
+BACKUP_DF_PIN = ".pinned"
+INSTALL_HISTORY_FILE = WT_HOME / "data" / "install-history.json"
+INSTALL_HISTORY_KEEP = 20
+
+
+def backup_dir_ok(p):
+    """只允许 <GAME>/work/_before-* 目录（防任意路径操作/读取）。"""
+    try:
+        d = Path(p).resolve()
+        root = (GAME / "work").resolve()
+        return d.is_dir() and root in d.parents and d.name.startswith("_before-")
+    except Exception:
+        return False
+
+
+def backup_is_pinned(d):
+    """pinned：`.pinned` 标记文件 或 backup.json 里 pinned=true（任一）。"""
+    d = Path(d)
+    try:
+        if (d / BACKUP_DF_PIN).is_file():
+            return True
+        bj = d / "backup.json"
+        if bj.is_file():
+            return bool(json.loads(bj.read_text(encoding="utf-8-sig")).get("pinned"))
+    except Exception:
+        pass
+    return False
+
+
+def set_backup_pinned(backup_dir, pinned=True):
+    """设置/取消备份 pinned（写 .pinned 并尽力同步 backup.json）。返回 {ok,dir,pinned}。"""
+    d = Path(backup_dir)
+    if not backup_dir_ok(d):
+        raise ValueError("不是合法的备份目录（仅允许 work/_before-*）")
+    pf = d / BACKUP_DF_PIN
+    if pinned:
+        pf.write_text(time.strftime("%Y-%m-%d %H:%M:%S") + "\n", encoding="utf-8")
+    else:
+        try:
+            if pf.is_file():
+                pf.unlink()
+        except OSError:
+            pass
+    bj = d / "backup.json"
+    if bj.is_file():
+        try:
+            m = json.loads(bj.read_text(encoding="utf-8-sig"))
+            if isinstance(m, dict) and ("pinned" in m or pinned):
+                if pinned:
+                    m["pinned"] = True
+                else:
+                    m.pop("pinned", None)
+                bj.write_text(json.dumps(m, ensure_ascii=False, indent=2), encoding="utf-8")
+        except Exception:
+            pass
+    return {"ok": True, "dir": str(d), "pinned": backup_is_pinned(d)}
+
+
+def set_backup_note(backup_dir, note=""):
+    """给 backup.json 写一句备注（如回滚前安全备份/来源）。尽力而为。"""
+    bj = Path(backup_dir) / "backup.json"
+    try:
+        m = json.loads(bj.read_text(encoding="utf-8-sig")) if bj.is_file() else {}
+        if not isinstance(m, dict):
+            m = {}
+        m["note"] = str(note or "")
+        bj.write_text(json.dumps(m, ensure_ascii=False, indent=2), encoding="utf-8")
+        return True
+    except Exception:
+        return False
+
+
+def _short_json(v, depth=0):
+    """changes 摘要用：截断长字符串/长数组，保证 changes.json 小而可读、可 JSON 序列化。"""
+    try:
+        if v is None or isinstance(v, (bool, int, float)):
+            return v
+        if isinstance(v, str):
+            return v if len(v) <= 160 else v[:157] + "…"
+        if isinstance(v, (list, tuple)):
+            arr = [_short_json(x, depth + 1) for x in list(v)[:10]]
+            if len(v) > 10:
+                arr.append("…(+%d)" % (len(v) - 10))
+            return arr
+        if isinstance(v, dict):
+            out = {}
+            for k, x in list(v.items())[:16]:
+                out[str(k)] = _short_json(x, depth + 1)
+            if len(v) > 16:
+                out["…"] = "+%d keys" % (len(v) - 16)
+            return out
+        return str(v)[:160]
+    except Exception:
+        return "?"
+
+
+_TGT_KEYS = ("unit", "blk", "blkA", "blkB", "slotIndex", "slot", "preset", "belt", "group",
+             "name", "path", "mod", "material", "container", "id", "index")
+
+
+def summarize_changes(changes):
+    """把本次安装的 changes 压成 [{kind,target:{unit/blk/preset/...},params:{关键参数}}] 摘要。"""
+    out = []
+    for ch in (changes or []):
+        if not isinstance(ch, dict):
+            continue
+        kind = str(ch.get("kind") or "")
+        target = {}
+        for k in _TGT_KEYS:
+            v = ch.get(k)
+            if v is None or v == "" or isinstance(v, (dict, list)):
+                continue
+            target[k] = _short_json(v)
+        params = {}
+        for k, v in ch.items():
+            if k == "kind" or k in target:
+                continue
+            params[str(k)] = _short_json(v)
+        out.append({"kind": kind, "target": target, "params": params})
+    return out
+
+
+def write_backup_changes(backup_dir, changes, tag="webtool", extra=None):
+    """把 changes 摘要写进备份目录 changes.json（schema wtmodtool-backup-changes-v1）。"""
+    d = Path(backup_dir)
+    if not d.is_dir():
+        return None
+    summ = summarize_changes(changes)
+    doc = {"schema": BACKUP_CHANGES_SCHEMA, "ts": time.strftime("%Y-%m-%d %H:%M:%S"),
+           "tag": str(tag or "webtool"), "toolVersion": str(TOOL_VERSION),
+           "count": len(summ), "changes": summ}
+    if isinstance(extra, dict):
+        for k, v in extra.items():
+            if k not in doc:
+                doc[k] = v
+    try:
+        (d / "changes.json").write_text(json.dumps(doc, ensure_ascii=False, indent=1), encoding="utf-8")
+    except Exception:
+        return None
+    return doc
+
+
+def load_install_history():
+    try:
+        d = json.loads(INSTALL_HISTORY_FILE.read_text(encoding="utf-8-sig"))
+        return d if isinstance(d, list) else []
+    except Exception:
+        return []
+
+
+def record_install_history(entry, keep=INSTALL_HISTORY_KEEP):
+    """data/install-history.json 环形（最近 N 次）—— 每次安装尝试一条。"""
+    try:
+        arr = load_install_history()
+        arr.insert(0, entry)
+        arr = arr[:max(1, int(keep or INSTALL_HISTORY_KEEP))]
+        INSTALL_HISTORY_FILE.parent.mkdir(parents=True, exist_ok=True)
+        tmp = INSTALL_HISTORY_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(arr, ensure_ascii=False, indent=1), encoding="utf-8")
+        os.replace(tmp, INSTALL_HISTORY_FILE)
+        return True
+    except Exception:
+        return False
+
+
 def _dir_bytes(p):
     """目录总字节数（读不到的跳过）。"""
     total = 0
@@ -6463,23 +6638,49 @@ def _dir_bytes(p):
     return total
 
 
-def prune_backups(keep=None, max_mb=None):
-    """清理 <游戏>/work/_before-* 旧备份：保留最近 keep 份，且总量不超过 max_mb。
+def prune_backups(keep=None, max_mb=None, restore_keep=None):
+    """清理 <游戏>/work/_before-* 旧备份。
 
-    P1-3：实测 261 个目录 / 3311 MB，代码里从来没有清理、UI 也没有删除入口。
-    返回 {"removed": [名字], "freedBytes": n, "kept": n, "totalBytes": n}。
+    fix341（5.3）：
+    * pinned 备份（.pinned）永不自动删；
+    * `_before-restore-*`（回滚前安全备份）不参与普通计数/总量：单独只保留最近 BACKUP_RESTORE_KEEP(3) 份；
+    * 其余安装备份保留最近 keep 份（不含 pinned），总量上限只从「非 pinned 的旧安装备份」里删。
+    返回 {"removed":[...],"removedRestore":[...],"freedBytes":n,"kept":n,"keptPinned":n,
+          "keptRestore":n,"totalBytes":n}。
     """
     try:
         keep = BACKUP_KEEP if keep is None else max(1, int(keep))
         max_mb = BACKUP_MAX_MB if max_mb is None else max(1.0, float(max_mb))
+        rkeep = BACKUP_RESTORE_KEEP if restore_keep is None else max(0, int(restore_keep))
     except Exception:
-        keep, max_mb = 8, 800.0
-    dirs = [d for d in GAME.glob("work/_before-*") if d.is_dir()]
-    if not dirs:
-        return {"removed": [], "freedBytes": 0, "kept": 0, "totalBytes": 0}
-    dirs.sort(key=lambda d: d.stat().st_mtime, reverse=True)
-    removed, freed = [], 0
-    for d in dirs[keep:]:                       # 1) 份数上限：多出来的直接删
+        keep, max_mb, rkeep = 8, 800.0, BACKUP_RESTORE_KEEP
+    all_dirs = [d for d in GAME.glob("work/_before-*") if d.is_dir()]
+    if not all_dirs:
+        return {"removed": [], "removedRestore": [], "freedBytes": 0, "kept": 0,
+                "keptPinned": 0, "keptRestore": 0, "totalBytes": 0}
+    restore_dirs = sorted([d for d in all_dirs if d.name.startswith("_before-restore-")],
+                          key=lambda d: d.stat().st_mtime, reverse=True)
+    inst_dirs = [d for d in all_dirs if not d.name.startswith("_before-restore-")]
+    inst_dirs.sort(key=lambda d: d.stat().st_mtime, reverse=True)
+    pinned = [d for d in inst_dirs if backup_is_pinned(d)]
+    normal = [d for d in inst_dirs if not backup_is_pinned(d)]
+    removed, removed_restore, freed = [], [], 0
+
+    # 1) 回滚前安全备份：单独只留最近 rkeep 份（pinned 的保留）；从最旧的删
+    for d in reversed(restore_dirs):
+        if len([x for x in restore_dirs if x.exists()]) <= rkeep:
+            break
+        if backup_is_pinned(d):
+            continue
+        try:
+            sz = _dir_bytes(d)
+            shutil.rmtree(d)
+            removed_restore.append(d.name)
+            freed += sz
+        except Exception:
+            pass
+    # 2) 普通安装备份：份数上限（pinned 不占名额、不删）
+    for d in normal[keep:]:
         try:
             sz = _dir_bytes(d)
             shutil.rmtree(d)
@@ -6487,11 +6688,13 @@ def prune_backups(keep=None, max_mb=None):
             freed += sz
         except Exception:
             pass
-    alive = [d for d in dirs if d.exists()]
-    total = sum(_dir_bytes(d) for d in alive)
+    # 3) 总量上限：只从最旧的非 pinned 安装备份删（至少留最新 1 份普通备份；pinned 永不动）
+    alive_normal = [d for d in normal if d.exists()]
+    alive_pinned = [d for d in pinned if d.exists()]
+    total = sum(_dir_bytes(d) for d in alive_normal) + sum(_dir_bytes(d) for d in alive_pinned)
     cap = max_mb * 1024 * 1024
-    if total > cap and alive:                   # 2) 总量上限：从最旧的删，至少留最新 1 份
-        for d in sorted(alive[1:], key=lambda x: x.stat().st_mtime):
+    if total > cap and alive_normal:
+        for d in sorted(alive_normal[1:], key=lambda x: x.stat().st_mtime):
             if total <= cap:
                 break
             try:
@@ -6502,8 +6705,12 @@ def prune_backups(keep=None, max_mb=None):
                 total -= sz
             except Exception:
                 pass
-    kept = len([d for d in dirs if d.exists()])
-    return {"removed": removed, "freedBytes": freed, "kept": kept, "totalBytes": total}
+    kept_dirs = [d for d in all_dirs if d.exists()]
+    return {"removed": removed, "removedRestore": removed_restore, "freedBytes": freed,
+            "kept": len(kept_dirs),
+            "keptPinned": len([d for d in kept_dirs if backup_is_pinned(d)]),
+            "keptRestore": len([d for d in kept_dirs if d.name.startswith("_before-restore-")]),
+            "totalBytes": total}
 
 
 def stage_replace(target, src):
@@ -6695,7 +6902,54 @@ def _restore_rollback(safety, catalog, had_catalog):
     return done
 
 
-def restore(backup_dir):
+class RestoreAdoptRequired(Exception):
+    """fix341：恢复时发现「备份未包含的校验文件」与备份清单不一致 → 默认拒绝，需显式 allow_adopt。"""
+    def __init__(self, message, diffs=None):
+        super().__init__(message)
+        self.diffs = list(diffs or [])
+
+
+def _restore_adopt_diffs(bak_manifest, restored_containers):
+    """备份清单里未随备份恢复的校验文件：备份期望哈希 vs 当前磁盘实际哈希。返回差异清单。"""
+    diffs = []
+    if not isinstance(bak_manifest, dict) or not bak_manifest:
+        return diffs
+    restored_keys = {_RESTORE_CONTAINER_KEYS[n] for n in (restored_containers or [])
+                     if n in _RESTORE_CONTAINER_KEYS}
+    for key, label in INTEGRITY_ITEMS + NATIVE_EXTRA_ITEMS:
+        if key in restored_keys:
+            continue
+        rel = str(label).replace("\\", "/")
+        p = GAME / rel
+        if not p.is_file():
+            continue
+        want = str(bak_manifest.get(key) or "").strip()
+        if not want:
+            continue
+        try:
+            got = _sha256_file(p)
+        except Exception:
+            continue
+        if got.lower() != want.lower():
+            diffs.append({"key": key, "file": rel, "expected": want, "actual": got})
+    rb = bak_manifest.get("resourceBuild")
+    if isinstance(rb, dict):
+        want = str(rb.get("baseAcesSHA256") or "").strip()
+        rel = str(rb.get("baseAcesArchive") or "").strip() or (
+            "data/client-base/%s/aces.vromfs.bin" % (str(bak_manifest.get("clientVersion") or "").strip() or "2.61.0.11"))
+        bp = GAME / rel
+        if want and bp.is_file():
+            try:
+                got = _sha256_file(bp)
+            except Exception:
+                got = ""
+            if got and got.lower() != want.lower():
+                diffs.append({"key": "resourceBuild.baseAcesSHA256", "file": rel,
+                              "expected": want, "actual": got})
+    return diffs
+
+
+def restore(backup_dir, allow_adopt=False):
     """把备份目录里的容器拷回客户端 + 恢复清单（回滚）。
 
     顺序：校验备份（版本 + sha256）→ 扫描备份完整性（缺文件要明说）→ 备份"当前"状态
@@ -6732,6 +6986,21 @@ def restore(backup_dir):
         # 只有清单的备份：只回滚清单而不回滚任何文件 = 必坏
         raise ValueError("备份里没有任何可恢复的文件（缺 aces/char/lang 与 unit-catalog.json），"
                          "只回滚 client-build.json 会把客户端留在不可启动状态，已拒绝")
+    # fix341（5.3）：严格恢复语义 —— 备份未包含的校验文件（gui/game/exe/base aces 等）若与
+    # 备份清单记录的哈希不一致，默认不静默 adopt：抛 RestoreAdoptRequired 由前端列差异确认；
+    # 显式 allow_adopt=True 才「保持现状并重算清单」。
+    _pre_manifest = None
+    if has_man:
+        try:
+            _pre_manifest = json.loads(man_src.read_text(encoding="utf-8-sig"))
+        except Exception:
+            _pre_manifest = None
+    _adopt_diffs = _restore_adopt_diffs(_pre_manifest, [n for n, _ in containers])
+    if _adopt_diffs and not allow_adopt:
+        raise RestoreAdoptRequired(
+            "恢复前发现 %d 个『备份未包含的校验文件』与备份清单不一致（当前磁盘 ≠ 备份时刻）；"
+            "默认不静默采纳。请确认：保持现状并按实际文件重算清单（allowAdopt=true），或中止。" % len(_adopt_diffs),
+            _adopt_diffs)
     catalog = GAME / "data/unit-catalog.json"
     safety = GAME / f"work/_before-restore-{time.strftime('%Y%m%d-%H%M%S')}"
     safety.mkdir(parents=True, exist_ok=True)
@@ -6744,6 +7013,13 @@ def restore(backup_dir):
         shutil.copy2(BASE_ACES, safety / "aces.base.vromfs.bin")
     if catalog.exists():
         shutil.copy2(catalog, safety / catalog.name)
+    # fix341：回滚前安全备份也带 changes.json（action=restore/source），便于 UI 识别说明
+    try:
+        write_backup_changes(safety, [], tag="restore",
+                             extra={"action": "restore", "source": bak.name,
+                                    "count": 0, "changes": []})
+    except Exception:
+        pass
     note = ("已恢复 " + "、".join([n for n, _ in containers] +
                                   (["unit-catalog.json"] if has_cat else [])) +
             "；清单里其余项（gui/game/可执行文件等未恢复的文件）的哈希按磁盘实际文件重算")
@@ -6803,16 +7079,43 @@ def restore(backup_dir):
     return {"ok": bool(integ and integ["ok"]), "restored": done,
             "safety_backup": str(safety), "verify": chk, "integrity": integ,
             "note": note,
+            "adopted": [d.get("key") for d in _adopt_diffs],
+            "adoptDiffs": [{"key": d.get("key"), "file": d.get("file")} for d in _adopt_diffs],
             "manifestRecalc": {k: (v or "")[:12] + "…" for k, v in recalc.items()}}
 
 
 def backups(limit=40):
-    """列出 work/_before-* 备份（新的在前）。"""
+    """列出 work/_before-* 备份（新的在前）。
+
+    fix341：加 pinned / isRestore / sourceVersion / files / changes（changes.json 摘要）/
+    changesSchema / toolVersion 等；旧字段（aces/size/has_*）保留兼容。
+    """
     items = []
     for d in GAME.glob("work/_before-*"):
         if not d.is_dir():
             continue
         files = {p.name: p for p in d.iterdir() if p.is_file()}
+        meta = {}
+        try:
+            if (d / "backup.json").is_file():
+                meta = json.loads((d / "backup.json").read_text(encoding="utf-8-sig"))
+                if not isinstance(meta, dict):
+                    meta = {}
+        except Exception:
+            meta = {}
+        man_ver = ""
+        try:
+            if (d / "client-build.json").is_file():
+                man_ver = str(json.loads((d / "client-build.json").read_text(encoding="utf-8-sig")).get("clientVersion") or "")
+        except Exception:
+            pass
+        chg = None
+        try:
+            if (d / "changes.json").is_file():
+                chg = json.loads((d / "changes.json").read_text(encoding="utf-8-sig"))
+        except Exception:
+            chg = None
+        is_restore = d.name.startswith("_before-restore-")
         items.append({"dir": str(d), "name": d.name,
                       "time": time.strftime("%Y-%m-%d %H:%M:%S",
                                             time.localtime(d.stat().st_mtime)),
@@ -6823,7 +7126,19 @@ def backups(limit=40):
                       "has_lang": "lang.vromfs.bin" in files,
                       "has_manifest": "client-build.json" in files,
                       "has_meta": "backup.json" in files,
-                      "has_catalog": "unit-catalog.json" in files})
+                      "has_catalog": "unit-catalog.json" in files,
+                      "pinned": backup_is_pinned(d),
+                      "isRestore": is_restore,
+                      "sourceVersion": str(meta.get("clientVersion") or man_ver or ""),
+                      "toolVersion": str(meta.get("toolVersion") or (chg or {}).get("toolVersion") or "") if isinstance(chg, dict) else str(meta.get("toolVersion") or ""),
+                      "files": sorted(files.keys()),
+                      "hasChanges": isinstance(chg, dict),
+                      "changesSchema": str((chg or {}).get("schema") or "") if isinstance(chg, dict) else "",
+                      "changesCount": int((chg or {}).get("count") or len((chg or {}).get("changes") or [])) if isinstance(chg, dict) else 0,
+                      "changes": ((chg or {}).get("changes") or []) if isinstance(chg, dict) else [],
+                      "changesAction": str((chg or {}).get("action") or "") if isinstance(chg, dict) else "",
+                      "changesSource": str((chg or {}).get("source") or "") if isinstance(chg, dict) else "",
+                      "note": str(meta.get("note") or "")})
     items.sort(key=lambda x: x["time"], reverse=True)
     return items[:limit]
 

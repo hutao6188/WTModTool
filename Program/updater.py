@@ -59,6 +59,9 @@ _NOTICE_SHA = "8049a7f8b9751e9ccd52dee4f93bb1e16ee1ab1712592c305b2a56d7f488501d"
 # 只覆盖这些扩展名的代码/静态文件。.json 不在其中 → config.json / 各种 manifest 天然保留。
 REPLACE_EXTS = {".py", ".html", ".js", ".mjs", ".bat", ".cmd", ".ps1", ".dll"}
 
+# fix341（6）：更新只允许这些 Program 子目录（顶层代码文件另按 REPLACE_EXTS 白名单）
+UPDATE_ALLOWED_DIRS = ("app", "web", "tools")
+
 # 顶层目录黑名单：用户数据 / 运行时产物 / 开发资料，绝不进入、绝不删除。
 PRESERVE_DIRS = {
     "cache", "work", "logs", "data", "__pycache__", ".git",
@@ -100,33 +103,62 @@ def version_compare(a, b):
     return (ta > tb) - (ta < tb)
 
 
-def _http_get(url, max_bytes=_MAX_PACKAGE_BYTES):
-    """GET 一个 URL，返回 bytes；超时/超长/网络错误都抛异常（中文可读）。"""
+def _insecure_allowed(explicit=False):
+    """显式不安全开关：allow_insecure=True 或环境变量 WTTOOL_ALLOW_INSECURE_TLS=1。默认严格校验。"""
+    try:
+        if explicit:
+            return True
+        return str(os.environ.get("WTTOOL_ALLOW_INSECURE_TLS") or "").strip() in ("1", "true", "yes")
+    except Exception:
+        return False
+
+
+def _http_get(url, max_bytes=_MAX_PACKAGE_BYTES, allow_insecure=False):
+    """GET 一个 URL，返回 bytes；超时/超长/网络错误都抛异常（中文可读）。
+
+    fix341（6 更新安全）：默认只走 ssl.create_default_context() 严格校验证书；
+    校验失败不再静默降级 CERT_NONE → 直接报错并提示显式开关（allow_insecure=True /
+    环境变量 WTTOOL_ALLOW_INSECURE_TLS=1，仅兼容代理时使用，风险自负）。
+    """
     req = urllib.request.Request(url, headers={"User-Agent": _USER_AGENT,
                                                "Accept": "*/*"})
-    last = None
-    for ctx in (ssl.create_default_context(), None):
-        try:
-            if ctx is None:
-                # 兜底：证书链出问题（公司代理 MITM）时放宽校验，仍限 GitHub 域名
+
+    def _once(ctx):
+        with urllib.request.urlopen(req, timeout=TIMEOUT, context=ctx) as r:
+            data = r.read(max_bytes + 1)
+            if len(data) > max_bytes:
+                raise RuntimeError("响应超过 %d 字节，已中止" % max_bytes)
+            return data
+
+    try:
+        return _once(ssl.create_default_context())
+    except Exception as e:
+        if isinstance(e, urllib.error.HTTPError):
+            raise RuntimeError("HTTP %s：%s" % (e.code, url))
+        last = e
+        # 证书/SSL 相关失败：默认拒绝；只有显式开关才尝试放宽校验（CERT_NONE）
+        ssl_fail = isinstance(e, ssl.SSLError) or isinstance(e, ssl.CertificateError) or "CERTIFICATE" in str(e).upper() or "SSL" in str(e).upper()
+        if ssl_fail:
+            if not _insecure_allowed(allow_insecure):
+                raise RuntimeError(
+                    "HTTPS 证书校验失败（%s）：已拒绝不安全的自动降级。"
+                    "如确因公司代理/自签证书需要兼容，请显式传 allow_insecure=True 或设置环境变量 "
+                    "WTTOOL_ALLOW_INSECURE_TLS=1（中间人风险自负）" % str(e)[:180])
+            try:
                 ctx = ssl.create_default_context()
                 ctx.check_hostname = False
                 ctx.verify_mode = ssl.CERT_NONE
-            with urllib.request.urlopen(req, timeout=TIMEOUT, context=ctx) as r:
-                data = r.read(max_bytes + 1)
-                if len(data) > max_bytes:
-                    raise RuntimeError("响应超过 %d 字节，已中止" % max_bytes)
-                return data
-        except Exception as e:
-            last = e
-            if isinstance(e, urllib.error.HTTPError):
-                raise RuntimeError("HTTP %s：%s" % (e.code, url))
-            continue
-    raise RuntimeError("下载失败（%s）：%s" % (url, last))
+                return _once(ctx)
+            except Exception as e2:
+                if isinstance(e2, urllib.error.HTTPError):
+                    raise RuntimeError("HTTP %s：%s" % (e2.code, url))
+                last = e2
+        raise RuntimeError("下载失败（%s）：%s" % (url, last))
 
 
-def _http_get_json(url):
-    return json.loads(_http_get(url, _MAX_VERSION_BYTES).decode("utf-8", "replace"))
+def _http_get_json(url, allow_insecure=False):
+    return json.loads(_http_get(url, _MAX_VERSION_BYTES, allow_insecure=allow_insecure).decode("utf-8", "replace"))
+
 
 
 def _read_version_from_text(text):
@@ -214,23 +246,114 @@ def _release_urls(version):
     ]
 
 
-def download_package(version):
-    """下载最新包 → (bytes, url, kind)。优先 Release 正式包，无 Release 时兜底 codeload。"""
-    errs = []
-    for url, kind in _release_urls(version):
+def release_asset_info(version, allow_insecure=False):
+    """从 GitHub API 的 release asset 取 sha256 digest（修复建议 6：发布清单 sha256 钉死）。
+    返回 {"sha256": "<hex 或空>", "url": browser_download_url 或 None, "name": ...}。
+    取不到（无 Release / API 限流 / 旧接口无 digest）→ sha256 为空，由调用方标记 sha256Verified=false。
+    """
+    want = _RELEASE_FNAME % str(version)
+    for tag in ("v%s" % version, str(version)):
         try:
-            return _http_get(url, _MAX_PACKAGE_BYTES), url, kind
+            j = _http_get_json(API_BASE + "/releases/tags/" + urllib.parse.quote(tag), allow_insecure=allow_insecure)
+            assets = j.get("assets") or []
+            hit = next((a for a in assets if str(a.get("name")) == want), None)
+            if hit is None:
+                hit = next((a for a in assets if str(a.get("name") or "").lower().endswith(".zip")), None)
+            if hit:
+                dig = str(hit.get("digest") or "")
+                sha = dig.split(":", 1)[1].lower() if dig.lower().startswith("sha256:") else ""
+                if sha and not re.match(r"^[0-9a-f]{64}$", sha):
+                    sha = ""
+                return {"sha256": sha, "url": hit.get("browser_download_url"), "name": str(hit.get("name") or "")}
+        except Exception:
+            continue
+    return {"sha256": "", "url": None, "name": ""}
+
+
+def download_package(version, allow_insecure=False):
+    """下载最新包 → (bytes, url, kind, meta)。
+
+    fix341：优先 GitHub API 的 release asset（带 sha256 digest 的通道）；sha256 与发布清单不符 → 直接拒绝。
+    meta = {"sha256": 实得, "expected": 发布清单 sha, "verified": bool}。Release 无 digest 或走 codeload
+    兜底时 verified=False（结果里会明确标出，不再声称「已校验 sha256」）。
+    """
+    errs = []
+    info = release_asset_info(version, allow_insecure=allow_insecure)
+    expected = str(info.get("sha256") or "").lower()
+    urls = list(_release_urls(version))
+    if info.get("url") and info["url"] not in [u for u, _ in urls]:
+        urls.insert(0, (info["url"], "release-api"))
+    for url, kind in urls:
+        try:
+            data = _http_get(url, _MAX_PACKAGE_BYTES, allow_insecure=allow_insecure)
+            got = hashlib.sha256(data).hexdigest()
+            if expected and got.lower() != expected:
+                raise RuntimeError("更新包 sha256 与发布清单不符（实得 %s…，清单 %s…），已拒绝" % (got[:16], expected[:16]))
+            meta = {"sha256": got, "expected": expected, "verified": bool(expected and got.lower() == expected)}
+            return data, url, kind, meta
         except Exception as e:
             errs.append("%s(%s)" % (kind, e))
     try:
-        return _http_get(CODELOAD_URL, _MAX_PACKAGE_BYTES), CODELOAD_URL, "source"
+        data = _http_get(CODELOAD_URL, _MAX_PACKAGE_BYTES, allow_insecure=allow_insecure)
+        got = hashlib.sha256(data).hexdigest()
+        meta = {"sha256": got, "expected": expected, "verified": bool(expected and got.lower() == expected)}
+        if expected and got.lower() != expected:
+            raise RuntimeError("codeload 包 sha256 与发布清单不符（%s…≠%s…），已拒绝" % (got[:16], expected[:16]))
+        return data, CODELOAD_URL, "source", meta
     except Exception as e:
         errs.append("codeload(%s)" % e)
     raise RuntimeError("下载更新包失败（%s）" % "；".join(errs))
 
 
+_ZIP_MAX_TOTAL_UNCOMPRESSED = 512 * 1024 * 1024   # 解压总大小上限
+_ZIP_MAX_MEMBERS = 20000
+
+
+def _zip_member_error(name):
+    """zip 成员路径安全校验：返回错误原因，或 None（合法相对路径）。"""
+    raw = str(name or "")
+    if "\x00" in raw:
+        return "包含 NUL"
+    n = raw.replace("\\", "/")
+    if n.startswith("/"):
+        return "绝对路径"
+    if re.match(r"^[A-Za-z]:", n):
+        return "带盘符的路径"
+    parts = [x for x in n.split("/") if x not in ("", ".")]
+    if any(x == ".." for x in parts):
+        return "包含 ..（路径穿越）"
+    if not parts:
+        return "空路径"
+    return None
+
+
 def _extract(zip_bytes, dest):
+    """fix341（6）：解压前校验每个成员路径（拒绝 .. / 绝对路径 / 盘符 / 符号链接 / 超限）→ zip slip 防护。"""
     zf = zipfile.ZipFile(io.BytesIO(zip_bytes))
+    infos = zf.infolist()
+    if len(infos) > _ZIP_MAX_MEMBERS:
+        raise RuntimeError("更新包成员过多（%d > %d），已拒绝" % (len(infos), _ZIP_MAX_MEMBERS))
+    total = 0
+    dest_resolved = Path(dest).resolve()
+    for info in infos:
+        nm = info.filename
+        err = _zip_member_error(nm)
+        if err:
+            raise RuntimeError("更新包包含非法成员路径（%s）：%r —— 已拒绝解压" % (err, nm))
+        mode = (info.external_attr >> 16) & 0o170000
+        if mode == 0o120000:      # symlink
+            raise RuntimeError("更新包包含符号链接成员：%r —— 已拒绝解压" % nm)
+        total += int(info.file_size or 0)
+        if total > _ZIP_MAX_TOTAL_UNCOMPRESSED:
+            raise RuntimeError("更新包解压后超过上限（%d 字节），已拒绝" % _ZIP_MAX_TOTAL_UNCOMPRESSED)
+        n = nm.replace("\\", "/")
+        target = (dest_resolved / n).resolve()
+        try:
+            ok = (target == dest_resolved) or (dest_resolved in target.parents)
+        except Exception:
+            ok = False
+        if not ok:
+            raise RuntimeError("更新包成员路径越出解压目录：%r —— 已拒绝解压" % nm)
     bad = zf.testzip()
     if bad is not None:
         raise RuntimeError("更新包已损坏（zip 校验失败：%s）" % bad)
@@ -266,6 +389,12 @@ def _should_skip(rel):
         return True
     if rel in ("config.json",):
         return True
+    # fix341（6）：路径白名单 —— 只允许更新 Program 代码目录（app/web/tools）+ 顶层代码文件；
+    # 其它目录（docs/其它自定义目录等）一律跳过，避免更新误覆盖数据/文档。
+    if len(parts) > 1 and top not in UPDATE_ALLOWED_DIRS:
+        return True
+    if ".." in parts or rel != rel.strip():
+        return True
     # 只覆盖代码/静态白名单扩展名；.json/.md/.log/.txt/.png/.avif 等一律不动
     if Path(name).suffix.lower() not in REPLACE_EXTS:
         return True
@@ -289,8 +418,20 @@ def _collect_stage_files(root):
 def _plan_replace(root, tool_dir):
     """生成替换计划：补齐本地路径、本地是否存在、替换前 sha256。"""
     plan = []
+    root_res = Path(tool_dir).resolve()
     for it in _collect_stage_files(root):
-        tool_path = Path(tool_dir) / it["rel"]
+        rel = str(it["rel"] or "")
+        if _zip_member_error(rel) or (".." in rel.replace("\\", "/").split("/")):
+            raise RuntimeError("替换计划包含非法相对路径：%r" % rel)
+        tool_path = (Path(tool_dir) / rel)
+        try:
+            rp = tool_path.resolve()
+            if root_res not in rp.parents:
+                raise RuntimeError("替换目标越出工具目录：%r" % rel)
+        except RuntimeError:
+            raise
+        except Exception as e:
+            raise RuntimeError("替换目标路径无法解析：%r（%r）" % (rel, e))
         existed = tool_path.is_file()
         before = None
         if existed:
@@ -406,7 +547,7 @@ def _rollback(backup_dir, manifest, tool_dir):
             pass
 
 
-def apply_update(local_version, dry_run=False):
+def apply_update(local_version, dry_run=False, allow_insecure=False):
     """一键更新（分阶段可回滚）。返回结构化结果，尽量不抛异常。"""
     local_version = str(local_version)
     # ---- 0) 检查
@@ -422,7 +563,7 @@ def apply_update(local_version, dry_run=False):
     tmp = None
     try:
         # ---- 1) 下载
-        zip_bytes, url, kind = download_package(latest)
+        zip_bytes, url, kind, dlmeta = download_package(latest, allow_insecure=allow_insecure)
         # ---- 2) 解压 + 定位根目录
         tmp = tempfile.mkdtemp(prefix="wttool-upd-")
         _extract(zip_bytes, tmp)
@@ -443,6 +584,9 @@ def apply_update(local_version, dry_run=False):
             return {"ok": True, "dryRun": True, "current": local_version, "latest": latest,
                     "source": url, "kind": kind, "stageVersion": stage_ver,
                     "integrity": {"ok": ok_int, "msg": msg_int},
+                    "sha256": dlmeta.get("sha256"), "sha256Expected": dlmeta.get("expected"),
+                    "sha256Verified": bool(dlmeta.get("verified")),
+                    "allowInsecure": bool(_insecure_allowed(allow_insecure)),
                     "count": len(plan),
                     "files": [p["rel"] for p in plan]}
         # ---- 5) 备份
@@ -461,6 +605,9 @@ def apply_update(local_version, dry_run=False):
                 "backupDir": str(backup_dir), "replaced": replaced,
                 "deferred": deferred, "restartRequired": True,
                 "source": url, "kind": kind,
+                "sha256": dlmeta.get("sha256"), "sha256Expected": dlmeta.get("expected"),
+                "sha256Verified": bool(dlmeta.get("verified")),
+                "allowInsecure": bool(_insecure_allowed(allow_insecure)),
                 "message": "已更新到 v%s，重启服务后生效" % latest}
     except Exception as e:
         return {"ok": False, "error": "更新失败：" + str(e),
@@ -496,6 +643,14 @@ def _selftest():
     t("web/vendor/three.module.js 覆盖", not _should_skip("web/vendor/three.module.js"))
     t("网页版.bat 覆盖", not _should_skip("网页版.bat"))
     t("daKernel-dev.dll 覆盖", not _should_skip("daKernel-dev.dll"))
+    t("app/ 下的代码允许更新", not _should_skip("app/webapi/routes.py"))
+    t("tools/ 下的脚本允许更新", not _should_skip("tools/check_arch.py"))
+    t("白名单外目录不覆盖", _should_skip("README_other/x.py") and _should_skip("docs/foo.py"))
+    t("zip 成员 .. 被拒", _zip_member_error("../evil.py") == "包含 ..（路径穿越）")
+    t("zip 成员 绝对路径被拒", _zip_member_error("/etc/passwd") == "绝对路径")
+    t("zip 成员 盘符路径被拒", _zip_member_error("C:/Windows/x.py") == "带盘符的路径")
+    t("zip 成员 反斜杠穿越被拒", _zip_member_error("a\\..\\b.py") == "包含 ..（路径穿越）")
+    t("zip 成员 正常路径通过", _zip_member_error("app/webapi/routes.py") is None)
     print("\n  " + ("自测全部通过" if ok else "自测有失败"))
     return 0 if ok else 1
 

@@ -738,6 +738,9 @@ class GetRoutesMixin:
         return self._send(200, {"items": rows_all[:40], "count": len(rows_all),
                                 "totalBytes": total,
                                 "keep": W.BACKUP_KEEP, "maxMb": W.BACKUP_MAX_MB,
+                                "restoreKeep": W.BACKUP_RESTORE_KEEP, "pinnedCount": len([r for r in rows_all if r.get("pinned")]),
+                                "restoreCount": len([r for r in rows_all if r.get("isRestore")]),
+                                "history": W.load_install_history()[:20],
                                 "dir": str(W.GAME / "work")})
         return _WT_CONT
 

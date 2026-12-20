@@ -303,8 +303,14 @@ class PostRoutesMixin:
     def _route_post_8(self, p, payload):
         if _rt.STORE.busy:
             return self._send(409, _busy_json(_rt.STORE))
+        _allow_adopt = bool(payload.get("allowAdopt") or payload.get("allow_adopt"))
         try:
-            rep = W.restore(payload.get("dir") or "")
+            rep = W.restore(payload.get("dir") or "", allow_adopt=_allow_adopt)
+        except W.RestoreAdoptRequired as e:
+            # fix341（5.3）：备份未包含的校验文件与备份清单不一致 → 不静默 adopt；列差异让前端确认
+            return self._send(409, {"ok": False, "code": "restore_adopt_required",
+                                    "error": str(e), "diffs": e.diffs,
+                                    "dir": payload.get("dir") or ""})
         except FileNotFoundError as e:
             return self._send(404, {"error": "备份目录不存在：%s" % e})
         except ValueError as e:
@@ -364,6 +370,30 @@ class PostRoutesMixin:
             pass
         return self._send(200, {"ok": True, "draft": _rt.STORE.draft_info()})
         return _WT_CONT
+
+    # fix341（5.3）：备份增强 —— pin 切换 / 立即校验
+    def _route_post_backup_pin(self, p, payload):
+        try:
+            r = W.set_backup_pinned(payload.get("dir") or "", bool(payload.get("pinned", True)))
+        except ValueError as e:
+            return self._send(400, {"ok": False, "error": str(e)})
+        except FileNotFoundError:
+            return self._send(404, {"ok": False, "error": "备份目录不存在"})
+        try:
+            r["items"] = W.backups()[:40]
+        except Exception:
+            pass
+        return self._send(200, r)
+
+    def _route_post_backup_verify(self, p, payload):
+        d = payload.get("dir") or ""
+        if not W.backup_dir_ok(d):
+            return self._send(400, {"ok": False, "error": "不是合法的备份目录（仅允许 work/_before-*）"})
+        try:
+            chk = W.verify_backup(d)
+        except Exception as e:
+            return self._send(500, {"ok": False, "error": str(e)})
+        return self._send(200, {"ok": bool(chk.get("ok")), "dir": d, "verify": chk})
 
     # fix338（4.3）：服务端草稿恢复/丢弃/查询
     def _route_post_draft(self, p, payload):
@@ -512,7 +542,10 @@ class PostRoutesMixin:
             return self._send(409, {"error": "任务进行中：" + _rt.STORE.busy + "，请等它结束"})
         dry_run = bool(payload.get("dryRun"))
         try:
-            rep = UP.apply_update(W.TOOL_VERSION, dry_run=dry_run)
+            _allow_insecure = bool(payload.get("allowInsecure") or payload.get("allow_insecure"))
+            rep = UP.apply_update(W.TOOL_VERSION, dry_run=dry_run, allow_insecure=_allow_insecure)
+            if _allow_insecure:
+                note("⚠ 更新使用了 allow_insecure（跳过 TLS 证书校验）—— 请确认网络环境可信")
             if rep.get("ok") and not rep.get("dryRun"):
                 note("便捷更新：%s（备份 %s，替换 %d 个文件）"
                      % (rep.get("message") or "成功", rep.get("backupDir") or "?",

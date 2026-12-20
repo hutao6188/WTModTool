@@ -115,4 +115,6 @@ _POST_ROUTES = [
     (lambda h, p: p == '/api/profile-clean', "_route_post_profile_clean"),
     (lambda h, p: p == '/api/gui-patch', "_route_post_gui_patch"),  # fix300：GUI 界面补丁 应用/还原
     (lambda h, p: p.startswith('/api/jobs/') and p.endswith('/cancel'), "_route_post_job_cancel"),  # fix339：取消装机 job
+    (lambda h, p: p == '/api/backups/pin', "_route_post_backup_pin"),  # fix341：备份 pin
+    (lambda h, p: p == '/api/backups/verify', "_route_post_backup_verify"),  # fix341：立即校验备份
 ]

@@ -82,16 +82,27 @@ $skipDirs = @('work', '.git', '__pycache__', 'cache', 'logs', 'tools', '新载�
 # 安装器自身不复制到目标（避免目标目录里再出现一个安装器）
 $skipFiles = @('install.ps1', 'install.bat', '一键安装.ps1', '一键安装.bat')
 $keptConfig = $false
+# fix341（13 安装器保留清单）：覆盖安装保留用户数据（目标已存在则跳过；首次安装才放出厂/空默认）。
+# 用户数据 = 配置 + 自制武器配方 + 跨国/换国清单 + 弹药解锁账本 + 未安装草稿（data\drafts）。
+$preserveFiles = @('config.json', '_custom_weapons.json', '_change_country.json', '_cross_nation.json', '_ammo_unlocks.json')
+$keptUserFiles = New-Object System.Collections.Generic.List[string]
+# fix341（P2-18）：开发产物/日志不进安装副本（发布包排除 _t_* / _aero* / _chk* / selftest_*.py / _tone.py）
+$skipFileRegex = '^(_t_|_aero|_chk|_tone\.py$)|^selftest_.*\.py$|^_server_errors\.log|^_start_web\.log'
 # 目录合并复制：**逐层建目录再拷文件**。
 # 不能直接 Copy-Item -Recurse 到已存在的目标目录 —— PowerShell 会把源目录**嵌进**目标
 # （dst\web\web\...），覆盖安装时页面仍能开但会不断堆积垃圾目录。
-function Copy-TreeMerge([string]$s, [string]$d) {
+function Copy-TreeMerge([string]$s, [string]$d, [string]$relPrefix = '') {
     if (-not (Test-Path -LiteralPath $d)) { New-Item -ItemType Directory -Force -Path $d | Out-Null }
     Get-ChildItem -LiteralPath $s -Force | ForEach-Object {
         $target = Join-Path $d $_.Name
+        $rel = if ($relPrefix) { "$relPrefix\$($_.Name)" } else { $_.Name }
         if ($_.PSIsContainer) {
-            Copy-TreeMerge $_.FullName $target
+            if ($_.Name -ieq '__pycache__') { return }
+            # data\drafts = 用户未安装草稿（fix338）：覆盖安装绝不覆盖/不复制
+            if ($rel -ieq 'data\drafts') { return }
+            Copy-TreeMerge $_.FullName $target $rel
         } else {
+            if ($_.Name -match $skipFileRegex) { return }
             Copy-Item -LiteralPath $_.FullName -Destination $target -Force
         }
     }
@@ -99,19 +110,22 @@ function Copy-TreeMerge([string]$s, [string]$d) {
 Get-ChildItem -LiteralPath $src -Force | ForEach-Object {
     if ($_.PSIsContainer) {
         if ($skipDirs -contains $_.Name) { return }
-        Copy-TreeMerge $_.FullName (Join-Path $dst $_.Name)
+        if ($_.Name -like '.wttool-*' -or $_.Name -like 'qaprobe-*') { return }
+        Copy-TreeMerge $_.FullName (Join-Path $dst $_.Name) $_.Name
     } else {
         if ($skipFiles -contains $_.Name) { return }
-        # 覆盖安装**保留用户已配置的 config.json**（游戏目录/端口不能被打回出厂值）：
-        # 目标里已有就跳过；首次安装才会复制出厂那份。
-        if ($_.Name -ieq 'config.json' -and (Test-Path -LiteralPath (Join-Path $dst 'config.json'))) {
-            $script:keptConfig = $true
+        if ($_.Name -match $skipFileRegex) { return }
+        # 覆盖安装保留用户已配置/生成的用户数据（目标已有就跳过；首次安装才复制出厂/默认那份）
+        if ($preserveFiles -contains $_.Name -and (Test-Path -LiteralPath (Join-Path $dst $_.Name))) {
+            if ($_.Name -ieq 'config.json') { $script:keptConfig = $true }
+            $script:keptUserFiles.Add($_.Name)
             return
         }
         Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $dst $_.Name) -Force
     }
 }
 if ($keptConfig) { Write-Host '已保留你原有的 config.json（游戏目录/端口不变）。' }
+if ($keptUserFiles.Count -gt 0) { Write-Host ('已保留你原有的用户数据（覆盖安装不覆盖）：' + (($keptUserFiles | Select-Object -Unique) -join '、')) }
 
 # 2.5) 安装自检：核心文件必须到位，否则明确报错（绝不打印"安装完成…"骗人）
 $mustFiles = @(
