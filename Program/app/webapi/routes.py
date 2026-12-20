@@ -81,6 +81,7 @@ _GET_ROUTES = [
     (lambda h, p: p.startswith('/api/mesh/'), "_route_get_52"),  # 原 do_GET L975
     (lambda h, p: p == '/api/meshinfo', "_route_get_53"),  # 原 do_GET L1015
     (lambda h, p: p == '/api/backups', "_route_get_54"),  # 原 do_GET L1017
+    (lambda h, p: p == '/api/backups/export', "_route_get_backup_export"),  # fix344（5.3.3）：备份导出 zip
     (lambda h, p: p == '/api/profile-check', "_route_get_profile_check"),
     (lambda h, p: p == '/api/errors', "_route_get_55"),  # 原 do_GET L1025
     (lambda h, p: p == '/api/update/check', "_route_get_56"),  # 原 do_GET L1036
@@ -121,4 +122,5 @@ _POST_ROUTES = [
     (lambda h, p: p == '/api/history/undo', "_route_post_history_undo"),  # fix342：历史撤销
     (lambda h, p: p == '/api/factory-reset', "_route_post_factory_reset"),  # fix342：一键回原厂
     (lambda h, p: p == '/api/backups/verify', "_route_post_backup_verify"),  # fix341：立即校验备份
+    (lambda h, p: p == '/api/backups/import', "_route_post_backup_import"),  # fix344（5.3.3）：导入备份 zip
 ]

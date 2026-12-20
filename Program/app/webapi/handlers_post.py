@@ -467,6 +467,35 @@ class PostRoutesMixin:
             return self._send(500, {"ok": False, "error": str(e)})
         return self._send(200, {"ok": bool(chk.get("ok")), "dir": d, "verify": chk})
 
+    # fix344（5.3.3）：导入备份 zip（payload: {filename, data: base64 或 dataURL}）
+    def _route_post_backup_import(self, p, payload):
+        try:
+            if _rt.STORE.busy:
+                return self._send(409, _busy_json(_rt.STORE))
+        except Exception:
+            pass
+        try:
+            import base64 as _b64
+            raw = payload.get("data") or ""
+            if not isinstance(raw, str) or not raw:
+                return self._send(400, {"ok": False, "error": "缺少 zip 数据（data，base64）"})
+            if raw.startswith("data:") and "," in raw:
+                raw = raw.split(",", 1)[1]
+            try:
+                b = _b64.b64decode(raw)
+            except Exception as e:
+                return self._send(400, {"ok": False, "error": "base64 解码失败：%s" % e})
+            r = W.import_backup_zip(b, payload.get("filename") or "")
+        except ValueError as e:
+            return self._send(400, {"ok": False, "error": str(e)})
+        except Exception as e:
+            return self._send(500, {"ok": False, "error": str(e)})
+        try:
+            r["items"] = W.backups()[:40]
+        except Exception:
+            pass
+        return self._send(200, r)
+
     # fix338（4.3）：服务端草稿恢复/丢弃/查询
     def _route_post_draft(self, p, payload):
         if not _rt.STORE.ready:

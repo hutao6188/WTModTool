@@ -2734,11 +2734,14 @@ $('#btnBackups').onclick=async()=>{
         <button type="button" class="sm ghost" data-pin="${b.pinned?0:1}" data-bdir="${esc(b.dir)}" title="${esc(b.pinned?T('ui.text.11214','取消固定'):T('ui.text.11213','已固定的备份不会被自动清理（pin）'))}">${b.pinned?'★ '+esc(T('ui.text.11214','取消固定')):'☆ '+esc(T('ui.text.11215','固定'))}</button>
         ${b.isRestore?'':`<button type="button" class="sm" data-verify="${esc(b.dir)}">${esc(T('ui.text.11217','立即校验'))}</button>
         <button type="button" class="sm" data-restore="${esc(b.dir)}">回滚到它</button>`}
+        <button type="button" class="sm ghost" data-export="${esc(b.dir)}" title="把这份备份打包成 zip 下载">导出 zip</button>
         <div class="hint" data-vres="${esc(b.dir)}"></div>
       </td></tr>`).join('')}
     </tbody></table>
     ${histHtml}
     <div class="foot"><button type="button" class="ghost" data-history>${esc(T('ui.text.11235','改动历史'))}</button><button type="button" class="ghost" data-factory title="危险操作：恢复原厂基线（只恢复有基线的容器；先自动备份并 pin；保留用户 Mod/自制数据）">${esc(T('ui.text.11254','一键回原厂基线（危险操作）'))}</button><button class="ghost" data-cleanup title="按保留策略清理：pinned 不删；回滚前安全备份只留最近 ${meta.restoreKeep??3} 份">清理旧备份</button>
+      <button class="ghost" data-import title="从 zip 导入备份为 work/_before-import-*（校验通过才保留）">导入备份 zip</button>
+      <input type="file" id="bkImportFile" accept=".zip,application/zip" style="display:none">
       <button class="ghost" data-close>关闭</button></div>`;
   $('#dlg').classList.add('open');$('#mask').classList.add('open');
   $$('#dlg button[data-close]').forEach(b=>b.onclick=closeDlg);
@@ -2792,6 +2795,32 @@ $('#btnBackups').onclick=async()=>{
     appliedChanges=0; curKind=null; M=null; AIR=null;
     await loadUnits(); if(curUnit) openUnit(curUnit);
   });
+
+
+    /* fix344（5.3.3）：导出 zip（GET /api/backups/export?dir=） + 导入 zip（文件 → base64 → POST /api/backups/import） */
+    $$('#dlg button[data-export]').forEach(btn=>btn.onclick=()=>{
+      const dir=btn.dataset.export;
+      const a=document.createElement('a');
+      a.href='/api/backups/export?dir='+encodeURIComponent(dir);
+      a.download='';
+      document.body.appendChild(a); a.click(); a.remove();
+    });
+    const impBtn=$('#dlg button[data-import]'), impFile=$('#bkImportFile');
+    if(impBtn && impFile){
+      impBtn.onclick=()=>impFile.click();
+      impFile.onchange=async()=>{
+        const f=impFile.files && impFile.files[0]; if(!f) return;
+        if(f.size > 512*1024*1024){ toast('zip 过大（>512MB）',8000,true); return; }
+        impBtn.disabled=true; const old=impBtn.textContent; impBtn.textContent='导入中…';
+        try{
+          const data=await new Promise((res,rej)=>{ const fr=new FileReader(); fr.onload=()=>res(String(fr.result||'')); fr.onerror=()=>rej(fr.error||new Error('读取文件失败')); fr.readAsDataURL(f); });
+          const j=await post('/api/backups/import',{filename:f.name,data});
+          if(j&&j.ok){ toast('已导入备份：'+esc(j.name||'')+'（校验通过）',8000); closeDlg(); $('#btnBackups').click(); }
+          else { toast('导入失败：'+esc((j&&j.error)||'未知错误'),10000,true); impBtn.disabled=false; impBtn.textContent=old; }
+        }catch(e){ toast('导入失败：'+esc((e&&e.message)||e),10000,true); impBtn.disabled=false; impBtn.textContent=old; }
+      };
+    }
+
 };
 
 /* Esc / 点遮罩关详情：capture 阶段拦下来，避免同时把底下的更新日志弹窗也关掉 */

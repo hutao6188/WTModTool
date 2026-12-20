@@ -6771,6 +6771,115 @@ def _backup_expected(backup_dir):
     return None
 
 
+# ================================================================== fix344（5.3.3）：备份导出 / 导入 zip
+BACKUP_ZIP_MAX = 512 * 1024 * 1024
+BACKUP_ZIP_MAX_UNCOMPRESSED = 1024 * 1024 * 1024
+
+
+def _backup_zip_member_ok(name):
+    """zip 成员名安全：拒绝绝对路径 / 盘符 / .. / NUL。"""
+    s = str(name or "")
+    if not s or "\x00" in s:
+        return False
+    s2 = s.replace("\\", "/")
+    if s2.startswith("/") or ":" in s2:
+        return False
+    for part in s2.split("/"):
+        if part == "..":
+            return False
+    return True
+
+
+def export_backup_zip(backup_dir):
+    """fix344（5.3.3）：把一份备份目录压成 zip 字节。返回 (bytes, filename)。"""
+    d = Path(backup_dir)
+    if not backup_dir_ok(d):
+        raise ValueError("不是合法的备份目录（仅允许 work/_before-*）")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as z:
+        for p in sorted(d.rglob("*")):
+            if not p.is_file():
+                continue
+            rel = p.relative_to(d).as_posix()
+            if not _backup_zip_member_ok(rel):
+                raise ValueError("备份里有非法文件名：%s" % rel)
+            z.write(p, rel)
+            if buf.tell() > BACKUP_ZIP_MAX:
+                raise ValueError("备份过大（> %d MB），无法导出" % (BACKUP_ZIP_MAX // 1048576))
+    return buf.getvalue(), d.name + ".zip"
+
+
+def import_backup_zip(data, filename=""):
+    """fix344（5.3.3）：把上传的备份 zip 解到 work/_before-import-<ts>/，校验后返回 {ok, dir, verify}。
+
+    - 只接受合法 zip；成员名必须安全（无 ..、绝对路径、盘符、NUL）；
+    - 解压上限（成员数 / 解压后总字节数）；
+    - 必须有 backup.json 或 client-build.json，且 verify_backup 通过；失败删临时目录。
+    """
+    if not isinstance(data, (bytes, bytearray)) or not data:
+        raise ValueError("缺少 zip 数据")
+    if len(data) > BACKUP_ZIP_MAX:
+        raise ValueError("zip 过大（> %d MB）" % (BACKUP_ZIP_MAX // 1048576))
+    try:
+        zf = zipfile.ZipFile(io.BytesIO(bytes(data)))
+    except Exception as e:
+        raise ValueError("不是有效的 zip：%s" % e)
+    try:
+        infos = zf.infolist()
+        if len(infos) > 20000:
+            raise ValueError("zip 成员过多（%d）" % len(infos))
+        total = 0
+        for zi in infos:
+            if not _backup_zip_member_ok(zi.filename):
+                raise ValueError("zip 含非法路径：%r" % zi.filename)
+            total += int(zi.file_size or 0)
+            if total > BACKUP_ZIP_MAX_UNCOMPRESSED:
+                raise ValueError("zip 解压后过大（> %d MB）" % (BACKUP_ZIP_MAX_UNCOMPRESSED // 1048576))
+        names = [zi.filename.replace("\\", "/") for zi in infos if not zi.is_dir()]
+        low = [n.rsplit("/", 1)[-1].lower() for n in names]
+        if "backup.json" not in low and "client-build.json" not in low:
+            raise ValueError("不是备份包（缺 backup.json / client-build.json）")
+        work = GAME / "work"
+        work.mkdir(parents=True, exist_ok=True)
+        base = "_before-import-" + time.strftime("%Y%m%d-%H%M%S")
+        dest = work / base
+        i = 1
+        while dest.exists():
+            i += 1
+            dest = work / (base + "-%d" % i)
+        dest.mkdir(parents=True)
+        try:
+            for zi in infos:
+                rel = zi.filename.replace("\\", "/")
+                if zi.is_dir():
+                    (dest / rel).mkdir(parents=True, exist_ok=True)
+                    continue
+                tgt = dest / rel
+                tgt.parent.mkdir(parents=True, exist_ok=True)
+                with zf.open(zi, "r") as src, open(tgt, "wb") as out:
+                    shutil.copyfileobj(src, out, 1024 * 1024)
+            if filename:
+                try:
+                    (dest / "imported.json").write_text(
+                        json.dumps({"filename": str(filename), "ts": time.strftime("%Y-%m-%d %H:%M:%S")}, ensure_ascii=False),
+                        encoding="utf-8")
+                except Exception:
+                    pass
+            chk = verify_backup(dest)
+            if not chk.get("ok"):
+                raise ValueError("导入的备份校验失败：" + "；".join(chk.get("errors") or ["未知"]))
+            return {"ok": True, "dir": str(dest), "verify": chk, "name": dest.name,
+                    "importedFrom": str(filename or "")}
+        except Exception:
+            shutil.rmtree(dest, ignore_errors=True)
+            raise
+    finally:
+        try:
+            zf.close()
+        except Exception:
+            pass
+
+
 def verify_backup(backup_dir):
     """校验备份能不能安全回滚：版本对得上 + 每个容器 sha256 与记录一致。
 

@@ -660,6 +660,19 @@ class GetRoutesMixin:
                                 "dir": str(W.GAME / "work")})
         return _WT_CONT
 
+    # fix344（5.3.3）：备份导出 zip（GET /api/backups/export?dir=...）
+    def _route_get_backup_export(self, p):
+        qs3 = parse_qs(urlparse(self.path).query)
+        d = (qs3.get("dir") or [""])[0]
+        try:
+            data, fn = W.export_backup_zip(d)
+        except ValueError as e:
+            return self._send(400, {"ok": False, "error": str(e)})
+        except Exception as e:
+            return self._send(500, {"ok": False, "error": str(e)})
+        return self._send(200, data, ctype="application/zip",
+                          extra_headers={"Content-Disposition": "attachment; filename=\"%s\"" % fn})
+
     # 原 do_GET L1025：p == '/api/errors'
     def _route_get_55(self, p):
         qs2 = parse_qs(urlparse(self.path).query)
