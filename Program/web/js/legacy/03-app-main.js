@@ -2509,14 +2509,52 @@ $('#btnInstall').onclick=async()=>{
   }
   if(!changes.length&&!appliedChanges){ toast('没有检测到改动'); return; }
   if(!(await window.uiConfirm(I18N.t('ui.toast.156'))))return;
-  $('#btnInstall').disabled=true;$('#btnInstall').textContent='安装中…';
-  toast('正在装机（重打包→digest→备份→双写→完整性），约 20~30 秒，别关窗口',60000);
-  const j=await post('/api/save',{changes,install:true,tag:'webtool'});
-  $('#btnInstall').textContent='保存并安装到游戏';
-  const rep=j&&j.install;
-  if(j&&j.ok){
-    appliedChanges+=changeFieldCount(changes);   // 这批改动已进内存（按字段计数）
-    refreshOrigAfterSave();
+  const btn=$('#btnInstall'); btn.disabled=true; btn.textContent='安装中…';
+  let job=null, rep=null;
+  try{
+    // 1) 先把当前页输入写入内存（/api/save，快；失败则保留输入、不启动安装）
+    if(changes.length){
+      const s=await post('/api/save',{changes});
+      if(!s||!s.ok){
+        const bad=(s&&s.results||[]).filter(r=>!r.ok);
+        toast('保存失败：'+(bad.length?bad.map(b=>esc(b.kind+' → '+b.error)).join('；'):esc((s&&s.error)||'未知错误')),12000,true);
+        return;
+      }
+      appliedChanges+=changeFieldCount(changes);
+      refreshOrigAfterSave();
+    }
+    // 2) fix339（2.1）：启动异步安装 job（立即 202 jobId）；进度/取消/关闭由 shared/install-progress.js 驱动
+    const j=await post('/api/install',{tag:'webtool'});
+    if(j&&j.ok&&j.jobId){
+      if(typeof window.__installRunJob==='function'){
+        job=await window.__installRunJob(j.jobId);      // 轮询到终态；期间可关弹窗继续浏览/取消
+      }else{
+        // 兜底：页面脚本尚未加载完成 → 手工轮询（无进度 UI；完成后照常走成功/失败处理）
+        for(let _k=0;_k<1800;_k++){
+          const q=await api('/api/jobs/'+encodeURIComponent(j.jobId));
+          if(q&&['done','failed','cancelled'].includes(q.state)){ job=q; break; }
+          await new Promise(r=>setTimeout(r,700));
+        }
+      }
+      rep=job&&(job.result||null);
+      try{ if(window.__installProgressClose) window.__installProgressClose(); }catch(e){}
+      if(job&&job.state==='cancelled'){
+        toast('已取消安装：'+esc(job.message||job.error||'')+'　改动仍在待安装（客户端已保持安装前状态）',15000,true);
+        return;
+      }
+      if(!job || job.state==='failed' || !rep || !rep.ok){
+        const _err=(job&&(job.error||job.message))||(rep&&rep.error)||'未知错误';
+        if(typeof window.__installShowError==='function'){ window.__installShowError(job||{state:'failed',error:_err}); }
+        else { toast('安装失败：'+esc(_err),20000,true); }
+        return;
+      }
+    }else if(j&&j.ok&&(j.modsOnly||(j.install&&j.install.ok))){
+      rep=j.install||j;        // modsOnly / direct 即时成功（无重打包）
+    }else if(j&&j.error){
+      toast('启动安装失败：'+esc(j.error),14000,true); return;
+    }else{
+      toast('安装失败：服务端未返回 jobId',12000,true); return;
+    }
     if(rep&&rep.ok){
       appliedChanges=0;                          // 安装成功 → 内存改动已落盘
       // B6：装机后磁盘已变 → 前端所有缓存都要失效，否则再点回载具/弹药库还是旧数据
@@ -2538,32 +2576,16 @@ $('#btnInstall').onclick=async()=>{
       if(mode==='ammo'){ AMMO_CAT=null; renderAmmoCatalog(); }
       else if(curUnit) await openUnit(curUnit);
     }else{
-      // 第一次安装失败（常见：游戏进程刚退出还锁着容器 / ACL 短暂占用）：
-      // 改动仍在内存里（服务端失败时不清 edited），这里**自动重试一次**，
-      // 等价于用户手动点第二次（第二次之所以"秒成功"就是走这条路）。
-      toast(I18N.t('ui.toast.10750')+'\n'+esc((rep&&rep.error)||''),12000,true);
-      const j2=await post('/api/save',{changes:[],install:true,tag:'webtool'});
-      const rep2=j2&&j2.install;
-      if(j2&&j2.ok&&rep2&&rep2.ok){
-        appliedChanges=0;
-        try{ UNIT_CACHE.clear(); }catch(e){}
-        AMMO_CAT=null; CMP_LIB=null; CMP_POOL=[]; RACK_LIB=null; V3=null; V3SHOWN=null;
-        const _ms2=rep2.mountSummary;
-        const _extra2=_ms2?('　'+_ms2.containerNote+(_ms2.mountNote?('；'+_ms2.mountNote):'')):'';
-        toast(I18N.t('ui.toast.10752')+'　sha=('+Object.entries(rep2.sha||{}).map(([k,v])=>k+':'+v.slice(0,8)).join(' ')+
-          ')　完整性 [OK] '+(rep2.integrity?.ok_lines??'?')+' 项'+_extra2,17000);
-        await loadUnits();
-        if(mode==='ammo'){ AMMO_CAT=null; renderAmmoCatalog(); }
-        else if(curUnit) await openUnit(curUnit);
-      }else{
-        toast(I18N.t('ui.toast.10751')+esc((rep2&&rep2.error)||(j2&&j2.error)||'未知错误'),24000,true);
-      }
+      const _err=(rep&&rep.error)||'未知错误';
+      if(typeof window.__installShowError==='function'){ window.__installShowError({state:'failed',error:_err}); }
+      else { toast('安装失败：'+esc(_err),16000,true); }
     }
-  }else{
-    const bad=(j&&j.results||[]).filter(r=>!r.ok);
-    toast('保存失败：'+(bad.length?bad.map(b=>esc(b.kind+' → '+b.error)).join('；'):esc((j&&j.error)||'未知错误')),12000);
+  }catch(e){
+    toast('安装请求失败：'+esc((e&&e.message)||e),14000,true);
+  }finally{
+    btn.disabled=false; btn.textContent='保存并安装到游戏';
+    updateDirtyBadge();
   }
-  updateDirtyBadge();
 };
 
 /* 编辑即脏：任何输入变化都刷新「已改 N 项」徽章与按钮态（防抖） */

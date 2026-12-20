@@ -85,6 +85,7 @@ _GET_ROUTES = [
     (lambda h, p: p == '/api/errors', "_route_get_55"),  # 原 do_GET L1025
     (lambda h, p: p == '/api/update/check', "_route_get_56"),  # 原 do_GET L1036
     (lambda h, p: p == '/api/gui-patch', "_route_get_gui_patch"),  # fix300：GUI 界面补丁状态
+    (lambda h, p: p == '/api/jobs' or p.startswith('/api/jobs/'), "_route_get_jobs"),  # fix339：装机 job 进度
 ]
 
 
@@ -112,4 +113,5 @@ _POST_ROUTES = [
     (lambda h, p: p == '/api/ammo-chain/repair', "_route_post_20"),  # A3：历史缺陷修复（GET→POST）
     (lambda h, p: p == '/api/profile-clean', "_route_post_profile_clean"),
     (lambda h, p: p == '/api/gui-patch', "_route_post_gui_patch"),  # fix300：GUI 界面补丁 应用/还原
+    (lambda h, p: p.startswith('/api/jobs/') and p.endswith('/cancel'), "_route_post_job_cancel"),  # fix339：取消装机 job
 ]

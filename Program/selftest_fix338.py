@@ -125,7 +125,7 @@ def main():
         st2.install = lambda tag="webtool": {"ok": True, "note": "fake-install-for-test"}
         h3 = FakeH()
         try:
-            code, rep = PostRoutesMixin._route_post_7(h3, "/api/install", {})
+            code, rep = PostRoutesMixin._route_post_7(h3, "/api/install", {"sync": 1})
         finally:
             st2.install = real_install
         chk("/api/install 返回 ok → 草稿文件删除、draft_info exists=False",

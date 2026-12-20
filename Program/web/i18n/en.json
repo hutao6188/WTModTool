@@ -4248,5 +4248,22 @@
  "ui.text.11151": "Draft discarded ({t1} items)",
  "ui.text.11152": "Another page has modified the uninstalled changes (draft version is now v{t1}); these changes were not saved. Refresh the page and try again.",
  "ui.text.11153": "Failed to discard draft: {t1}",
- "ui.text.11154": "Draft restore did not fully succeed (the original draft was kept): {t1}"
+ "ui.text.11154": "Draft restore did not fully succeed (the original draft was kept): {t1}",
+ "ui.text.11160": "Cancel install",
+ "ui.text.11161": "Installing {t1}% (stage {t2}/7 · {t3})",
+ "ui.text.11162": "Close",
+ "ui.text.11163": "Cancelling… (waiting for a safe point to roll back)",
+ "ui.text.11164": "Installation complete",
+ "ui.text.11165": "Installation cancelled: {t1}",
+ "ui.text.11166": "Installation failed: {t1}",
+ "ui.text.11167": "Continue in background (closing this dialog won't stop the installation)",
+ "ui.text.11168": "Submitting install job…",
+ "ui.text.11169": "Installation failed",
+ "ui.text.11170": "Copy error",
+ "ui.text.11171": "Copied",
+ "ui.text.11172": "Job ID: {t1}",
+ "ui.text.11173": "Failed to query install job: {t1}",
+ "ui.text.11174": "Failed to cancel installation: {t1}",
+ "ui.text.11175": "Installation is still running in the background; you will be notified when it finishes.",
+ "ui.text.11176": "Cancellation requested; waiting for a safe point…"
 }

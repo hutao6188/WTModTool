@@ -689,3 +689,15 @@ class GetRoutesMixin:
         except Exception as e:
             return self._send(500, {"ok": False, "error": str(e)})
         return _WT_CONT
+
+    # fix339（2.1）：装机 job 查询（GET /api/jobs/<id> 幂等只读；/api/jobs 列表）
+    def _route_get_jobs(self, p):
+        if p == '/api/jobs' or p == '/api/jobs/':
+            return self._send(200, {"ok": True, "active": _rt.STORE.active_job_id(),
+                                    "jobs": _rt.STORE.job_list()})
+        jid = str(p or '')[len('/api/jobs/'):].strip('/')
+        job = _rt.STORE.job_get(jid)
+        if job is None:
+            return self._send(404, {"ok": False, "error": "job 不存在或已过期：" + jid})
+        return self._send(200, job)
+        return _WT_CONT

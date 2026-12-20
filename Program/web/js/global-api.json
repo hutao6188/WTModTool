@@ -811,7 +811,7 @@
   },
   "/js/legacy/03-app-main.js": {
    "kind": "legacy",
-   "lines": 2743,
+   "lines": 2765,
    "page": null,
    "module": false,
    "exports": [],
@@ -2496,25 +2496,37 @@
   },
   "/js/shared/install-progress.js": {
    "kind": "shim",
-   "lines": 84,
+   "lines": 291,
    "page": null,
    "module": true,
    "exports": [
     "close",
     "open",
+    "runJob",
+    "showJobError",
     "update"
    ],
    "imports": [],
    "exposes": [
     "$id",
+    "L",
     "LABELS",
+    "_escHtml",
     "close",
     "closeTimer",
+    "ensureJobButtons",
+    "jobActive",
+    "jobCancelWanted",
+    "jobId",
     "lastBusy",
     "lastStage",
     "open",
     "openedAt",
     "paint",
+    "paintJob",
+    "runJob",
+    "setJobButtons",
+    "showJobError",
     "update"
    ]
   },
@@ -7560,6 +7572,20 @@
    "module": false,
    "page": null
   },
+  "window.__installRunJob": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "shim",
+   "usedBy": [],
+   "module": false,
+   "page": null
+  },
+  "window.__installShowError": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "shim",
+   "usedBy": [],
+   "module": false,
+   "page": null
+  },
   "window.__wtSyncPaint": {
    "owner": "/js/legacy/05-syncbar-longapi.js",
    "kind": "shim",
@@ -9746,6 +9772,13 @@
   },
   "window.toast": {
    "owner": "/js/shared/dom.js",
+   "kind": "shim",
+   "usedBy": [],
+   "module": true,
+   "page": null
+  },
+  "window.closeDlg": {
+   "owner": "/js/shared/install-progress.js",
    "kind": "shim",
    "usedBy": [],
    "module": true,

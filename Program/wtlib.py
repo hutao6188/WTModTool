@@ -1710,15 +1710,25 @@ def integrity_error(res):
     return msg
 
 
+class InstallCancelled(Exception):
+    """fix339：装机在安全点被用户取消（job 取消 → Installer 在阶段边界抛此异常）。"""
+
+
 class Installer:
     """把各容器的改动打回包 → digest 自检 → 备份 → 双写 → 清单 → 七项完整性。"""
 
-    def __init__(self, packages, tag="webtool", progress=None):
+    def __init__(self, packages, tag="webtool", progress=None, cancel_event=None):
         self.packages = list(packages)
         self.tag = tag
         self.progress = progress or (lambda msg, **kw: None)
+        self.cancel_event = cancel_event   # fix339：threading.Event；set 后在安全点取消并回滚
         self.report = {"ok": False, "steps": [], "sha": {}, "backup": None,
                        "integrity": None, "work": None, "error": None}
+
+    def _check_cancel(self):
+        ev = getattr(self, "cancel_event", None)
+        if ev is not None and ev.is_set():
+            raise InstallCancelled("用户取消安装")
 
     def _step(self, msg, **kw):
         self.report["steps"].append(msg)
@@ -2008,6 +2018,7 @@ class Installer:
         undo = []
         try:
             for pkg in pkgs:
+                self._check_cancel()               # fix339：每个容器替换前 = 安全点；取消 → 回滚已替换的
                 out = Path(built[pkg.key])
                 saved = self._preinstall_copy(pkg.container, bak, pkg.container.name)
                 self._stage_replace(pkg.container, out)
@@ -2053,6 +2064,8 @@ class Installer:
                     tmp.unlink()
             except OSError:
                 pass
+            if isinstance(e, InstallCancelled):
+                self.report["cancelled"] = True
             restored = self._rollback(undo)
             self.report["rollback"] = {"restored": restored, "error": str(e)}
             if restored:
@@ -2166,15 +2179,19 @@ class Installer:
         self.report["work"] = str(wd)
         try:
             self._preflight()
+            self._check_cancel()
             self._adopt_untouched()   # 先认下用户已有的 MOD，避免完整性误报
             built = {}
             for pkg in pkgs:                       # 先全部打包自检通过，再碰客户端
+                self._check_cancel()
                 built[pkg.key] = self._build(pkg, wd)
+            self._check_cancel()                   # 打包完、备份前：取消则未写任何客户端文件
             # Windows 上文件被占用时覆盖会失败/读到半截 → 先关句柄再覆盖
             for pkg in self.packages:
                 pkg.close()
             try:
                 bak = self._backup(pkgs)
+                self._check_cancel()               # 备份后、写客户端前：取消 → 未写客户端
                 self._install(pkgs, built, bak)
                 integ = self._integrity(wd)
             finally:
@@ -2197,6 +2214,13 @@ class Installer:
                 pkg.edited.clear()
                 pkg.dropped.clear()
             self._step(f"完成，用时 {time.time()-t0:.0f}s")
+        except InstallCancelled as e:
+            # fix339：安全点取消（预检/打包/备份后/写容器前）→ 未写客户端或已回滚
+            self.report["ok"] = False
+            self.report["cancelled"] = True
+            self.report["error"] = "已取消安装（用户取消；%s）" % (
+                "已回滚，客户端保持装机前状态" if self.report.get("rollback") else "未写入客户端文件")
+            self._step("已取消安装（安全点；客户端保持装机前状态）")
         except Exception as e:
             self.report["ok"] = False
             cause = e.__cause__ or e.__context__
@@ -7121,4 +7145,3 @@ def choose_weapon_template(presets, src_tree, src_blk, src_rel, trig, is_contain
     except Exception:
         _src_icon = ""
     return tmpl, tmpl_same_blk, _src_icon
-

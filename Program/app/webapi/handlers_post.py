@@ -11,6 +11,23 @@ from ..core import (
 from .routes import _WT_CONT, _WT_STOP
 
 
+def _busy_json(store):
+    """fix339：统一 409 busy 负载（带当前 jobId / 排队位置 / job 概要）。"""
+    jid = None
+    job = None
+    try:
+        jid = store.active_job_id()
+    except Exception:
+        pass
+    try:
+        job = store.job_summary()
+    except Exception:
+        job = None
+    return {"ok": False, "busy": True, "code": "busy", "jobId": jid, "queuePosition": 0,
+            "error": "任务进行中：" + str(getattr(store, "busy", "") or "安装中"),
+            "job": job}
+
+
 class PostRoutesMixin:
     """do_POST 的分支实现（机械搬运，语义未改）。"""
 
@@ -166,7 +183,7 @@ class PostRoutesMixin:
         # 双保险（P0-1）：装机/回滚进行中不接受新改动——apply 会改内存树，
         # 而装机正在用它打包，边装边改会产出「容器与清单不一致」的坏档。
         if _rt.STORE.busy:
-            return self._send(409, {"error": "任务进行中：" + _rt.STORE.busy + "，请等它结束"})
+            return self._send(409, _busy_json(_rt.STORE))
         # fix338（4.3）：草稿版本冲突 → 409（另一个标签页已改）；不静默覆盖。
         _base = payload.get("baseVersion")
         if _base is not None:
@@ -196,9 +213,25 @@ class PostRoutesMixin:
             rep["touched"] = _rt.STORE.touched_groups(payload.get("changes") or [])
         except Exception:
             rep["touched"] = []
+        _async_started = False
+        _sync = bool(payload.get("sync"))
         if payload.get("install") and rep["ok"]:
             if any(pk.edited for pk in _rt.STORE.packages):
-                rep["install"] = _rt.STORE.install(payload.get("tag") or "webtool")
+                if _sync:
+                    rep["install"] = _rt.STORE.install(payload.get("tag") or "webtool")
+                else:
+                    # fix339（2.1）：异步 job —— 立刻返回 202 jobId，重活在后台线程
+                    _jr = _rt.STORE.start_install_job(payload.get("tag") or "webtool")
+                    if _jr.get("ok"):
+                        _async_started = True
+                        rep["jobId"] = _jr.get("jobId")
+                        rep["install"] = {"ok": True, "async": True, "jobId": _jr.get("jobId"),
+                                          "state": _jr.get("state") or "queued", "job": _jr.get("job")}
+                    else:
+                        rep["jobId"] = _jr.get("jobId")
+                        rep["install"] = {"ok": False, "async": True, "busy": bool(_jr.get("busy")),
+                                          "code": _jr.get("code") or "busy", "error": _jr.get("error"),
+                                          "jobId": _jr.get("jobId"), "job": _jr.get("job")}
             else:
                 # 只有直接改明文 JSON 的改动（如分房权重 BR）：已直接落盘，无需打包安装
                 mods = _rt.STORE.mods_pending_state()
@@ -213,13 +246,14 @@ class PostRoutesMixin:
         rep["mods"] = _rt.STORE.mods_pending_state()
         # install 成功（含 modsOnly/direct 分支）→ 清草稿；/api/save 里 install:true 同样走这里
         try:
-            if rep.get("install") and rep["install"].get("ok"):
+            if (not _async_started) and rep.get("install") and rep["install"].get("ok"):
                 _rt.STORE.draft_clear("installed")
         except Exception:
             pass
         rep["draft"] = _rt.STORE.draft_info()
         rep["draftVersion"] = rep["draft"].get("version")
-        return self._send(200, rep)
+        _code = 202 if _async_started else (409 if (rep.get("install") or {}).get("busy") else 200)
+        return self._send(_code, rep)
         return _WT_CONT
 
     # 原 do_POST L1205：p == '/api/install'
@@ -229,7 +263,7 @@ class PostRoutesMixin:
         if not _rt.STORE.integrity_ok:
             return self._send(403, {"error": "文件已损坏：" + _rt.STORE.integrity_msg})
         if _rt.STORE.busy:
-            return self._send(409, {"error": "已有任务在跑：" + _rt.STORE.busy})
+            return self._send(409, _busy_json(_rt.STORE))
         if not any(pk.edited for pk in _rt.STORE.packages):
             mods = _rt.STORE.mods_pending_state()
             if mods.get("pending"):
@@ -242,22 +276,33 @@ class PostRoutesMixin:
                                         "note": ("跨国/自定义副本已写进 Mod/ 目录，"
                                                          "无需安装；完全退出游戏再启动即可自动生效。")})
             return self._send(400, {"error": "没有待写入的改动"})
-        rep = _rt.STORE.install(payload.get("tag") or "webtool")
-        try:
-            if rep.get("ok"):
-                _rt.STORE.draft_clear("installed")
-        except Exception:
-            pass
-        rep["draft"] = _rt.STORE.draft_info()
-        rep["draftVersion"] = rep["draft"].get("version")
-        rep["mods"] = _rt.STORE.mods_pending_state()
-        return self._send(200, rep)
+        if payload.get("sync"):
+            # fix339：同步兼容模式（selftest/脚本）——旧行为，阻塞到完成
+            rep = _rt.STORE.install(payload.get("tag") or "webtool")
+            try:
+                if rep.get("ok"):
+                    _rt.STORE.draft_clear("installed")
+            except Exception:
+                pass
+            rep["draft"] = _rt.STORE.draft_info()
+            rep["draftVersion"] = rep["draft"].get("version")
+            rep["mods"] = _rt.STORE.mods_pending_state()
+            return self._send(200, rep)
+        # fix339（2.1）：默认异步 —— 立刻 202 jobId；进度查 GET /api/jobs/<id>；取消 POST /api/jobs/<id>/cancel
+        _jr = _rt.STORE.start_install_job(payload.get("tag") or "webtool")
+        if not _jr.get("ok"):
+            return self._send(409, {"ok": False, "busy": True, "code": _jr.get("code") or "busy",
+                                    "error": _jr.get("error"), "jobId": _jr.get("jobId"),
+                                    "queuePosition": _jr.get("queuePosition", 0), "job": _jr.get("job")})
+        return self._send(202, {"ok": True, "jobId": _jr.get("jobId"), "state": _jr.get("state") or "queued",
+                                "job": _jr.get("job"), "draft": _rt.STORE.draft_info(),
+                                "draftVersion": _rt.STORE.draft_info().get("version")})
         return _WT_CONT
 
     # 原 do_POST L1223：p == '/api/restore'
     def _route_post_8(self, p, payload):
         if _rt.STORE.busy:
-            return self._send(409, {"error": "任务进行中"})
+            return self._send(409, _busy_json(_rt.STORE))
         try:
             rep = W.restore(payload.get("dir") or "")
         except FileNotFoundError as e:
@@ -292,7 +337,7 @@ class PostRoutesMixin:
     # 原 do_POST L1248：p == '/api/backups/cleanup'
     def _route_post_9(self, p, payload):
         if _rt.STORE.busy:
-            return self._send(409, {"error": "任务进行中"})
+            return self._send(409, _busy_json(_rt.STORE))
         keep = payload.get("keep")
         max_mb = payload.get("maxMb")
         pr = W.prune_backups(keep=keep, max_mb=max_mb)
@@ -305,7 +350,7 @@ class PostRoutesMixin:
     # 原 do_POST L1259：p == '/api/reload'
     def _route_post_10(self, p, payload):
         if _rt.STORE.busy:
-            return self._send(409, {"error": "任务进行中"})
+            return self._send(409, _busy_json(_rt.STORE))
         for pk in _rt.STORE.packages:
             pk.close()
             pk.edited.clear()
@@ -325,7 +370,7 @@ class PostRoutesMixin:
         if not _rt.STORE.ready:
             return self._send(503, {"ok": False, **self._not_ready_payload()})
         if _rt.STORE.busy:
-            return self._send(409, {"ok": False, "error": "任务进行中：" + _rt.STORE.busy})
+            return self._send(409, _busy_json(_rt.STORE))
         action = str(payload.get("action") or "").strip()
         try:
             if action == "restore":
@@ -341,6 +386,20 @@ class PostRoutesMixin:
         rep["draft"] = _rt.STORE.draft_info()
         rep["draftVersion"] = rep["draft"].get("version")
         return self._send(200, rep)
+
+    # fix339（2.1）：取消装机 job（安全点停 + 回滚）
+    def _route_post_job_cancel(self, p, payload):
+        jid = str(p or "").strip()
+        if jid.startswith("/api/jobs/"):
+            jid = jid[len("/api/jobs/"):]
+        if jid.endswith("/cancel"):
+            jid = jid[:-len("/cancel")]
+        jid = jid.strip("/")
+        r = _rt.STORE.cancel_job(jid)
+        if r is None:
+            return self._send(404, {"ok": False, "error": "job 不存在或已过期：%s" % jid})
+        r["job"] = _rt.STORE.job_get(jid)
+        return self._send(200, r)
 
     # 原 do_POST L1270：p == '/api/cross-mod'
     def _route_post_11(self, p, payload):

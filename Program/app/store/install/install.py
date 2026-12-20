@@ -413,7 +413,7 @@ class InstallMixin:
                 out["error"] = "写 %s 失败：%r" % (f, e)
         return out
 
-    def install(self, tag="webtool"):
+    def install(self, tag="webtool", cancel_event=None, on_progress=None):
         _aces_before = None
         try:
             import hashlib as _hl0
@@ -506,8 +506,15 @@ class InstallMixin:
                           "另一个程序正在使用")
             rep = {}
             for _attempt in (1, 2):
-                inst = W.Installer(self.packages, tag=tag,
-                                   progress=lambda msg, **kw: self.progress.append(msg))
+                def _prog(msg, **kw):
+                    self.progress.append(msg)
+                    if on_progress is not None:
+                        try:
+                            on_progress(msg)
+                        except Exception:
+                            pass
+                inst = W.Installer(self.packages, tag=tag, progress=_prog,
+                                   cancel_event=cancel_event)   # fix339：取消标志
                 rep = inst.run()
                 self.progress = inst.report.get("steps", [])
                 if rep.get("ok"):
@@ -515,6 +522,8 @@ class InstallMixin:
                         rep["retried"] = True
                         note("安装首轮失败，自动重试后成功（瞬时占用/进程未退净）")
                     break
+                if rep.get("cancelled"):
+                    break      # fix339：用户取消（已回滚或未写）→ 不重试
                 _err = str(rep.get("error") or "")
                 if _attempt == 2 or not any(t in _err for t in _TRANSIENT):
                     break
@@ -964,6 +973,8 @@ class InstallMixin:
             # orphan=True → 上次未安装草稿还没重放进当前内存，前端显示「恢复 / 丢弃」。
             "draft": self._safe(self.draft_info, {"exists": False, "count": 0, "ts": "",
                                                    "version": 0, "orphan": False}),
+            # fix339（2.1）：装机 job 概要（active 优先，否则最近一条）；完整进度用 GET /api/jobs/<id>。
+            "job": self._safe(self.job_summary, None),
             # Mod/ 目录（跨国/自定义副本）的待生效状态：不经过 aces/char 内存包，
             # 但玩家要能看到「已改、还没生效」，并让「保存并安装」按钮亮起来。
             "mods": self._safe(self.mods_pending_state, {}),
