@@ -357,10 +357,16 @@ async function nestRackDialog(){
   const d=M||{};
   const slots=((d.hardpoints||[]).filter(h=>h.kind==='slot')||[]).map(h=>h.index).filter(x=>x!=null);
   if(!slots.length){ toast(I18N.t('ui.text.10720')); return; }
-  let racks=[];
+  let racks=[], rackGroups=[];
   try{
     const lib=await api('/api/rack-library');
-    (lib.groups||[]).forEach(g=>(g.subs||[]).forEach(su=>(su.racks||[]).forEach(r=>racks.push(r))));
+    // fix337：保留 /api/rack-library 的 purpose 分组（空空/空地/炸弹/火箭弹巢/其它）给 <optgroup> 用；
+    // 旧代码把全部 racks 扁平化后 slice(0,600) → 火箭弹巢（第一个在 815、matra_lr_f4 在 895）根本选不到。
+    (lib.groups||[]).forEach(g=>{
+      const gr=[];
+      (g.subs||[]).forEach(su=>(su.racks||[]).forEach(r=>{racks.push(r); gr.push(r);}));
+      if(gr.length) rackGroups.push({id:g.id, cn:g.cn||g.id, count:g.count||gr.length, racks:gr});
+    });
   }catch(e){}
   if(!racks.length){ toast(I18N.t('ui.text.10721')); return; }
   if(!AMMO_CAT){ try{ AMMO_CAT=await api('/api/ammo-catalog'); }catch(e){ AMMO_CAT=null; } }
@@ -370,16 +376,23 @@ async function nestRackDialog(){
     if(Array.isArray(o)){ o.forEach(walk); return; }
     if(o.blk){
       const c=String(o.category||'');
-      if((c==='rocket'||c.startsWith('missile')||c==='guided_bomb') && !seen[o.blk]){
-        seen[o.blk]=1; ammos.push(o);
+      const bk=String(o.blk), k=bk.toLowerCase();
+      // fix337：按 blk（小写归一）去重，避免同一弹药在不同 country/组重复出现。
+      if((c==='rocket'||c.startsWith('missile')||c==='guided_bomb') && bk && !seen[k]){
+        seen[k]=1; ammos.push(o);
       }
     }
     (o.groups||[]).forEach(walk); (o.countries||[]).forEach(walk); (o.subs||[]).forEach(walk); (o.items||[]).forEach(walk);
   };
   walk(AMMO_CAT||{});
   if(!ammos.length){ toast(I18N.t('ui.text.10733')); return; }
-  const rackOpts=racks.slice(0,600).map(r=>{const rn=wname(r.blk, r.categoryCn||r.name||r.blk.split('/').pop()); const mn=r.ref&&r.ref.blk?wname(r.ref.blk, r.ref.name||''):''; return `<option value="${esc(r.blk)}">${esc(rn)}${mn?' · '+esc(mn):''}（×${num(r.bullets||1)}）</option>`}).join('');
-  const ammoOpts=ammos.slice(0,600).map(a=>`<option value="${esc(a.blk)}">${esc(wname(a.blk,a.name||a.stem||''))}</option>`).join('');
+  // fix337：挂架下拉全量（不再 slice(0,600)），按 purpose 分 <optgroup>；显示「名称 · 引用的弹（×N 发）」
+  const rackLabel=r=>{const rn=wname(r.blk, r.categoryCn||r.name||r.blk.split('/').pop()); const mn=r.ref&&r.ref.blk?wname(r.ref.blk, r.ref.name||''):''; return `${esc(rn)}${mn?' · '+esc(mn):''}（×${num(r.bullets||1)}）`;};
+  const rackOpts=rackGroups.map(g=>`<optgroup label="${esc(g.cn)}（${g.racks.length}）">${g.racks.map(r=>`<option value="${esc(r.blk)}">${rackLabel(r)}</option>`).join('')}</optgroup>`).join('');
+  // 弹药下拉全量（不去 slice），按类别分组（group 名用 catalog 的 categoryCn）；R-73 在「空空导弹 AAM」组。
+  const ammoGroups=[]; const ammoGi={};
+  ammos.forEach(a=>{const ck=String(a.category||'other'); if(!(ck in ammoGi)){ammoGi[ck]=ammoGroups.length; ammoGroups.push({cn:a.categoryCn||ck, items:[]});} ammoGroups[ammoGi[ck]].items.push(a);});
+  const ammoOpts=ammoGroups.map(g=>`<optgroup label="${esc(g.cn)}（${g.items.length}）">${g.items.map(a=>`<option value="${esc(a.blk)}">${esc(wname(a.blk,a.name||a.stem||''))}</option>`).join('')}</optgroup>`).join('');
   $('#dlg').innerHTML=`<h3>${esc(I18N.t('ui.text.10723'))}</h3>
     <div class="alert info">${esc(I18N.t('ui.text.10730'))}</div>
     <div class="kv">
