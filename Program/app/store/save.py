@@ -8,6 +8,7 @@ class Store。方法体里的 `self` 原样保留（含 staticmethod/classmethod
 由 tools/split_backend.py 生成（阶段 C），勿手改。重新生成：
     python tools/split_backend.py --phase C --domain save
 """
+import copy as _copy
 from .. import schema as _schema  # task-16：写入口 schema 校验（参数/字段）
 from ..registry import resolve  # A2：_apply_one 直接查注册表（不再依赖 setattr 适配层）
 from ..core import (
@@ -69,6 +70,7 @@ class SaveMixin:
         except Exception:
             pass
         results = []
+        applied = []                    # fix338：成功应用的 changes（草稿落盘/恢复用）
         warns_all = []                  # P1-8：字段级区间提醒（不拒绝写入，前端标黄/提示）
         fields_all = []
         # task-10：先把"原数据"存好（只写一次），再动内存树
@@ -88,6 +90,7 @@ class SaveMixin:
                     _schema.RECORD.clear()
                     self._schema_clamped_extra = []
                     r = self._apply_one(k, ch)
+                    applied.append(_copy.deepcopy(ch))
                     row = {"kind": k, "ok": True, **(r or {})}
                     _clamped_all = list(_sclamped) + [
                         c for c in ((getattr(self, "_schema_clamped_extra", ()) or [])
@@ -103,6 +106,7 @@ class SaveMixin:
                 except Exception as e:
                     results.append({"kind": k, "ok": False, "error": str(e)})
             self._pending_cache.clear()     # 内存树变了 → 待改动明细缓存全部作废（下次打开面板重算）
+        self._last_applied_changes = applied   # fix338：/api/save 成功应用后的「实际生效 changes」
         self._mod_mounts = None         # 挂载/删挂载会改 wpcost → 自制武器「已挂载」状态作废
         if self.aces.edited:
             self._ammo_cat = None   # aces 有改动 → 弹药管理视图缓存作废（当量等已变）

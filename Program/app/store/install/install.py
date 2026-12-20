@@ -960,6 +960,10 @@ class InstallMixin:
             "hist": self._safe(self._hist_progress, {}),
             "histResult": self._safe(self._hist_result, {}),
             "dirty": self._safe(lambda: {p.key: p.dirty() for p in self.packages if p.edited}, {}),
+            # fix338（4.3）：服务端草稿落盘摘要（exists/count/ts/version/orphan）。
+            # orphan=True → 上次未安装草稿还没重放进当前内存，前端显示「恢复 / 丢弃」。
+            "draft": self._safe(self.draft_info, {"exists": False, "count": 0, "ts": "",
+                                                   "version": 0, "orphan": False}),
             # Mod/ 目录（跨国/自定义副本）的待生效状态：不经过 aces/char 内存包，
             # 但玩家要能看到「已改、还没生效」，并让「保存并安装」按钮亮起来。
             "mods": self._safe(self.mods_pending_state, {}),

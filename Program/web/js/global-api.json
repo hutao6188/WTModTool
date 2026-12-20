@@ -741,7 +741,7 @@
   "/js/shared/state.js"
  ],
  "pageTotals": {
-  "air": 2539,
+  "air": 2552,
   "ammo": 2258,
   "armor": 406,
   "backup": 123,
@@ -811,7 +811,7 @@
   },
   "/js/legacy/03-app-main.js": {
    "kind": "legacy",
-   "lines": 2648,
+   "lines": 2743,
    "page": null,
    "module": false,
    "exports": [],
@@ -973,6 +973,7 @@
     "dirtyCount",
     "dirtyDebounce",
     "dirtySeeded",
+    "discardDraft",
     "effParts",
     "effPreviewHtml",
     "enhanceNumInputs",
@@ -995,6 +996,7 @@
     "nlbState",
     "num",
     "numDecimals",
+    "onSaveDraftResponse",
     "openAmmoCompare",
     "openPendingPanel",
     "openUnit",
@@ -1016,6 +1018,7 @@
     "renderTab",
     "renderTabGroups",
     "renderTabs",
+    "restoreDraft",
     "restoreVehicle",
     "revertPendingAll",
     "revertPendingOne",
@@ -1031,6 +1034,7 @@
     "showTree",
     "so",
     "syncDirtyFromServer",
+    "syncDraftFromStatus",
     "syncRail",
     "tabGroup",
     "tabGroupOf",
@@ -1042,6 +1046,7 @@
     "unitTag",
     "updateCrumbs",
     "updateDirtyBadge",
+    "updateDraftUi",
     "warnMountWeight",
     "wname"
    ]
@@ -1272,7 +1277,7 @@
   },
   "/js/pages/air-dialogs.js": {
    "kind": "page",
-   "lines": 726,
+   "lines": 739,
    "page": "air",
    "module": true,
    "exports": [
@@ -3904,6 +3909,31 @@
    ]
   },
   "_loadState": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "onSaveDraftResponse": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "syncDraftFromStatus": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "updateDraftUi": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "restoreDraft": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "discardDraft": {
    "owner": "/js/legacy/03-app-main.js",
    "kind": "legacy",
    "usedBy": []
@@ -7482,6 +7512,27 @@
    "page": null
   },
   "window._status": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "shim",
+   "usedBy": [],
+   "module": false,
+   "page": null
+  },
+  "window.__draftVersion": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "shim",
+   "usedBy": [],
+   "module": false,
+   "page": null
+  },
+  "window.__draftInfo": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "shim",
+   "usedBy": [],
+   "module": false,
+   "page": null
+  },
+  "window.__draftConflict": {
    "owner": "/js/legacy/03-app-main.js",
    "kind": "shim",
    "usedBy": [],

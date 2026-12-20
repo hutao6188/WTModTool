@@ -159,6 +159,10 @@ async function _apiRaw(url,opt,_retried){
   let o=opt?Object.assign({},opt):{};
   if(API_DEBUG_ON()){ o.headers=Object.assign({'X-Debug':'1'}, o.headers||{}); }
   const method=String(o.method||'GET').toUpperCase();
+  // fix338（4.3）：所有 /api/save 自动带草稿版本（防另一个标签页静默覆盖）；响应由 onSaveDraftResponse 处理。
+  if(String(url).indexOf('/api/save')===0 && method==='POST' && typeof o.body==='string' && window.__draftVersion!=null){
+    try{ const _b=JSON.parse(o.body); if(_b && typeof _b==='object' && _b.baseVersion==null){ _b.baseVersion=window.__draftVersion; o.body=JSON.stringify(_b); } }catch(_e){}
+  }
   const ac=o.__ac || ((typeof AbortController!=='undefined')?new AbortController():null);
   let timer=null;
   if(ac){ o.signal=ac.signal; timer=setTimeout(()=>{ try{ ac.abort(); }catch(e){} }, API_TIMEOUT_MS); }
@@ -166,6 +170,7 @@ async function _apiRaw(url,opt,_retried){
     const r=await fetch(url,o);
     const j=await r.json().catch(()=>({error:'bad json', id:'', log:'_server_errors.log'}));
     if(!r.ok&&!j.error) j.error='HTTP '+r.status;
+    if(String(url).indexOf('/api/save')===0 && j && typeof j==='object'){ try{ onSaveDraftResponse(j); }catch(_e){} }
     // 服务未就绪：统一横幅（别让玩家以为某个机型打不开）；booting 20s 内不打扰
     try{
       if(r.status===503 && j && j.reason){
@@ -1533,6 +1538,7 @@ async function pollBody(){
   if(UNITS.length&&j.units&&j.units>UNITS.length){/* 载具数量变化后请重新加载 */}
   if(j.meta&&!j.meta.running&&!window._metaDone){window._metaDone=1;loadUnits()}
   window._status=j;
+  try{ syncDraftFromStatus(j); }catch(e){}   // fix338：草稿恢复条 / 「草稿已保存」小状态
   updateDirtyBadge();
 }
 
@@ -1651,6 +1657,95 @@ window.addEventListener('beforeunload', e=>{
 });
 // 定时自动落内存：当前页签未提交的输入每 30s 自动写进服务器内存，防崩溃/断电丢失
 setInterval(()=>{ try{ if(dirtyCount()>appliedChanges){ flushPendingEdits(); } }catch(_){} }, 30000);
+/* ==================================================================== fix338（4.3）：服务端草稿落盘/恢复 UI
+ * /api/status 的 draft={exists,count,ts,version,orphan}；orphan=true 表示「上次未安装草稿」
+ * 还没重放进当前内存 → 顶部显示「发现上次未安装的改动（N 项，时间）→ 恢复 / 丢弃」。
+ * 正常保存成功后显示小状态「草稿已保存 hh:mm:ss · 待安装 N 项」。 */
+function onSaveDraftResponse(j){
+  try{
+    if(j.draftVersion!=null) window.__draftVersion=Number(j.draftVersion)||0;
+    if(j.draft){ window.__draftInfo=j.draft; }
+    if(j.code==='draft_conflict'){
+      window.__draftConflict=true;
+      toast(trText('ui.text.11152','另一个页面已修改未安装改动（草稿版本已变为 v{t1}），本次改动未保存；请刷新页面后再改。',{t1:j.draftVersion!=null?j.draftVersion:'?'}),16000,true);
+    }else if(j.ok){ window.__draftConflict=false; }
+    updateDraftUi();
+  }catch(e){}
+}
+function syncDraftFromStatus(j){
+  try{
+    const d=(j&&j.draft)||null;
+    if(d){
+      // 首次拿到版本才初始化；之后不随轮询自动更新 → 另一标签页改了以后本页保存会收到 409。
+      if(window.__draftVersion==null && d.version!=null) window.__draftVersion=Number(d.version)||0;
+      window.__draftInfo=d;
+    }
+    updateDraftUi();
+  }catch(e){}
+}
+function updateDraftUi(){
+  try{
+    const d=window.__draftInfo||{};
+    let bar=document.getElementById('draftRecoverBar');
+    if(d.exists && d.orphan && d.count>0){
+      if(!bar){
+        bar=document.createElement('div'); bar.id='draftRecoverBar';
+        bar.style.cssText='position:fixed;left:50%;top:54px;transform:translateX(-50%);z-index:100002;max-width:min(980px,94vw);background:#1f3a5f;color:#fff;font:13px/1.5 system-ui,sans-serif;padding:9px 14px;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.35);display:flex;gap:10px;align-items:center;flex-wrap:wrap';
+        document.body.appendChild(bar);
+      }
+      bar.innerHTML='<span style="flex:1;min-width:240px">'+esc(trText('ui.text.11143','发现上次未安装的改动（{t1} 项，{t2}）',{t1:d.count,t2:d.ts||''}))+'</span>'
+        +'<button type="button" class="primary sm" id="draftRestoreBtn" style="flex:none">'+esc(trText('ui.text.11144','恢复',{}))+'</button>'
+        +'<button type="button" class="ghost sm" id="draftDiscardBtn" style="flex:none">'+esc(trText('ui.text.11145','丢弃',{}))+'</button>';
+      bar.hidden=false;
+      const rb=document.getElementById('draftRestoreBtn'); if(rb) rb.onclick=restoreDraft;
+      const db=document.getElementById('draftDiscardBtn'); if(db) db.onclick=discardDraft;
+    }else if(bar){ bar.remove(); }
+    let sb=document.getElementById('draftSavedBadge');
+    if(d.exists && !d.orphan && d.count>0 && d.ts){
+      if(!sb){
+        sb=document.createElement('div'); sb.id='draftSavedBadge';
+        sb.style.cssText='position:fixed;right:12px;bottom:12px;z-index:10000;background:rgba(20,28,38,.86);color:#cfe3ff;font:11.5px/1.4 system-ui,sans-serif;padding:4px 9px;border-radius:6px;pointer-events:none';
+        document.body.appendChild(sb);
+      }
+      const hhmmss=String(d.ts).split(' ').pop()||d.ts;
+      sb.textContent=trText('ui.text.11146','草稿已保存 {t1} · 待安装 {t2} 项',{t1:hhmmss,t2:d.count});
+      sb.hidden=false;
+    }else if(sb){ sb.hidden=true; }
+  }catch(e){}
+}
+async function restoreDraft(){
+  const rb=document.getElementById('draftRestoreBtn'); if(rb) rb.disabled=true;
+  try{
+    toast(trText('ui.text.11147','草稿恢复中…',{}),5000);
+    const j=await post('/api/draft',{action:'restore'});
+    if(j && j.draftVersion!=null) window.__draftVersion=Number(j.draftVersion)||0;
+    if(j && j.draft) window.__draftInfo=j.draft;
+    if(j && j.ok){
+      toast(trText('ui.text.11148','已恢复 {t1} 项未安装改动（草稿）。请点「保存并安装到游戏」让它生效。',{t1:j.restored||j.total||0}),12000);
+      setTimeout(()=>{ try{ location.reload(); }catch(e){} }, 800);
+      return;
+    }
+    const er=(j&&j.error)||'未知错误';
+    showSaveError(trText('ui.text.11149','恢复草稿失败：{t1}',{t1:er}));
+    toast(trText(j&&j.code==='draft_restore_partial'?'ui.text.11154':'ui.text.11149',
+                 j&&j.code==='draft_restore_partial'?'草稿恢复未全部成功（原始草稿已保留）：{t1}':'恢复草稿失败：{t1}',{t1:er}),14000,true);
+    updateDraftUi();
+  }catch(e){ toast(trText('ui.text.11149','恢复草稿失败：{t1}',{t1:(e&&e.message)||e}),12000,true); }
+  finally{ const rb2=document.getElementById('draftRestoreBtn'); if(rb2) rb2.disabled=false; }
+}
+async function discardDraft(){
+  const d=window.__draftInfo||{};
+  let ok=true;
+  try{ ok=await window.uiConfirm(trText('ui.text.11150','丢弃这份未安装草稿？丢弃后上次未安装的改动无法恢复。',{})); }catch(e){ ok=true; }
+  if(!ok) return;
+  try{
+    const j=await post('/api/draft',{action:'discard'});
+    if(j && j.draftVersion!=null) window.__draftVersion=Number(j.draftVersion)||0;
+    if(j && j.draft) window.__draftInfo=j.draft;
+    if(j && j.ok){ toast(trText('ui.text.11151','草稿已丢弃（{t1} 项）',{t1:j.discarded!=null?j.discarded:(d.count||0)}),9000); updateDraftUi(); }
+    else toast(trText('ui.text.11153','丢弃草稿失败：{t1}',{t1:(j&&j.error)||'未知错误'}),12000,true);
+  }catch(e){ toast(trText('ui.text.11153','丢弃草稿失败：{t1}',{t1:(e&&e.message)||e}),12000,true); }
+}
 function updateCrumbs(){
   const name=A?A.name:'未选载具';
   const label=((KIND_TABS[curKind]||[]).find(([k])=>k===tab)||[,''])[1]||'';

@@ -142,7 +142,16 @@ class PostRoutesMixin:
             if not rid:
                 return self._send(400, {"error": "缺少 id"})
             try:
-                return self._send(200, _rt.STORE.revert_pending(rid))
+                res = _rt.STORE.revert_pending(rid)
+                # fix338：内存 pending 已清空（且无 Mod/ 待生效）→ 草稿也清掉
+                try:
+                    if res.get("count") == 0 and not res.get("dirty") \
+                            and not ((_rt.STORE.mods_pending_state() or {}).get("pending")):
+                        _rt.STORE.draft_clear("pending-empty")
+                except Exception:
+                    pass
+                res["draft"] = _rt.STORE.draft_info()
+                return self._send(200, res)
             except KeyError as e:
                 return self._send(404, {"error": str(e)})
         return self._send(400, {"error": "unknown action"})
@@ -158,7 +167,31 @@ class PostRoutesMixin:
         # 而装机正在用它打包，边装边改会产出「容器与清单不一致」的坏档。
         if _rt.STORE.busy:
             return self._send(409, {"error": "任务进行中：" + _rt.STORE.busy + "，请等它结束"})
+        # fix338（4.3）：草稿版本冲突 → 409（另一个标签页已改）；不静默覆盖。
+        _base = payload.get("baseVersion")
+        if _base is not None:
+            try:
+                _bv = int(_base)
+            except Exception:
+                _bv = None
+            _dg = _rt.STORE.draft_info()
+            if _bv is None or _bv != int(_dg.get("version") or 0):
+                return self._send(409, {
+                    "ok": False, "code": "draft_conflict",
+                    "error": ("另一个页面已修改未安装改动（草稿版本 %s → 当前 %s）；本次未写入，请刷新页面后再试"
+                              % (_base, _dg.get("version"))),
+                    "baseVersion": _base, "draftVersion": _dg.get("version"), "draft": _dg})
         rep = _rt.STORE.apply(payload)
+        # fix338：成功应用的改动立即落盘为服务端草稿（手动保存 / 30s 自动保存同一入口）。
+        try:
+            _ac = list(getattr(_rt.STORE, "_last_applied_changes", None) or [])
+            if _ac:
+                _d = _rt.STORE.draft_record(_ac, results=rep.get("results") or [],
+                                            session=payload.get("session") or "")
+                rep["draft"] = _d
+                rep["draftVersion"] = _d.get("version")
+        except Exception as _de:
+            rep["draftError"] = repr(_de)
         try:
             rep["touched"] = _rt.STORE.touched_groups(payload.get("changes") or [])
         except Exception:
@@ -178,6 +211,14 @@ class PostRoutesMixin:
                     rep["install"] = {"ok": True, "direct": True,
                                       "note": "权重等字段已直接写入 unit-catalog.json，无需打包安装"}
         rep["mods"] = _rt.STORE.mods_pending_state()
+        # install 成功（含 modsOnly/direct 分支）→ 清草稿；/api/save 里 install:true 同样走这里
+        try:
+            if rep.get("install") and rep["install"].get("ok"):
+                _rt.STORE.draft_clear("installed")
+        except Exception:
+            pass
+        rep["draft"] = _rt.STORE.draft_info()
+        rep["draftVersion"] = rep["draft"].get("version")
         return self._send(200, rep)
         return _WT_CONT
 
@@ -193,11 +234,22 @@ class PostRoutesMixin:
             mods = _rt.STORE.mods_pending_state()
             if mods.get("pending"):
                 # 只有 Mod/ 目录改动：不经过 aces/char，游戏启动时自己重建；不能当错误。
+                try:
+                    _rt.STORE.draft_clear("installed")
+                except Exception:
+                    pass
                 return self._send(200, {"ok": True, "modsOnly": True, "mods": mods,
                                         "note": ("跨国/自定义副本已写进 Mod/ 目录，"
                                                          "无需安装；完全退出游戏再启动即可自动生效。")})
             return self._send(400, {"error": "没有待写入的改动"})
         rep = _rt.STORE.install(payload.get("tag") or "webtool")
+        try:
+            if rep.get("ok"):
+                _rt.STORE.draft_clear("installed")
+        except Exception:
+            pass
+        rep["draft"] = _rt.STORE.draft_info()
+        rep["draftVersion"] = rep["draft"].get("version")
         rep["mods"] = _rt.STORE.mods_pending_state()
         return self._send(200, rep)
         return _WT_CONT
@@ -227,6 +279,13 @@ class PostRoutesMixin:
             pk._trees.clear()
         _rt.STORE.ready = False
         _rt.STORE.boot()
+        # fix338：回滚到备份后旧草稿已无意义 → 清掉（只有未回滚时才清）
+        try:
+            if not rep.get("rolledBack"):
+                _rt.STORE.draft_clear("restored")
+        except Exception:
+            pass
+        rep["draft"] = _rt.STORE.draft_info()
         return self._send(200, rep)
         return _WT_CONT
 
@@ -253,8 +312,35 @@ class PostRoutesMixin:
             pk._trees.clear()
         _rt.STORE.ready = False
         _rt.STORE.boot()
-        return self._send(200, {"ok": True})
+        # fix338：/api/reload = 丢弃全部内存改动 → 待改动清空 → 草稿也清掉
+        try:
+            _rt.STORE.draft_clear("reload")
+        except Exception:
+            pass
+        return self._send(200, {"ok": True, "draft": _rt.STORE.draft_info()})
         return _WT_CONT
+
+    # fix338（4.3）：服务端草稿恢复/丢弃/查询
+    def _route_post_draft(self, p, payload):
+        if not _rt.STORE.ready:
+            return self._send(503, {"ok": False, **self._not_ready_payload()})
+        if _rt.STORE.busy:
+            return self._send(409, {"ok": False, "error": "任务进行中：" + _rt.STORE.busy})
+        action = str(payload.get("action") or "").strip()
+        try:
+            if action == "restore":
+                rep = _rt.STORE.draft_restore()
+            elif action == "discard":
+                rep = _rt.STORE.draft_discard()
+            elif action == "info":
+                rep = {"ok": True}
+            else:
+                return self._send(400, {"ok": False, "error": "unknown action: %s" % action})
+        except Exception as e:
+            rep = {"ok": False, "error": str(e)[:400]}
+        rep["draft"] = _rt.STORE.draft_info()
+        rep["draftVersion"] = rep["draft"].get("version")
+        return self._send(200, rep)
 
     # 原 do_POST L1270：p == '/api/cross-mod'
     def _route_post_11(self, p, payload):

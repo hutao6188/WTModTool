@@ -94,6 +94,7 @@ _POST_ROUTES = [
     (lambda h, p: p == '/api/shutdown', "_route_post_3"),  # 原 do_POST L1147
     (lambda h, p: p == '/api/config', "_route_post_4"),  # 原 do_POST L1155
     (lambda h, p: p == '/api/pending', "_route_post_5"),  # 原 do_POST L1159
+    (lambda h, p: p == '/api/draft', "_route_post_draft"),  # fix338（4.3）：草稿恢复/丢弃/查询
     (lambda h, p: p == '/api/save', "_route_post_6"),  # 原 do_POST L1175
     (lambda h, p: p == '/api/install', "_route_post_7"),  # 原 do_POST L1205
     (lambda h, p: p == '/api/restore', "_route_post_8"),  # 原 do_POST L1223

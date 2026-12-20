@@ -24,12 +24,12 @@
 |---|---|---:|---|
 | `/js/legacy/01-boot-version-errbar.js` | legacy | 21 | — |
 | `/js/legacy/02-i18n-switcher.js` | legacy | 8 | — |
-| `/js/legacy/03-app-main.js` | legacy | 2648 | `$`、`AE_RULES`、`AE_TIP`、`AIR_AERO_MODE`、`AIR_ARMOR_NOTE`、`AIR_LABEL`、`AIR_SIMPLE_PRESETS`、`ALERT_ARMOR`、`AMMO_CAT`、`AMMO_PAGE`、`AMMO_PICK_CATS`、`AMMO_SHOW_SHARED`、`AMMO_SUFFIX_CN`、`API_DEBUG_ON`、`API_TIMEOUT_MS`、`ARMOR_MATERIALS`、`ARMOR_TIPS`、`BATCH_ERA`、`BOMB_FILTER`、`BOMB_FLAG_CN`、`BR_BYM_LABEL`、`BUCKET_CN`、`BULLET_TYPES`、`CHANGE_ID_KEYS`、`CMP`、`CMP_BIG_KEY`、`CMP_BRANCH_CN`、`CMP_CHARTS`、`CMP_COLORS`、`CMP_COUNTRIES`、`CMP_COUNTRY_FULL`、`CMP_DIFF_ON`、`CMP_DIST_CAP`、`CMP_KIND_CN`、`CMP_KLINE`、`CMP_LIB`、`CMP_LIB_ERR`、`CMP_LIB_REASON`、`CMP_LIB_STALE`、`CMP_LINEDIFFS`、`CMP_MAX`、`CMP_PICK_N`、`CMP_POOL`、`CMP_SLOPE`、`CMP_TREE_PICK`、`CMP_YAW0`、`CM_CAL_FACTOR`、`CM_TIPS`、`COUNTRY_ABBR`、`COUNTRY_CN`、`CROSS_UNITS`、`DART_C`、`DART_LIMITS_DEF`、`DART_MATERIALS`、`EXPLOSIVES`、`FILTER`、`FLAG_LIST`、`FLAG_MAIN_CODES`、`GUIDANCE_CONVERT_TYPES`、`GUIDANCE_TARGETS`、`GUIDANCE_TYPE_CN`、`HAS_PART3D`、`HAS_TURRET_GROUP`、`HP_FACTOR`、`HP_INFO`、`HP_META`、`HP_VIEWS`、`INTEGRITY_BROKEN`、`KIND2TYPE`、`KIND_CN`、`KIND_NOTE`、`KIND_ORDER`、`KIND_SHORT`、`KIND_TABS`、`LAYER_CN`、`LAYER_LEGEND`、`LAYOUTS`、`LAYOUTS_LOADING`、`LINK_PANEL_REFRESH`、`MODS_PENDING`、`MOD_ONLY`、`NLB_ON`、`NOISE_PREFIXES`、`OPT`、`PAY_TIP`、`PENDING`、`PENDING_OP_CN`、`RACK_LIB`、`RADAR_MODE`、`RADAR_SIMPLE_PRESETS`、`ROCKET_FLDS`、`ROMAN`、`SEEKER_FLDS`、`SHOW_PLACEHOLDER`、`SLOW_NAMES`、`TAB_GROUPS`、`TAB_GROUP_OF`、`TREE_COL`、`TREE_FLAG`、`TREE_FLAG_KEY`、`UNITS`、`UNIT_CACHE`、`V3`、`V3KEY`、`V3OPT`、`V3SEL`、`V3SHOWN`、`VIEW`、`WANTPART`、`WARM_LABELS`、`WN`、`W_KEY_PREFIXES`、`_UMAP`、`_ammoMore`、`_ammoScroll`、`_apiRaw`、`_barProgPct`、`_dirtySyncTimer`、`_flushInFlight`、`_loadState`、`_openSeq`、`_pollBusy`、`_saveState`、`_slowBegin`、`_slowBox`、`_slowEnd`、`_slowName`、`_slowSt`、`_slowStop`、`_slowTick`、`afterSave`、`ammoEffect`、`api`、`appliedChanges`、`applyTheme`、`applyTreeFlagBg`、`beltNameCn`、`bindAmmoCompare`、`bindAmmoCompareSteps`、`bulkEditDialog`、`bumpDirtyNow`、`changeFieldCount`、`clearSaveError`、`closeDlg`、`cmCalShow`、`cmCalStore`、`cmpBackToVehicleTree`、`cmpRAF`、`cmpSelectCountry`、`cmpTakeTreeUnit`、`cnLabel`、`curKind`、`currentKind`、`dirtyCount`、`dirtyDebounce`、`dirtySeeded`、`effParts`、`effPreviewHtml`、`enhanceNumInputs`、`esc`、`explosiveStrength`、`flushPendingEdits`、`foldHints`、`groupTabs`、`hpShow`、`hpStore`、`installDisabledReason`、`isPlaceholderUnit`、`loadExplosives`、`loadFieldOptions`、`loadMaterials`、`loadUnits`、`loadWeaponNames`、`matSelect`、`mode`、`nlbState`、`num`、`numDecimals`、`openAmmoCompare`、`openPendingPanel`、`openUnit`、`optSelect`、`pendingGroups`、`pendingRowHtml`、`phVisible`、`placeholderCount`、`poll`、`pollBody`、`pollTimer`、`post`、`prettyStem`、`recalcSeg`、`refetchData`、`refreshAfterPendingChange`、`refreshOrigAfterSave`、`renderPendingPanel`、`renderTab`、`renderTabGroups`、`renderTabs`、`restoreVehicle`、`revertPendingAll`、`revertPendingOne`、`scheduleDirtySync`、`setHtml`、`setMode`、`setText`、`setView`、`shotFreqShort`、`showDetail`、`showNotReadyBanner`、`showSaveError`、`showTree`、`so`、`syncDirtyFromServer`、`syncRail`、`tabGroup`、`tabGroupOf`、`tabsOfKind`、`tipKey`、`toast`、`toastUnitChange`、`trText`、`unitTag`、`updateCrumbs`、`updateDirtyBadge`、`warnMountWeight`、`wname` |
+| `/js/legacy/03-app-main.js` | legacy | 2743 | `$`、`AE_RULES`、`AE_TIP`、`AIR_AERO_MODE`、`AIR_ARMOR_NOTE`、`AIR_LABEL`、`AIR_SIMPLE_PRESETS`、`ALERT_ARMOR`、`AMMO_CAT`、`AMMO_PAGE`、`AMMO_PICK_CATS`、`AMMO_SHOW_SHARED`、`AMMO_SUFFIX_CN`、`API_DEBUG_ON`、`API_TIMEOUT_MS`、`ARMOR_MATERIALS`、`ARMOR_TIPS`、`BATCH_ERA`、`BOMB_FILTER`、`BOMB_FLAG_CN`、`BR_BYM_LABEL`、`BUCKET_CN`、`BULLET_TYPES`、`CHANGE_ID_KEYS`、`CMP`、`CMP_BIG_KEY`、`CMP_BRANCH_CN`、`CMP_CHARTS`、`CMP_COLORS`、`CMP_COUNTRIES`、`CMP_COUNTRY_FULL`、`CMP_DIFF_ON`、`CMP_DIST_CAP`、`CMP_KIND_CN`、`CMP_KLINE`、`CMP_LIB`、`CMP_LIB_ERR`、`CMP_LIB_REASON`、`CMP_LIB_STALE`、`CMP_LINEDIFFS`、`CMP_MAX`、`CMP_PICK_N`、`CMP_POOL`、`CMP_SLOPE`、`CMP_TREE_PICK`、`CMP_YAW0`、`CM_CAL_FACTOR`、`CM_TIPS`、`COUNTRY_ABBR`、`COUNTRY_CN`、`CROSS_UNITS`、`DART_C`、`DART_LIMITS_DEF`、`DART_MATERIALS`、`EXPLOSIVES`、`FILTER`、`FLAG_LIST`、`FLAG_MAIN_CODES`、`GUIDANCE_CONVERT_TYPES`、`GUIDANCE_TARGETS`、`GUIDANCE_TYPE_CN`、`HAS_PART3D`、`HAS_TURRET_GROUP`、`HP_FACTOR`、`HP_INFO`、`HP_META`、`HP_VIEWS`、`INTEGRITY_BROKEN`、`KIND2TYPE`、`KIND_CN`、`KIND_NOTE`、`KIND_ORDER`、`KIND_SHORT`、`KIND_TABS`、`LAYER_CN`、`LAYER_LEGEND`、`LAYOUTS`、`LAYOUTS_LOADING`、`LINK_PANEL_REFRESH`、`MODS_PENDING`、`MOD_ONLY`、`NLB_ON`、`NOISE_PREFIXES`、`OPT`、`PAY_TIP`、`PENDING`、`PENDING_OP_CN`、`RACK_LIB`、`RADAR_MODE`、`RADAR_SIMPLE_PRESETS`、`ROCKET_FLDS`、`ROMAN`、`SEEKER_FLDS`、`SHOW_PLACEHOLDER`、`SLOW_NAMES`、`TAB_GROUPS`、`TAB_GROUP_OF`、`TREE_COL`、`TREE_FLAG`、`TREE_FLAG_KEY`、`UNITS`、`UNIT_CACHE`、`V3`、`V3KEY`、`V3OPT`、`V3SEL`、`V3SHOWN`、`VIEW`、`WANTPART`、`WARM_LABELS`、`WN`、`W_KEY_PREFIXES`、`_UMAP`、`_ammoMore`、`_ammoScroll`、`_apiRaw`、`_barProgPct`、`_dirtySyncTimer`、`_flushInFlight`、`_loadState`、`_openSeq`、`_pollBusy`、`_saveState`、`_slowBegin`、`_slowBox`、`_slowEnd`、`_slowName`、`_slowSt`、`_slowStop`、`_slowTick`、`afterSave`、`ammoEffect`、`api`、`appliedChanges`、`applyTheme`、`applyTreeFlagBg`、`beltNameCn`、`bindAmmoCompare`、`bindAmmoCompareSteps`、`bulkEditDialog`、`bumpDirtyNow`、`changeFieldCount`、`clearSaveError`、`closeDlg`、`cmCalShow`、`cmCalStore`、`cmpBackToVehicleTree`、`cmpRAF`、`cmpSelectCountry`、`cmpTakeTreeUnit`、`cnLabel`、`curKind`、`currentKind`、`dirtyCount`、`dirtyDebounce`、`dirtySeeded`、`discardDraft`、`effParts`、`effPreviewHtml`、`enhanceNumInputs`、`esc`、`explosiveStrength`、`flushPendingEdits`、`foldHints`、`groupTabs`、`hpShow`、`hpStore`、`installDisabledReason`、`isPlaceholderUnit`、`loadExplosives`、`loadFieldOptions`、`loadMaterials`、`loadUnits`、`loadWeaponNames`、`matSelect`、`mode`、`nlbState`、`num`、`numDecimals`、`onSaveDraftResponse`、`openAmmoCompare`、`openPendingPanel`、`openUnit`、`optSelect`、`pendingGroups`、`pendingRowHtml`、`phVisible`、`placeholderCount`、`poll`、`pollBody`、`pollTimer`、`post`、`prettyStem`、`recalcSeg`、`refetchData`、`refreshAfterPendingChange`、`refreshOrigAfterSave`、`renderPendingPanel`、`renderTab`、`renderTabGroups`、`renderTabs`、`restoreDraft`、`restoreVehicle`、`revertPendingAll`、`revertPendingOne`、`scheduleDirtySync`、`setHtml`、`setMode`、`setText`、`setView`、`shotFreqShort`、`showDetail`、`showNotReadyBanner`、`showSaveError`、`showTree`、`so`、`syncDirtyFromServer`、`syncDraftFromStatus`、`syncRail`、`tabGroup`、`tabGroupOf`、`tabsOfKind`、`tipKey`、`toast`、`toastUnitChange`、`trText`、`unitTag`、`updateCrumbs`、`updateDirtyBadge`、`updateDraftUi`、`warnMountWeight`、`wname` |
 | `/js/legacy/04-glossary-watermark.js` | legacy | 235 | `GLOSSARY_TIPS`、`applyGlossaryTips` |
 | `/js/legacy/05-syncbar-longapi.js` | legacy | 95 | — |
 | `/js/legacy/06-collect.js` | legacy | 627 | `collectChanges`、`refreshModsPending` |
 | `/js/main.js` | shim | 91 | `VERSION`、`boot`、`readyPromise`、`readyResolve`、`shared` |
-| `/js/pages/air-dialogs.js` | page | 726 | `eraArmorDecorDialog`、`modAmmoDialog`、`nestRackDialog`、`newHardpointAmmoDialog`、`newRackDialog`、`presetAddAmmoDialog`、`rackEditDialog`、`rackSetAmmoDialog`、`replaceAmmoDialog` |
+| `/js/pages/air-dialogs.js` | page | 739 | `eraArmorDecorDialog`、`modAmmoDialog`、`nestRackDialog`、`newHardpointAmmoDialog`、`newRackDialog`、`presetAddAmmoDialog`、`rackEditDialog`、`rackSetAmmoDialog`、`replaceAmmoDialog` |
 | `/js/pages/air-engine.js` | page | 357 | `_aeRead`、`airAutoTune`、`airAutoTw`、`airEngineAdvCollect`、`airEngineAdvHints`、`airEngineAdvHtml`、`airEngineHtml`、`applyAirEngineAdv`、`bindAirEngineAdv` |
 | `/js/pages/air-hardpoints.js` | page | 715 | `_hpChip`、`_hpDelBtn`、`bindHardpoints`、`hardpointRow`、`hardpointsHtml`、`hpApplyView`、`hpBindView`、`hpBuildInfo`、`hpItemCardHtml`、`hpItemIcon`、`hpItemName`、`hpMatrixExpHtml`、`hpMatrixHtml`、`hpSmooth`、`hpTierMeta`、`rackDragEditorHtml`、`renderHardpointMap` |
 | `/js/pages/air.js` | page | 741 | `airAeroDialectHtml`、`airAeroHtml`、`airAeroRow`、`airCn`、`airFuelHtml`、`airGroupsHtml`、`airHeadHtml`、`airPerfHtml`、`airSimpleHtml`、`airSkinPartsHtml`、`bindAirPerf`、`bindAirSimple`、`bindLoadoutLimit`、`cmKindOf`、`countermeasureHtml`、`countermeasuresHtml`、`loadAirThen`、`loadoutLimitHtml`、`matEqText`、`payRow`、`payloadHtml`、`reloadAirPayload`、`renderAirAero`、`renderAirArmor`、`renderAirPayload`、`renderAirPower`、`skinMatHtml` |
@@ -71,7 +71,7 @@
 
 | page id | 文件数 | 总行数 |
 |---|---:|---:|
-| `air` | 4 | 2539 |
+| `air` | 4 | 2552 |
 | `ammo` | 5 | 2258 |
 | `armor` | 1 | 406 |
 | `backup` | 1 | 123 |
@@ -448,6 +448,7 @@
 | `dirtyCount` | `/js/legacy/03-app-main.js` | legacy | `/js/main.js`、`/js/shared/dirty.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `dirtyDebounce` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `dirtySeeded` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `discardDraft` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `duplicateDialog` | `/js/pages/backup.js` | module-page | — |  |
 | `effParts` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `effPreviewHtml` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
@@ -519,6 +520,7 @@
 | `numDecimals` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `oldShipArmorHtml` | `/js/pages/ship.js` | module-page | — |  |
 | `oldShipWeaponsHtml` | `/js/pages/ship.js` | module-page | — |  |
+| `onSaveDraftResponse` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `openAmmoCompare` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/ammo-catalog.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `openAmmoDistributeDialog` | `/js/pages/ammo-create.js` | module-page | `/js/shared-classic/ammo-utils.js` |  |
 | `openAmmoEditor` | `/js/pages/ammo-catalog.js` | module-page | — |  |
@@ -596,6 +598,7 @@
 | `renderUnitList` | `/js/pages/tech.js` | module-page | — |  |
 | `renderUnits` | `/js/pages/tech.js` | module-page | `/js/legacy/03-app-main.js`、`/js/legacy/04-glossary-watermark.js`、`/js/pages/weight.js` |  |
 | `replaceAmmoDialog` | `/js/pages/air-dialogs.js` | module-page | `/js/pages/air-hardpoints.js` |  |
+| `restoreDraft` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `restoreSensors` | `/js/pages/electronics.js` | module-page | — |  |
 | `restoreVehicle` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `revertPendingAll` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
@@ -627,6 +630,7 @@
 | `stowageCardHtml` | `/js/pages/ammo.js` | module-page | — |  |
 | `syncCmpDistUI` | `/js/pages/compare-charts.js` | module-page | — |  |
 | `syncDirtyFromServer` | `/js/legacy/03-app-main.js` | legacy | `/js/legacy/04-glossary-watermark.js`、`/js/pages/ammo-catalog.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `syncDraftFromStatus` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `syncRail` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/compare-picker.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `syncV3Chips` | `/js/pages/mesh.js` | module-page | — |  |
 | `tabGroup` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
@@ -650,6 +654,7 @@
 | `updateCmpAngle` | `/js/pages/compare-data.js` | module-page | `/js/legacy/03-app-main.js`、`/js/pages/compare-3d.js` |  |
 | `updateCrumbs` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `updateDirtyBadge` | `/js/legacy/03-app-main.js` | legacy | `/js/legacy/04-glossary-watermark.js`、`/js/legacy/06-collect.js`、`/js/pages/air-dialogs.js`、`/js/pages/air-engine.js`、`/js/pages/air-hardpoints.js`、`/js/pages/ammo-catalog.js`、`/js/pages/ammo-dialogs.js`、`/js/pages/ammo.js`、`/js/pages/electronics-radar.js`、`/js/pages/electronics.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `updateDraftUi` | `/js/legacy/03-app-main.js` | legacy | — | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `v3Legend` | `/js/pages/mesh.js` | module-page | — |  |
 | `v3List` | `/js/pages/mesh.js` | module-page | — |  |
 | `v3Panel` | `/js/pages/mesh.js` | module-page | — |  |
@@ -802,6 +807,9 @@
 - `window.__WTV`（定义于 `/js/legacy/01-boot-version-errbar.js`）
 - `window.__armorLimit`（定义于 `/js/pages/armor.js`，提供者 module：`/js/pages/armor.js`）
 - `window.__bootT0`（定义于 `/js/legacy/03-app-main.js`）
+- `window.__draftConflict`（定义于 `/js/legacy/03-app-main.js`）
+- `window.__draftInfo`（定义于 `/js/legacy/03-app-main.js`）
+- `window.__draftVersion`（定义于 `/js/legacy/03-app-main.js`）
 - `window.__installProgress`（定义于 `/js/shared/install-progress.js`，提供者 module：`/js/shared/install-progress.js`）
 - `window.__installProgressClose`（定义于 `/js/shared/install-progress.js`，提供者 module：`/js/shared/install-progress.js`）
 - `window.__installProgressOpen`（定义于 `/js/shared/install-progress.js`，提供者 module：`/js/shared/install-progress.js`）

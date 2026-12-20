@@ -71,6 +71,7 @@ from app.store.misc import MiscMixin  # [split_backend] mixin（阶段 C）
 from app.store.pending import PendingMixin  # [split_backend] mixin（阶段 C）
 from app.store.install import InstallMixin  # [split_backend] mixin（阶段 C）
 from app.store.save import SaveMixin  # [split_backend] mixin（阶段 C）
+from app.store.drafts import DraftsMixin  # fix338：草稿落盘/恢复（修复建议 4.3）
 from app.store.catalog import CatalogMixin  # [split_backend] mixin（阶段 C）
 from app.store.paths import PathsMixin  # [split_backend] mixin（阶段 C）
 from app.store.effects import EffectsMixin  # [split_backend] mixin（阶段 C）
@@ -104,7 +105,7 @@ del _compat_name
 
 
 # ================================================================ 会话存储
-class Store(PathsMixin, EffectsMixin, LinksMixin, SaveMixin, InstallMixin, CatalogMixin, PendingMixin, MiscMixin):
+class Store(PathsMixin, EffectsMixin, LinksMixin, SaveMixin, InstallMixin, CatalogMixin, PendingMixin, MiscMixin, DraftsMixin):
     def __init__(self):
         self.aces = W.Package("aces", W.ACES)
         try:  # P2：pkg_local 明文门面（MOD 载具读写磁盘；其余回落 aces）
