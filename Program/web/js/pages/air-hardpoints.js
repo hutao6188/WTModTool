@@ -128,7 +128,7 @@ function hpAmmoCount(meta, slotIndex, presetName, blk){
     for(const it of (pr.items||[])){
       if(((it&&it.blk)||'')!==blk) continue;
       any=true;
-      total += (it.bullets!=null? Number(it.bullets) : (it.containerBullets!=null? Number(it.containerBullets):0));
+      total += (it.totalBullets!=null? Number(it.totalBullets) : (it.bullets!=null? Number(it.bullets) : (it.containerBullets!=null? Number(it.containerBullets):0)));
     }
     return any? total : null;
   }catch(_e){ return null; }

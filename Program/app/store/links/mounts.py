@@ -18,6 +18,26 @@ class MountsMixin:
         own_dragcx = None
         ref_info = None
         ref = None
+        total_bullets = None
+        if d["exists"] and d["category"] == "container":
+            # fix352：套娃总发数 = 每层容器 bullets 连乘（1 层 19，2 层 361，3 层 6859…）
+            try:
+                _tr = self.aces.load(self.aces.resolve(blk))
+                _t = 1
+                for _d in range(10):
+                    _b = W.num_plain(W.gv(_tr, "bullets"))
+                    if _b:
+                        _t *= max(1, int(_b))
+                    if not bool(W.gv(_tr, "container")):
+                        break
+                    _nb = W.gvt(_tr, "blk") or ""
+                    _nr = self.aces.resolve(_nb) if _nb else None
+                    if not _nr:
+                        break
+                    _tr = self.aces.load(_nr)
+                total_bullets = _t
+            except Exception:
+                total_bullets = None
         is_container = d["exists"] and d["category"] == "container"
         if is_container:
             grel = self.aces.resolve(blk)
@@ -28,6 +48,25 @@ class MountsMixin:
                     ref = W.container_target(gun, grel)
                     if ref:
                         target = self._weapon_detail(ref)
+                        # fix352：嵌套套娃（container→container→…）→ 继续追到最内层真实弹药，
+                        # 否则 2/3 层套娃的条目只显示内层容器路径、参数卡也是空的。
+                        _seen = {str(grel).lower()}
+                        for _ in range(8):
+                            try:
+                                if not (isinstance(target, dict) and target.get("exists") and target.get("category") == "container"):
+                                    break
+                                _r2 = self.aces.resolve(target.get("path") or ref)
+                                if not _r2 or _r2.lower() in _seen:
+                                    break
+                                _seen.add(_r2.lower())
+                                _g2 = self.aces.load(_r2)
+                                _nxt = W.container_target(_g2, _r2)
+                                if not _nxt:
+                                    break
+                                ref = _nxt
+                                target = self._weapon_detail(ref)
+                            except Exception:
+                                break
                         ref_info = {"blk": ref, "dragCx": None}
                         grel2 = self.aces.resolve(ref)
                         if grel2:
@@ -81,7 +120,8 @@ class MountsMixin:
                         n_bullets = W.num_plain(W.gv(ctree, "bullets"))
                     except Exception:
                         pass
-                cn_name = base_cn + (f" ×{n_bullets}" if n_bullets else "")
+                _tot = total_bullets if total_bullets else n_bullets
+                cn_name = base_cn + (f" ×{_tot}" if _tot else "")
                 container_bullets = n_bullets
         # 小图标：优先真实 iconType；**挂架/吊舱（container）自己没有图标** → 用引用弹药的图标，
         # 再退回「按类别/挂架类型」的通用图标（火箭巢→rockets、瞄准吊舱→weap_pod…）。
@@ -121,6 +161,7 @@ class MountsMixin:
                 "categoryCn": target["categoryCn"] if target else d["categoryCn"],
                 "name": name, "cnName": cn_name, "bullets": bullets,
                 "containerBullets": container_bullets,
+                "totalBullets": total_bullets,
                 "rocket": rocket, "bomb": bomb, "icon": icon,
                 "length": length, "caliber": caliber,
                 "container": is_container, "ownDragCx": own_dragcx,
