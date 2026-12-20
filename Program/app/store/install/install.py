@@ -637,6 +637,12 @@ class InstallMixin:
                     _warn.append("装机后仍有 %d 个未安装改动（pending 未清空）" % _pending_after)
                 if _self["modCatalogError"]:
                     _warn.append("改装件 catalog 同步失败：%s" % str(_self["modCatalogError"])[:120])
+                _adopt = rep.get("adoptUntouched") or []
+                if _adopt:
+                    # fix336（3.5）：_adopt_untouched 不再静默——把差异清单带进装机 warnings
+                    _warn.append("检测到未由本工具修改的文件与清单不一致，已按实际文件更新清单："
+                                 + "、".join(str(d.get("rel") if isinstance(d, dict) else d)
+                                               for d in _adopt))
                 if _warn:
                     _self["warnings"] = _warn
                     for _w in _warn:

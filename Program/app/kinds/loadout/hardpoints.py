@@ -69,17 +69,11 @@ def hardpoint_add_ammo(store, ch):
     if rn is not None:
         _set_str_checked(rn, "bulletName", new_id)
     # 源武器的挂载 trigger（导弹 aam / 空地 atgm / 火箭 rockets / 炸弹 bombs …）
-    # 容器按它引用的弹药递归。挂载 Weapon 块的 trigger 必须匹配，否则游戏不识别。
-    trig = W.weapon_trigger(src_tree, src_rel)
+    # 容器按它引用的弹药递归（fix336：weapon_trigger 自己沿 blk 递归，带深度/环检测）。
+    # loader 用 svc.pkg.aces 的实时树：嵌套容器可能是本次内存里刚新建的，不在磁盘归档。
+    _aces_tree = W.weapon_aces_tree_loader(svc.pkg.aces)
+    trig = W.weapon_trigger(src_tree, src_rel, loader=_aces_tree)
     is_container = W.weapon_category(src_tree, src_rel) == "container"
-    if is_container:
-        cref = W.gvt(src_tree, "blk") or ""
-        if cref:
-            try:
-                cref_tree = svc.pkg.aces.load(svc.pkg.aces.resolve(cref))
-                trig = W.weapon_trigger(cref_tree, cref)
-            except Exception:
-                pass
     # 复合挂架（container）一次挂载 = 容器里 N 枚子炸弹/子导弹。
     # 单体弹药 sub_count=1；容器的子发数读容器 blk 顶层的 bullets（uk_spear_paveway_iv_x2 → 2）。
     sub_count = 1
@@ -105,81 +99,23 @@ def hardpoint_add_ammo(store, ch):
             presets = W.all_of(slot, "WeaponPreset")
             if not presets or not isinstance(presets[0], dict):
                 continue
-            # 模板优先级：
+            # 模板优先级（fix336：同 blk → 同「容器/单体」+ 同弹药类别 + 同弹药族 + 同 trigger + emitter 合适）：
             #  1) 已装着源弹药的那个预设（图标/改装件/挂点数量最准）；
-            #  2) 复合挂架（container）→ 本挂点里已挂 container 的预设。挂架的 emitter
-            #     是「挂架发射节点」（EF-2000 的 spear_launcher_002 / pylon_brimstone_002），
-            #     与单体炸弹的 emitter（1000lb_mk_83_002）不是一回事；iconType 也是 ×N 组图标。
-            #     照抄单体炸弹骨架会把挂架摆到炸弹节点上（错位/挂不上）。
-            #  3) trigger 与本弹药一致的预设；
-            #  4) 第一个预设。
-            tmpl = None
-            for pr in presets:
-                if not isinstance(pr, dict):
-                    continue
-                for w in W.all_of(pr, "Weapon"):
-                    if isinstance(w, dict) and W.gvt(w, "blk") == src_blk:
-                        tmpl = pr
-                        break
-                if tmpl is not None:
-                    break
-            if tmpl is None and is_container:
-                tmpl_fallback = None
-                for pr in presets:
-                    if not isinstance(pr, dict):
-                        continue
-                    for w in W.all_of(pr, "Weapon"):
-                        if not isinstance(w, dict):
-                            continue
-                        wb = (W.gvt(w, "blk") or "").strip()
-                        if not wb or wb == src_blk:
-                            continue
-                        try:
-                            wt = svc.pkg.aces.load(svc.pkg.aces.resolve(wb))
-                        except Exception:
-                            continue
-                        if W.weapon_category(wt, wb) != "container":
-                            continue
-                        if tmpl_fallback is None:
-                            tmpl_fallback = pr
-                        if (W.gvt(w, "trigger") or "") == trig:
-                            tmpl = pr
-                            break
-                    if tmpl is not None:
-                        break
-                if tmpl is None:
-                    tmpl = tmpl_fallback
-            if tmpl is None:
-                # 按武器类别判断 emitter 是否合适：导弹/炸弹→pylon/rail 挂架；火箭→pod；副油箱→drop_tank。
-                def _emit_fits(w):
-                    em = (W.gvt(w, "emitter") or "").lower()
-                    if not em:
-                        return False
-                    if trig in ("aam", "atgm", "bombs", "guided bombs"):
-                        return ("pylon" in em or "rail" in em or "lgb" in em
-                                or "launcher" in em or "rack" in em or "hardpoint" in em)
-                    if trig == "rockets":
-                        return "pod" in em
-                    if trig == "fuel tanks":
-                        return "drop_tank" in em
-                    return True
-                # 模板优先级：①trigger 一致且 emitter 合适 → ②emitter 合适（先救 emitter，
-                # 别让 AAM 落到火箭巢/副油箱节点）→ ③trigger 一致 → ④第一个预设。
-                def _pick(match_trig, match_emit):
-                    for pr in presets:
-                        if not isinstance(pr, dict):
-                            continue
-                        for w in W.all_of(pr, "Weapon"):
-                            if not isinstance(w, dict):
-                                continue
-                            ok_trig = ((W.gvt(w, "trigger") or "") == trig) if match_trig else True
-                            ok_emit = _emit_fits(w) if match_emit else True
-                            if ok_trig and ok_emit:
-                                return pr
-                    return None
-                tmpl = _pick(True, True) or _pick(False, True) or _pick(True, False) or presets[0]
+            #  2) 复合挂架（container）必须优先抄 container 预设：挂架的 emitter 是「挂架发射
+            #     节点」（EF-2000 的 spear_launcher_002 / pylon_brimstone_002），与单体弹的
+            #     emitter（1000lb_mk_83_002）不是一回事；照抄单体炸弹骨架会把挂架摆到炸弹节点上。
+            #  3) 按「最内层弹药类别（aam/atgm/rocket/bomb…）+ 弹药族（aim_120 / agm_84 / spike…）
+            #     + trigger + emitter 合适」打分选最优，不再拿「第一个同 trigger 预设」——
+            #     以前 AIM-120D 新预设就因此拿了 AIM-9M 的 iconType、Spike 拿了火箭巢 emitter。
+            tmpl, tmpl_same_blk, _src_icon = W.choose_weapon_template(
+                presets, src_tree, src_blk, src_rel, trig, is_container, svc.pkg.aces)
             new_preset = W.copy.deepcopy(tmpl)
             _set_str_checked(new_preset, "name", new_id)
+            if (not tmpl_same_blk) and _src_icon:
+                try:
+                    _set_str_checked(new_preset, "iconType", _src_icon)
+                except Exception:
+                    pass
             # 新挂载不能被改装件门槛挡住：模板可能带 reqModification（未研发→游戏里不显示）
             try:
                 new_preset.pop(Name.of("reqModification"), None)
@@ -305,6 +241,8 @@ def hardpoint_add_ammo(store, ch):
                         _icon = str(W.gvt(_nnode, "iconType") or "")
                 except Exception:
                     _icon = ""
+                if not _icon:
+                    _icon = _src_icon   # fix336：容器/弹药自身 iconType 兜底（不再像 AIM-9M 模板）
                 if _icon:
                     _set_str_checked(cfg_w, "iconType", _icon)
                 wc_node[Name.of("Weapon")] = [cfg_w]

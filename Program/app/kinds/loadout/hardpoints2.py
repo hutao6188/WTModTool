@@ -15,14 +15,19 @@ from ...core import (
 
 @register_kind('hardpoint_set_emitter', groups=('ammo',), needs=('pkg', 'unit'))
 def hardpoint_set_emitter(store, ch):
-    """把某挂点某预设的 Weapon.emitter 改成指定节点（修「AAM 挂到火箭巢/副油箱」这类兜底写错的 emitter）。"""
+    """把某挂点某预设的 Weapon.emitter 改成指定节点（修「AAM 挂到火箭巢/副油箱」这类兜底写错的 emitter）。
+
+    fix336：可选 `iconType` —— 同一入口改该预设的 iconType（UI 的「发射节点/图标」编辑入口；
+    只改一个时另一个可省略）。emitter 只能落到该挂点模型里真实存在的节点（由调用方/前端校验）。
+    """
     svc = for_kind(store, ('pkg', 'unit'), 'hardpoint_set_emitter')
     unit = ch["unit"]
     slot_index = ch.get("slotIndex")
     preset_name = str(ch.get("preset") or "").strip()
     emitter = str(ch.get("emitter") or "").strip()
-    if slot_index is None or not preset_name or not emitter:
-        raise KeyError("缺 slotIndex / preset / emitter")
+    icon_type = str(ch.get("iconType") or "").strip()
+    if slot_index is None or not preset_name or (not emitter and not icon_type):
+        raise KeyError("缺 slotIndex / preset / emitter（或 iconType）")
     try:
         slot_index = int(round(float(slot_index)))
     except Exception:
@@ -40,12 +45,17 @@ def hardpoint_set_emitter(store, ch):
                     continue
                 for w in W.all_of(pr, "Weapon"):
                     if isinstance(w, dict):
-                        _set_str_checked(w, "emitter", emitter)
-                        done = True
+                        if emitter:
+                            _set_str_checked(w, "emitter", emitter)
+                            done = True
+                if icon_type:
+                    _set_str_checked(pr, "iconType", icon_type)
+                    done = True
     if not done:
         raise KeyError("挂点 %s 上没有预设 %s（或没有 Weapon 节点）" % (slot_index, preset_name))
     svc.pkg.aces.put(urel, tree)
-    return {"unit": unit, "slot": slot_index, "preset": preset_name, "emitter": emitter, "done": done}
+    return {"unit": unit, "slot": slot_index, "preset": preset_name, "emitter": emitter,
+            "iconType": icon_type, "done": done}
 
 
 @register_kind('hardpoint_fix_jettison', groups=('ammo',), needs=('pkg', 'unit'))

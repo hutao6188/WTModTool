@@ -4,7 +4,7 @@
 from ...core import (
     MESH, N, Name, PROGRAM_DIR, Path, SYNC, W, _archive_readable, _collect_field_options,
     _is_edited, _mp_scan_field_options, _pool_map, hashlib, json, note,
-    _same_blk,
+    _same_blk, wpcost_weapon_key,
 )
 
 class WeaponsMixin:
@@ -435,6 +435,74 @@ class WeaponsMixin:
                 continue
         self._last_twins_skipped = skipped
         return done
+
+    def _set_container_bullets(self, rel, n, unit=None):
+        """fix336：容器备弹数统一写（weapon_mag / rack_set_ammo 共用）。
+
+        一次写全：容器树 `bullets` + `amountPerTier`（主 + `_default`/同内容孪生）
+        + wpcost 账目 `totalBombCount` / `totalBombRocketMass`（主容器条目 + 孪生条目，存在才写）。
+        返回 {"rel","bullets","amountPerTier","twins","wpcost"}；失败项放 twinsError/wpcostError。
+        """
+        out = {"rel": rel, "bullets": None, "amountPerTier": None, "twins": [], "wpcost": {}}
+        try:
+            n_int = int(float(n))
+        except Exception:
+            raise ValueError("容器备弹数不是有效数字：%r" % (n,))
+        if n_int < 1 or n_int > 100000:
+            raise ValueError("容器备弹数不合法（1~100000）：%s" % (n,))
+        act = self.aces.resolve(rel) or rel
+        out["rel"] = act
+
+        def _apply(tree, _payload=None):
+            if not isinstance(tree, dict) or not bool(W.gv(tree, "container")):
+                return None
+            W.set_int(tree, "bullets", n_int)
+            W.set_int(tree, "amountPerTier", n_int)
+            return [n_int]
+
+        tree = self.aces.load(act)
+        if _apply(tree) is None:
+            raise KeyError("不是 container 复合挂架：%s" % rel)
+        self.aces.put(act, tree)
+        out["bullets"] = n_int
+        out["amountPerTier"] = n_int
+        twins = []
+        try:
+            twins = self._twin_weapon_rels(act) or []
+        except Exception:
+            twins = []
+        if twins:
+            try:
+                out["twins"] = self._mirror_weapon_edit(twins, _apply, None, "container_bullets") or []
+            except Exception as _e:
+                out["twinsError"] = repr(_e)
+        if unit:
+            try:
+                node, _ = self._mount_ammo_node(act)
+                one_mass = W.num_plain(W.gv(node, "mass")) if isinstance(node, dict) else None
+                wkey = self.wpcost_key(unit)
+                if wkey:
+                    wc = self.char.load(W.WPC)
+                    u = W.first(wc, wkey)
+                    ws2 = W.first(u, "weapons") if isinstance(u, dict) else None
+                    synced = {}
+                    if isinstance(ws2, dict):
+                        rels = [act] + [self.aces.resolve(t) or t for t in (out.get("twins") or [])]
+                        for _r in rels:
+                            key = wpcost_weapon_key(_r)
+                            e = W.first(ws2, key)
+                            if isinstance(e, dict):
+                                W.set_int(e, "totalBombCount", n_int)
+                                if one_mass:
+                                    W.set_float(e, "totalBombRocketMass", float(one_mass) * n_int)
+                                synced[key] = {"count": n_int,
+                                               "mass": (float(one_mass) * n_int if one_mass else None)}
+                    if synced:
+                        self.char.put(W.WPC, wc)
+                    out["wpcost"] = synced
+            except Exception as _e:
+                out["wpcostError"] = repr(_e)
+        return out
 
     def _belt(self, gun, belt_id):
         for b in W.gun_belts(gun):

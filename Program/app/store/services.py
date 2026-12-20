@@ -149,6 +149,10 @@ class EffectsService:
         """原 store.write_with_effects(*args, **kwargs)。"""
         return self._store.write_with_effects(*args, **kwargs)
 
+    def set_container_bullets(self, *args, **kwargs):
+        """fix336：容器备弹数统一写（bullets + amountPerTier + wpcost 账目 + _default 孪生）。"""
+        return self._store._set_container_bullets(*args, **kwargs)
+
 
 
     def invalidate_mod_mounts(self):
@@ -497,4 +501,3 @@ class LangService:
     def package(self):
         """原 store.lang。"""
         return self._store.lang
-

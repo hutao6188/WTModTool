@@ -1383,6 +1383,56 @@ def proc_running(image):
     return f'"{image.lower()}"' in low or image.lower() in low
 
 
+# fix336（3.6/3.7）：预检/回滚统一进程名单（官方 aces + 离线启动器/游戏 + launcher）。
+# paths.check_game_running 也用同一组名字（大小写不敏感）。
+GAME_RUNNING_IMAGES = ("aces.exe", "aces_x64.exe", "WarThunderOffline.exe", "launcher.exe")
+
+
+def _running_game_images():
+    """当前在跑的游戏/启动器进程名列表（查询失败/未知不算在跑）。"""
+    out = []
+    for _img in GAME_RUNNING_IMAGES:
+        try:
+            if proc_running(_img) is True:
+                out.append(_img)
+        except Exception:
+            pass
+    return out
+
+
+def _exclusive_open_probe(path):
+    """尝试以「独占（不共享）」方式打开文件：True=被其他句柄占用，False=可独占打开，None=未知。
+
+    只在 Windows 用 CreateFileW(dwShareMode=0)；用 GENERIC_READ 不需要写权限
+    （ACL 只读也能测），任何已有句柄（含游戏/其他工具/资源管理器预览）都会让独占打开失败。
+    """
+    if os.name != "nt":
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+        _k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        _k32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+                                     ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p]
+        _k32.CreateFileW.restype = ctypes.c_void_p
+        _k32.CloseHandle.argtypes = [ctypes.c_void_p]
+        _k32.CloseHandle.restype = wintypes.BOOL
+        GENERIC_READ = 0x80000000
+        OPEN_EXISTING = 3
+        FILE_ATTRIBUTE_NORMAL = 0x80
+        INVALID = ctypes.c_void_p(-1).value
+        _h = _k32.CreateFileW(str(path), GENERIC_READ, 0, None, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, None)
+        if _h in (None, INVALID):
+            _err = ctypes.get_last_error()
+            if _err in (32, 33):        # ERROR_SHARING_VIOLATION / ERROR_LOCK_VIOLATION
+                return True
+            return None
+        _k32.CloseHandle(_h)
+        return False
+    except Exception:
+        return None
+
+
 def python_running():
     """还有几个别的 python 进程（别的脚本会删共享 work 目录 → build 中途 FileNotFoundError）。"""
     try:
@@ -1679,14 +1729,25 @@ class Installer:
 
     # ---- 0) 预检：游戏没退、文件被占时直接拒绝，绝不半途失败
     def _preflight(self):
-        for img in ("aces.exe", "aces_x64.exe"):
-            if proc_running(img):
-                raise RuntimeError(f"{img} 还在运行：完全退出游戏再安装"
-                                   f"（运行中的游戏锁着 aces.vromfs.bin，写不进去）")
+        running = _running_game_images()
+        if running:
+            raise RuntimeError("游戏/启动器还在运行：%s —— 完全退出游戏/启动器再安装"
+                               "（运行中的游戏锁着 aces.vromfs.bin 等容器，写不进去）"
+                               % "、".join(running))
         for pkg in self.packages:
             if not pkg.container.exists():
                 raise RuntimeError(f"找不到容器 {pkg.container}")
-        self._step("预检通过（游戏未运行）")
+        locked = []
+        for pkg in self.packages:
+            try:
+                if _exclusive_open_probe(pkg.container) is True:
+                    locked.append(pkg.container.name)
+            except Exception:
+                pass
+        if locked:
+            raise RuntimeError("容器文件被其他程序占用（独占打开失败）：%s —— 关闭占用它的程序后再安装"
+                               % "、".join(locked))
+        self._step("预检通过（游戏/启动器未运行，容器未被占用）")
 
     # 受完整性脚本校验、但本工具不会修改的文件（用户自己装的 MOD 可能改过它们）
     _UNTOUCHED_FILES = (("patchedSHA256", "client/win64/aces.exe"),
@@ -1701,6 +1762,7 @@ class Installer:
         if not m:
             return []
         changed = []
+        diffs = []
         for key, rel in self._UNTOUCHED_FILES:
             p = GAME / rel
             if not p.is_file():
@@ -1713,13 +1775,19 @@ class Installer:
             except Exception:
                 continue
             if actual.upper() != expect.upper():
+                diffs.append({"rel": rel, "manifest": expect[:16], "actual": actual[:16]})
                 _set_manifest(m, key, actual)
                 changed.append(rel)
         if changed:
             tmp = MANIFEST.with_suffix(".tmp")
             tmp.write_text(json.dumps(m, ensure_ascii=False, indent=2), encoding="utf-8")
             os.replace(tmp, MANIFEST)
-            self._step(f"已适配你现有的 MOD（清单按实际文件更新）：{', '.join(changed)}")
+            # fix336（3.5）：不再静默——把差异写进 report，步骤日志明确标出「检测到未由本工具
+            # 修改的文件与清单不一致」，装机自检再把它们列入 warnings（UI 会 toast/步骤里可见）。
+            self.report["adoptUntouched"] = diffs
+            self._step("⚠ 检测到未由本工具修改的文件与清单不一致（client-build.json；可能是其他 MOD/工具改过）："
+                       + "、".join(diffs and ["%s（清单 %s… → 实际 %s…）" % (d["rel"], d["manifest"], d["actual"]) for d in diffs] or changed)
+                       + " —— 已按当前实际文件更新清单；若这不是你期望的，请保留备份并回滚")
         return changed
 
     # ---- 1) 打包 + 摘要自检
@@ -4555,7 +4623,30 @@ def weapon_category(gun, blk=""):
     return "other"
 
 
-def weapon_trigger(gun, blk=""):
+_WEAPON_TRIGGER_MAX_HOPS = 6          # fix336：nest_rack 允许 layers=5 → 最多 6 层 container（5 次 container→…→ammo 之外的最后一跳）
+_TRIGGER_LOAD_PKG = None
+
+
+def _weapon_trigger_loader(rel):
+    """weapon_trigger 默认的 blk 加载器：懒打开 aces 包按成员读（只读、缓存）。"""
+    global _TRIGGER_LOAD_PKG
+    try:
+        rel = str(rel or "").replace("\\", "/").lstrip("/")
+        if not rel:
+            return None
+        if _TRIGGER_LOAD_PKG is None:
+            _TRIGGER_LOAD_PKG = Package("aces", ACES, cache=48)
+        hit = _TRIGGER_LOAD_PKG.resolve(rel)
+        if hit is None and not rel.lower().startswith("gamedata/"):
+            hit = _TRIGGER_LOAD_PKG.resolve("gamedata/weapons/" + rel)
+        if hit is None:
+            return None
+        return _TRIGGER_LOAD_PKG.load(hit)
+    except Exception:
+        return None
+
+
+def weapon_trigger(gun, blk="", loader=None, _depth=0, _seen=None):
     """按武器类别给「挂载 Weapon 块」的 trigger 字段取值。
 
     Weapon 块的 trigger 必须和武器类型匹配，否则游戏里不识别/不发射：
@@ -4566,11 +4657,25 @@ def weapon_trigger(gun, blk=""):
     """
     cat = weapon_category(gun, blk)
     if cat == "container":
-        ref = gvt(gun, "blk") or ""
+        # fix336：沿 container 的 blk 递归解析到最内层弹药（以前只查容器自身 rocket/bomb
+        # 块 → 嵌套 ATGM/火箭/炸弹都落到 aam）。带深度上限 + 环检测；loader 可由调用方
+        # 传入（用其内存里已编辑的包树），缺省懒打开 aces 只读包。
+        ref = (gvt(gun, "blk") or "").strip()
+        if ref and _depth < _WEAPON_TRIGGER_MAX_HOPS:
+            seen = set(_seen or ())
+            key = ref.replace("\\", "/").lower()
+            if key not in seen:
+                seen.add(key)
+                tree = None
+                try:
+                    tree = loader(ref) if loader is not None else _weapon_trigger_loader(ref)
+                except Exception:
+                    tree = None
+                if isinstance(tree, dict):
+                    return weapon_trigger(tree, ref, loader=loader, _depth=_depth + 1, _seen=seen)
         if ref:
             try:
-                # 由调用方传入的 gun 可能是 container 文件树，引用弹药需另载；
-                # 这里只按 rocket 块或 bomb 块兜底（若 container 自身无这些块则按 aam）。
+                # 兜底：引用解析不了（或环/太深）时，仍看容器自身是否带 rocket/bomb 块。
                 r = rocket_of(gun)
                 if r is not None:
                     bt = (gvt(r, "bulletType") or "").lower()
@@ -6579,9 +6684,20 @@ def restore(backup_dir):
     bak = Path(backup_dir)
     if not bak.is_dir():
         raise FileNotFoundError(bak)
+    # fix336（3.7）：入口先查游戏/启动器是否在跑（与装机预检共用同一份进程名单）；
+    # 在跑直接拒绝，绝不写到一半再回滚。也不碰任何文件。
+    running = _running_game_images()
+    if running:
+        raise RuntimeError("游戏/启动器还在运行：%s —— 完全退出后再回滚（未改动任何文件）"
+                           % "、".join(running))
     chk = verify_backup(bak)
     if not chk["ok"]:
         raise ValueError("备份校验不通过，拒绝回滚：" + "；".join(chk["errors"]))
+    locked = [p.name for p in (ACES, CHAR, LANG)
+              if p.exists() and _exclusive_open_probe(p) is True]
+    if locked:
+        raise RuntimeError("目标容器被其他程序占用（独占打开失败）：%s —— 关闭占用程序后再回滚（未改动任何文件）"
+                           % "、".join(locked))
     containers = [(name, target) for name, target in
                   (("aces.vromfs.bin", ACES), ("char.vromfs.bin", CHAR),
                    ("lang.vromfs.bin", LANG)) if (bak / name).is_file()]
@@ -6869,3 +6985,140 @@ def main(argv):
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv))
+
+
+# ------------------------------------------------------------------ fix336：挂点模板选择（武器类别 + 弹药族）
+def weapon_aces_tree_loader(pkg_aces):
+    """把 svc.pkg.aces 包成 loader(rel)->tree（读内存里已编辑的树；找不到返回 None）。"""
+    def _load(_rel):
+        try:
+            _rr = pkg_aces.resolve(_rel)
+            return pkg_aces.load(_rr) if _rr else None
+        except Exception:
+            return None
+    return _load
+
+
+
+
+def choose_weapon_template(presets, src_tree, src_blk, src_rel, trig, is_container, aces):
+    """选新预设的模板：返回 (tmpl, tmpl_same_blk, src_icon)。
+
+    优先级：同 blk 预设 → 按 (最内层弹药类别, 容器/单体一致, 弹药族, trigger, emitter 合适)
+    逐项打分取最高；同分取先出现的预设。src_icon 来自被挂容器/弹药自身（非模板）。
+    """
+    _aces_tree = weapon_aces_tree_loader(aces)
+
+    tmpl = None
+    tmpl_same_blk = False
+    for pr in presets:
+        if not isinstance(pr, dict):
+            continue
+        for w in all_of(pr, "Weapon"):
+            if isinstance(w, dict) and gvt(w, "blk") == src_blk:
+                tmpl = pr
+                tmpl_same_blk = True
+                break
+        if tmpl is not None:
+            break
+
+    def _leaf_of(_tree, _rel, _depth=0, _seen=None):
+        """沿 container 的 blk 到最内层弹药：返回 (leaf_tree, leaf_rel, leaf_category)。"""
+        _seen = set(_seen or ())
+        try:
+            _cat = weapon_category(_tree, _rel)
+        except Exception:
+            _cat = "other"
+        if _cat == "container" and _depth < _WEAPON_TRIGGER_MAX_HOPS:
+            _ref = (gvt(_tree, "blk") or "").strip()
+            if _ref and _ref.replace("\\", "/").lower() not in _seen:
+                _seen.add(_ref.replace("\\", "/").lower())
+                _tt = _aces_tree(_ref)
+                if _tt is not None:
+                    return _leaf_of(_tt, _ref, _depth + 1, _seen)
+        return _tree, _rel, _cat
+
+    def _family(_rel):
+        """弹药族 key：aim_120d → aim_120；agm_84h_slam_er → agm_84；spike_nlos → spike。"""
+        try:
+            _s = str(_rel or "").replace("\\", "/").rsplit("/", 1)[-1].lower()
+            if _s.endswith(".blk"):
+                _s = _s[:-4]
+            _s = re.sub(
+                r"^(?:us|usa|usn|usaf|ussr|ru|su|jp|jpn|ger|germ|uk|brit|fr|ita|se|cn|il|isr|aus|can|de|gb)_",
+                "", _s)
+            _m = re.search(r"([a-z]+)[_]?(\d+)", _s)
+            return (_m.group(1) + "_" + str(int(_m.group(2)))) if _m else _s.split("_")[0]
+        except Exception:
+            return ""
+
+    _src_leaf_tree, _src_leaf_rel, _src_leaf_cat = _leaf_of(src_tree, src_rel)
+    _src_fam = _family(_src_leaf_rel)
+
+    def _emit_fits(w):
+        """按 trigger 判断 emitter 是否合适：导弹/炸弹→pylon/rail/launcher…；火箭→pod；油箱→drop_tank。"""
+        em = (gvt(w, "emitter") or "").lower()
+        if not em:
+            return False
+        if trig in ("aam", "atgm", "bombs", "guided bombs"):
+            return ("pylon" in em or "rail" in em or "lgb" in em
+                    or "launcher" in em or "rack" in em or "hardpoint" in em)
+        if trig == "rockets":
+            return "pod" in em
+        if trig == "fuel tanks":
+            return "drop_tank" in em
+        return True
+
+    if tmpl is None:
+        _best, _best_score = None, None
+        for _pr in presets:
+            if not isinstance(_pr, dict):
+                continue
+            for _w in all_of(_pr, "Weapon"):
+                if not isinstance(_w, dict):
+                    continue
+                _wb = (gvt(_w, "blk") or "").strip()
+                if not _wb:
+                    continue
+                _wt = _aces_tree(_wb)
+                if _wt is None:
+                    continue
+                try:
+                    _w_iscont = (weapon_category(_wt, _wb) == "container")
+                except Exception:
+                    _w_iscont = False
+                try:
+                    _lrel, _lcat = _leaf_of(_wt, _wb)[1], _leaf_of(_wt, _wb)[2]
+                except Exception:
+                    _lrel, _lcat = _wb, "other"
+                _lfam = _family(_lrel)
+                _wtrig = (gvt(_w, "trigger") or "").strip()
+                if not _wtrig:
+                    try:
+                        _wtrig = weapon_trigger(_wt, _wb, loader=_aces_tree)
+                    except Exception:
+                        _wtrig = ""
+                _score = (
+                    1 if _lcat == _src_leaf_cat else 0,
+                    1 if _w_iscont == is_container else 0,
+                    1 if (_src_fam and _lfam == _src_fam) else 0,
+                    1 if _wtrig == trig else 0,
+                    1 if _emit_fits(_w) else 0,
+                )
+                if _best_score is None or _score > _best_score:
+                    _best, _best_score = _pr, _score
+        tmpl = _best if _best is not None else presets[0]
+
+    # fix336：新预设的 iconType 从被挂容器/弹药取（别沿用模板 AIM-9M 的图标）。
+    # 同 blk 模板本身的 iconType 是原厂按预设精调的 → 保留；否则用源容器/弹药的 icon。
+    _src_icon = ""
+    try:
+        _src_icon = gvt(src_tree, "iconType") or ""
+        if not _src_icon:
+            _icn = rocket_of(_src_leaf_tree) or first(_src_leaf_tree, "bomb")
+            if isinstance(_icn, dict):
+                _src_icon = gvt(_icn, "iconType") or ""
+    except Exception:
+        _src_icon = ""
+    return tmpl, tmpl_same_blk, _src_icon
+

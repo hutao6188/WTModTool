@@ -118,10 +118,25 @@ def _nr_snapshot(store, svc, rels, wc, wkey):
     aces = store.aces
     char = store.char
     p = PROGRAM_DIR / "_custom_weapons.json"
+    # fix336（P0 3.1）：启动时 install.boot() 把 _mod_weapons 置 None；旧代码
+    # `set(store._mod_weapons) if hasattr(...)` 直接 set(None) → TypeError，首次「一键套娃」必崩。
+    # 统一走 store._mod_weapon_set()/_mod_weapon_recipes()（惰性加载 _custom_weapons.json）。
+    try:
+        _recipes = dict(store._mod_weapon_recipes())
+    except Exception:
+        _recipes = None
+    try:
+        _wset = set(store._mod_weapon_set())
+    except Exception:
+        try:
+            _wraw = getattr(store, "_mod_weapons", None)
+            _wset = set(_wraw) if _wraw is not None else None
+        except Exception:
+            _wset = None
     snap = {"paths": set(aces.paths()), "trees": {}, "recipesText": None,
             "recipesExisted": p.is_file(),
-            "recipesDict": (dict(store._mod_recipes) if hasattr(store, "_mod_recipes") else None),
-            "weaponsSet": (set(store._mod_weapons) if hasattr(store, "_mod_weapons") else None),
+            "recipesDict": _recipes,
+            "weaponsSet": _wset,
             "wc": wc, "wkey": str(wkey), "wpcNode": None,
             "wpcAct": None, "wpcEdited": False}
     try:
@@ -202,7 +217,11 @@ def _nr_rollback(store, snap):
                       ("_mod_weapons", snap.get("weaponsSet"))):
         try:
             if val is None:
-                if hasattr(store, attr):
+                if attr == "_mod_weapons":
+                    # fix336：快照时若本来没有可用的 _mod_weapons（None）→ 回滚回 None（不 delattr），
+                    # 下次 _mod_weapon_set() 会惰性重算。
+                    setattr(store, attr, None)
+                elif hasattr(store, attr):
                     delattr(store, attr)
             else:
                 setattr(store, attr, val)
@@ -606,11 +625,11 @@ def nest_cleanup(store, ch):
     return out
 
 
-@register_kind('rack_set_ammo', groups=('ammo',), needs=('catalog', 'pkg', 'unit'))
+@register_kind('rack_set_ammo', groups=('ammo',), needs=('catalog', 'pkg', 'unit', 'effects'))
 def rack_set_ammo(store, ch):
     """改复合挂架（container）引用的弹药 = 改 container blk 的 blk 字段。
         这是「修改」挂架的子集弹药（挂架的 children），不是新建预设。"""
-    svc = for_kind(store, ('catalog', 'pkg', 'unit'), 'rack_set_ammo')
+    svc = for_kind(store, ('catalog', 'pkg', 'unit', 'effects'), 'rack_set_ammo')
     rack_blk = ch["rackBlk"]
     ammo_blk = ch["ammoBlk"]
     rel = svc.pkg.aces.resolve(rack_blk)
@@ -629,7 +648,13 @@ def rack_set_ammo(store, ch):
     _set_str_checked(tree, "blk", ar)
     try:
         _at = svc.pkg.aces.load(ar)
-        _trig = W.weapon_trigger(_at, ar)
+        def _at_loader(_r):
+            try:
+                _rr = svc.pkg.aces.resolve(_r)
+                return svc.pkg.aces.load(_rr) if _rr else None
+            except Exception:
+                return None
+        _trig = W.weapon_trigger(_at, ar, loader=_at_loader)
         if _trig:
             _set_str_checked(tree, "trigger", _trig)
         _icon = (W.gvt(_at, "iconType") or "")
@@ -640,14 +665,22 @@ def rack_set_ammo(store, ch):
             _set_str_checked(tree, "iconType", _icon)
     except Exception:
         pass
-    # 可选：同时改发数（bullets）——「全部换成 ×8 联装」这类需求
+    svc.pkg.aces.put(rel, tree)
+    # 可选：同时改发数（bullets）——「全部换成 ×8 联装」这类需求。
+    # fix336（3.4）：统一走 set_container_bullets → bullets + amountPerTier
+    # + wpcost totalBombCount/totalBombRocketMass + _default 孪生一次写全。
     _b = ch.get("bullets")
+    container_sync = None
     if _b not in (None, ""):
         try:
-            _set_int_checked(tree, "bullets", int(float(_b)))
-        except Exception:
-            pass
-    svc.pkg.aces.put(rel, tree)
+            container_sync = svc.effects.set_container_bullets(rel, int(float(_b)), unit=ch.get("unit"))
+        except Exception as _e:
+            container_sync = {"error": repr(_e)}
+            try:      # 兜底：至少把顶层 bullets 写上（旧行为），其余账目由下面 wpcost 块部分补
+                _set_int_checked(tree, "bullets", int(float(_b)))
+                svc.pkg.aces.put(rel, tree)
+            except Exception:
+                pass
     # ---- 同步该挂架在 wpcost 里的账目（数量/质量/类别位），否则统计全是旧的
     synced = None
     unit = ch.get("unit")
@@ -675,7 +708,8 @@ def rack_set_ammo(store, ch):
                 synced = {"key": key, "count": int(n), "mask": mask}
         except Exception as _e:
             synced = {"error": repr(_e)}
-    return {"rack": rel, "old": old, "ammo": ar, "wpcost": synced}
+    return {"rack": rel, "old": old, "ammo": ar, "wpcost": synced,
+            "containerSync": container_sync}
 
 
 @register_kind('loadout_limit', groups=('ammo',), needs=('pkg', 'unit'))

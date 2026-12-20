@@ -601,7 +601,9 @@ def repair_acl_files(files):
     return out
 
 
-_GAME_EXE_NAMES = ("aces.exe", "aces64.exe", "warthunder.exe", "warthunderoffline.exe")
+# fix336（3.6）：与 wtlib.GAME_RUNNING_IMAGES 对齐——官方 aces / 离线 WarThunderOffline / launcher
+_GAME_EXE_NAMES = ("aces.exe", "aces_x64.exe", "aces64.exe", "warthunder.exe",
+                   "warthunderoffline.exe", "launcher.exe")
 
 
 def check_game_running():

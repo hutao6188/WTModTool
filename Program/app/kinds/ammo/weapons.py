@@ -629,6 +629,15 @@ def weapon_mag(store, ch):
         return True
 
     tw = svc.effects.mirror_weapon_edit(twins, _mirror, None, "weapon_mag")
+    # fix336（3.4）：容器备弹数 → 同步 amountPerTier + wpcost 账目（totalBombCount /
+    # totalBombRocketMass）+ _default 孪生（统一走 store._set_container_bullets）。
+    container_sync = None
+    if ch.get("bullets") not in (None, "") and bool(W.gv(gun, "container")):
+        try:
+            container_sync = svc.effects.set_container_bullets(
+                rel, int(float(ch["bullets"])), unit=ch.get("unit"))
+        except Exception as _e:
+            container_sync = {"error": repr(_e)}
     # 关键：飞机真正生效的「每门备弹」不在炮文件里，而在载具 blk 的
     # commonWeapons/Weapon/bullets（实测 bf-109z: 65/门 × 4 门 = 游戏显示 260）。
     # 只改炮文件，游戏里数字不会变。
@@ -667,7 +676,7 @@ def weapon_mag(store, ch):
                 svc.pkg.aces.put(vrel2, vt2)
         except Exception:
             pin = 0
-    out = {"blk": rel, "vehicle": vin, "presets": pin}
+    out = {"blk": rel, "vehicle": vin, "presets": pin, "container": container_sync}
     if tw:
         out["twins"] = tw
     return out
