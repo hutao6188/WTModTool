@@ -115,7 +115,25 @@ function hpItemCardHtml(it, blk, n){
 }
 
 export // 展开视图：某个预设编组在所有挂点上的明细（按 slot.order 排，空挂点也列出来）
-function hpMatrixExpHtml(preset, meta){
+function hpSwCount(WP, group, blk){
+  /* fix350：矩阵/展开视图的「枚数」以前取 a.blks.length（= 该挂点 WeaponPreset 里装了几种武器，通常 1）。
+     而「＋1 / －1」改的是 wpcost 的 sum_weapons 枚数 → 界面看不出变化（用户反馈「+1-1 没用」）。
+     这里按 wpcost weaponPresets[编组].sum_weapons 的 key 反查枚数（blk 文件名 → 弹药 key），找不到返回 null 退回旧值。 */
+  try{
+    const g=WP&&WP[group];
+    const sw=(g&&g.sum_weapons)||{};
+    const keys=Object.keys(sw);
+    if(!keys.length) return null;
+    const base=String(blk||'').split('/').pop().replace(/\.blk$/i,'').toLowerCase();
+    if(!base) return null;
+    let hit=keys.find(k=>{ const l=k.toLowerCase(); return l===base||l.endsWith('_'+base); });
+    if(!hit){ const norm=x=>String(x).toLowerCase().replace(/[^a-z0-9]/g,''); const nb=norm(base); hit=keys.find(k=>norm(k).endsWith(nb)); }
+    if(!hit) return null;
+    const v=Number(sw[hit]);
+    return isFinite(v)?v:null;
+  }catch(_e){ return null; }
+}
+function hpMatrixExpHtml(preset, meta, WP){
   const slots=(meta.slots||[]).slice().sort((a,b)=>{
     const oa=(a.order==null?1e9:a.order), ob=(b.order==null?1e9:b.order);
     if(oa!==ob) return oa-ob;
@@ -127,7 +145,8 @@ function hpMatrixExpHtml(preset, meta){
     const a=assn[s.index];
     const blk=(a&&a.blks&&a.blks[0])||'';
     const it=blk?HP_INFO[blk]:null;
-    const n=(a&&a.blks&&a.blks.length>1)?a.blks.length:1;
+    const _swc=WP?hpSwCount(WP, preset.name, blk):null;
+    const n=(_swc!=null)?_swc:((a&&a.blks&&a.blks.length>1)?a.blks.length:1);
     if(a&&blk){
       const icon=hpItemIcon(it,blk);
       // 挂架（容器）：容器项的 cnName 描述的是「里面装的弹」，挂架本身只有 blk 文件名，
@@ -168,6 +187,7 @@ function hpMatrixHtml(m){
   HP_INFO=hpBuildInfo(hs);
   const meta=HP_META;
   const presets=hs.filter(h=>h.kind==='preset').slice().sort((a,b)=>String(a.name||'').localeCompare(String(b.name||'')));
+  const WP=m.weaponPresets||{};
   if(!meta.slots.length || !presets.length) return '';
   // 表头
   const head=['<th class="hp-mx-corner">预设挂载</th>'];
@@ -188,7 +208,8 @@ function hpMatrixHtml(m){
       const a=assn[s.index];
       const blk=(a&&a.blks&&a.blks[0])||'';
       const it=blk?HP_INFO[blk]:null;
-      const n=(a&&a.blks&&a.blks.length>1)?a.blks.length:1;
+      const _swc=hpSwCount(WP, p.name, blk);
+      const n=(_swc!=null)?_swc:((a&&a.blks&&a.blks.length>1)?a.blks.length:1);
       if(a&&blk){
         const icon=hpItemIcon(it,blk);
         const uniq=Array.from(new Set((a&&a.blks)||[])).filter(Boolean);
@@ -204,7 +225,7 @@ function hpMatrixHtml(m){
           <div class="hp-mx-body"><span class="hp-mx-plus">＋</span><span class="hp-mx-emptytxt">（空）</span></div></td>`);
       }
     }
-    const exp=hpMatrixExpHtml(p,meta);
+    const exp=hpMatrixExpHtml(p,meta,WP);
     return `<tr class="hp-mx-row"><th class="hp-mx-name" data-hp-expand="${esc(p.name||'')}" title="${esc(p.name||'')}">${esc(p.name||'')}</th>${cells.join('')}</tr>
       <tr class="hp-mx-exp" hidden><td colspan="16">${exp}</td></tr>`;
   }).join('');
