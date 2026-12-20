@@ -1,4 +1,4 @@
-﻿/* WT 改模工具 · 前端入口 main.js（B3b）
+/* WT 改模工具 · 前端入口 main.js（B3b）
  *
  * 定位（过渡期）：
  *   - 页面逻辑仍然全部在经典脚本 legacy/01..05（顺序、全局作用域与重构前一致）；
@@ -17,6 +17,7 @@ import { readGlobal, valueOf, unit, kind, tab, units, filter, opt } from '/js/sh
 import { dirtyCount, hasDirty, installBlockedReason, refreshBadge } from '/js/shared/dirty.js?v=3.9.7';
 import { deFxEditorHtml, bindDamageEffects } from '/js/shared/damage-effects.js?v=3.9.7';
 import '/js/shared/install-progress.js?v=3.9.7';
+import '/js/shared/glossary.js?v=3.9.7';
 
 /* ==== ESM pages（由 B4-esm.py 生成；顺序 = 旧 <script> 顺序）==== */
 import '/js/pages/ammo.js?v=3.9.7';

@@ -86,6 +86,7 @@ _GET_ROUTES = [
     (lambda h, p: p == '/api/update/check', "_route_get_56"),  # 原 do_GET L1036
     (lambda h, p: p == '/api/gui-patch', "_route_get_gui_patch"),  # fix300：GUI 界面补丁状态
     (lambda h, p: p == '/api/jobs' or p.startswith('/api/jobs/'), "_route_get_jobs"),  # fix339：装机 job 进度
+    (lambda h, p: p == '/api/glossary', "_route_get_glossary"),  # fix340（1.1）：参数术语表
 ]
 
 

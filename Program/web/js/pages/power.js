@@ -25,6 +25,7 @@ function powerFieldsHtml(d){
        游戏里显示的马力 = horsePowers × ${HP_FACTOR}；下面的输入框填<b>想看到的显示马力</b>，工具自动反算 horsePowers。
        炮塔转速填的是<b>白板转速</b>（= <code>commonWeapons/Weapon/speedYaw|speedPitch</code>，1:1 直接对应）。
        <b>王牌转速会自动变慢</b>：方向机 ≈ 白板 ×0.85(mulSpeedYaw) ×0.6(gunnerSpeedDeflection) ≈ ×0.51；高低机 ≈ 白板 ×0.8(mulSpeedPitch)，再乘乘员技能（≈×0.9）。要王牌更快，就<b>把白板值再填大</b>。</div>`}
+    <div style="margin:8px 0 4px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="color:var(--acc)">${esc(I18N.t('ui.text.11206'))}</b><span class="hint">马力 / 转速 / 炮塔转速 / 总弹量</span><button type="button" class="sm ghost" data-glossary-open="power">${esc(I18N.t('ui.text.11177'))}</button></div>
     <div class="kv">
       <div><label>马力（游戏显示值）★</label><input id="pw_hp" value="${hpShow(d.engine.horsePowers)}" data-orig="${hpShow(d.engine.horsePowers)}"
         title="填 5000 → 游戏里就显示 5000（实际写入 horsePowers=5000/${HP_FACTOR}）"></div>
@@ -35,6 +36,8 @@ function powerFieldsHtml(d){
         title="填白板转速。想王牌=X，白板填 X÷0.8 左右"></div>
       <div><label title="总弹量 = 载具 blk 的 commonWeapons/Weapon/bullets（主炮游戏里能带多少发）。多门炮请到「弹药」页按门各改各的">总弹量（主炮）★</label><input id="pw_bul" value="${num(d.turret.bullets)}" data-orig="${num(d.turret.bullets)}" title="总弹量（commonWeapons/Weapon/bullets）：游戏里主炮能带多少发。改大 = 带弹更多；改小 = 更少"></div>
     </div>
+    <details class="fold"><summary>${esc(I18N.t('ui.text.11207'))} · 射界 / 炮镜 / 传动 / 反算</summary>
+    <div class="hint" style="margin:4px 0 8px;color:var(--warn)">⚠ ${esc(I18N.t('ui.text.11210'))}</div>
     <div class="kv" style="margin-top:10px">
       <div style="grid-column:1/-1;font-weight:600;color:var(--acc)">火炮射界（俯仰角 + 水平射界）</div>
       <div><label title="俯角下限 = limits.pitch[0]，负值表示能压多低（如 -5 = 俯角 5°）">俯角下限 °</label><input id="pw_pmin" value="${num((d.turret.pitch||{}).pitch?.[0])}" data-orig="${num((d.turret.pitch||{}).pitch?.[0])}" placeholder="如 -5"></div>
@@ -71,6 +74,7 @@ function powerFieldsHtml(d){
       <div><label title="按目标倒车极速反算：填想要的 km/h，工具改倒档的档位比。留空 = 不改">目标倒车极速 km/h</label><input data-trans="targetRevSpeed" data-orig="" value="" placeholder="例如 20" inputmode="decimal"></div>
       <div style="grid-column:1/-1"><span class="hint">${esc(I18N.t('ui.text.10002'))}</span></div>
     </div>
+    </details>
     <div class="hint">${air?'':`<button class="sm" id="btnOverheat" title="炮管过热参数（全局表）：连续射击多久过热 / 冷却多久 / 过热后残留温度。改一处影响所有载具">炮管过热（全局表）</button>　`}改完点右上角「保存并安装到游戏」一次性落盘。</div>
   </div>`;
 }

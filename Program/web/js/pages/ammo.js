@@ -545,7 +545,7 @@ export function bulletEditorHtml(w,b,bl){
     demarreCaliberPow:'口径的指数（通常 ≈0.5）'};
   const kinFields=['demarrePenetrationK','demarreSpeedPow','demarreMassPow','demarreCaliberPow']
     .map(f=>`<div><label title="${esc(KIN_TIP[f]||f)}">${esc(KIN_CN[f]||f)}</label><input data-kf="${f}" data-blk="${esc(w.path||'')}" data-belt="${esc(b.id)}" data-ci="${bl.i}" value="${num(kin[f])}" data-orig="${num(kin[f])}" title="${esc(KIN_TIP[f]||f)}"></div>`).join('');
-  const typeSel=`<div style="margin:8px 0 2px;font-weight:600;color:var(--acc)">弹种 / 装药 / 弹道</div>
+  const typeSel=`<div style="margin:8px 0 2px;font-weight:600;color:var(--acc);display:flex;gap:8px;align-items:center;flex-wrap:wrap">${esc(I18N.t('ui.text.11206'))} · 弹种 / 装药 / 弹道 <button type="button" class="sm ghost" data-glossary-open="firepower">${esc(I18N.t('ui.text.11177'))}</button></div>
     <div class="seg-fields">
       <div><label title="弹药类型 bulletType：决定弹道与毁伤模型。ap=穿甲 aphe=穿甲爆破 heat_tank=破甲 he_frag=杀伤爆破 apds_fs_tank=尾翼脱壳 aam=空空导弹（悬停看全部取值）">弹药类型</label>
         ${optSelect(`data-bf="bulletType" data-blk="${esc(w.path||'')}" data-belt="${esc(b.id)}" data-ci="${bl.i}" data-orig="${esc(bl.bulletType||'')}" title="bulletType：弹药类型（有限取值，用下拉）"`, bl.bulletType, BULLET_TYPES)}</div>
@@ -561,7 +561,8 @@ export function bulletEditorHtml(w,b,bl){
       ｜ 口径 ${num(bl.caliber)} m · 阻力 Cx ${num(bl.Cx)}</div>
     ${typeSel}
     ${effPreviewHtml(bl)}
-    <details class="fold"><summary>高级参数（破片 · 命中威力 · 德马尔穿深）</summary>
+    <details class="fold"><summary>${esc(I18N.t('ui.text.11207'))} · 破片 / 命中威力 / 德马尔穿深</summary>
+    <div class="hint" style="margin:4px 0;color:var(--warn)">⚠ ${esc(I18N.t('ui.text.11209'))}</div>
     ${sh?`<div style="margin:6px 0 2px;font-weight:600;color:var(--acc)">破片段（segment 是重名节点，改一个只影响一段）</div>
     <table><thead><tr><th title="破片段的序号">段</th>
       <th title="该段占总破片数的比例（countPortion）">数量系数</th>

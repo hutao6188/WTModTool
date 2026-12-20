@@ -34,7 +34,8 @@ function airEngineHtml(d){
     `<div><label>${MC[f]}</label><input data-amass="${f}" value="${num(ms[f])}" data-orig="${num(ms[f])}"></div>`).join('');
   return `<div class="card"><h3>发动机与质量 <span class="sub">来源 ${esc(d.fmBlk||('flightmodels/fm/'+(d.unit||'')+'.blk'))}</span>
     <button class="sm" onclick="airAutoTw()" title="输入目标推重比 T/W，根据选定的模式自动缩放发动机推力/功率或质量（联动结果逐项列出）">按推重比自动匹配联动</button>
-    <button class="sm ghost" onclick="airAutoTune()" title="输入目标功率（和可选推力），自动按比例缩放功率曲线/推力，并把转限、过热时间、散热、起落架限速等保护量拉到上限，逐项标注">按功率自动匹配联动</button></h3>
+    <button class="sm ghost" onclick="airAutoTune()" title="输入目标功率（和可选推力），自动按比例缩放功率曲线/推力，并把转限、过热时间、散热、起落架限速等保护量拉到上限，逐项标注">按功率自动匹配联动</button>
+    <button type="button" class="sm ghost" data-glossary-open="power">${esc(I18N.t('ui.text.11177'))}</button></h3>
     <div id="at_out"></div>
     <div class="hint">飞机没有被坦克那种 <code>VehiclePhys/engine</code>：发动机参数在 FM 的
       <code>Engine0 / Engine1</code>（功率 Power、转速 RPM、静态推力 ThrustMax0），质量在 <code>Mass</code>。
@@ -69,7 +70,8 @@ function airEngineAdvHtml(d){
   const dupHtml=dups.length
     ? `<div class="hint">注意：<b>${dups.map(s=>esc(s)).join('、')}</b> 被多个引擎槽共用 —— 推力基准写的是同一个
        <code>ThrustMax0</code>，填一处会同时影响这些槽（都填以最后一个为准）。</div>`:'';
-  return `<details class="fold" open><summary>发动机 / 质量 · 高级参数（推力网格 · 油量 · 油耗 · 空重）</summary>
+  return `<details class="fold"><summary>${esc(I18N.t('ui.text.11207'))} · 发动机 / 质量：推力网格 · 油量 · 油耗 · 空重</summary>
+    <div class="hint" style="margin:4px 0;color:var(--warn)">⚠ ${esc(I18N.t('ui.text.11205'))}</div>
     <div class="alert info">这一组是<b>绝对值 + 倍率</b>，全部 <b>留空 = 不改</b>；非法数字会标红并拒绝提交。
       填完点「应用本组到内存」（只写服务端内存、不装机），之后统一用顶栏 <b>「保存并安装到游戏」</b>落盘。</div>
     ${dupHtml}

@@ -736,14 +736,15 @@
   "/js/shared/damage-effects.js",
   "/js/shared/dirty.js",
   "/js/shared/dom.js",
+  "/js/shared/glossary.js",
   "/js/shared/i18n.js",
   "/js/shared/install-progress.js",
   "/js/shared/state.js"
  ],
  "pageTotals": {
-  "air": 2552,
-  "ammo": 2258,
-  "armor": 406,
+  "air": 2554,
+  "ammo": 2259,
+  "armor": 407,
   "backup": 123,
   "changelog": 720,
   "compare": 2541,
@@ -751,7 +752,7 @@
   "electronics": 898,
   "mesh": 701,
   "overview": 280,
-  "power": 142,
+  "power": 146,
   "settings": 455,
   "ship": 256,
   "smoke": 74,
@@ -1086,7 +1087,7 @@
   },
   "/js/main.js": {
    "kind": "shim",
-   "lines": 91,
+   "lines": 92,
    "page": null,
    "module": true,
    "exports": [],
@@ -1156,6 +1157,10 @@
     },
     {
      "from": "/js/shared/install-progress.js?v=3.9.7",
+     "names": []
+    },
+    {
+     "from": "/js/shared/glossary.js?v=3.9.7",
      "names": []
     },
     {
@@ -1313,7 +1318,7 @@
   },
   "/js/pages/air-engine.js": {
    "kind": "page",
-   "lines": 357,
+   "lines": 359,
    "page": "air",
    "module": true,
    "exports": [
@@ -1600,7 +1605,7 @@
   },
   "/js/pages/ammo.js": {
    "kind": "page",
-   "lines": 618,
+   "lines": 619,
    "page": "ammo",
    "module": true,
    "exports": [
@@ -1653,7 +1658,7 @@
   },
   "/js/pages/armor.js": {
    "kind": "page",
-   "lines": 406,
+   "lines": 407,
    "page": "armor",
    "module": true,
    "exports": [
@@ -2197,7 +2202,7 @@
   },
   "/js/pages/power.js": {
    "kind": "page",
-   "lines": 142,
+   "lines": 146,
    "page": "power",
    "module": true,
    "exports": [
@@ -2475,6 +2480,58 @@
     "visible"
    ]
   },
+  "/js/shared/glossary.js": {
+   "kind": "shim",
+   "lines": 380,
+   "page": null,
+   "module": true,
+   "exports": [
+    "closeGlossary",
+    "initGlossary",
+    "loadGlossary",
+    "openGlossary"
+   ],
+   "imports": [],
+   "exposes": [
+    "DOMAIN_KEYS",
+    "DOMAIN_NAME_CN",
+    "FIELD_SEL",
+    "TAB_DOMAIN",
+    "_activeDomain",
+    "_bindOnce",
+    "_bumpRecent",
+    "_byKey",
+    "_cardHtml",
+    "_cardTimer",
+    "_currentDomain",
+    "_currentTab",
+    "_data",
+    "_decorateInputs",
+    "_domainLabel",
+    "_ensureModal",
+    "_esc",
+    "_favs",
+    "_find",
+    "_jumpTo",
+    "_lastCardSig",
+    "_listenersBound",
+    "_loadPromise",
+    "_query",
+    "_recents",
+    "_renderDomainChips",
+    "_renderList",
+    "_saveList",
+    "_store",
+    "_updateCard",
+    "_valueOf",
+    "_visibleControls",
+    "closeGlossary",
+    "initGlossary",
+    "loadGlossary",
+    "openGlossary",
+    "tr"
+   ]
+  },
   "/js/shared/i18n.js": {
    "kind": "shim",
    "lines": 40,
@@ -2496,7 +2553,7 @@
   },
   "/js/shared/install-progress.js": {
    "kind": "shim",
-   "lines": 291,
+   "lines": 301,
    "page": null,
    "module": true,
    "exports": [
@@ -2559,7 +2616,7 @@
   },
   "/js/shared-classic/ammo-utils.js": {
    "kind": "shared-classic",
-   "lines": 287,
+   "lines": 288,
    "page": null,
    "module": false,
    "exports": [],
@@ -2630,6 +2687,7 @@
     "/js/shared-classic/armor-utils.js",
     "/js/shared/damage-effects.js",
     "/js/shared/dom.js",
+    "/js/shared/glossary.js",
     "/js/shared/install-progress.js"
    ]
   },
@@ -6826,6 +6884,13 @@
   },
   {
    "from": "/js/legacy/03-app-main.js",
+   "to": "/js/shared/glossary.js",
+   "symbols": [
+    "$"
+   ]
+  },
+  {
+   "from": "/js/legacy/03-app-main.js",
    "to": "/js/shared/install-progress.js",
    "symbols": [
     "$"
@@ -9772,6 +9837,20 @@
   },
   "window.toast": {
    "owner": "/js/shared/dom.js",
+   "kind": "shim",
+   "usedBy": [],
+   "module": true,
+   "page": null
+  },
+  "window.__glossaryOpen": {
+   "owner": "/js/shared/glossary.js",
+   "kind": "shim",
+   "usedBy": [],
+   "module": true,
+   "page": null
+  },
+  "window.__glossaryInit": {
+   "owner": "/js/shared/glossary.js",
    "kind": "shim",
    "usedBy": [],
    "module": true,

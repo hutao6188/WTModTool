@@ -109,6 +109,7 @@ function missileEditorHtml(w){
       ${gd?`<span class="tag">导引头 ${esc(gd)}</span>`:''}
     </div>
     <div class="bb">
+      <div style="margin:8px 0 4px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="color:var(--acc)">${esc(gcT('ui.text.11206','基础参数（默认显示）'))}</b><span class="hint">装药 / 速度 / 过载 / 射程 / 制导方式</span><button type="button" class="sm ghost" data-glossary-open="firepower">${esc(gcT('ui.text.11177','参数词典'))}</button></div>
       <div class="hint" style="margin:2px 0 6px">
         <span title="导弹/火箭 = rocketGun + 顶层 rocket 块（不是炮的 bullet 列表）。改的是整份武器文件，同型号共享。可承受过载=loadFactorMax、动力段=timeFire、阻力=dragCx（+CxK 修正）">导弹/火箭参数（悬停看说明）</span>
         <b title="动力段射程 ≈ 初速(startSpeed) × 动力段时长(timeFire)；动力段后靠惯性滑行，受阻力(dragCx)衰减；上限看 maxDistance/rangeMax。推力 force 一般 1000~15000 N，改太低（如 &lt;1000）导弹飞不动">射程 ≈ startSpeed × timeFire · force 1000~15000 N</b>
@@ -117,7 +118,7 @@ function missileEditorHtml(w){
     ${seekerSel}
     ${absentHint}
     <div class="kv">${main}</div>
-    ${adv?`<details class="fold"><summary>高级参数（推力 · 质量 · 射程 · 战斗部）</summary><div class="kv">${adv}</div></details>`:''}
+    ${adv?`<details class="fold"><summary>${esc(gcT('ui.text.11207','高级参数（默认折叠）'))} · 推力 / 质量 / 射程 / 战斗部</summary><div class="hint" style="margin:4px 0;color:var(--warn)">⚠ ${esc(gcT('ui.text.11208','以下参数影响物理模拟/制导逻辑，改错可能导致不发射或抖动。'))}</div><div class="kv">${adv}</div></details>`:''}
     ${seekerDetailHtml(r.seekerDetail,w.path)}
     ${propulsionHtml(r)}
     </div></div>`;

@@ -1,0 +1,1360 @@
+{
+ "schema": "wtmodtool-field-glossary-v1",
+ "version": 1,
+ "updated": "2026-12-20",
+ "domains": [
+  {
+   "id": "firepower",
+   "cn": "火力 / 弹药"
+  },
+  {
+   "id": "armor",
+   "cn": "装甲"
+  },
+  {
+   "id": "power",
+   "cn": "动力 / 传动"
+  },
+  {
+   "id": "avionics",
+   "cn": "航电 / 雷达"
+  },
+  {
+   "id": "loadout",
+   "cn": "挂载"
+  },
+  {
+   "id": "economy",
+   "cn": "经济"
+  }
+ ],
+ "entries": [
+  {
+   "id": "explosiveMass",
+   "cn": "装药质量",
+   "unit": "kg",
+   "desc": "战斗部装药重量。改大 → 爆炸/破片威力更高；与装药类型共同决定毁伤。",
+   "example": "2.5",
+   "tier": "basic",
+   "domain": "firepower",
+   "range": [
+    0,
+    500
+   ],
+   "common": true,
+   "aliases": [
+    "explosive_mass"
+   ]
+  },
+  {
+   "id": "explosiveType",
+   "cn": "装药类型",
+   "unit": "",
+   "desc": "对应 explosive.blk 的炸药当量系数（tnt=1.0 / rdx=1.6 / comp_b=1.31 / lx14 …）。改大 → 能量密度更高。",
+   "example": "lx14",
+   "tier": "basic",
+   "domain": "firepower",
+   "range": null,
+   "common": true
+  },
+  {
+   "id": "armorPower",
+   "cn": "穿甲能力（穿深）",
+   "unit": "mm",
+   "desc": "弹丸对装甲的穿深值（hitpower 表 armorPower 列）。改大 → 更容易击穿更厚的装甲。",
+   "example": "350",
+   "tier": "basic",
+   "domain": "firepower",
+   "range": null,
+   "common": true,
+   "aliases": [
+    "hitpower.armorPower"
+   ]
+  },
+  {
+   "id": "damage",
+   "cn": "基础伤害",
+   "unit": "",
+   "desc": "命中后对部件造成的基础伤害值。改大 → 单发毁伤更高。",
+   "example": "500",
+   "tier": "basic",
+   "domain": "firepower",
+   "range": null,
+   "common": true
+  },
+  {
+   "id": "speed",
+   "cn": "炮口初速",
+   "unit": "m/s",
+   "desc": "炮弹/枪弹离开炮口的初速（bullet/speed）。改大 → 弹道更平直、穿深更高。",
+   "example": "900",
+   "tier": "basic",
+   "domain": "firepower",
+   "range": null,
+   "common": true,
+   "aliases": [
+    "bullet.speed"
+   ]
+  },
+  {
+   "id": "startSpeed",
+   "cn": "初始速度",
+   "unit": "m/s",
+   "desc": "导弹/火箭离架时的初速（rocket/startSpeed）。改大 → 导弹更快进入高速。",
+   "example": "30",
+   "tier": "basic",
+   "domain": "firepower",
+   "range": null
+  },
+  {
+   "id": "maxSpeed",
+   "cn": "最大速度",
+   "unit": "m/s",
+   "desc": "导弹飞行速度上限；投弹类武器的最大允许空速。改大 → 飞得更快（注意阻力与制导）。",
+   "example": "350",
+   "tier": "basic",
+   "domain": "firepower",
+   "range": null
+  },
+  {
+   "id": "shotFreq",
+   "cn": "射速",
+   "unit": "发/秒",
+   "desc": "每秒发射数；1/shotFreq = 发射间隔（秒）。改大 → 打得更快。",
+   "example": "0.13",
+   "tier": "basic",
+   "domain": "firepower",
+   "range": [
+    0.01,
+    100
+   ],
+   "common": true,
+   "aliases": [
+    "weapon.shotFreq"
+   ]
+  },
+  {
+   "id": "reloadTime",
+   "cn": "装填时间",
+   "unit": "s",
+   "desc": "两发之间的装填耗时（换弹时间）。改小 → 装填更快。",
+   "example": "7.5",
+   "tier": "basic",
+   "domain": "firepower",
+   "range": [
+    0,
+    120
+   ],
+   "common": true,
+   "aliases": [
+    "weapon.reloadTime"
+   ]
+  },
+  {
+   "id": "bullets",
+   "cn": "备弹量",
+   "unit": "发",
+   "desc": "这门炮/武器能带多少发（载具 blk commonWeapons/Weapon/bullets）。改大 → 携弹更多。",
+   "example": "120",
+   "tier": "basic",
+   "domain": "firepower",
+   "range": [
+    0,
+    100000
+   ],
+   "common": true,
+   "aliases": [
+    "weapon.bullets"
+   ]
+  },
+  {
+   "id": "bulletCount",
+   "cn": "单发装填数",
+   "unit": "发",
+   "desc": "这条弹链里该弹种每个弹位装几发（bullet/bulletCount）。",
+   "example": "1",
+   "tier": "basic",
+   "domain": "firepower",
+   "range": [
+    1,
+    1000
+   ]
+  },
+  {
+   "id": "ammoCount",
+   "cn": "每次补给发数",
+   "unit": "发",
+   "desc": "wpcost 的 ammoCount：每次购买/装填的发数口径（补给经济，不等于携弹量）。",
+   "example": "30",
+   "tier": "basic",
+   "domain": "firepower",
+   "range": [
+    1,
+    100000
+   ]
+  },
+  {
+   "id": "maxCount",
+   "cn": "补给上限",
+   "unit": "发",
+   "desc": "wpcost 的 maxCount：该弹种可补给库存上限。",
+   "example": "300",
+   "tier": "basic",
+   "domain": "firepower",
+   "range": [
+    1,
+    100000
+   ]
+  },
+  {
+   "id": "loadFactorMax",
+   "cn": "最大过载",
+   "unit": "G",
+   "desc": "弹体可承受/制导允许的最大横向过载。改大 → 转弯更猛、更不容易结构损坏。",
+   "example": "30",
+   "tier": "basic",
+   "domain": "firepower",
+   "range": [
+    0,
+    100
+   ],
+   "common": true
+  },
+  {
+   "id": "maxDistance",
+   "cn": "最大射程",
+   "unit": "m",
+   "desc": "导弹/炸弹的最大飞行距离上限。改大 → 可锁定/飞行更远。",
+   "example": "100000",
+   "tier": "basic",
+   "domain": "firepower",
+   "range": [
+    0,
+    1000000
+   ]
+  },
+  {
+   "id": "rangeMax",
+   "cn": "动力射程",
+   "unit": "m",
+   "desc": "火箭/导弹动力段可达的最大距离（rocket/rangeMax）。",
+   "example": "120000",
+   "tier": "basic",
+   "domain": "firepower",
+   "range": [
+    0,
+    1000000
+   ]
+  },
+  {
+   "id": "guidanceType",
+   "cn": "制导方式",
+   "unit": "",
+   "desc": "由 guidanceType + seeker 块决定的制导方式（ir / radar / semi / saclos …）。要整体换结构请用「制导方式」转换。",
+   "example": "ir",
+   "tier": "basic",
+   "domain": "firepower",
+   "range": null
+  },
+  {
+   "id": "CxK",
+   "cn": "阻力系数倍率",
+   "unit": "",
+   "desc": "与 dragCx 相乘的阻力修正系数。改大 → 阻力更大、速度衰减更快。",
+   "example": "1.5",
+   "tier": "advanced",
+   "domain": "firepower",
+   "range": [
+    0,
+    10
+   ]
+  },
+  {
+   "id": "dragCx",
+   "cn": "基础阻力系数",
+   "unit": "",
+   "desc": "弹体的基础气动阻力系数（rocket/dragCx）。改大 → 飞行阻力更大、射程变短。",
+   "example": "0.0035",
+   "tier": "advanced",
+   "domain": "firepower",
+   "range": [
+    0,
+    10
+   ]
+  },
+  {
+   "id": "finsAoaHor",
+   "cn": "水平舵面可用迎角",
+   "unit": "°",
+   "desc": "水平方向舵面可在多大迎角下有效控制。",
+   "example": "15",
+   "tier": "advanced",
+   "domain": "firepower",
+   "range": [
+    0,
+    90
+   ]
+  },
+  {
+   "id": "finsAoaVer",
+   "cn": "垂直舵面可用迎角",
+   "unit": "°",
+   "desc": "垂直方向舵面可在多大迎角下有效控制。",
+   "example": "15",
+   "tier": "advanced",
+   "domain": "firepower",
+   "range": [
+    0,
+    90
+   ]
+  },
+  {
+   "id": "maxDeltaAngle",
+   "cn": "最大偏转角",
+   "unit": "rad",
+   "desc": "导引头/弹体允许的最大偏转角（制导目标偏离轴线时的限制）。",
+   "example": "0.2",
+   "tier": "advanced",
+   "domain": "firepower",
+   "range": [
+    0,
+    3.14
+   ]
+  },
+  {
+   "id": "finsLatAccel",
+   "cn": "舵面侧向加速度",
+   "unit": "m/s²",
+   "desc": "舵面可提供的侧向加速度上限；影响导弹机动响应。",
+   "example": "300",
+   "tier": "advanced",
+   "domain": "firepower",
+   "range": [
+    0,
+    5000
+   ]
+  },
+  {
+   "id": "mass",
+   "cn": "弹体质量",
+   "unit": "kg",
+   "desc": "导弹/火箭本体质量（rocket/mass）。改大 → 惯性更大、加速更慢；影响推力与重力。",
+   "example": "105",
+   "tier": "advanced",
+   "domain": "firepower",
+   "range": [
+    0,
+    1000
+   ]
+  },
+  {
+   "id": "massEnd",
+   "cn": "燃尽质量",
+   "unit": "kg",
+   "desc": "动力段结束后的质量（rocket/massEnd）；推进剂烧掉后剩下的质量。",
+   "example": "60",
+   "tier": "advanced",
+   "domain": "firepower",
+   "range": [
+    0,
+    1000
+   ]
+  },
+  {
+   "id": "timeFire",
+   "cn": "一级动力时长",
+   "unit": "s",
+   "desc": "一级助推段燃烧时间（rocket/timeFire）。改大 → 推力作用更久、射程更远。",
+   "example": "2.5",
+   "tier": "advanced",
+   "domain": "firepower",
+   "range": [
+    0,
+    120
+   ]
+  },
+  {
+   "id": "force",
+   "cn": "一级推力",
+   "unit": "N",
+   "desc": "一级助推段推力（rocket/force）。改大 → 加速更猛；太小（<1000）导弹飞不动。",
+   "example": "6600",
+   "tier": "advanced",
+   "domain": "firepower",
+   "range": [
+    0,
+    500000
+   ]
+  },
+  {
+   "id": "timeFire1",
+   "cn": "二级动力时长",
+   "unit": "s",
+   "desc": "二级动力段燃烧时间（rocket/timeFire1）；没有二级动力填 0。",
+   "example": "0",
+   "tier": "advanced",
+   "domain": "firepower",
+   "range": [
+    0,
+    120
+   ]
+  },
+  {
+   "id": "force1",
+   "cn": "二级推力",
+   "unit": "N",
+   "desc": "二级动力段推力（rocket/force1）；没有二级动力填 0。",
+   "example": "0",
+   "tier": "advanced",
+   "domain": "firepower",
+   "range": [
+    0,
+    500000
+   ]
+  },
+  {
+   "id": "endSpeed",
+   "cn": "末端速度",
+   "unit": "m/s",
+   "desc": "弹体在末段/燃尽时的速度上限（rocket/endSpeed）。",
+   "example": "200",
+   "tier": "advanced",
+   "domain": "firepower",
+   "range": [
+    0,
+    3000
+   ]
+  },
+  {
+   "id": "machMax",
+   "cn": "最大马赫",
+   "unit": "—",
+   "desc": "允许的最大马赫数上限（rocket/machMax）。",
+   "example": "3",
+   "tier": "advanced",
+   "domain": "firepower",
+   "range": [
+    0,
+    10
+   ]
+  },
+  {
+   "id": "timeLife",
+   "cn": "自毁时间",
+   "unit": "s",
+   "desc": "导弹/火箭飞行多久后自毁（rocket/timeLife）。改大 → 飞得更久。",
+   "example": "30",
+   "tier": "advanced",
+   "domain": "firepower",
+   "range": [
+    0,
+    300
+   ]
+  },
+  {
+   "id": "warheadMass",
+   "cn": "战斗部质量",
+   "unit": "kg",
+   "desc": "战斗部总质量（包含装药/壳体；rocket/warheadMass）。",
+   "example": "10",
+   "tier": "advanced",
+   "domain": "firepower",
+   "range": [
+    0,
+    1000
+   ]
+  },
+  {
+   "id": "caliber",
+   "cn": "口径",
+   "unit": "m",
+   "desc": "弹体口径（rocket/caliber，单位米）。",
+   "example": "0.13",
+   "tier": "advanced",
+   "domain": "firepower",
+   "range": [
+    0,
+    5
+   ]
+  },
+  {
+   "id": "length",
+   "cn": "长度",
+   "unit": "m",
+   "desc": "弹体长度（rocket/length，单位米）。",
+   "example": "2.5",
+   "tier": "advanced",
+   "domain": "firepower",
+   "range": [
+    0,
+    20
+   ]
+  },
+  {
+   "id": "recoilMultiplier",
+   "cn": "后坐力系数",
+   "unit": "",
+   "desc": "开火后坐力倍率（bullet/recoilMultiplier）；HE/HEAT 常见 0.05，越小后坐越轻。",
+   "example": "0.05",
+   "tier": "basic",
+   "domain": "firepower",
+   "range": [
+    0,
+    5
+   ]
+  },
+  {
+   "id": "countPortion",
+   "cn": "破片数量系数",
+   "unit": "",
+   "desc": "该破片段占总破片数量的比例（shatter/segment/countPortion）。",
+   "example": "0.4",
+   "tier": "advanced",
+   "domain": "firepower",
+   "range": [
+    0,
+    10
+   ]
+  },
+  {
+   "id": "useRealShatters",
+   "cn": "真实破片开关",
+   "unit": "",
+   "desc": "1=按破片段真实生成破片；0=简化破片计算（shatter/useRealShatters）。",
+   "example": "1",
+   "tier": "advanced",
+   "domain": "firepower",
+   "range": null
+  },
+  {
+   "id": "penetrationScale",
+   "cn": "破片穿深系数",
+   "unit": "",
+   "desc": "该段破片的穿甲能力比例（penetrationScale）。",
+   "example": "1",
+   "tier": "advanced",
+   "domain": "firepower",
+   "range": [
+    0,
+    10
+   ]
+  },
+  {
+   "id": "radiusScale",
+   "cn": "破片半径系数",
+   "unit": "",
+   "desc": "该段破片的扩散半径比例（radiusScale）。",
+   "example": "1",
+   "tier": "advanced",
+   "domain": "firepower",
+   "range": [
+    0,
+    10
+   ]
+  },
+  {
+   "id": "damageScale",
+   "cn": "破片伤害系数",
+   "unit": "",
+   "desc": "该段破片的伤害比例（damageScale）。",
+   "example": "1",
+   "tier": "advanced",
+   "domain": "firepower",
+   "range": [
+    0,
+    10
+   ]
+  },
+  {
+   "id": "demarrePenetrationK",
+   "cn": "德马尔穿深系数 K",
+   "unit": "",
+   "desc": "德马尔公式的穿深系数（demarrePenetrationK）：整体缩放穿深。",
+   "example": "1",
+   "tier": "advanced",
+   "domain": "firepower",
+   "range": [
+    0,
+    10
+   ]
+  },
+  {
+   "id": "demarreSpeedPow",
+   "cn": "速度指数",
+   "unit": "",
+   "desc": "德马尔公式中弹速的指数（demarreSpeedPow，通常 ≈1.43）。",
+   "example": "1.43",
+   "tier": "advanced",
+   "domain": "firepower",
+   "range": [
+    0,
+    5
+   ]
+  },
+  {
+   "id": "demarreMassPow",
+   "cn": "质量指数",
+   "unit": "",
+   "desc": "德马尔公式中弹重的指数（demarreMassPow，通常 ≈0.5）。",
+   "example": "0.5",
+   "tier": "advanced",
+   "domain": "firepower",
+   "range": [
+    0,
+    5
+   ]
+  },
+  {
+   "id": "demarreCaliberPow",
+   "cn": "口径指数",
+   "unit": "",
+   "desc": "德马尔公式中口径的指数（demarreCaliberPow，通常 ≈0.5）。",
+   "example": "0.5",
+   "tier": "advanced",
+   "domain": "firepower",
+   "range": [
+    0,
+    5
+   ]
+  },
+  {
+   "id": "hitpower",
+   "cn": "穿深曲线（hitpower）",
+   "unit": "mm",
+   "desc": "距离 → 穿深的对照表（[[距离,穿深],…]）。改大 → 各距离穿深更高；改结构可能导致解析失败。",
+   "example": "[[500,500],[1000,450]]",
+   "tier": "advanced",
+   "domain": "firepower",
+   "range": null
+  },
+  {
+   "id": "amountPerTier",
+   "cn": "每档数量",
+   "unit": "枚",
+   "desc": "挂载界面按此数量拆格（容器/弹种）。改大 → 每档显示/携带更多。",
+   "example": "4",
+   "tier": "advanced",
+   "domain": "firepower",
+   "range": [
+    1,
+    1000
+   ]
+  },
+  {
+   "id": "guidanceAutopilot.*",
+   "cn": "自动驾驶仪参数",
+   "unit": "",
+   "desc": "guidance/autopilot 子块（比例/积分/微分系数、过载/加速度限制等）。改错易抖动或失稳。",
+   "example": "autopilot { pid: ... }",
+   "tier": "advanced",
+   "domain": "firepower",
+   "range": null
+  },
+  {
+   "id": "guidance.*",
+   "cn": "制导子块",
+   "unit": "",
+   "desc": "guidance 顶层/seeker/table 等整块结构；建议用「制导方式（整体换结构）」而不是手改。",
+   "example": "guidance { seekers: [...] }",
+   "tier": "advanced",
+   "domain": "firepower",
+   "range": null
+  },
+  {
+   "id": "table0..4",
+   "cn": "制导/气动表",
+   "unit": "",
+   "desc": "guidance/table0..4 查找表；改错可能不发射或飞行轨迹异常。",
+   "example": "table0 { ... }",
+   "tier": "advanced",
+   "domain": "firepower",
+   "range": null
+  },
+  {
+   "id": "effects",
+   "cn": "改装件 effects 覆写",
+   "unit": "",
+   "desc": "modifications/.../effects 覆写块（改 bullets/shotFreq 等生效值）。改错会覆盖弹链或射速。",
+   "example": "effects { Weapon { bullet { ... } } }",
+   "tier": "advanced",
+   "domain": "firepower",
+   "range": null
+  },
+  {
+   "id": "armorThickness",
+   "cn": "部位厚度",
+   "unit": "mm",
+   "desc": "标称装甲厚度（armorThickness）。只影响 X 光显示的「厚度」；真抗穿看厚度×质量。",
+   "example": "80",
+   "tier": "basic",
+   "domain": "armor",
+   "range": [
+    0,
+    1000
+   ],
+   "common": true,
+   "aliases": [
+    "thickness"
+   ]
+  },
+  {
+   "id": "armorQuality",
+   "cn": "装甲质量（抗穿系数）",
+   "unit": "",
+   "desc": "抗穿系数，乘在厚度上的系数（armorQuality）。填 20 ≈ 抗穿变 20 倍；这才是真正生效的字段。",
+   "example": "1.0",
+   "tier": "basic",
+   "domain": "armor",
+   "range": [
+    0,
+    100
+   ],
+   "common": true,
+   "aliases": [
+    "quality"
+   ]
+  },
+  {
+   "id": "armorClass",
+   "cn": "装甲材质",
+   "unit": "",
+   "desc": "材质类别（armorClass）：CHA_tank 铸造匀质 / RHA_tank 轧制匀质 / tank_structural_steel 结构钢 / …。",
+   "example": "RHA_tank",
+   "tier": "basic",
+   "domain": "armor",
+   "range": null,
+   "common": true,
+   "aliases": [
+    "class"
+   ]
+  },
+  {
+   "id": "hp",
+   "cn": "部件生命值",
+   "unit": "",
+   "desc": "伤害模型里该部件的 HP（hp）；打空后该部件损坏。改大 → 更耐打。",
+   "example": "150",
+   "tier": "basic",
+   "domain": "armor",
+   "range": [
+    0,
+    100000
+   ],
+   "common": true
+  },
+  {
+   "id": "armorEffectiveThicknessMax",
+   "cn": "有效厚度上限",
+   "unit": "mm",
+   "desc": "抗穿计算最多按多少毫米算（armorEffectiveThicknessMax），超过部分被截断。",
+   "example": "500",
+   "tier": "basic",
+   "domain": "armor",
+   "range": [
+    0,
+    2000
+   ]
+  },
+  {
+   "id": "ke",
+   "cn": "动能伤害倍率",
+   "unit": "",
+   "desc": "KE（动能弹）对该部件的伤害系数（ke）。改大 → 更怕穿甲弹。",
+   "example": "1",
+   "tier": "advanced",
+   "domain": "armor",
+   "range": [
+    0,
+    100
+   ]
+  },
+  {
+   "id": "ce",
+   "cn": "化学能伤害倍率",
+   "unit": "",
+   "desc": "CE（破甲/高爆）对该部件的伤害系数（ce）。改大 → 更怕破甲弹。",
+   "example": "1",
+   "tier": "advanced",
+   "domain": "armor",
+   "range": [
+    0,
+    100
+   ]
+  },
+  {
+   "id": "keEra",
+   "cn": "ERA 动能防护",
+   "unit": "",
+   "desc": "爆炸反应装甲对动能弹的防护值（keEra）。",
+   "example": "0",
+   "tier": "advanced",
+   "domain": "armor",
+   "range": null
+  },
+  {
+   "id": "ceEra",
+   "cn": "ERA 化学能防护",
+   "unit": "",
+   "desc": "爆炸反应装甲对化学能弹的防护值（ceEra）。",
+   "example": "0",
+   "tier": "advanced",
+   "domain": "armor",
+   "range": null
+  },
+  {
+   "id": "armorClassCustom",
+   "cn": "自定义装甲材质",
+   "unit": "",
+   "desc": "材质库字段（复合/间隙/自定义装甲）：改材质库会影响所有引用该材质的部件；不建议手改。",
+   "example": "composite_armor",
+   "tier": "advanced",
+   "domain": "armor",
+   "range": null
+  },
+  {
+   "id": "compositeArmor",
+   "cn": "复合装甲子块",
+   "unit": "",
+   "desc": "复合/夹层装甲子块（compositeArmor）：结构复杂，改错可能让抗穿计算异常。",
+   "example": "compositeArmor { ... }",
+   "tier": "advanced",
+   "domain": "armor",
+   "range": null
+  },
+  {
+   "id": "gapArmor",
+   "cn": "间隙装甲子块",
+   "unit": "",
+   "desc": "间隙装甲子块（gapArmor）：多层间隙结构。",
+   "example": "gapArmor { ... }",
+   "tier": "advanced",
+   "domain": "armor",
+   "range": null
+  },
+  {
+   "id": "DamageParts",
+   "cn": "DamageParts 细项",
+   "unit": "",
+   "desc": "完整 DamageParts 块（部件树/分组/继承）；高级改法，可能破坏继承关系。",
+   "example": "DamageParts { ... }",
+   "tier": "advanced",
+   "domain": "armor",
+   "range": null
+  },
+  {
+   "id": "horsePowers",
+   "cn": "马力（发动机功率）",
+   "unit": "hp",
+   "desc": "坦克发动机功率（VehiclePhys/engine/horsePowers）；游戏显示马力 = horsePowers × 系数。改大 → 加速/爬坡/极速更强。",
+   "example": "700",
+   "tier": "basic",
+   "domain": "power",
+   "range": [
+    0,
+    5000
+   ],
+   "common": true
+  },
+  {
+   "id": "maxRPM",
+   "cn": "最大转速",
+   "unit": "RPM",
+   "desc": "发动机最高转速（maxRPM）；影响功率曲线与极速。改大 → 允许更高转速（配合马力提升）。",
+   "example": "2600",
+   "tier": "advanced",
+   "domain": "power",
+   "range": [
+    0,
+    20000
+   ]
+  },
+  {
+   "id": "maxFwdSpeed",
+   "cn": "前进速度上限",
+   "unit": "km/h",
+   "desc": "物理速度上限（transmission/maxFwdSpeed），每帧封顶。改大 → 极速上限更高（实际极速还受传动比限制）。",
+   "example": "60",
+   "tier": "basic",
+   "domain": "power",
+   "range": [
+    0,
+    200
+   ],
+   "common": true
+  },
+  {
+   "id": "maxRevSpeed",
+   "cn": "倒车速度上限",
+   "unit": "km/h",
+   "desc": "倒车物理速度上限（maxRevSpeed）。改大 → 倒车更快。",
+   "example": "20",
+   "tier": "basic",
+   "domain": "power",
+   "range": [
+    0,
+    200
+   ]
+  },
+  {
+   "id": "maxAngSpeed",
+   "cn": "车体转向速度",
+   "unit": "°/s",
+   "desc": "车体转向角速度上限（maxAngSpeed）。改大 → 原地/行驶转向更快。",
+   "example": "30",
+   "tier": "basic",
+   "domain": "power",
+   "range": [
+    0,
+    180
+   ]
+  },
+  {
+   "id": "force",
+   "cn": "推力",
+   "unit": "N",
+   "desc": "发动机推力（飞机常见 ThrustMax0/Thrust 表；坦克不适用）。改大 → 加速/爬升更强。",
+   "example": "49000",
+   "tier": "basic",
+   "domain": "power",
+   "range": [
+    0,
+    500000
+   ]
+  },
+  {
+   "id": "mass",
+   "cn": "整机质量",
+   "unit": "kg",
+   "desc": "飞机/载具质量（Mass/EmptyMass/Takeoff）；改大 → 推重比下降、机动变差。",
+   "example": "12000",
+   "tier": "basic",
+   "domain": "power",
+   "range": [
+    0,
+    100000
+   ]
+  },
+  {
+   "id": "thrustMax0",
+   "cn": "静态推力 ThrustMax0",
+   "unit": "N",
+   "desc": "飞机发动机静态推力基准（ThrustMax0）；改大 → 海平面最大推力更高。",
+   "example": "49000",
+   "tier": "basic",
+   "domain": "power",
+   "range": [
+    0,
+    500000
+   ],
+   "common": true
+  },
+  {
+   "id": "EmptyMass",
+   "cn": "空重 EmptyMass",
+   "unit": "kg",
+   "desc": "空机质量（Mass/EmptyMass）。改大 → 推重比下降、起降距离变长。",
+   "example": "10000",
+   "tier": "basic",
+   "domain": "power",
+   "range": [
+    0,
+    100000
+   ],
+   "common": true
+  },
+  {
+   "id": "power",
+   "cn": "发动机功率",
+   "unit": "hp",
+   "desc": "飞机发动机功率（Power）；影响功重比与加速/爬升。",
+   "example": "1500",
+   "tier": "basic",
+   "domain": "power",
+   "range": [
+    0,
+    100000
+   ]
+  },
+  {
+   "id": "rpmNom",
+   "cn": "额定转速",
+   "unit": "RPM",
+   "desc": "发动机额定转速（rpmNom）；功率曲线在此转速附近达到峰值。",
+   "example": "3000",
+   "tier": "advanced",
+   "domain": "power",
+   "range": [
+    0,
+    20000
+   ]
+  },
+  {
+   "id": "rpmMax",
+   "cn": "最大转速",
+   "unit": "RPM",
+   "desc": "发动机最大允许转速（rpmMax）；超过会触发损伤/失效判定。",
+   "example": "3300",
+   "tier": "advanced",
+   "domain": "power",
+   "range": [
+    0,
+    20000
+   ]
+  },
+  {
+   "id": "fuelFull",
+   "cn": "满油门油耗",
+   "unit": "",
+   "desc": "满油门时的燃油消耗率（fuelFull）。改大 → 更费油。",
+   "example": "0.5",
+   "tier": "advanced",
+   "domain": "power",
+   "range": [
+    0,
+    100
+   ]
+  },
+  {
+   "id": "driveGearRadius",
+   "cn": "驱动轮半径",
+   "unit": "m",
+   "desc": "驱动轮半径（driveGearRadius）：极速 ∝ 半径，调大 → 更快（过大加速变肉）。",
+   "example": "0.25",
+   "tier": "advanced",
+   "domain": "power",
+   "range": [
+    0,
+    2
+   ]
+  },
+  {
+   "id": "mainGearRatio",
+   "cn": "主减速比",
+   "unit": "",
+   "desc": "主减速比（mainGearRatio）：极速 ∝ 1/主减速比，调小 → 更快。",
+   "example": "3.5",
+   "tier": "advanced",
+   "domain": "power",
+   "range": [
+    0,
+    20
+   ]
+  },
+  {
+   "id": "sideGearRatio",
+   "cn": "侧减速比",
+   "unit": "",
+   "desc": "侧减速比（sideGearRatio）：极速 ∝ 1/侧减速比。",
+   "example": "1.0",
+   "tier": "advanced",
+   "domain": "power",
+   "range": [
+    0,
+    20
+   ]
+  },
+  {
+   "id": "maxBrakeForce",
+   "cn": "最大制动力",
+   "unit": "N",
+   "desc": "最大制动力（maxBrakeForce）：越大刹车/原地转向越猛。",
+   "example": "80000",
+   "tier": "advanced",
+   "domain": "power",
+   "range": [
+    0,
+    1000000
+   ]
+  },
+  {
+   "id": "gearRatios",
+   "cn": "档位传动比",
+   "unit": "",
+   "desc": "各前进/倒档的传动比数组（gearRatios）。改错 → 极速/加速异常。",
+   "example": "[3.5, 2.1, 1.4, 1.0]",
+   "tier": "advanced",
+   "domain": "power",
+   "range": null
+  },
+  {
+   "id": "speedYaw",
+   "cn": "炮塔水平转速",
+   "unit": "°/s",
+   "desc": "炮塔方向机白板转速（commonWeapons/Weapon/speedYaw，1:1 对应数据卡白板值）。",
+   "example": "30",
+   "tier": "basic",
+   "domain": "power",
+   "range": [
+    0,
+    360
+   ]
+  },
+  {
+   "id": "speedPitch",
+   "cn": "火炮俯仰转速",
+   "unit": "°/s",
+   "desc": "火炮高低机白板转速（speedPitch）。",
+   "example": "15",
+   "tier": "basic",
+   "domain": "power",
+   "range": [
+    0,
+    180
+   ]
+  },
+  {
+   "id": "range",
+   "cn": "搜索距离",
+   "unit": "m",
+   "desc": "雷达/传感器搜索距离（range）。改大 → 更早发现目标。",
+   "example": "20000",
+   "tier": "basic",
+   "domain": "avionics",
+   "range": [
+    0,
+    500000
+   ],
+   "common": true
+  },
+  {
+   "id": "rangeMax",
+   "cn": "最大作用距离",
+   "unit": "m",
+   "desc": "雷达/导引头最大作用距离（rangeMax）。",
+   "example": "30000",
+   "tier": "basic",
+   "domain": "avionics",
+   "range": [
+    0,
+    500000
+   ],
+   "common": true
+  },
+  {
+   "id": "scanPeriod",
+   "cn": "扫描周期",
+   "unit": "s",
+   "desc": "雷达完成一次扫描的周期（scanPeriod）。改小 → 刷新更快、扫描更频繁。",
+   "example": "2",
+   "tier": "basic",
+   "domain": "avionics",
+   "range": [
+    0,
+    60
+   ]
+  },
+  {
+   "id": "weaponTargetsMax",
+   "cn": "同时引导上限",
+   "unit": "个",
+   "desc": "数据链可同时引导的武器数量上限（weaponTargetsMax）。",
+   "example": "2",
+   "tier": "basic",
+   "domain": "avionics",
+   "range": [
+    0,
+    64
+   ],
+   "common": true
+  },
+  {
+   "id": "launchedMissilesPredictedPositionsMax",
+   "cn": "同时预测弹位数",
+   "unit": "个",
+   "desc": "雷达可同时预测发射后导弹位置的数量上限。",
+   "example": "4",
+   "tier": "basic",
+   "domain": "avionics",
+   "range": [
+    0,
+    64
+   ]
+  },
+  {
+   "id": "fov",
+   "cn": "视场角",
+   "unit": "°",
+   "desc": "导引头/雷达视场角（fov）；改大 → 视野更宽但精度下降。",
+   "example": "60",
+   "tier": "advanced",
+   "domain": "avionics",
+   "range": [
+    0,
+    180
+   ]
+  },
+  {
+   "id": "scanPatterns",
+   "cn": "扫描模式表",
+   "unit": "",
+   "desc": "雷达各扫描模式的扫描图案/扇区（scanPatterns）。改错可能不扫描或抖动。",
+   "example": "scanPatterns { ... }",
+   "tier": "advanced",
+   "domain": "avionics",
+   "range": null
+  },
+  {
+   "id": "fsm",
+   "cn": "雷达状态机",
+   "unit": "",
+   "desc": "雷达工作状态机（fsm）：搜索/跟踪/制导切换逻辑。",
+   "example": "fsm { ... }",
+   "tier": "advanced",
+   "domain": "avionics",
+   "range": null
+  },
+  {
+   "id": "bullets",
+   "cn": "每挂点数量",
+   "unit": "枚",
+   "desc": "挂载容器/挂架每个挂点的备弹数（bullets）。改大 → 每挂点多带。",
+   "example": "18",
+   "tier": "basic",
+   "domain": "loadout",
+   "range": [
+    0,
+    1000
+   ],
+   "common": true
+  },
+  {
+   "id": "amountPerTier",
+   "cn": "容器每档数量",
+   "unit": "枚",
+   "desc": "挂载容器每档拆格数量（amountPerTier）。改大 → 每档更多。",
+   "example": "4",
+   "tier": "basic",
+   "domain": "loadout",
+   "range": [
+    1,
+    1000
+   ]
+  },
+  {
+   "id": "trigger",
+   "cn": "触发类型",
+   "unit": "",
+   "desc": "武器触发通道/类型（trigger）：gun/cannon/rocket/bomb/missile/aam…；改错可能不发射。",
+   "example": "aam",
+   "tier": "basic",
+   "domain": "loadout",
+   "range": null,
+   "common": true
+  },
+  {
+   "id": "emitter",
+   "cn": "发射节点",
+   "unit": "",
+   "desc": "武器发射节点（emitter）：必须引用真实存在的挂点/发射器节点；改错可能导致模型不发射。",
+   "example": "aim_9_005",
+   "tier": "advanced",
+   "domain": "loadout",
+   "range": null
+  },
+  {
+   "id": "iconType",
+   "cn": "图标类型",
+   "unit": "",
+   "desc": "挂载/武器装备的图标（iconType）；只影响显示，不影响功能。",
+   "example": "missile_type_b_air_to_air",
+   "tier": "basic",
+   "domain": "loadout",
+   "range": null
+  },
+  {
+   "id": "nestDepth",
+   "cn": "嵌套层数",
+   "unit": "层",
+   "desc": "容器嵌套层数（nest_rack layers）；改大 → 发数按层指数放大，可能超重/卡顿。",
+   "example": "1",
+   "tier": "advanced",
+   "domain": "loadout",
+   "range": null
+  },
+  {
+   "id": "sum_weapons",
+   "cn": "弹药计数 sum_weapons",
+   "unit": "发",
+   "desc": "飞机挂载各弹种的总计数量（sum_weapons 表）；影响游戏内挂载显示与计数。",
+   "example": "sum_weapons { ... }",
+   "tier": "advanced",
+   "domain": "loadout",
+   "range": null
+  },
+  {
+   "id": "weaponmask",
+   "cn": "武器掩码 weaponmask",
+   "unit": "",
+   "desc": "wpcost 的武器类别位掩码（weaponmask）；改错可能导致挂载不可用/类别错误。",
+   "example": "130",
+   "tier": "advanced",
+   "domain": "loadout",
+   "range": null
+  },
+  {
+   "id": "value",
+   "cn": "银狮价格",
+   "unit": "银狮",
+   "desc": "载具/改装的银狮价格（value）。改大 → 更贵。",
+   "example": "50000",
+   "tier": "basic",
+   "domain": "economy",
+   "range": [
+    0,
+    100000000
+   ]
+  },
+  {
+   "id": "reqExp",
+   "cn": "研发点需求",
+   "unit": "RP",
+   "desc": "解锁该载具所需研发点（reqExp）。改小 → 更快解锁。",
+   "example": "120000",
+   "tier": "basic",
+   "domain": "economy",
+   "range": [
+    0,
+    100000000
+   ]
+  },
+  {
+   "id": "trainCost",
+   "cn": "乘员训练费",
+   "unit": "银狮",
+   "desc": "乘员组训练费用（trainCost）。",
+   "example": "10000",
+   "tier": "basic",
+   "domain": "economy",
+   "range": [
+    0,
+    100000000
+   ]
+  },
+  {
+   "id": "costGold",
+   "cn": "金鹰价格",
+   "unit": "金鹰",
+   "desc": "金币载具/金币价格（costGold）；0 或删除 = 非金币。",
+   "example": "0",
+   "tier": "basic",
+   "domain": "economy",
+   "range": [
+    0,
+    100000
+   ]
+  },
+  {
+   "id": "br",
+   "cn": "分房权重",
+   "unit": "BR",
+   "desc": "载具战斗权重（battleRating / BR）。改大 → 匹配更高权重对手。",
+   "example": "5.7",
+   "tier": "basic",
+   "domain": "economy",
+   "range": [
+    1.0,
+    14.0
+   ]
+  }
+ ]
+}

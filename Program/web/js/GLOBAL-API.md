@@ -28,17 +28,17 @@
 | `/js/legacy/04-glossary-watermark.js` | legacy | 235 | `GLOSSARY_TIPS`、`applyGlossaryTips` |
 | `/js/legacy/05-syncbar-longapi.js` | legacy | 95 | — |
 | `/js/legacy/06-collect.js` | legacy | 627 | `collectChanges`、`refreshModsPending` |
-| `/js/main.js` | shim | 91 | `VERSION`、`boot`、`readyPromise`、`readyResolve`、`shared` |
+| `/js/main.js` | shim | 92 | `VERSION`、`boot`、`readyPromise`、`readyResolve`、`shared` |
 | `/js/pages/air-dialogs.js` | page | 739 | `eraArmorDecorDialog`、`modAmmoDialog`、`nestRackDialog`、`newHardpointAmmoDialog`、`newRackDialog`、`presetAddAmmoDialog`、`rackEditDialog`、`rackSetAmmoDialog`、`replaceAmmoDialog` |
-| `/js/pages/air-engine.js` | page | 357 | `_aeRead`、`airAutoTune`、`airAutoTw`、`airEngineAdvCollect`、`airEngineAdvHints`、`airEngineAdvHtml`、`airEngineHtml`、`applyAirEngineAdv`、`bindAirEngineAdv` |
+| `/js/pages/air-engine.js` | page | 359 | `_aeRead`、`airAutoTune`、`airAutoTw`、`airEngineAdvCollect`、`airEngineAdvHints`、`airEngineAdvHtml`、`airEngineHtml`、`applyAirEngineAdv`、`bindAirEngineAdv` |
 | `/js/pages/air-hardpoints.js` | page | 715 | `_hpChip`、`_hpDelBtn`、`bindHardpoints`、`hardpointRow`、`hardpointsHtml`、`hpApplyView`、`hpBindView`、`hpBuildInfo`、`hpItemCardHtml`、`hpItemIcon`、`hpItemName`、`hpMatrixExpHtml`、`hpMatrixHtml`、`hpSmooth`、`hpTierMeta`、`rackDragEditorHtml`、`renderHardpointMap` |
 | `/js/pages/air.js` | page | 741 | `airAeroDialectHtml`、`airAeroHtml`、`airAeroRow`、`airCn`、`airFuelHtml`、`airGroupsHtml`、`airHeadHtml`、`airPerfHtml`、`airSimpleHtml`、`airSkinPartsHtml`、`bindAirPerf`、`bindAirSimple`、`bindLoadoutLimit`、`cmKindOf`、`countermeasureHtml`、`countermeasuresHtml`、`loadAirThen`、`loadoutLimitHtml`、`matEqText`、`payRow`、`payloadHtml`、`reloadAirPayload`、`renderAirAero`、`renderAirArmor`、`renderAirPayload`、`renderAirPower`、`skinMatHtml` |
 | `/js/pages/ammo-catalog.js` | page | 659 | `_ammoMoreClick`、`addVariantDialog`、`ammoGridHtml`、`ammoItemBody`、`ammoItemHtml`、`ammoVariantHtml`、`bindAmmoCatalog`、`bombFlagTags`、`cwDel`、`cwRestoreLast`、`findAmmoItem`、`flushAmmoEdits`、`mountVariantDialog`、`normalizeAmmoCatalog`、`openAmmoEditor`、`reloadAmmoCatalog`、`renderAmmoCatalog`、`torpedoReadonlyHtml` |
 | `/js/pages/ammo-create.js` | page | 673 | `addAmmoDialog`、`customWeaponDialog`、`openAmmoDistributeDialog` |
 | `/js/pages/ammo-dialogs.js` | page | 182 | `explosivesDialog`、`newBulletDialog` |
 | `/js/pages/ammo-editors.js` | page | 126 | `aeroModeSet`、`propulsionHtml`、`seekerDetailHtml`、`seekerFieldsHtml` |
-| `/js/pages/ammo.js` | page | 618 | `ammoBeltShared`、`ammoBeltStats`、`ammoBeltUsable`、`ammoGunHasModTree`、`ammoUnlockToggle`、`ammoWeaponCards`、`beltHtml`、`bindDarts`、`bulletEditorHtml`、`collectDarts`、`dartBlockHtml`、`dartLimits`、`dartMaterialCn`、`guidanceNeedTags`、`loPenetration`、`renderAmmo`、`stowageCardHtml` |
-| `/js/pages/armor.js` | page | 406 | `ARMOR_LIMIT`、`armorGroupRow`、`armorPartRow`、`batchDialog`、`isNoisePart`、`partWeight`、`pushKinds`、`renderArmor`、`treeHtml` |
+| `/js/pages/ammo.js` | page | 619 | `ammoBeltShared`、`ammoBeltStats`、`ammoBeltUsable`、`ammoGunHasModTree`、`ammoUnlockToggle`、`ammoWeaponCards`、`beltHtml`、`bindDarts`、`bulletEditorHtml`、`collectDarts`、`dartBlockHtml`、`dartLimits`、`dartMaterialCn`、`guidanceNeedTags`、`loPenetration`、`renderAmmo`、`stowageCardHtml` |
+| `/js/pages/armor.js` | page | 407 | `ARMOR_LIMIT`、`armorGroupRow`、`armorPartRow`、`batchDialog`、`isNoisePart`、`partWeight`、`pushKinds`、`renderArmor`、`treeHtml` |
 | `/js/pages/backup.js` | page | 123 | `duplicateDialog` |
 | `/js/pages/changelog.js` | page | 720 | `CHANGELOG_PAGES`、`CL_DETAIL_RETURN`、`CL_PAGE`、`clDetailClose`、`clDetailOpen`、`clDetailOpen_`、`clGoPage`、`clI18nArr`、`clI18nText`、`clPageBody`、`clPageDetail`、`renderChangelog`、`showChangelog` |
 | `/js/pages/compare-3d.js` | page | 394 | `bindCmp3dHover`、`closeCmpBig`、`cmpBigRotate`、`cmpSurfSection`、`cmpSurface3d`、`cmpSurface3dOverlay`、`cmpSurfaceBars`、`openCmpBig` |
@@ -51,7 +51,7 @@
 | `/js/pages/electronics.js` | page | 609 | `apsHtml`、`bindRadarSimple`、`devicesHtml`、`electronicsHtml`、`fillRadarSources`、`radarSimpleHtml`、`refreshElectronicsRow`、`renderElectronics`、`restoreSensors` |
 | `/js/pages/mesh.js` | page | 701 | `bindV3PanelInputs`、`bindV3Shell`、`layerTag`、`qColor`、`renderMesh`、`syncV3Chips`、`v3Legend`、`v3List`、`v3Panel`、`v3PushFilters`、`v3Select`、`v3Shell`、`wait3D` |
 | `/js/pages/overview.js` | page | 280 | `renderOverview`、`unitCardDialog` |
-| `/js/pages/power.js` | page | 142 | `overheatDialog`、`renderPower`、`zoOpt` |
+| `/js/pages/power.js` | page | 146 | `overheatDialog`、`renderPower`、`zoOpt` |
 | `/js/pages/settings.js` | page | 455 | `flagCodeOfCountry`、`flagGridHtml`、`loadFlagList`、`openSettingsDialog`、`treeFlagCode`、`viewErrorLog` |
 | `/js/pages/ship.js` | page | 256 | `bindShipInputs`、`oldShipArmorHtml`、`oldShipWeaponsHtml`、`renderShipArmor`、`renderShipWeapons`、`shipGroupRow`、`shipGuard`、`shipPartRow`、`shipShellRowHtml`、`shipWeaponsHtml` |
 | `/js/pages/smoke.js` | page | 74 | — |
@@ -61,19 +61,20 @@
 | `/js/shared/damage-effects.js` | shim | 188 | `T`、`_bound`、`_onDone`、`askOk`、`bindDamageEffects`、`deClick`、`deFmtNum`、`deFxEditorHtml`、`deIncomingRow`、`deInput`、`deOpsHtml`、`deRuleRow`、`deTargetInput` |
 | `/js/shared/dirty.js` | shim | 35 | `dirtyCount`、`hasDirty`、`installBlockedReason`、`refreshBadge` |
 | `/js/shared/dom.js` | shim | 54 | `$`、`$$`、`esc`、`num`、`setHtml`、`setText`、`toast`、`visible` |
+| `/js/shared/glossary.js` | shim | 380 | `DOMAIN_KEYS`、`DOMAIN_NAME_CN`、`FIELD_SEL`、`TAB_DOMAIN`、`_activeDomain`、`_bindOnce`、`_bumpRecent`、`_byKey`、`_cardHtml`、`_cardTimer`、`_currentDomain`、`_currentTab`、`_data`、`_decorateInputs`、`_domainLabel`、`_ensureModal`、`_esc`、`_favs`、`_find`、`_jumpTo`、`_lastCardSig`、`_listenersBound`、`_loadPromise`、`_query`、`_recents`、`_renderDomainChips`、`_renderList`、`_saveList`、`_store`、`_updateCard`、`_valueOf`、`_visibleControls`、`closeGlossary`、`initGlossary`、`loadGlossary`、`openGlossary`、`tr` |
 | `/js/shared/i18n.js` | shim | 40 | `apply`、`lang`、`setLang`、`t` |
-| `/js/shared/install-progress.js` | shim | 291 | `$id`、`L`、`LABELS`、`_escHtml`、`close`、`closeTimer`、`ensureJobButtons`、`jobActive`、`jobCancelWanted`、`jobId`、`lastBusy`、`lastStage`、`open`、`openedAt`、`paint`、`paintJob`、`runJob`、`setJobButtons`、`showJobError`、`update` |
+| `/js/shared/install-progress.js` | shim | 301 | `$id`、`L`、`LABELS`、`_escHtml`、`close`、`closeTimer`、`ensureJobButtons`、`jobActive`、`jobCancelWanted`、`jobId`、`lastBusy`、`lastStage`、`open`、`openedAt`、`paint`、`paintJob`、`runJob`、`setJobButtons`、`showJobError`、`update` |
 | `/js/shared/state.js` | shim | 44 | `filter`、`kind`、`opt`、`readGlobal`、`tab`、`unit`、`units`、`valueOf` |
-| `/js/shared-classic/ammo-utils.js` | shared-classic | 287 | `ammoPickCat`、`bindAmmo`、`bombEditorHtml`、`missileEditorHtml`、`reloadAmmo` |
+| `/js/shared-classic/ammo-utils.js` | shared-classic | 288 | `ammoPickCat`、`bindAmmo`、`bombEditorHtml`、`missileEditorHtml`、`reloadAmmo` |
 | `/js/shared-classic/armor-utils.js` | shared-classic | 84 | `armorEff`、`bindAirInputs`、`cssq`、`kindOfArmorPart`、`kindOfSub`、`kindsFromLayersBuckets`、`sortParts` |
 
 ## 页与总行数（同 page 拆成多个文件时的合计）
 
 | page id | 文件数 | 总行数 |
 |---|---:|---:|
-| `air` | 4 | 2552 |
-| `ammo` | 5 | 2258 |
-| `armor` | 1 | 406 |
+| `air` | 4 | 2554 |
+| `ammo` | 5 | 2259 |
+| `armor` | 1 | 407 |
 | `backup` | 1 | 123 |
 | `changelog` | 1 | 720 |
 | `compare` | 5 | 2541 |
@@ -81,7 +82,7 @@
 | `electronics` | 2 | 898 |
 | `mesh` | 1 | 701 |
 | `overview` | 1 | 280 |
-| `power` | 1 | 142 |
+| `power` | 1 | 146 |
 | `settings` | 1 | 455 |
 | `ship` | 1 | 256 |
 | `smoke` | 1 | 74 |
@@ -129,7 +130,7 @@
 
 | 符号 | 定义处 | 类别 | 被谁调用 | 何时可删 |
 |---|---|---|---|---|
-| `$` | `/js/legacy/03-app-main.js` | legacy | `/js/legacy/04-glossary-watermark.js`、`/js/legacy/05-syncbar-longapi.js`、`/js/legacy/06-collect.js`、`/js/main.js`、`/js/pages/air-dialogs.js`、`/js/pages/air-engine.js`、`/js/pages/air-hardpoints.js`、`/js/pages/air.js`、`/js/pages/ammo-catalog.js`、`/js/pages/ammo-create.js`、`/js/pages/ammo-dialogs.js`、`/js/pages/ammo-editors.js`、`/js/pages/ammo.js`、`/js/pages/armor.js`、`/js/pages/backup.js`、`/js/pages/changelog.js`、`/js/pages/compare-3d.js`、`/js/pages/compare-charts.js`、`/js/pages/compare-data.js`、`/js/pages/compare-picker.js`、`/js/pages/economy.js`、`/js/pages/electronics-radar.js`、`/js/pages/electronics.js`、`/js/pages/mesh.js`、`/js/pages/overview.js`、`/js/pages/power.js`、`/js/pages/settings.js`、`/js/pages/ship.js`、`/js/pages/smoke.js`、`/js/pages/tech.js`、`/js/pages/weight.js`、`/js/shared-classic/ammo-utils.js`、`/js/shared-classic/armor-utils.js`、`/js/shared/damage-effects.js`、`/js/shared/dom.js`、`/js/shared/install-progress.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
+| `$` | `/js/legacy/03-app-main.js` | legacy | `/js/legacy/04-glossary-watermark.js`、`/js/legacy/05-syncbar-longapi.js`、`/js/legacy/06-collect.js`、`/js/main.js`、`/js/pages/air-dialogs.js`、`/js/pages/air-engine.js`、`/js/pages/air-hardpoints.js`、`/js/pages/air.js`、`/js/pages/ammo-catalog.js`、`/js/pages/ammo-create.js`、`/js/pages/ammo-dialogs.js`、`/js/pages/ammo-editors.js`、`/js/pages/ammo.js`、`/js/pages/armor.js`、`/js/pages/backup.js`、`/js/pages/changelog.js`、`/js/pages/compare-3d.js`、`/js/pages/compare-charts.js`、`/js/pages/compare-data.js`、`/js/pages/compare-picker.js`、`/js/pages/economy.js`、`/js/pages/electronics-radar.js`、`/js/pages/electronics.js`、`/js/pages/mesh.js`、`/js/pages/overview.js`、`/js/pages/power.js`、`/js/pages/settings.js`、`/js/pages/ship.js`、`/js/pages/smoke.js`、`/js/pages/tech.js`、`/js/pages/weight.js`、`/js/shared-classic/ammo-utils.js`、`/js/shared-classic/armor-utils.js`、`/js/shared/damage-effects.js`、`/js/shared/dom.js`、`/js/shared/glossary.js`、`/js/shared/install-progress.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `AE_RULES` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air-engine.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `AE_TIP` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air-engine.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
 | `AIR_AERO_MODE` | `/js/legacy/03-app-main.js` | legacy | `/js/pages/air.js` | 符号迁到 pages/* 或 shared-classic 之后；legacy 清空（ready-gate 二期）时删除 |
@@ -707,6 +708,7 @@
 - `/js/legacy/03-app-main.js` → `/js/shared/damage-effects.js`：`$`、`esc`、`mode`、`post`、`toast`
 - `/js/legacy/03-app-main.js` → `/js/shared/dirty.js`：`dirtyCount`
 - `/js/legacy/03-app-main.js` → `/js/shared/dom.js`：`$`、`esc`、`num`、`setHtml`、`setText`、`toast`
+- `/js/legacy/03-app-main.js` → `/js/shared/glossary.js`：`$`
 - `/js/legacy/03-app-main.js` → `/js/shared/install-progress.js`：`$`
 - `/js/legacy/06-collect.js` → `/js/legacy/03-app-main.js`：`collectChanges`
 - `/js/legacy/06-collect.js` → `/js/pages/ammo-catalog.js`：`collectChanges`
@@ -810,6 +812,8 @@
 - `window.__draftConflict`（定义于 `/js/legacy/03-app-main.js`）
 - `window.__draftInfo`（定义于 `/js/legacy/03-app-main.js`）
 - `window.__draftVersion`（定义于 `/js/legacy/03-app-main.js`）
+- `window.__glossaryInit`（定义于 `/js/shared/glossary.js`，提供者 module：`/js/shared/glossary.js`）
+- `window.__glossaryOpen`（定义于 `/js/shared/glossary.js`，提供者 module：`/js/shared/glossary.js`）
 - `window.__installProgress`（定义于 `/js/shared/install-progress.js`，提供者 module：`/js/shared/install-progress.js`）
 - `window.__installProgressClose`（定义于 `/js/shared/install-progress.js`，提供者 module：`/js/shared/install-progress.js`）
 - `window.__installProgressOpen`（定义于 `/js/shared/install-progress.js`，提供者 module：`/js/shared/install-progress.js`）

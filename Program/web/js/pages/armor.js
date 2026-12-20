@@ -214,6 +214,7 @@ export function renderArmor(){
       <span class="tag">正面 ${d.stats.zones.front} / 侧面 ${d.stats.zones.side} / 顶部 ${d.stats.zones.top} / 底部 ${d.stats.zones.bottom}</span>
       ${d.wpcostKey?`<span class="tag">wpcost ${esc(d.wpcostKey)}</span>`:''}</h3>
     ${ALERT_ARMOR}
+    <div class="hint" style="margin:4px 0 6px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><b style="color:var(--acc)">${esc(I18N.t('ui.text.11206'))}</b><span>部位厚度 armorThickness · 装甲质量 armorQuality · 材质 armorClass · 部件 HP hp</span><button type="button" class="sm ghost" data-glossary-open="armor">${esc(I18N.t('ui.text.11177'))}</button><span>${esc(I18N.t('ui.text.11207'))}：伤害倍率 ke/ce、ERA、复合/间隙装甲、DamageParts 细项与下方批量/ERA 工具</span></div>
     ${HAS_PART3D?`<div class="alert info"><b>「位置 / 3D」两列</b>：位置按部件名与分组推断（如 <code>optic_turret_03_dm</code> → 炮塔 · 观瞄设备）。
       「3D」列由工具解出这台车的模型节点名后逐个比对：命中 → <b>3D 可见</b>；没命中 → <b>无独立模型</b>
       （伤害模型 DamageParts 里有这条记录，但 3D 模型里没有它的几何，本来就不参与 3D 渲染 —— 不是工具漏画）。

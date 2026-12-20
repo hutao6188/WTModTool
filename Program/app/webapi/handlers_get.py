@@ -8,9 +8,97 @@ from ..registry import resolve as _resolve_kind  # A2：kind 直调（不再经 
 from ..core import (
     COUNTRY_CN, COUNTRY_IDS, COUNTRY_MANIFEST, ERRLOG, MESH, REAL_COUNTRIES, ROOT, SYNC, UP, W,
     _FAVICON_SVG, _UPDATER_IMPORT_ERR, _load_catalog, find_unit_image, gameloc, gzip, json,
-    note, os, parse_qs, read_error_log_tail, traceback, unquote, urlparse,
+    note, os, parse_qs, read_error_log_tail, traceback, unquote, urlparse, PROGRAM_DIR, Path,
 )
 from .routes import _WT_CONT, _WT_STOP
+
+
+# ============================================================================
+# fix340（修复建议 1.1）：统一参数术语表加载/校验（唯一数据源 data/field-glossary.json）。
+# 放这里而不是新开 app 模块：check_arch 把新 app 模块的同层 import 算未登记横向边；
+# handlers_get 已经 import app.core（PROGRAM_DIR/Path），加函数不新增架构边。
+# ============================================================================
+GLOSSARY_FILE = Path(PROGRAM_DIR) / "data" / "field-glossary.json"
+DOMAINS = ("firepower", "armor", "power", "avionics", "loadout", "economy")
+TIERS = ("basic", "advanced")
+REQUIRED = ("id", "cn", "unit", "desc", "example", "tier", "domain", "range")
+
+
+def validate_glossary(doc):
+    """返回错误列表（空 = 合法）。规则：域/层级枚举、必填字段、id+域唯一、range 为 null/[min,max]。"""
+    errs = []
+    if not isinstance(doc, dict):
+        return ["根必须是对象"]
+    doms = doc.get("domains")
+    if not isinstance(doms, list) or not doms:
+        errs.append("domains 必须是非空数组")
+    else:
+        seen_d = set()
+        for d in doms:
+            if not isinstance(d, dict) or not d.get("id") or not d.get("cn"):
+                errs.append("domains 项缺 id/cn: %r" % (d,))
+                continue
+            if d["id"] not in DOMAINS:
+                errs.append("未知 domain: %r" % (d["id"],))
+            if d["id"] in seen_d:
+                errs.append("重复 domain: %r" % (d["id"],))
+            seen_d.add(d["id"])
+    entries = doc.get("entries")
+    if not isinstance(entries, list) or not entries:
+        errs.append("entries 必须是非空数组")
+        return errs
+    seen = set()
+    for i, e in enumerate(entries):
+        if not isinstance(e, dict):
+            errs.append("entries[%d] 不是对象" % i)
+            continue
+        for k in REQUIRED:
+            if k not in e:
+                errs.append("entries[%d] 缺字段 %s" % (i, k))
+        _id, _dom = str(e.get("id") or ""), str(e.get("domain") or "")
+        if not _id.strip():
+            errs.append("entries[%d] id 为空" % i)
+        if not str(e.get("cn") or "").strip():
+            errs.append("entries[%d] cn 为空" % i)
+        if _dom not in DOMAINS:
+            errs.append("entries[%d] 未知 domain: %r" % (i, _dom))
+        if e.get("tier") not in TIERS:
+            errs.append("entries[%d] tier 必须是 basic/advanced: %r" % (i, e.get("tier")))
+        rg = e.get("range")
+        if rg is not None:
+            if not (isinstance(rg, list) and len(rg) == 2 and all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in rg)):
+                errs.append("entries[%d] range 必须是 null 或 [min,max]" % i)
+        key = _dom + ":" + _id.lower()
+        if key in seen:
+            errs.append("entries[%d] 重复 id（同域）: %s" % (i, key))
+        seen.add(key)
+    return errs
+
+
+def load_glossary():
+    """读取并校验；失败返回空表 + error（接口仍 200 ok:false 不算致命）。"""
+    try:
+        doc = json.loads(GLOSSARY_FILE.read_text(encoding="utf-8"))
+    except Exception as e:
+        return {"version": 0, "domains": [], "entries": [], "error": "读取术语表失败：%r" % (e,)}
+    errs = validate_glossary(doc)
+    if errs:
+        return {"version": int(doc.get("version") or 0), "domains": doc.get("domains") or [],
+                "entries": doc.get("entries") or [], "error": "术语表校验失败：" + "；".join(errs[:6])}
+    return doc
+
+
+def find_entries(doc, ident, domain=None):
+    """按 id/别名查词条（同 id 可在不同域出现，domain 可限定）。"""
+    ident = str(ident or "").strip().lower()
+    out = []
+    for e in doc.get("entries") or []:
+        if domain and e.get("domain") != domain:
+            continue
+        ids = [str(e.get("id") or "").lower()] + [str(a).lower() for a in (e.get("aliases") or [])]
+        if ident in ids:
+            out.append(e)
+    return out
 
 
 class GetRoutesMixin:
@@ -700,4 +788,10 @@ class GetRoutesMixin:
         if job is None:
             return self._send(404, {"ok": False, "error": "job 不存在或已过期：" + jid})
         return self._send(200, job)
+        return _WT_CONT
+
+    # fix340（1.1）：统一参数术语表（data/field-glossary.json）→ 参数词典 / 常用置顶卡 / 分层提示
+    def _route_get_glossary(self, p):
+        doc = load_glossary()
+        return self._send(200, {"ok": not bool(doc.get("error")), **doc})
         return _WT_CONT
