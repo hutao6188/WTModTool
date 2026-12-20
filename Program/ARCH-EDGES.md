@@ -67,3 +67,16 @@ R3a 把 `app/core.py` 拆成 9 个文件，原来「同一个模块内的名字�
 ## task-16：schema 接线产生的同层横向边（2026-12-12）
 
 - app.core.blk -> app.schema：core/blk.py 的 set_*_checked 用 schema 校验字段写入（叶子层内受控依赖）
+
+
+## fix347：补登记同层横向边（2026-12-20，check_arch 清单清理）
+
+以下同层横向边为历史惰性 import（同一功能域内部实现细节），按流程补登记：
+
+- app.kinds.ammo.variants -> app.kinds.ammo.belts：弹药变体复用 belts 的弹链解析/展开（同 ammo 域内部实现）
+- app.kinds.ammo.weapons -> app.kinds.ammo.belts：武器/弹链展示复用 belts 的解析（同 ammo 域内部实现）
+- app.store.catalog.units -> app.store.catalog.localmods：units 目录合并本地 mod 载具时调用 localmods
+- app.store.localpkg -> app.store.blkemit：localpkg 读写 blk emit 的辅助函数
+- app.store.readers.tank -> app.store.ddsx：tank 读取结果附带 DDSX 尺寸信息
+
+（另：app.core.catalog 的 `from . import units` 已改为 sys.modules 取模块，消除 app.core ↔ app.core.catalog 环，见 fix347 代码。）

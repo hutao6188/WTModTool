@@ -193,8 +193,12 @@ def _invalidate_catalog_cache():
     _CATALOG = None
     _CATALOG_ORIG = None
     try:
-        from . import units as _units_mod
-        _units_mod._CATALOG = None
+        # fix347：不再 `from . import units`（会形成 app.core.catalog -> app.core 的包级边与环）。
+        # units 已在模块顶层 `from .units import ...` 加载；用 sys.modules 取模块对象清缓存。
+        import sys as _sys
+        _um = _sys.modules.get((__package__ or "app.core") + ".units")
+        if _um is not None:
+            _um._CATALOG = None
     except Exception:
         pass
 

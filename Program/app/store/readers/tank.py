@@ -439,9 +439,9 @@ class TankReaderMixin:
     def _hist_year(self, unit):
         """服役年份（Program/data/historical-years.json；无则 None）。"""
         import json as _json
-        from pathlib import Path as _P
+        from ...core.paths import PROGRAM_DIR as _PROGRAM_DIR
         try:
-            p = _P(__file__).resolve().parents[3] / "data" / "historical-years.json"
+            p = _PROGRAM_DIR / "data" / "historical-years.json"
             doc = _json.loads(p.read_text(encoding="utf-8-sig"))
             v = next((y for k, y in doc.items() if k.lower() == str(unit).lower()), None)
             return int(v) if v is not None else None
