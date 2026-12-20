@@ -585,6 +585,12 @@ button.hp-mini.empty{border-style:dashed;color:var(--dim);font-weight:700;paddin
 .hp-mx .hp-mx-hit{background:var(--color-bg-surface);cursor:pointer}
 .hp-mx .hp-mx-hit:hover{background:var(--color-brand-subtle)}
 .hp-mx .hp-mx-hit img{width:54px;height:39px;object-fit:contain}
+.hp-mx .hp-mx-icons{position:relative;display:flex;align-items:center;justify-content:center;width:58px;height:42px}
+.hp-mx .hp-mx-icons img{width:54px;height:39px;object-fit:contain}
+.hp-mx .hp-mx-stack img{position:absolute;left:50%;top:50%;width:38px;height:28px;transform:translate(-50%,-50%) translate(-8px,-5px);opacity:.95}
+.hp-mx .hp-mx-stack img:nth-child(2){transform:translate(-50%,-50%);z-index:2}
+.hp-mx .hp-mx-stack img:nth-child(3){transform:translate(-50%,-50%) translate(8px,5px);z-index:1}
+.hp-mx .hp-mx-count{position:absolute;right:-3px;top:-5px;z-index:5;background:var(--color-brand-primary,#4a90d9);color:#fff;border-radius:9px;font-size:10px;line-height:15px;padding:0 4px;font-weight:700;font-variant-numeric:tabular-nums}
 .hp-mx .hp-mx-empty{background:var(--color-status-success-bg);cursor:pointer}
 .hp-mx .hp-mx-empty:hover{filter:brightness(0.95)}
 .hp-mx .hp-mx-empty .hp-mx-plus{font-size:19px;line-height:1;color:var(--color-status-success)}

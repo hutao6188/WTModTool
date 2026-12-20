@@ -184,17 +184,21 @@ function hpMatrixHtml(m){
     const cells=[];
     for(let c=0;c<15;c++){
       const s=meta.byCol[c];
-      if(!s){ cells.push('<td class="hp-mx-gray"></td>'); continue; }
+      if(!s){ cells.push('<td class="hp-mx-gray" data-hp-gray title="该位置没有挂点"></td>'); continue; }
       const a=assn[s.index];
       const blk=(a&&a.blks&&a.blks[0])||'';
       const it=blk?HP_INFO[blk]:null;
       const n=(a&&a.blks&&a.blks.length>1)?a.blks.length:1;
       if(a&&blk){
         const icon=hpItemIcon(it,blk);
+        const uniq=Array.from(new Set((a&&a.blks)||[])).filter(Boolean);
+        const iconHtml=(uniq.length>1)
+          ? `<div class="hp-mx-icons hp-mx-stack">${uniq.slice(0,3).map(b=>`<img src="/api/icon/${encodeURIComponent(hpItemIcon(HP_INFO[b],b))}" loading="lazy" alt="" onerror="this.style.visibility='hidden'">`).join('')}${n>1?`<span class="hp-mx-count">${n}</span>`:''}</div>`
+          : `<div class="hp-mx-icons"><img src="/api/icon/${encodeURIComponent(icon)}" loading="lazy" alt="" onerror="this.style.visibility='hidden'">${n>1?`<span class="hp-mx-count">${n}</span>`:''}</div>`;
         cells.push(`<td class="hp-mx-cell hp-mx-hit" data-hp-blk="${esc(blk)}" data-hp-n="${n}" data-hp-preset="${esc(p.name||'')}">
-          <div class="hp-mx-body"><img src="/api/icon/${encodeURIComponent(icon)}" loading="lazy" alt="" onerror="this.style.visibility='hidden'">
+          <div class="hp-mx-body">${iconHtml}
             <div class="hp-mx-ops"><button class="sm ghost" data-hp-add-more="${esc(p.name||'')}" data-ammo="${esc(blk)}" data-slot="${s.index ?? ''}" data-preset="${esc(a.preset||'')}" title="${esc(I18N.t('ui.text.10640',{t1:hpItemName(it,blk),t2:(s.index??'')}))}">＋1</button><button class="sm danger" data-hp-set-ammo="${esc(p.name||'')}" data-ammo="${esc(blk)}" data-delta="-1" data-slot="${s.index ?? ''}" data-preset="${esc(a.preset||'')}" title="${esc(I18N.t('ui.text.10641',{t1:hpItemName(it,blk),t2:(s.index??'')}))}">－1</button></div>
-            <div class="hp-mx-cap" style="font-size:10px;line-height:1.15;max-width:72px;margin:2px auto 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.85" title="${esc(hpItemName(it,blk))}">${esc(hpItemName(it,blk))}${n>1?(' ×'+n):''}</div></div></td>`);
+            <div class="hp-mx-cap" style="font-size:10px;line-height:1.15;max-width:72px;margin:2px auto 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.85" title="${esc(hpItemName(it,blk))}${n>1?(' ×'+n):''}">${esc(hpItemName(it,blk))}${n>1?(' ×'+n):''}</div></div></td>`);
       }else{
         cells.push(`<td class="hp-mx-cell hp-mx-empty" data-hp-add-preset="${esc(p.name||'')}" data-slot="${s.index}" title="挂点 ${s.index}（空，点此添加）">
           <div class="hp-mx-body"><span class="hp-mx-plus">＋</span><span class="hp-mx-emptytxt">（空）</span></div></td>`);
@@ -634,6 +638,8 @@ export function bindHardpoints(){
       td.addEventListener('click',()=>{ const blk=td.dataset.hpBlk; if(blk) replaceAmmoDialog(blk, td.dataset.hpPreset||'', 'preset'); });
     });
   }
+  // fix345（1.4）：灰格（该列没有挂点）→ 点击提示，而不是毫无反应
+  $$('#tabbox .hp-mx-gray').forEach(td=>td.addEventListener('click',()=>{ toast('该位置没有挂点',3000); }));
   // 综合图：删一枚 / 加一枚（preset_group_set_ammo delta ±1）
   $$('#tabbox button[data-hp-set-ammo]').forEach(btn=>btn.onclick=async e=>{
     e.preventDefault(); e.stopPropagation();

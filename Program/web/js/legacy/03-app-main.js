@@ -129,6 +129,7 @@ function foldHints(root){
   els.forEach(el=>{
     if(el.dataset.folded) return;
     if(el.closest('.q-help')) return;
+    if(el.closest('details.fold')) return;   // fix345：details.fold 里是说明本身，不要再折成 ?
     if(el.closest('td,th,form')) return;    // 表格单元格 / 表单里是数据，不是说明，不能折（否则 td 被换成 tr 下的 span，破坏表格结构）
     if(el.id) return;                       // 有 id 的是动态状态文本（共 X 行等），留给 JS 更新，不折
     const t=(el.textContent||'').trim();
