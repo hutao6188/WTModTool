@@ -75,6 +75,27 @@ function powerFieldsHtml(d){
       <div style="grid-column:1/-1"><span class="hint">${esc(I18N.t('ui.text.10002'))}</span></div>
     </div>
     </details>
+    ${(!air && d.amphibious && d.amphibious.has) ? (()=>{
+      const am=d.amphibious||{}, jets=am.waterJet||[], vols=am.volumes||[];
+      return `<details class="fold"><summary>两栖 / 水上推进 · 喷水 ${jets.length} 具 · 浮箱 ${vols.length} 个</summary>
+        <div class="hint" style="margin:4px 0 8px">参考 ZLT11B 调参手册：<b>水中极速主要由 waterJet.thrust 决定</b>（先小步 ±5~10% 调）；浮箱主要影响吃水/姿态/稳性，对极速影响有限（过大反而掉速）。</div>
+        <div class="kv">
+          ${jets.map((j,i)=>`<div><label title="waterJet[${i}].thrust：喷水推进推力（主要决定水中极速）">喷水#${i+1} 推力 thrust</label><input data-amph="thrust" data-amph-jet="${i}" value="${num(j.thrust)}" data-orig="${num(j.thrust)}" inputmode="decimal"></div><div><label title="waterJet[${i}].reverseMult：水中倒车推力比例">喷水#${i+1} 倒车比例</label><input data-amph="reverseMult" data-amph-jet="${i}" value="${num(j.reverseMult)}" data-orig="${num(j.reverseMult)}" inputmode="decimal"></div>`).join('')}
+        </div>
+        <div style="margin:6px 0;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+          <button type="button" class="sm ghost" data-amph-mul="1.1">推力 ×1.1</button>
+          <button type="button" class="sm ghost" data-amph-mul="1.05">推力 ×1.05</button>
+          <button type="button" class="sm ghost" data-amph-mul="0.9">推力 ×0.9</button>
+          <span class="hint">按手册：先调推力，每次 +5%~10%</span>
+        </div>
+        <div style="font-weight:600;color:var(--acc);margin:8px 0 2px">浮箱体积 floats/volume（x, y, z, 体积）</div>
+        <div class="kv">
+          ${vols.map((v,i)=>`<div><label>浮箱#${i+1} x</label><input data-amph="vol" data-amph-vol="${i}" data-amph-k="0" value="${num(v[0])}" data-orig="${num(v[0])}" inputmode="decimal"></div><div><label>浮箱#${i+1} y</label><input data-amph="vol" data-amph-vol="${i}" data-amph-k="1" value="${num(v[1])}" data-orig="${num(v[1])}" inputmode="decimal"></div><div><label>浮箱#${i+1} z</label><input data-amph="vol" data-amph-vol="${i}" data-amph-k="2" value="${num(v[2])}" data-orig="${num(v[2])}" inputmode="decimal"></div><div><label>浮箱#${i+1} 体积</label><input data-amph="vol" data-amph-vol="${i}" data-amph-k="3" value="${num(v[3])}" data-orig="${num(v[3])}" inputmode="decimal"></div>`).join('')}
+        </div>
+        <div id="amphExtraVols" style="display:contents"></div>
+        <div style="margin:6px 0"><button type="button" class="sm ghost" id="amphAddVolBtn">＋ 加一个浮箱（默认 4.2, 1.5, 1.0, 1.6）</button></div>
+      </details>`;
+    })() : ''}
     <div class="hint">${air?'':`<button class="sm" id="btnOverheat" title="炮管过热参数（全局表）：连续射击多久过热 / 冷却多久 / 过热后残留温度。改一处影响所有载具">炮管过热（全局表）</button>　`}改完点右上角「保存并安装到游戏」一次性落盘。</div>
   </div>`;
 }
@@ -92,6 +113,21 @@ export function renderPower(){
   $$('#tabbox input').forEach(inp=>inp.addEventListener('input',()=>
     inp.classList.toggle('changed',inp.value!==inp.dataset.orig)));
   const ob=$('#btnOverheat'); if(ob) ob.onclick=overheatDialog;
+  // fix353 两栖 / 水上：推力快捷倍率 + 加浮箱
+  $$('#tabbox button[data-amph-mul]').forEach(b=>b.onclick=()=>{
+    $$('#tabbox input[data-amph="thrust"]').forEach(inp=>{
+      const v=parseFloat(inp.value); if(!isFinite(v)) return;
+      inp.value=String(Math.round(v*Number(b.dataset.amphMul)));
+      inp.classList.toggle('changed',inp.value!==inp.dataset.orig);
+    });
+  });
+  const amphAdd=$('#amphAddVolBtn');
+  if(amphAdd) amphAdd.onclick=()=>{
+    const box=$('#amphExtraVols'); if(!box) return;
+    const n=Math.floor(box.querySelectorAll('input[data-amph-volnew]').length/4);
+    box.insertAdjacentHTML('beforeend', `<div style="display:contents"><div><label>新浮箱 x</label><input data-amph="vol" data-amph-volnew="${n}" data-amph-k="0" value="4.2" data-orig=""></div><div><label>新浮箱 y</label><input data-amph="vol" data-amph-volnew="${n}" data-amph-k="1" value="1.5" data-orig=""></div><div><label>新浮箱 z</label><input data-amph="vol" data-amph-volnew="${n}" data-amph-k="2" value="1.0" data-orig=""></div><div><label>新浮箱 体积</label><input data-amph="vol" data-amph-volnew="${n}" data-amph-k="3" value="1.6" data-orig=""></div></div>`);
+    box.querySelectorAll('input[data-amph-volnew]').forEach(inp=>inp.addEventListener('input',()=>inp.classList.toggle('changed',inp.value!==inp.dataset.orig)));
+  };
 }
 
 export /* ===== 自 /js/pages/smoke.js 迁入（F2：消除页面间直接引用）===== */

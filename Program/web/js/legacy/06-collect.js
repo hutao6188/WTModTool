@@ -474,6 +474,36 @@ function collectChanges(){
     }
   }
 
+  // fix353 两栖 / 水上推进（data-amph：thrust / reverseMult / vol / volnew）
+  {
+    const amph={};
+    const jt=[...document.querySelectorAll('#tabbox input[data-amph-jet]')];
+    let thChg=false, rmChg=false; const thArr=[], rmArr=[];
+    jt.forEach(inp=>{
+      const i=+inp.dataset.amphJet;
+      if(inp.dataset.amph==='thrust'){ thArr[i]=inp.value; if(inp.value!==inp.dataset.orig) thChg=true; }
+      else if(inp.dataset.amph==='reverseMult'){ rmArr[i]=inp.value; if(inp.value!==inp.dataset.orig) rmChg=true; }
+    });
+    if(thChg) amph.thrust=thArr;
+    if(rmChg){ const v=rmArr.find(x=>x!==''&&x!=null); if(v!=null) amph.reverseMult=v; }
+    const av=[...document.querySelectorAll('#tabbox input[data-amph-vol], #tabbox input[data-amph-volnew]')];
+    if(av.length){
+      let chg=false; av.forEach(inp=>{ if(inp.value!==inp.dataset.orig) chg=true; });
+      if(chg){
+        const oldV={}, newV={};
+        av.forEach(inp=>{
+          const k=+inp.dataset.amphK;
+          if(inp.dataset.amphVolnew!=null){ (newV[inp.dataset.amphVolnew]=newV[inp.dataset.amphVolnew]||[])[k]=inp.value; }
+          else { (oldV[inp.dataset.amphVol]=oldV[inp.dataset.amphVol]||[])[k]=inp.value; }
+        });
+        const vols=Object.keys(oldV).map(Number).sort((a,b)=>a-b).map(i=>oldV[i]);
+        Object.keys(newV).map(Number).sort((a,b)=>a-b).forEach(i=>vols.push(newV[i]));
+        if(vols.length) amph.volumes=vols;
+      }
+    }
+    if(Object.keys(amph).length) ch.push({kind:'amphibious', unit:curUnit, ...amph});
+  }
+
   // ---- 权重 BR（坦克/飞机/舰船通用，直接写 unit-catalog.json）
   if(tab==='br'&&A){
     const v=id=>{const e=$('#'+id);if(!e)return null;

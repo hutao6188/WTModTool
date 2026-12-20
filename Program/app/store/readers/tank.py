@@ -475,6 +475,41 @@ class TankReaderMixin:
             pass
         return out
 
+    def _amphibious_info(self, t):
+        """fix353：两栖 / 水上（VehiclePhys/floats 的 waterJet + volume）。
+        参考 ZLT11B 调参手册：水中极速主要由 waterJet.thrust 决定；floats 影响吃水/姿态/稳性。
+        没有 floats/waterJet 的载具返回 {"has": False}。"""
+        try:
+            vp = W.first(t, "VehiclePhys")
+            fl = W.first(vp, "floats") if isinstance(vp, dict) else None
+            if not isinstance(fl, dict):
+                return {"has": False}
+            jets = []
+            _wj = fl.get(Name.of("waterJet"))
+            for j in (_wj if isinstance(_wj, list) else []):
+                if not isinstance(j, dict):
+                    continue
+                intake = j.get(Name.of("intake"))
+                jets.append({
+                    "exhaustNode": W.gvt(j, "exhaustNode") or "",
+                    "intake": [W.num_plain(x) for x in intake] if isinstance(intake, (list, tuple)) else [],
+                    "thrust": W.num_plain(W.gv(j, "thrust")),
+                    "reverseMult": W.num_plain(W.gv(j, "reverseMult")),
+                })
+            vols = []
+            _vol = fl.get(Name.of("volume"))
+            for v in (_vol if isinstance(_vol, list) else []):
+                try:
+                    vals = [W.num_plain(x) for x in v]
+                except Exception:
+                    vals = []
+                if len(vals) >= 4:
+                    vols.append(vals[:4])
+            return {"has": bool(jets or vols), "waterJet": jets, "volumes": vols,
+                    "hullWaterCoeff": W.num_plain(W.gv(vp, "hullWaterCoeff")) if isinstance(vp, dict) else None}
+        except Exception:
+            return {"has": False}
+
     def tank_page(self, unit):
         """整页缓存（按 unit + _edit_epoch）：warm 时跳过 armor_parts/注解/武器收集。"""
         _ck = (unit, int(getattr(self, "_edit_epoch", 0)))
@@ -594,6 +629,7 @@ class TankReaderMixin:
             "shipWeapons": ship_weapons,
             "oldFormat": old_format, "oldMaterials": old_materials, "oldWeapons": old_weapons,
             "smoke": self._smoke_info(t),
+            "amphibious": self._amphibious_info(t),
             "wpcostKey": self.wpcost_key(unit),
             "br": _catalog_br(unit),
             "docs": FIELD_DOCS,

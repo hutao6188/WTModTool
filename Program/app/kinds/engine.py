@@ -581,3 +581,99 @@ def transmission(store, ch):
     except Exception:
         pass
     return out
+
+
+@register_kind('amphibious', groups=('power',), needs=('pkg', 'unit'))
+def amphibious(store, ch):
+    """fix353：两栖 / 水上推进调参（参考 ZLT11B 调参手册）。
+
+    payload: {unit, thrust?, reverseMult?, volumes?, addVolumes?, hullWaterCoeff?}
+      thrust: 数字（两具同值）或 [左, 右] —— 每具 VehiclePhys/floats/waterJet[i].thrust（主要决定水中极速）
+      reverseMult: 倒车推力比例
+      volumes: [[x,y,z,体积] …] 整个 floats/volume 列表替换
+      addVolumes: [[x,y,z,体积] …] 追加浮箱体积（手册里的加长船头/船尾浮箱）
+      hullWaterCoeff: 仅 VehiclePhys 已有该字段时改（车体水阻；越大越慢）
+    手册结论：水中极速主要由 waterJet.thrust 决定（±5~10% 小步调）；浮箱影响吃水/姿态/稳性，对极速影响有限。
+    """
+    svc = for_kind(store, ('pkg', 'unit'), 'amphibious')
+    rel, t = svc.unit.tree(ch["unit"])
+    vp = W.first(t, "VehiclePhys")
+    fl = W.first(vp, "floats") if isinstance(vp, dict) else None
+    if not isinstance(fl, dict):
+        raise KeyError("该载具没有 VehiclePhys/floats（不是两栖 / 水上载具）")
+    wrote = []
+
+    def _num(x, nm):
+        try:
+            return float(x)
+        except Exception:
+            raise KeyError("%s 不是数字：%r" % (nm, x))
+
+    jets = fl.get(Name.of("waterJet"))
+    jets = [j for j in jets if isinstance(j, dict)] if isinstance(jets, list) else []
+    if ch.get("thrust") not in (None, ""):
+        if not jets:
+            raise KeyError("该载具没有 VehiclePhys/floats/waterJet")
+        th = ch["thrust"]
+        if isinstance(th, (list, tuple)):
+            if len(th) != len(jets):
+                raise KeyError("thrust 数组长度 %d ≠ 喷水推进数 %d" % (len(th), len(jets)))
+            vals = [_num(v, "thrust") for v in th]
+        else:
+            vals = [_num(th, "thrust")] * len(jets)
+        for i, (j, v) in enumerate(zip(jets, vals)):
+            if v <= 0:
+                raise KeyError("thrust 必须 > 0（当前 %r）" % (v,))
+            _set_float_checked(j, "thrust", v)
+            wrote.append("waterJet[%d].thrust=%g" % (i, v))
+    if ch.get("reverseMult") not in (None, ""):
+        v = _num(ch["reverseMult"], "reverseMult")
+        if v < 0:
+            raise KeyError("reverseMult 不能为负")
+        for i, j in enumerate(jets):
+            _set_float_checked(j, "reverseMult", v)
+            wrote.append("waterJet[%d].reverseMult=%g" % (i, v))
+
+    def _vol4(arr, nm):
+        try:
+            vals = [float(x) for x in list(arr)[:4]]
+        except Exception:
+            raise KeyError("%s 体积不是 4 个数：[x,y,z,体积]" % nm)
+        if len(vals) != 4:
+            raise KeyError("%s 体积不是 4 个数：[x,y,z,体积]" % nm)
+        if vals[3] <= 0:
+            raise KeyError("%s 体积必须 > 0" % nm)
+        return W.Float4.of(tuple(vals))
+
+    if ch.get("volumes"):
+        cur = fl.get(Name.of("volume"))
+        vols = ch["volumes"]
+        if not isinstance(vols, (list, tuple)) or not vols:
+            raise KeyError("volumes 必须是非空数组")
+        arr = [_vol4(v, "volumes[%d]" % i) for i, v in enumerate(vols)]
+        if isinstance(cur, list) and len(cur) == len(arr):
+            for i, v in enumerate(arr):
+                cur[i] = v
+        else:
+            fl[Name.of("volume")] = arr
+        wrote.append("floats/volume ×%d" % len(arr))
+    if ch.get("addVolumes"):
+        cur = fl.get(Name.of("volume"))
+        if not isinstance(cur, list):
+            raise KeyError("该载具没有 floats/volume 列表")
+        add = ch["addVolumes"]
+        arr = [_vol4(v, "addVolumes[%d]" % i) for i, v in enumerate(add)]
+        cur.extend(arr)
+        wrote.append("floats/volume +%d → %d 个" % (len(arr), len(cur)))
+    if ch.get("hullWaterCoeff") not in (None, ""):
+        if not isinstance(vp, dict) or W.first(vp, "hullWaterCoeff") is None:
+            raise KeyError("该载具没有 VehiclePhys/hullWaterCoeff 字段，无法修改")
+        _set_float_checked(vp, "hullWaterCoeff", _num(ch["hullWaterCoeff"], "hullWaterCoeff"))
+        wrote.append("hullWaterCoeff=%g" % float(ch["hullWaterCoeff"]))
+    if not wrote:
+        raise KeyError("没有要改的项（thrust / reverseMult / volumes / addVolumes / hullWaterCoeff）")
+    svc.pkg.aces.put(rel, t)
+    return {"unit": ch["unit"], "wrote": wrote,
+            "thrust": [W.num_plain(W.gv(j, "thrust")) for j in jets],
+            "volumeCount": len(fl.get(Name.of("volume")) or [])}
+
