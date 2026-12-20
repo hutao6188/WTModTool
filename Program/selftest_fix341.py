@@ -172,10 +172,10 @@ def main():
                 raise W.RestoreAdoptRequired("需确认", [{"key": "guiSHA256", "file": "client/gui.vromfs.bin", "expected": "aa", "actual": "bb"}])
             return {"ok": True, "restored": ["aces.vromfs.bin"], "adopted": ["guiSHA256"], "integrity": {"ok_lines": 7, "bad_lines": 0}}
         W.restore = fake_restore
-        code, rep = PostRoutesMixin._route_post_8(FakeH(), "/api/restore", {"dir": str(b1)})
+        code, rep = PostRoutesMixin._route_post_8(FakeH(), "/api/restore", {"dir": str(b1), "sync": True})
         chk("restore 默认不允许 adopt → 409 code=restore_adopt_required + diffs 清单（不写任何文件）",
             code == 409 and rep.get("code") == "restore_adopt_required" and rep.get("diffs") and rep["diffs"][0]["key"] == "guiSHA256" and calls == [False], (code, rep.get("code")))
-        code, rep = PostRoutesMixin._route_post_8(FakeH(), "/api/restore", {"dir": str(b1), "allowAdopt": True})
+        code, rep = PostRoutesMixin._route_post_8(FakeH(), "/api/restore", {"dir": str(b1), "allowAdopt": True, "sync": True})
         chk("allowAdopt:true → 200、adopted 含 guiSHA256、draft 清（调用 fake 收到 True）",
             code == 200 and rep.get("ok") is True and rep.get("adopted") == ["guiSHA256"] and calls == [False, True] and fake.draft_called, (code, calls, rep.get("adopted")))
         W.restore = old_restore

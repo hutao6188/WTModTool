@@ -7058,7 +7058,24 @@ def _restore_adopt_diffs(bak_manifest, restored_containers):
     return diffs
 
 
-def restore(backup_dir, allow_adopt=False):
+def restore_adopt_check(backup_dir):
+    """fix348：只读预览恢复时的 adopt 差异（与 restore() 相同判定），供异步 handler 先判 409。"""
+    bak = Path(backup_dir)
+    man_src = bak / "client-build.json"
+    if not bak.is_dir() or not man_src.is_file():
+        return []
+    containers = [name for name in ("aces.vromfs.bin", "char.vromfs.bin", "lang.vromfs.bin") if (bak / name).is_file()]
+    try:
+        m = json.loads(man_src.read_text(encoding="utf-8-sig"))
+    except Exception:
+        return []
+    try:
+        return _restore_adopt_diffs(m, containers)
+    except Exception:
+        return []
+
+
+def restore(backup_dir, allow_adopt=False, on_progress=None, cancel_event=None):
     """把备份目录里的容器拷回客户端 + 恢复清单（回滚）。
 
     顺序：校验备份（版本 + sha256）→ 扫描备份完整性（缺文件要明说）→ 备份"当前"状态
@@ -7068,6 +7085,15 @@ def restore(backup_dir, allow_adopt=False):
     返回 {"ok", "restored", "safety_backup", "verify", "integrity", "note",
           "rolledBack", "error", "manifestRecalc"}。
     """
+    if cancel_event is not None and cancel_event.is_set():
+        raise InstallCancelled("用户取消回滚（未改动任何文件）")
+    def _rp(msg):
+        try:
+            if on_progress:
+                on_progress(msg)
+        except Exception:
+            pass
+
     bak = Path(backup_dir)
     if not bak.is_dir():
         raise FileNotFoundError(bak)
@@ -7081,11 +7107,13 @@ def restore(backup_dir, allow_adopt=False):
     chk = verify_backup(bak)
     if not chk["ok"]:
         raise ValueError("备份校验不通过，拒绝回滚：" + "；".join(chk["errors"]))
+    _rp("校验备份通过：%s" % bak.name)
     locked = [p.name for p in (ACES, CHAR, LANG)
               if p.exists() and _exclusive_open_probe(p) is True]
     if locked:
         raise RuntimeError("目标容器被其他程序占用（独占打开失败）：%s —— 关闭占用程序后再回滚（未改动任何文件）"
                            % "、".join(locked))
+    _rp("预检通过")
     containers = [(name, target) for name, target in
                   (("aces.vromfs.bin", ACES), ("char.vromfs.bin", CHAR),
                    ("lang.vromfs.bin", LANG)) if (bak / name).is_file()]
@@ -7120,6 +7148,9 @@ def restore(backup_dir, allow_adopt=False):
             "恢复前发现 %d 个『备份未包含的校验文件』与备份清单不一致（当前磁盘 ≠ 备份时刻）；"
             "默认不静默采纳。请确认：保持现状并按实际文件重算清单（allowAdopt=true），或中止。" % len(_adopt_diffs),
             _adopt_diffs)
+    if cancel_event is not None and cancel_event.is_set():
+        raise InstallCancelled("用户取消回滚（尚未写文件）")
+    _rp("备份当前状态…")
     catalog = GAME / "data/unit-catalog.json"
     safety = GAME / f"work/_before-restore-{time.strftime('%Y%m%d-%H%M%S')}"
     safety.mkdir(parents=True, exist_ok=True)
@@ -7132,6 +7163,7 @@ def restore(backup_dir, allow_adopt=False):
         shutil.copy2(BASE_ACES, safety / "aces.base.vromfs.bin")
     if catalog.exists():
         shutil.copy2(catalog, safety / catalog.name)
+    _rp("备份完成：%s" % safety.name)
     # fix341：回滚前安全备份也带 changes.json（action=restore/source），便于 UI 识别说明
     try:
         write_backup_changes(safety, [], tag="restore",
@@ -7145,11 +7177,13 @@ def restore(backup_dir, allow_adopt=False):
     if chk.get("missing"):
         note += "；备份里没有这些文件，保持当前内容不覆盖：" + "、".join(chk["missing"])
 
+    _rp("替换容器…")
     done, integ = [], None
     try:
         wd = work_dir("restore")
         for name, target in containers:
             stage_replace(target, bak / name)
+            _rp("已恢复 %s" % name)
             if name == "aces.vromfs.bin" and BASE_ACES.parent.exists():
                 # aces 回滚到 base 时也要写「洁净基准包」：备份里存的是 client aces
                 # （含 Mod 运行时覆盖成员），直接写进 base 会再次污染 pinned base。
@@ -7176,6 +7210,7 @@ def restore(backup_dir, allow_adopt=False):
         os.replace(tmp, MANIFEST)
         done.append("client-build.json")
         # 门禁：用内置 SHA-256（不依赖 PowerShell / 游戏自带脚本）整单校验
+        _rp("清单已重算，完整性校验…")
         log = wd / "integrity.log"
         text = native_integrity_text(new_m)
         try:
@@ -7195,6 +7230,7 @@ def restore(backup_dir, allow_adopt=False):
                 "note": note, "manifestRecalc": {},
                 "error": "%s —— 已自动回滚整单（%s 已还原），客户端保持恢复前状态"
                          % (e, "、".join(restored_back) or "无")}
+    _rp("回滚完成")
     return {"ok": bool(integ and integ["ok"]), "restored": done,
             "safety_backup": str(safety), "verify": chk, "integrity": integ,
             "note": note,

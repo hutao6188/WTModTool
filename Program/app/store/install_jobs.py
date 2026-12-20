@@ -273,3 +273,160 @@ class InstallJobMixin:
             out = {"ok": True, "jobId": jid, "state": job.get("state"), "cancelRequested": True,
                    "note": "已请求取消：将在安全点停止并回滚（通常几秒内）", "job": self._job_public(job)}
         return out
+
+
+    # ------------------------------------------------------------------ fix348（5.3.9）：恢复（回滚）异步 job
+    def start_restore_job(self, backup_dir, allow_adopt=False):
+        """回滚异步 job：与装机共用同一队列（_jobs/busy/active_job_id/status.job）。"""
+        self._jobs_ensure()
+        with self._job_lock:
+            self._job_prune_locked()
+            jid_act = self._active_job_id
+            jact = self._jobs.get(jid_act) if jid_act else None
+            if jact and jact.get("state") not in JOB_TERMINAL:
+                return {"ok": False, "busy": True, "code": "busy", "jobId": jid_act,
+                        "queuePosition": 0, "job": self._job_public(jact),
+                        "error": "已有任务在运行（%s），请等它结束" % jid_act}
+            if getattr(self, "busy", None):
+                return {"ok": False, "busy": True, "code": "busy", "jobId": None, "queuePosition": 0,
+                        "error": "已有任务在运行：" + str(self.busy)}
+            self._job_seq = int(getattr(self, "_job_seq", 0)) + 1
+            now = time.time()
+            jid = "job-%d-%d" % (int(now), self._job_seq)
+            job = {"id": jid, "state": "queued", "tag": "restore",
+                   "created": _ts(), "createdTs": now, "started": None, "startedTs": None,
+                   "finished": None, "finishedTs": None,
+                   "stage": 0, "percent": 0, "message": "排队中…", "steps": [],
+                   "error": None, "backup": str(backup_dir or ""), "result": None,
+                   "cancelRequested": False, "rollback": None}
+            ev = threading.Event()
+            self._jobs[jid] = job
+            self._job_events[jid] = ev
+            self._active_job_id = jid
+            self.busy = "回滚中"
+            self.progress = []
+        try:
+            th = threading.Thread(target=self._run_restore_job,
+                                  args=(jid, str(backup_dir or ""), bool(allow_adopt), ev),
+                                  name="wtmod-restore-" + jid, daemon=True)
+            th.start()
+        except Exception as e:
+            with self._job_lock:
+                job["state"] = "failed"
+                job["error"] = "启动回滚线程失败：%r" % (e,)
+                job["finished"] = _ts()
+                job["finishedTs"] = time.time()
+                if self._active_job_id == jid:
+                    self._active_job_id = None
+                self.busy = None
+                self._job_events.pop(jid, None)
+            return {"ok": False, "code": "job_start_failed", "error": job["error"], "job": self._job_public(job)}
+        return {"ok": True, "jobId": jid, "state": "queued", "job": self._job_public(job)}
+
+    def _restore_job_progress(self, jid, msg):
+        try:
+            with self._job_lock:
+                job = self._jobs.get(jid)
+                if not job:
+                    return
+                msg = str(msg or "")[:400]
+                job["steps"].append(msg)
+                if len(job["steps"]) > 400:
+                    del job["steps"][:-400]
+                job["message"] = msg
+                m = msg
+                st, pc = job.get("stage") or 0, job.get("percent") or 0
+                if "校验备份" in m:
+                    st, pc = 2, 20
+                elif "预检" in m:
+                    st, pc = 2, 28
+                elif "备份当前" in m:
+                    st, pc = 4, 40
+                elif "备份完成" in m:
+                    st, pc = 4, 48
+                elif "替换容器" in m:
+                    st, pc = 5, 55
+                elif "已恢复" in m:
+                    st, pc = 5, min(72, (job.get("percent") or 55) + 6)
+                elif "清单" in m:
+                    st, pc = 6, 80
+                elif "完整性" in m:
+                    st, pc = 7, 90
+                elif "回滚完成" in m:
+                    st, pc = 7, 100
+                job["stage"] = max(job.get("stage") or 0, st)
+                job["percent"] = max(job.get("percent") or 0, pc)
+        except Exception:
+            pass
+
+    def _run_restore_job(self, jid, backup_dir, allow_adopt, ev):
+        from ..core import W as _W
+        self._jobs_ensure()
+        with self._job_lock:
+            job = self._jobs.get(jid)
+            if job is None:
+                self._job_events.pop(jid, None)
+                if self._active_job_id == jid:
+                    self._active_job_id = None
+                if getattr(self, "busy", None) == "回滚中":
+                    self.busy = None
+                return
+            job["state"] = "running"
+            job["started"] = _ts()
+            job["startedTs"] = time.time()
+            job["message"] = "开始回滚…"
+            job["percent"] = max(2, int(job.get("percent") or 0))
+
+        def _prog(msg):
+            self._restore_job_progress(jid, msg)
+
+        rep = None
+        exc = None
+        try:
+            rep = _W.restore(backup_dir, allow_adopt=allow_adopt, on_progress=_prog, cancel_event=ev)
+        except Exception as e:
+            exc = e
+        finally:
+            if rep is not None and rep.get("ok"):
+                try:
+                    for pk in self.packages:
+                        pk.close()
+                        pk.edited.clear()
+                        pk._trees.clear()
+                    self.ready = False
+                    self.boot()
+                    if not rep.get("rolledBack"):
+                        self.draft_clear("restored")
+                except Exception:
+                    pass
+            with self._job_lock:
+                job["finished"] = _ts()
+                job["finishedTs"] = time.time()
+                if rep is None:
+                    cancelled = isinstance(exc, _W.InstallCancelled)
+                    job["state"] = "cancelled" if cancelled else "failed"
+                    job["error"] = str(exc) if exc is not None else "回滚异常"
+                    job["message"] = "已取消回滚（未写入）" if cancelled else "回滚异常"
+                else:
+                    job["result"] = rep
+                    job["backup"] = rep.get("safety_backup") or rep.get("backup") or job.get("backup")
+                    job["error"] = rep.get("error")
+                    job["rollback"] = {"rolledBack": bool(rep.get("rolledBack"))}
+                    if rep.get("ok"):
+                        job["state"] = "done"
+                        job["stage"] = 7
+                        job["percent"] = 100
+                        job["message"] = "回滚完成"
+                        job["error"] = None
+                    else:
+                        job["state"] = "failed"
+                        job["message"] = "回滚失败" + ("（已自动回滚整单）" if rep.get("rolledBack") else "")
+                if self._active_job_id == jid:
+                    self._active_job_id = None
+                self._job_events.pop(jid, None)
+                self.busy = None
+            try:
+                note("回滚任务 %s 结束：%s%s" % (jid, job.get("state"),
+                                            ("（" + str(job.get("error") or "")[:120] + "）") if job.get("error") else ""))
+            except Exception:
+                pass

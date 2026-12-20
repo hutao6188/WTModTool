@@ -313,10 +313,30 @@ class PostRoutesMixin:
         return _WT_CONT
 
     # 原 do_POST L1223：p == '/api/restore'
+    # 原 do_POST L1223：p == '/api/restore'
     def _route_post_8(self, p, payload):
         if _rt.STORE.busy:
             return self._send(409, _busy_json(_rt.STORE))
         _allow_adopt = bool(payload.get("allowAdopt") or payload.get("allow_adopt"))
+        _dir = payload.get("dir") or ""
+        # fix348（5.3.9）：默认异步 job（202 jobId + /api/jobs/<id> 轮询）；sync:1 保留旧同步路径（selftest/脚本）。
+        if not bool(payload.get("sync")):
+            if not _allow_adopt:
+                try:
+                    _diffs = W.restore_adopt_check(_dir)
+                except Exception:
+                    _diffs = []
+                if _diffs:
+                    return self._send(409, {"ok": False, "code": "restore_adopt_required",
+                                            "error": "恢复前发现 %d 个『备份未包含的校验文件』与备份清单不一致（当前磁盘 ≠ 备份时刻）；默认不静默采纳。请确认：保持现状并按实际文件重算清单（allowAdopt=true），或中止。" % len(_diffs),
+                                            "diffs": _diffs, "dir": _dir})
+            _jr = _rt.STORE.start_restore_job(_dir, _allow_adopt)
+            if not _jr.get("ok"):
+                if _jr.get("busy"):
+                    return self._send(409, _busy_json(_rt.STORE))
+                return self._send(500, {"ok": False, "error": _jr.get("error") or "回滚任务启动失败", "job": _jr.get("job")})
+            return self._send(202, {"ok": True, "async": True, "jobId": _jr.get("jobId"),
+                                    "state": _jr.get("state"), "job": _jr.get("job")})
         try:
             rep = W.restore(payload.get("dir") or "", allow_adopt=_allow_adopt)
         except W.RestoreAdoptRequired as e:

@@ -2790,6 +2790,20 @@ $('#btnBackups').onclick=async()=>{
       if(!(await window.uiConfirm(msg))){ toast(T('ui.text.11229','中止'),5000); return; }
       j=await post('/api/restore',{dir,allowAdopt:true});
     }
+    // fix348（5.3.9）：回滚默认异步 job —— 轮询 /api/jobs/<id> 到终态，取 job.result 当回滚结果
+    if(j&&j.jobId){
+      toast('正在回滚…（后台任务 '+esc(j.jobId)+'）',4000);
+      let jb=null;
+      for(let k=0;k<900;k++){
+        await new Promise(r=>setTimeout(r,400));
+        try{
+          const q=await api('/api/jobs/'+encodeURIComponent(j.jobId));
+          if(q&&q.state&&(q.state==='done'||q.state==='failed'||q.state==='cancelled')){ jb=q; break; }
+        }catch(_e){}
+      }
+      if(jb){ j=(jb.result||{ok:false,error:jb.error||jb.message||'回滚失败'}); if(jb.state==='done'&&jb.result&&jb.result.ok) j.ok=true; }
+      else { j={ok:false,error:'回滚任务超时/未结束（刷新查看 /api/jobs/'+j.jobId+'）'}; }
+    }
     closeDlg();
     if(j&&j.ok&&j.ok!==false) toast(T('ui.text.11230','已采纳差异并恢复完成（完整性 [OK] {t1} 项）',{t1:j.integrity?.ok_lines??'?'})+(j.adopted&&j.adopted.length?(' · adopted '+j.adopted.length):''),10000);
     else toast('回滚失败：'+esc((j&&j.error)||('回滚后完整性异常 '+(j?.integrity?.bad_lines??'?'))),12000,true);
