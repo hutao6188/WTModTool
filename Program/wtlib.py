@@ -6968,6 +6968,7 @@ def restore(backup_dir, allow_adopt=False):
     if running:
         raise RuntimeError("游戏/启动器还在运行：%s —— 完全退出后再回滚（未改动任何文件）"
                            % "、".join(running))
+    ensure_tool_lock("restore")   # fix343：跨工具 lock
     chk = verify_backup(bak)
     if not chk["ok"]:
         raise ValueError("备份校验不通过，拒绝回滚：" + "；".join(chk["errors"]))
@@ -6986,6 +6987,15 @@ def restore(backup_dir, allow_adopt=False):
         # 只有清单的备份：只回滚清单而不回滚任何文件 = 必坏
         raise ValueError("备份里没有任何可恢复的文件（缺 aces/char/lang 与 unit-catalog.json），"
                          "只回滚 client-build.json 会把客户端留在不可启动状态，已拒绝")
+    # fix343（5.3.5）：磁盘空间预检（备份容器 + 当前容器备份副本 + 余量），不足在写任何文件前拒绝
+    try:
+        _need_r = sum((bak / n).stat().st_size for n in ("aces.vromfs.bin", "char.vromfs.bin", "lang.vromfs.bin", "unit-catalog.json") if (bak / n).is_file())
+        _need_r += sum(p.stat().st_size for p in (ACES, CHAR, LANG) if p.exists()) + 64 * 1024 * 1024
+        ensure_disk_space(_need_r, "回滚")
+    except RuntimeError:
+        raise
+    except Exception:
+        pass
     # fix341（5.3）：严格恢复语义 —— 备份未包含的校验文件（gui/game/exe/base aces 等）若与
     # 备份清单记录的哈希不一致，默认不静默 adopt：抛 RestoreAdoptRequired 由前端列差异确认；
     # 显式 allow_adopt=True 才「保持现状并重算清单」。
@@ -7329,6 +7339,17 @@ def factory_reset(apply=False, confirm="", allow_partial=True):
             pass
     if locked:
         return {"ok": False, "error": "目标容器被其他程序占用：%s —— 关闭占用后再试（未改动任何文件）" % "、".join(locked), "plan": plan}
+    try:
+        ensure_tool_lock("factory-reset")
+    except RuntimeError as _le:
+        return {"ok": False, "error": str(_le), "plan": plan}
+    try:
+        _need_f = 64 * 1024 * 1024 + sum((Path(c["target"]).stat().st_size if Path(c["target"]).is_file() else 0) for c in plan["containers"])
+        ensure_disk_space(_need_f, "一键回原厂")
+    except RuntimeError as _de:
+        return {"ok": False, "error": str(_de), "plan": plan}
+    except Exception:
+        pass
     safety = _factory_safety_backup(plan.get("version"), targets, plan)
     steps = []
     integ = None
@@ -7441,6 +7462,139 @@ def factory_reset(apply=False, confirm="", allow_partial=True):
                           "bad_lines": (integ or {}).get("bad_lines")},
             "keptUserData": plan.get("keptUserData") or [], "remainingModDirs": plan.get("mod", {}).get("keepDirs") or [],
             "manifestRecalc": {k: str(v)[:12] for k, v in (recalc or {}).items()}}
+
+
+# ================================================================== fix343：跨工具 lock + 磁盘空间预检
+TOOL_LOCK_NAME = ".wttool.lock"
+TOOL_LOCK_STALE_SECONDS = 6 * 3600
+
+
+def tool_lock_path():
+    return Path(GAME) / TOOL_LOCK_NAME
+
+
+def read_tool_lock():
+    """读 <游戏根>/.wttool.lock；不存在/坏 JSON 返回 None。"""
+    try:
+        p = tool_lock_path()
+        if not p.is_file():
+            return None
+        d = json.loads(p.read_text(encoding="utf-8-sig"))
+        return d if isinstance(d, dict) else None
+    except Exception:
+        return None
+
+
+def _tool_lock_stale(info):
+    """过期：pid 已死 或 时间超过 TOOL_LOCK_STALE_SECONDS（或文件无有效 pid/ts）。"""
+    try:
+        pid = int(info.get("pid") or 0)
+    except Exception:
+        pid = 0
+    try:
+        ts = float(info.get("tsMs") or 0) / 1000.0
+    except Exception:
+        ts = 0.0
+    if not pid:
+        return True
+    if not _pid_alive(pid):
+        return True
+    if ts and (time.time() - ts) > TOOL_LOCK_STALE_SECONDS:
+        return True
+    return False
+
+
+def acquire_tool_lock(tool="WTModTool", purpose="", force_stale=True):
+    """跨工具保护：在游戏根写 .wttool.lock {pid, tool, time, tsMs, purpose, host}。
+
+    自己持有 → 刷新 timestamp 放行；其它工具持有且存活/未超时 → RuntimeError（含持有者信息）；
+    pid 已死/超时（stale）→ 接管（默认 force_stale=True）。返回写入的 lock dict。
+    """
+    old = read_tool_lock()
+    if old:
+        try:
+            opid = int(old.get("pid") or 0)
+        except Exception:
+            opid = 0
+        if opid and opid != os.getpid():
+            if _tool_lock_stale(old):
+                try:
+                    note("接管过期 .wttool.lock（pid=%s，tool=%s，time=%s）" % (opid, old.get("tool"), old.get("time")))
+                except Exception:
+                    pass
+            elif not force_stale:
+                return old
+            else:
+                raise RuntimeError(
+                    "游戏目录被另一个工具实例占用（.%s）：tool=%s pid=%s time=%s purpose=%s；请先关闭另一个 WT 工具/等待其完成（未改动任何文件）"
+                    % (TOOL_LOCK_NAME.lstrip("."), old.get("tool"), opid, old.get("time"), old.get("purpose") or "-"))
+    now = time.time()
+    info = {"pid": os.getpid(), "tool": str(tool or "WTModTool"), "time": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "tsMs": int(now * 1000), "started": (old or {}).get("started") if old and int(old.get("pid") or 0) == os.getpid() else time.strftime("%Y-%m-%d %H:%M:%S"),
+            "purpose": str(purpose or "server"), "host": os.environ.get("COMPUTERNAME") or ""}
+    try:
+        p = tool_lock_path()
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_name(p.name + ".tmp.%d" % os.getpid())
+        tmp.write_text(json.dumps(info, ensure_ascii=False, indent=1), encoding="utf-8")
+        os.replace(tmp, p)
+    except Exception as e:
+        raise RuntimeError("写 .wttool.lock 失败：%r" % (e,))
+    return info
+
+
+def ensure_tool_lock(purpose=""):
+    """安装/恢复/回滚入口调用：自己持有则刷新；其它存活持有者 → RuntimeError。"""
+    return acquire_tool_lock(tool="WTModTool", purpose=purpose or "op")
+
+
+def release_tool_lock():
+    """释放 .wttool.lock（只删自己 pid 持有的；不是自己的不动）。返回是否删除。"""
+    info = read_tool_lock()
+    if not info:
+        return False
+    try:
+        if int(info.get("pid") or 0) != os.getpid():
+            return False
+    except Exception:
+        return False
+    try:
+        p = tool_lock_path()
+        if p.is_file():
+            p.unlink()
+        return True
+    except Exception:
+        return False
+
+
+def tool_lock_status():
+    info = read_tool_lock()
+    if not info:
+        return {"held": False, "own": False, "stale": False, "path": str(tool_lock_path()), "info": None}
+    try:
+        own = int(info.get("pid") or 0) == os.getpid()
+    except Exception:
+        own = False
+    return {"held": True, "own": own, "stale": _tool_lock_stale(info), "path": str(tool_lock_path()), "info": info}
+
+
+def disk_free_bytes(path=None):
+    try:
+        return int(shutil.disk_usage(str(path or GAME)).free)
+    except Exception:
+        return None
+
+
+def ensure_disk_space(required_bytes, label="", path=None):
+    """fix343（5.3.5）：磁盘空间预检；不足 → RuntimeError（在写任何文件之前）。返回 {ok,required,free}。"""
+    need = max(0, int(required_bytes or 0))
+    free = disk_free_bytes(path)
+    if free is None:
+        return {"ok": True, "required": need, "free": None}
+    if free < need:
+        raise RuntimeError("磁盘空间不足（%s）：需要约 %.1f MB，可用 %.1f MB（还差 %.1f MB）—— 请清理磁盘/旧备份后再试（未改动任何文件）"
+                           % (label or "操作", need / 1048576.0, free / 1048576.0, (need - free) / 1048576.0))
+    return {"ok": True, "required": need, "free": free}
 
 
 # ------------------------------------------------------------------ 旧接口兼容

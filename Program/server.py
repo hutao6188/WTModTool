@@ -701,6 +701,16 @@ def main():
         print(f"端口 {PORT} 上已有一个 WT 改模工具在跑，本进程退出（直接开浏览器即可）。")
         note(f"端口 {PORT} 已被占用：已有本工具实例在跑（ready=true），本进程退出")
         return
+    # fix343（5.3.6）：跨工具 lock —— 启动时在游戏根写 .wttool.lock；别的活工具占着就拒绝启动
+    try:
+        W.acquire_tool_lock("WTModTool", "server-start")
+    except Exception as _le:
+        print("启动被拒绝：%s" % _le)
+        try:
+            note(str(_le))
+        except Exception:
+            pass
+        return
     note(f"服务启动 http://127.0.0.1:{PORT}  （工作根 {W.WT_HOME}）")
     def _boot_retry():
         # 启动期 boot 也带重试：游戏正在重建资源时会短暂锁 aces.vromfs.bin，
@@ -747,6 +757,11 @@ def main():
         srv.serve_forever()
     except KeyboardInterrupt:
         pass
+    finally:
+        try:
+            W.release_tool_lock()   # fix343：退出释放 .wttool.lock（只删自己 pid 的）
+        except Exception:
+            pass
 
 
 if __name__ == "__main__":

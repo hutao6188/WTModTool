@@ -416,6 +416,17 @@ class InstallMixin:
     def install(self, tag="webtool", cancel_event=None, on_progress=None, changes=None):
         _aces_before = None
         _t0 = time.time()
+        # fix343：跨工具 lock（自己持有则刷新；别的活工具占着 → 拒绝）+ 磁盘空间预检
+        W.ensure_tool_lock("install")
+        try:
+            _need = 32 * 1024 * 1024 + int(2.5 * sum(
+                (p.container.stat().st_size if getattr(p, "container", None) is not None and p.container.exists() else 0)
+                for p in self.packages if (p.edited or getattr(p, "dropped", None))))
+            W.ensure_disk_space(_need, "安装")
+        except RuntimeError:
+            raise
+        except Exception:
+            pass
         # fix341（5.3）：本次安装 changes 摘要（写进备份 changes.json + data/install-history.json）
         try:
             _ch_raw = list(changes) if changes is not None else list(getattr(self, "_draft_changes", None) or [])
@@ -1010,6 +1021,7 @@ class InstallMixin:
                                                    "version": 0, "orphan": False}),
             # fix339（2.1）：装机 job 概要（active 优先，否则最近一条）；完整进度用 GET /api/jobs/<id>。
             "job": self._safe(self.job_summary, None),
+            "lock": self._safe(W.tool_lock_status, {}),   # fix343：.wttool.lock 状态（held/own/stale/info）
             # Mod/ 目录（跨国/自定义副本）的待生效状态：不经过 aces/char 内存包，
             # 但玩家要能看到「已改、还没生效」，并让「保存并安装」按钮亮起来。
             "mods": self._safe(self.mods_pending_state, {}),

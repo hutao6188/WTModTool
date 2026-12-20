@@ -135,6 +135,10 @@ class PostRoutesMixin:
     def _route_post_3(self, p, payload):
         def _shutdown():
             time.sleep(0.4)
+            try:
+                W.release_tool_lock()   # fix343：/api/shutdown 走 os._exit → 必须先释放 .wttool.lock
+            except Exception:
+                pass
             os._exit(0)
         threading.Thread(target=_shutdown, daemon=True).start()
         return self._send(200, {"ok": True, "msg": "正在停止 WT 改模工具…"})
