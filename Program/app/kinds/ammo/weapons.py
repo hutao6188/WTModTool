@@ -711,6 +711,103 @@ def pylon_bullets(store, ch):
             "bullets": n, "presets": hits}
 
 
+@register_kind('pylon_bullets_delta', groups=('ammo',), needs=('effects', 'pkg', 'unit'))
+def pylon_bullets_delta(store, ch):
+    """fix351：矩阵 ＋1/－1 → 「每挂架备弹」±1（Weapon.bullets），不新增挂架、不动 sum_weapons。
+
+    payload: {unit, slotIndex, preset(WeaponPreset 名), blk, delta}
+      - 单体弹药：该挂点该 WeaponPreset 里 blk 匹配的 Weapon.bullets += delta（最小 1）。
+        多条同 blk Weapon（x2 预设）：+1 加第一条，-1 从 bullets 最大的那条减。
+      - 容器（Weapon 里没有 bullets）：改容器 blk 顶层 bullets（set_container_bullets 同步
+        amountPerTier / wpcost 质量）。
+    """
+    svc = for_kind(store, ('effects', 'pkg', 'unit'), 'pylon_bullets_delta')
+    unit = ch.get("unit")
+    if not unit:
+        raise KeyError("缺 unit")
+    try:
+        slot_index = int(round(float(ch.get("slotIndex"))))
+    except Exception:
+        raise KeyError("缺 slotIndex（挂点 index）：%r" % (ch.get("slotIndex"),))
+    preset_name = str(ch.get("preset") or "").strip()
+    if not preset_name:
+        raise KeyError("缺 preset（WeaponPreset 名）")
+    blk = str(ch.get("blk") or "").replace("\\", "/").strip()
+    try:
+        delta = int(round(float(ch.get("delta") or 0)))
+    except Exception:
+        raise ValueError("delta 不是数字：%r" % (ch.get("delta"),))
+    if delta == 0:
+        raise ValueError("delta 不能为 0")
+    rel, t = svc.unit.tree(unit)
+    ws = W.first(t, "WeaponSlots")
+    if not isinstance(ws, dict):
+        raise KeyError("该机没有 WeaponSlots（旧格式可能不支持 ±1 备弹）")
+    slot = None
+    for s in W.all_of(ws, "WeaponSlot"):
+        if isinstance(s, dict) and W.num_plain(W.gv(s, "index")) == slot_index:
+            slot = s
+            break
+    if slot is None:
+        raise KeyError("挂点 %s 不存在" % slot_index)
+    pr = None
+    for p in W.all_of(slot, "WeaponPreset"):
+        if isinstance(p, dict) and str(W.gvt(p, "name") or "") == preset_name:
+            pr = p
+            break
+    if pr is None:
+        raise KeyError("挂点 %s 上没有 WeaponPreset %s" % (slot_index, preset_name))
+    want = blk.rsplit("/", 1)[-1].lower()
+    if want.endswith(".blk"):
+        want = want[:-4]
+
+    def _match(w):
+        wb = str(W.gvt(w, "blk") or "").replace("\\", "/").rsplit("/", 1)[-1].lower()
+        if wb.endswith(".blk"):
+            wb = wb[:-4]
+        return (not want) or wb == want
+
+    wnodes = [w for w in W.all_of(pr, "Weapon") if isinstance(w, dict) and _match(w)]
+    if not wnodes:
+        raise KeyError("WeaponPreset %s 里没有 blk=%s 的 Weapon" % (preset_name, blk or "-"))
+    nums = [w for w in wnodes if W.gv(w, "bullets") is not None]
+    if nums:
+        if delta > 0:
+            w0 = nums[0]
+        else:
+            w0 = max(nums, key=lambda w: int(W.num_plain(W.gv(w, "bullets")) or 0))
+        cur = int(W.num_plain(W.gv(w0, "bullets")) or 0)
+        nv = cur + delta
+        if nv < 1:
+            raise KeyError("该挂架备弹已是 1，不能再减")
+        if nv > 100000:
+            raise KeyError("备弹过大（上限 100000）")
+        W.set_int(w0, "bullets", nv)
+        svc.pkg.aces.put(rel, t)
+        total = sum(int(W.num_plain(W.gv(w, "bullets")) or 0) for w in nums)
+        return {"unit": unit, "slot": slot_index, "preset": preset_name, "blk": blk,
+                "bullets": nv, "count": total, "container": False, "mode": "weapon_bullets"}
+    # 容器：改容器 blk 顶层 bullets
+    w0 = wnodes[0]
+    cblk = str(W.gvt(w0, "blk") or blk or "")
+    crel = svc.pkg.aces.resolve(cblk)
+    if not crel:
+        raise KeyError("找不到容器 blk：%s" % cblk)
+    ct = svc.pkg.aces.load(crel)
+    if not bool(W.gv(ct, "container")):
+        raise KeyError("%s 的 Weapon 没有 bullets，也不是 container，无法 ±1 备弹" % preset_name)
+    cur = int(W.num_plain(W.gv(ct, "bullets")) or 0) or 1
+    nv = cur + delta
+    if nv < 1:
+        raise KeyError("该挂架备弹已是 1，不能再减")
+    if nv > 100000:
+        raise KeyError("备弹过大（上限 100000）")
+    sync = svc.effects.set_container_bullets(crel, nv, unit=unit)
+    return {"unit": unit, "slot": slot_index, "preset": preset_name, "blk": cblk,
+            "bullets": nv, "count": nv, "container": True, "mode": "container_bullets",
+            "sync": sync, "containerBlk": crel}
+
+
 @register_kind('sum_weapons', groups=('ammo',), needs=('pkg', 'unit'))
 def sum_weapons(store, ch):
     svc = for_kind(store, ('pkg', 'unit'), 'sum_weapons')

@@ -115,25 +115,25 @@ function hpItemCardHtml(it, blk, n){
 }
 
 export // 展开视图：某个预设编组在所有挂点上的明细（按 slot.order 排，空挂点也列出来）
-function hpSwCount(WP, group, blk){
-  /* fix350：矩阵/展开视图的「枚数」以前取 a.blks.length（= 该挂点 WeaponPreset 里装了几种武器，通常 1）。
-     而「＋1 / －1」改的是 wpcost 的 sum_weapons 枚数 → 界面看不出变化（用户反馈「+1-1 没用」）。
-     这里按 wpcost weaponPresets[编组].sum_weapons 的 key 反查枚数（blk 文件名 → 弹药 key），找不到返回 null 退回旧值。 */
+function hpAmmoCount(meta, slotIndex, presetName, blk){
+  /* fix351：「＋1 / －1」改成按挂架备弹 ±1（Weapon.bullets / 容器 bullets），不新增挂架。
+     格子里的数字 = 该挂点该 WeaponPreset 里这个 blk 的每挂架发射数
+     （Weapon.bullets；容器取容器 bullets）。数据在同一次 /api/ammo 的 slot.presets[].items
+     （item.bullets / item.containerBullets）。找不到返回 null → 退回旧的 blks.length。 */
   try{
-    const g=WP&&WP[group];
-    const sw=(g&&g.sum_weapons)||{};
-    const keys=Object.keys(sw);
-    if(!keys.length) return null;
-    const base=String(blk||'').split('/').pop().replace(/\.blk$/i,'').toLowerCase();
-    if(!base) return null;
-    let hit=keys.find(k=>{ const l=k.toLowerCase(); return l===base||l.endsWith('_'+base); });
-    if(!hit){ const norm=x=>String(x).toLowerCase().replace(/[^a-z0-9]/g,''); const nb=norm(base); hit=keys.find(k=>norm(k).endsWith(nb)); }
-    if(!hit) return null;
-    const v=Number(sw[hit]);
-    return isFinite(v)?v:null;
+    const sl=(meta&&meta.byIndex&&meta.byIndex[slotIndex])||null;
+    const pr=((sl&&sl.presets)||[]).find(p=>p&&p.name===presetName);
+    if(!pr) return null;
+    let total=0, any=false;
+    for(const it of (pr.items||[])){
+      if(((it&&it.blk)||'')!==blk) continue;
+      any=true;
+      total += (it.bullets!=null? Number(it.bullets) : (it.containerBullets!=null? Number(it.containerBullets):0));
+    }
+    return any? total : null;
   }catch(_e){ return null; }
 }
-function hpMatrixExpHtml(preset, meta, WP){
+function hpMatrixExpHtml(preset, meta){
   const slots=(meta.slots||[]).slice().sort((a,b)=>{
     const oa=(a.order==null?1e9:a.order), ob=(b.order==null?1e9:b.order);
     if(oa!==ob) return oa-ob;
@@ -145,7 +145,7 @@ function hpMatrixExpHtml(preset, meta, WP){
     const a=assn[s.index];
     const blk=(a&&a.blks&&a.blks[0])||'';
     const it=blk?HP_INFO[blk]:null;
-    const _swc=WP?hpSwCount(WP, preset.name, blk):null;
+    const _swc=hpAmmoCount(meta, s.index, a.preset||'', blk);
     const n=(_swc!=null)?_swc:((a&&a.blks&&a.blks.length>1)?a.blks.length:1);
     if(a&&blk){
       const icon=hpItemIcon(it,blk);
@@ -187,7 +187,6 @@ function hpMatrixHtml(m){
   HP_INFO=hpBuildInfo(hs);
   const meta=HP_META;
   const presets=hs.filter(h=>h.kind==='preset').slice().sort((a,b)=>String(a.name||'').localeCompare(String(b.name||'')));
-  const WP=m.weaponPresets||{};
   if(!meta.slots.length || !presets.length) return '';
   // 表头
   const head=['<th class="hp-mx-corner">预设挂载</th>'];
@@ -208,7 +207,7 @@ function hpMatrixHtml(m){
       const a=assn[s.index];
       const blk=(a&&a.blks&&a.blks[0])||'';
       const it=blk?HP_INFO[blk]:null;
-      const _swc=hpSwCount(WP, p.name, blk);
+      const _swc=hpAmmoCount(meta, s.index, a.preset||'', blk);
       const n=(_swc!=null)?_swc:((a&&a.blks&&a.blks.length>1)?a.blks.length:1);
       if(a&&blk){
         const icon=hpItemIcon(it,blk);
@@ -218,14 +217,14 @@ function hpMatrixHtml(m){
           : `<div class="hp-mx-icons"><img src="/api/icon/${encodeURIComponent(icon)}" loading="lazy" alt="" onerror="this.style.visibility='hidden'">${n>1?`<span class="hp-mx-count">${n}</span>`:''}</div>`;
         cells.push(`<td class="hp-mx-cell hp-mx-hit" data-hp-blk="${esc(blk)}" data-hp-n="${n}" data-hp-preset="${esc(p.name||'')}">
           <div class="hp-mx-body">${iconHtml}
-            <div class="hp-mx-ops"><button class="sm ghost" data-hp-add-more="${esc(p.name||'')}" data-ammo="${esc(blk)}" data-slot="${s.index ?? ''}" data-preset="${esc(a.preset||'')}" title="${esc(I18N.t('ui.text.10640',{t1:hpItemName(it,blk),t2:(s.index??'')}))}">＋1</button><button class="sm danger" data-hp-set-ammo="${esc(p.name||'')}" data-ammo="${esc(blk)}" data-delta="-1" data-slot="${s.index ?? ''}" data-preset="${esc(a.preset||'')}" title="${esc(I18N.t('ui.text.10641',{t1:hpItemName(it,blk),t2:(s.index??'')}))}">－1</button></div>
+            <div class="hp-mx-ops"><button class="sm ghost" data-hp-add-more="${esc(p.name||'')}" data-ammo="${esc(blk)}" data-slot="${s.index ?? ''}" data-preset="${esc(a.preset||'')}" title="${esc(I18N.t('ui.text.10640',{t1:hpItemName(it,blk),t2:(s.index??'')}))}">＋1</button><button class="sm danger" data-hp-ammo-minus="${esc(p.name||'')}" data-ammo="${esc(blk)}" data-delta="-1" data-slot="${s.index ?? ''}" data-preset="${esc(a.preset||'')}" title="${esc(I18N.t('ui.text.10641',{t1:hpItemName(it,blk),t2:(s.index??'')}))}">－1</button></div>
             <div class="hp-mx-cap" style="font-size:10px;line-height:1.15;max-width:72px;margin:2px auto 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.85" title="${esc(hpItemName(it,blk))}${n>1?(' ×'+n):''}">${esc(hpItemName(it,blk))}${n>1?(' ×'+n):''}</div></div></td>`);
       }else{
         cells.push(`<td class="hp-mx-cell hp-mx-empty" data-hp-add-preset="${esc(p.name||'')}" data-slot="${s.index}" title="挂点 ${s.index}（空，点此添加）">
           <div class="hp-mx-body"><span class="hp-mx-plus">＋</span><span class="hp-mx-emptytxt">（空）</span></div></td>`);
       }
     }
-    const exp=hpMatrixExpHtml(p,meta,WP);
+    const exp=hpMatrixExpHtml(p,meta);
     return `<tr class="hp-mx-row"><th class="hp-mx-name" data-hp-expand="${esc(p.name||'')}" title="${esc(p.name||'')}">${esc(p.name||'')}</th>${cells.join('')}</tr>
       <tr class="hp-mx-exp" hidden><td colspan="16">${exp}</td></tr>`;
   }).join('');
@@ -590,6 +589,12 @@ export function bindHardpoints(){
         if(d.hpRepl){ replaceAmmoDialog(d.hpRepl, d.slot, d.kind||'preset'); return; }
         if(d.repl){ replaceAmmoDialog(d.repl, d.slot, d.kind); return; }
         if(d.hpAddPreset!=null && d.hpAddPreset!==''){ presetAddAmmoDialog(d.hpAddPreset, d.slot); return; }
+        if(d.hpAmmoMinus){
+          const j=await post('/api/save',{changes:[{kind:'pylon_bullets_delta',unit:curUnit,slotIndex:Number(d.slot),preset:d.preset||'',blk:d.ammo,delta:-1}]});
+          if(j.ok){appliedChanges++;updateDirtyBadge();toast('已减少 1 发备弹',4000);reloadAirPayload();}
+          else toast('失败：'+esc(j.results?.[0]?.error||j.error),6000);
+          return;
+        }
         if(d.hpSetAmmo){
           const j=await post('/api/save',{changes:[{kind:'preset_group_set_ammo',unit:curUnit,name:d.hpSetAmmo,ammo:d.ammo,delta:Number(d.delta)||0,slot:d.slot,preset:d.preset}]});
           if(j.ok){appliedChanges++;updateDirtyBadge();toast((Number(d.delta)>0?'已增加':'已移除')+'弹药',4000);reloadAirPayload();}
@@ -597,9 +602,10 @@ export function bindHardpoints(){
           return;
         }
         if(d.hpAddMore){
-          const j=await post('/api/save',{changes:[{kind:'preset_group_set_ammo',unit:curUnit,name:d.hpAddMore,ammo:d.ammo,delta:1,slot:d.slot,preset:d.preset}]});
-          if(j.ok){appliedChanges++;updateDirtyBadge();toast('已增加弹药',4000);reloadAirPayload();}
-          else toast('失败：'+esc(j.results?.[0]?.error||j.error));
+          // fix351：＋1 = 每挂架备弹 +1（Weapon.bullets / 容器 bullets），不新增挂架
+          const j=await post('/api/save',{changes:[{kind:'pylon_bullets_delta',unit:curUnit,slotIndex:Number(d.slot),preset:d.preset||'',blk:d.ammo,delta:1}]});
+          if(j.ok){appliedChanges++;updateDirtyBadge();toast('已增加 1 发备弹（不新增挂架）',4000);reloadAirPayload();}
+          else toast('失败：'+esc(j.results?.[0]?.error||j.error),6000);
           return;
         }
         // 编组级的「+ 弹药 / + 挂架」：后端 hardpoint_add_ammo 只按具体挂点(slotIndex)挂载，
@@ -668,11 +674,18 @@ export function bindHardpoints(){
     if(j.ok){appliedChanges++;updateDirtyBadge();toast((Number(btn.dataset.delta)>0?'已增加':'已移除')+'弹药',4000);reloadAirPayload();}
     else toast('失败：'+esc(j.results?.[0]?.error||j.error));
   });
+  // fix351：矩阵 ＋1/－1 = 每挂架备弹 ±1（Weapon.bullets / 容器 bullets）——不新增挂架
+  $$('#tabbox button[data-hp-ammo-minus]').forEach(btn=>btn.onclick=async e=>{
+    e.preventDefault(); e.stopPropagation();
+    const j=await post('/api/save',{changes:[{kind:'pylon_bullets_delta',unit:curUnit,slotIndex:Number(btn.dataset.slot),preset:btn.dataset.preset||'',blk:btn.dataset.ammo,delta:-1}]});
+    if(j.ok){appliedChanges++;updateDirtyBadge();toast('已减少 1 发备弹',4000);reloadAirPayload();}
+    else toast('失败：'+esc(j.results?.[0]?.error||j.error),6000);
+  });
   $$('#tabbox button[data-hp-add-more]').forEach(btn=>btn.onclick=async e=>{
     e.preventDefault(); e.stopPropagation();
-    const j=await post('/api/save',{changes:[{kind:'preset_group_set_ammo',unit:curUnit,name:btn.dataset.hpAddMore,ammo:btn.dataset.ammo,delta:1,slot:btn.dataset.slot,preset:btn.dataset.preset}]});
-    if(j.ok){appliedChanges++;updateDirtyBadge();toast('已增加弹药',4000);reloadAirPayload();}
-    else toast('失败：'+esc(j.results?.[0]?.error||j.error));
+    const j=await post('/api/save',{changes:[{kind:'pylon_bullets_delta',unit:curUnit,slotIndex:Number(btn.dataset.slot),preset:btn.dataset.preset||'',blk:btn.dataset.ammo,delta:1}]});
+    if(j.ok){appliedChanges++;updateDirtyBadge();toast('已增加 1 发备弹（不新增挂架）',4000);reloadAirPayload();}
+    else toast('失败：'+esc(j.results?.[0]?.error||j.error),6000);
   });
   // 综合图：空挂点添加（弹弹药库选一个，引用不复制）
   $$('#tabbox [data-hp-add-preset]').forEach(el=>el.onclick=e=>{

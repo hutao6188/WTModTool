@@ -54,6 +54,7 @@ class MountsMixin:
                     length = node["length"]
                 if caliber is None and node.get("caliber") is not None:
                     caliber = node["caliber"]
+        container_bullets = None
         # 挂架（container）中文名：用「引用弹药的中文名 ×数量」拼（container 名本身通常没官方翻译）
         cn_name = None
         if not is_container:
@@ -81,6 +82,7 @@ class MountsMixin:
                     except Exception:
                         pass
                 cn_name = base_cn + (f" ×{n_bullets}" if n_bullets else "")
+                container_bullets = n_bullets
         # 小图标：优先真实 iconType；**挂架/吊舱（container）自己没有图标** → 用引用弹药的图标，
         # 再退回「按类别/挂架类型」的通用图标（火箭巢→rockets、瞄准吊舱→weap_pod…）。
         # 这样挂点、挂架库、挂架卡片三处都有图，不会留空。
@@ -118,6 +120,7 @@ class MountsMixin:
                 "category": target["category"] if target else d["category"],
                 "categoryCn": target["categoryCn"] if target else d["categoryCn"],
                 "name": name, "cnName": cn_name, "bullets": bullets,
+                "containerBullets": container_bullets,
                 "rocket": rocket, "bomb": bomb, "icon": icon,
                 "length": length, "caliber": caliber,
                 "container": is_container, "ownDragCx": own_dragcx,
