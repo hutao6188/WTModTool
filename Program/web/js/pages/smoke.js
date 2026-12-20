@@ -6,7 +6,7 @@
  *   所以页面函数必须保持经典脚本语义：顶层 function 声明天然进 window，
  *   全局符号集合与迁移前逐项相同，无需 window shim。
  * 加载：index.html 里紧跟 legacy/03（在已有 pages/* 之后）：
- *   <script src="/js/pages/smoke.js?v=3.9.7"></script>
+ *   <script src="/js/pages/smoke.js?v=3.9.8"></script>
  * 维护：本文件只做逐字符搬运，**不要在这里顺手重构**；改逻辑请另开提交。
  *      迁回/回滚：python B4-migrate.py restore smoke（team/work/wtmodtool/refactor2）。
  * ========================================================================== */

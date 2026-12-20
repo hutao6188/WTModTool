@@ -1,8 +1,8 @@
 /*!
  * WT 改模工具 · 更新日志译文（英文）
  * ---------------------------------------------------------------------
- * 与 index.html 里 CHANGELOG_PAGES 同序、同 27 页：
- *   v3.9.7 v3.9.6.3.dev v3.9.3 v3.9.2 v3.9.1 v3.9.0 v3.8.9 v3.8.8 v3.8.7 v3.8.6 v3.8.0 v3.7.1 v3.7.0 v3.6.9 v3.6.8 v3.6.7 v3.6.6 v3.6.5 v3.6.4 v3.6.3 v2.9.0 v2.8.0 v2.5.2 v2.2.0 v2.0.4 v2.0.1 v1.1.2
+ * 与 index.html 里 CHANGELOG_PAGES 同序、同 28 页：
+ *   v3.9.8 v3.9.7 v3.9.6.3.dev v3.9.3 v3.9.2 v3.9.1 v3.9.0 v3.8.9 v3.8.8 v3.8.7 v3.8.6 v3.8.0 v3.7.1 v3.7.0 v3.6.9 v3.6.8 v3.6.7 v3.6.6 v3.6.5 v3.6.4 v3.6.3 v2.9.0 v2.8.0 v2.5.2 v2.2.0 v2.0.4 v2.0.1 v1.1.2
  * 只翻文字：<h4>/<h5>/<ul>/<li>/<b>/<div class="announce">/<span class="tag ok"> 等标签与类名
  * 原样保留；<code> 里的路径 / 文件名 / 字段名不翻；版本号、日期、BR、数值不翻。
  * 由 index.html 的 clPageBody() / clPageDetail() 读取；中文模式不读本文件；
@@ -10,7 +10,8 @@
  * 术语沿用 i18n/data-en.js 的既有译法（载具 / 弹药 / 挂载 / 穿深 / 科技树 / 改装件 / 备弹 / 权重 …）。
  */
 window.__I18N_CHANGELOG_EN=[
-`    <h4>v3.9.7 · 2026-12-15 <span class="tag ok">Latest</span></h4>
+null,
+`    <h4>v3.9.7 · 2026-12-15 </h4>
     <p>Highlights: <b>set the ammo count and you can actually fire that many</b> (ammo racks sync automatically), <b>ammo racks editable in the 3D view</b>, <b>one-click nesting rework</b>, <b>custom nukes stage 3 + QA nukes mounted</b>, <b>guidance conversion wrap-up</b>.</p>
     <ul>
       <li><b>Ammo / ammo-rack sync (fix297)</b>: the game only loads from <code>ammoStowages</code> slot capacities — <code>bullets</code> only drives the HUD/stat card and the initial fill target, and anything that does not fit is dropped. Editing only "Total ammo" used to end in "HUD shows 90, then it stops reloading". Now editing "Total ammo" <b>automatically redistributes every shells/charges slot count</b> (sum = new total, slot count / first-stage flags kept; multi-block racks like M1A2 / Tiger II H are summed; modification <code>effects</code> overrides are synced too); the multi-block "ready ammo" panel is fixed. Stale saves (Maus 680 vs 68, Tiger II H 7000 vs 268) align after editing the total once, or by pressing "sync ammo racks to total ammo" in the 3D view.</li>
@@ -333,6 +334,7 @@ null,
 ];
 /* 同一页的「详情」二级弹窗正文（只有 v3.6.3 有详情），其余页为 null；与 CHANGELOG_PAGES 同序 */
 window.__I18N_CHANGELOG_DETAIL_EN=[
+null,
 null,
 null,
 null,

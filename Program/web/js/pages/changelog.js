@@ -118,8 +118,24 @@ $('#clDlgClose').onclick=clDetailClose;     // 右上 ✕ 关
    「上一页 / 下一页」按版本翻页，翻页自动收起详情并回到顶部。
    数据按 新 → 旧 排；正文沿用原来的 .changelog h4 / h5 / ul 结构，详情里的表格用 .cld-body table。 */
 const CHANGELOG_PAGES=[
+  {v:'v3.9.8', body:`
+      <h4>v3.9.8 · 2026-12-20 <span class="tag ok">最新</span></h4>
+      <p>本版重点：<b>修复建议 Phase 0 / P1 / P2 大批落地</b> —— 挂载 / 弹药修复、术语词典与分层、服务端草稿、异步装机与回滚、备份增强（pin / 校验 / 导出导入 zip / 字段级历史 / 回原厂）、跨工具 lock 与磁盘预检、更新安全；另加<b>两栖 / 水上调参</b>。</p>
+      <ul>
+        <li><b>挂载 / 弹药修复（fix336–337）</b>：nest_rack 首次打开崩溃（_mod_weapons=None）；容器 trigger 递归（环/深度检测）；模板按弹药类别+族评分、icon 取被挂弹药、hardpoint_set_emitter；容器 bullets/amountPerTier/wpcost 统一同步（set_container_bullets）；装机/回滚前进程 + 容器占用预检；火箭弹巢→其他弹药套娃（Hawk T1A 实测成功）。</li>
+        <li><b>术语词典与分层（fix340）</b>：data/field-glossary.json 105 条 / 6 域 + 「参数词典」弹窗 + 三域基础/高级分层 + 常用置顶卡。</li>
+        <li><b>草稿与服务端恢复（fix338）</b>：/api/save 落草稿（data/drafts/current.json）、启动恢复条、baseVersion 409 冲突。</li>
+        <li><b>异步装机（fix339）</b>：202 jobId、进度、安全点取消回滚、409 单写保护，前端进度弹窗。</li>
+        <li><b>备份增强（fix341 / 342 / 344 / 348）</b>：pin / 校验 / changes.json / 安装历史；严格恢复（差异确认）；字段级历史 + 撤销；一键回原厂（默认 dry-run 确认）；备份导出 / 导入 zip；回滚（restore）异步 job。</li>
+        <li><b>安全 / 锁 / 磁盘（fix343）</b>：跨工具 .wttool.lock；安装 / 回滚 / 回原厂 / 启动 / 退出的磁盘空间预检；更新器 TLS 严格、zip slip、路径白名单、sha256 钉死；安装器保留用户数据。</li>
+        <li><b>界面小项（fix345 / 346）</b>：挂载矩阵叠放图标 + 数量角标、灰格点击提示、foldHints 豁免 details.fold；数值输入单位 / 合法范围 / 示例 + 越界即时标红。</li>
+        <li><b>挂载 ＋1/－1 = 每挂架备弹 ±1（fix350–352）</b>：改 Weapon.bullets（容器走容器 bullets），不新增挂架、不动 sum_weapons；矩阵 / 展开视图显示真实备弹数（含套娃 totalBullets 连乘 ×19 / ×361 / ×6859），多层套娃名字 / 参数卡正确。</li>
+        <li><b>两栖 / 水上调参（fix353）</b>：动力页新增「两栖 / 水上推进」：每具 waterJet.thrust / reverseMult、floats 浮箱体积列表、推力快捷倍率、加浮箱；照 ZLT11B 手册把 ZTL11 调到 thrust 510000×2 + 4 个浮箱。</li>
+        <li><b>P2</b>：check_arch 21 → 13（tank.py 用 PROGRAM_DIR、core 环消除、登记 5 条同层边）；文档版本对齐；i18n 全过（4353 键）。</li>
+      </ul>
+  `},
   {v:'v3.9.7', body:`
-    <h4>v3.9.7 · 2026-12-15 <span class="tag ok">最新</span></h4>
+    <h4>v3.9.7 · 2026-12-15</h4>
     <p>本版重点：<b>备弹改多少、装填就能打多少</b>（弹药架自动同步）、<b>3D 弹药架可点选编辑</b>、<b>一键套娃重做</b>、<b>自制核弹三阶段 + QA 核弹实挂</b>、<b>制导转换收尾</b>。</p>
     <ul>
       <li><b>备弹 / 弹药架同步（fix297）</b>：游戏装填只认 <code>ammoStowages</code> 各格容量——<code>bullets</code> 只决定图标/属性卡显示与开场填弹目标，装不下的直接丢弃。以前只改「总弹量」会出现「图标显示 90、打完就装填不了」。现在改「总弹量」会<b>自动把弹药架 shells/charges 各格重分配</b>（合计=新总弹量，保留格数/首发弹架标记；M1A2/虎王 H 这类多块弹药架合并计算；改装件 <code>effects</code> 覆写一并同步）；「待发弹药」栏多块修复。旧存档（鼠式 680 vs 68、虎王 H 7000 vs 268）改一次总弹量、或在 3D 里点「按总弹量同步本车弹药架」即可对齐。</li>
