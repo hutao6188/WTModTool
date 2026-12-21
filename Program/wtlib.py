@@ -4801,6 +4801,10 @@ def weapon_trigger(gun, blk="", loader=None, _depth=0, _seen=None):
         "guided_bomb": "guided bombs",
         "drop_tank": "fuel tanks",
         "torpedo": "torpedoes",
+        # fix362：干扰物发射器/干扰物吊舱 → trigger 必须是 countermeasures（实测 mig_23mla / ef_2000 / f-4f 内置）；
+        # 以前没映射 → 落到默认 "bombs"，换/加干扰挂架后游戏里只有个壳、不发射干扰弹。
+        "countermeasure": "countermeasures",
+        "countermeasure_pod": "countermeasures",
     }.get(cat, "bombs")
 
 

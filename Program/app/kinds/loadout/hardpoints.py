@@ -29,6 +29,49 @@ from ...core import (
 )
 
 
+def _apply_cm_entry(wnode, blk, aces=None):
+    """fix362：把 Weapon 条目改成真正的「干扰物发射器」条目（只换 blk 不够！）。
+
+    实测可用的干扰吊舱 Weapon 条目（mig_23mla / tornado_* / ef_2000 / f-4f 内置干扰弹）：
+        trigger=countermeasures, emitter=emtr_flareN, bullets=N, bulletsCartridge=1, external=1, separate=1
+    以前「换干扰挂架」只改 blk，trigger 还是原挂载的 aam/rockets → 游戏里只有个壳，按干扰键不发射箔条/热焰弹。
+    emitter：原有 emitter 是挂点位置名（如 aero_3b_001 / emtr_inversion_l 都是可用的）→ 保留；空才兜底 emtr_flare1。
+    bullets：以新 blk 顶层的 bullets 默认值（如 90）为准，覆盖原挂载残留的 1 / None。
+    """
+    if not W.is_countermeasure_blk(blk):
+        return False
+    try:
+        _set_str_checked(wnode, "trigger", "countermeasures")
+    except Exception:
+        pass
+    try:
+        if not (W.gvt(wnode, "emitter") or "").strip():
+            _set_str_checked(wnode, "emitter", "emtr_flare1")
+    except Exception:
+        pass
+    cnt = None
+    try:
+        rel = aces.resolve(blk) if aces is not None else None
+        if rel:
+            cnt = W.num_plain(W.gv(aces.load(rel), "bullets"))
+    except Exception:
+        cnt = None
+    try:
+        _set_int_checked(wnode, "bullets", int(cnt) if cnt else 90)
+    except Exception:
+        pass
+    try:
+        _set_int_checked(wnode, "bulletsCartridge", 1)
+    except Exception:
+        pass
+    try:
+        _set_bool_checked(wnode, "external", True)
+        _set_bool_checked(wnode, "separate", True)
+    except Exception:
+        pass
+    return True
+
+
 @register_kind('hardpoint_add_ammo', groups=('ammo',), needs=('ammo', 'catalog', 'effects', 'pkg', 'unit'))
 def hardpoint_add_ammo(store, ch):
     """给挂点新增可挂弹药：复制已有武器 blk → 改名 → 挂到挂点。
@@ -147,6 +190,11 @@ def hardpoint_add_ammo(store, ch):
                     pass
             _set_str_checked(one, "blk", new_rel)
             _set_str_checked(one, "trigger", trig)
+            try:
+                if W.is_countermeasure_blk(new_rel):
+                    _apply_cm_entry(one, new_rel, svc.pkg.aces)
+            except Exception:
+                pass
             _force_jettison(one, trig, is_container, ch.get("forceJettison"))
             new_preset[Name.of("Weapon")] = [one]
             weapon_holders.append(new_preset)
@@ -201,6 +249,11 @@ def hardpoint_add_ammo(store, ch):
             # 改 Weapon：blk = 新武器文件、trigger = 源武器类别对应值；容器则 emitter = 容器第一个 emitter
             _set_str_checked(tmpl_weapon, "blk", new_rel)
             _set_str_checked(tmpl_weapon, "trigger", trig)
+            try:
+                if W.is_countermeasure_blk(new_rel):
+                    _apply_cm_entry(tmpl_weapon, new_rel, svc.pkg.aces)
+            except Exception:
+                pass
             # 旧格式同样统一标外挂+可抛（AAM/ATGM/炸弹/火箭/容器）
             _force_jettison(tmpl_weapon, trig, is_container, ch.get("forceJettison"))
             try:
@@ -639,6 +692,12 @@ def hardpoint_replace(store, ch):
         for wnode in W.all_of(node, "Weapon"):
             if isinstance(wnode, dict) and W.gvt(wnode, "blk") == old_blk:
                 _set_str_checked(wnode, "blk", new_blk)
+                # fix362：换成干扰物吊舱时还要补 trigger=countermeasures / bullets / bulletsCartridge 等
+                try:
+                    if W.is_countermeasure_blk(new_blk):
+                        _apply_cm_entry(wnode, new_blk, svc.pkg.aces)
+                except Exception:
+                    pass
                 replaced += 1
 
     ws = W.first(tree, "WeaponSlots")
@@ -691,6 +750,11 @@ def hardpoint_replace(store, ch):
                 base = W.first(ws2, new_key)
             if isinstance(base, dict) and W.first(ws2, new_key) is None:
                 ws2[Name.of(new_key)] = [W.copy.deepcopy(base)]
+                if W.is_countermeasure_blk(new_blk):
+                    try:
+                        _set_bool_checked(W.first(ws2, new_key), "hasCountermeasures", True)
+                    except Exception:
+                        pass
             cp = W.first(ws2, "custom_presets")
             if isinstance(cp, dict) and slot_index is not None:
                 for slot in W.all_of(cp, "slot"):
