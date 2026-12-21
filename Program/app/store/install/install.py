@@ -522,6 +522,14 @@ class InstallMixin:
             _TRANSIENT = ("还在运行", "占用", "被锁", "Permission", "WinError 5", "WinError 32",
                           "拒绝访问", "AccessDenied", "sharing violation", "cannot access",
                           "另一个程序正在使用")
+            # fix365：装机前先抓「被改过的跨国副本」待回写字节 —— Installer.run() 成功后会把
+            # pkg.edited 清空，装完再读 edited 永远是空的（旧实现回写 0 个 → 改副本装甲/参数没用）。
+            _cross_pending = None
+            try:
+                _cross_pending = self._cross_pending_native()
+            except Exception as _ce:
+                _cross_pending = None
+                note("跨国副本回写快照失败（不影响装机）：%r" % (_ce,))
             rep = {}
             for _attempt in (1, 2):
                 def _prog(msg, **kw):
@@ -570,7 +578,7 @@ class InstallMixin:
                 # 跨国/自定义副本：工具改的是 aces 里的独立成员，游戏读的是 Mod 包 native blk
                 # → 装机后把这批**被改过**的副本写回 Mod 包，否则游戏里看到的还是旧值。
                 try:
-                    _n_cross = self._cross_flush_native()
+                    _n_cross = self._cross_flush_native(_cross_pending)
                     if _n_cross:
                         note("跨国副本已回写 %d 个 Mod native blk" % _n_cross)
                 except Exception as _e:

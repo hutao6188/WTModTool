@@ -15,7 +15,7 @@ from pathlib import Path as _Path
 from .. import schema as _schema  # task-16：写入口 schema 校验（参数/字段）
 from ..registry import resolve  # A2：_apply_one 直接查注册表（不再依赖 setattr 适配层）
 from ..core import (
-    CROSS_MANIFEST, DEV, MESH, PROGRAM_DIR, _cache_drop, _p_plain, _validate_change, json, note,
+    CROSS_MANIFEST, DEV, MESH, PROGRAM_DIR, W, _cache_drop, _p_plain, _validate_change, json, note,
 )
 
 # fix342（5.3.2）：字段级历史环形文件（最近 50 批 / 2000 字段）
@@ -28,16 +28,50 @@ HISTORY_KEEP_FIELDS = 2000
 class SaveMixin:
     """save 域方法（机械搬运，语义未改）。"""
 
-    def _cross_flush_native(self):
-        """装机后：把**被工具改过**的副本 blk 写回 Mod 包 native 文件（游戏实际加载的就是这份）。"""
-        n = 0
+    def _cross_pending_native(self):
+        """fix365：装机前抓「被工具改过的跨国副本」的待回写字节。
+
+        旧实现 _cross_flush_native 在 Installer.run() **之后**才读 aces.edited —— 而 run() 成功后
+        会 pkg.edited.clear() → 循环里 `act not in self.aces.edited` 永远成立 → 回写 0 个
+        → 用户在工具里改副本（装甲/参数…）并在「保存并安装」后，游戏读的 Mod native 还是旧值
+        （玩家反馈「改装甲数值也没用」）。另外 edited 里存的是**树**，member_bytes() 对树会退回
+        归档旧字节（新成员还会 FileNotFound）→ 这里按 fast_repack 同一口径用 W.enc(树) 序列化。
+        """
+        out = {}
         for uid, (kind, path) in list((self._cross_mod_native_map() or {}).items()):
             sub = self.MOD_NATIVE_SUB.get(kind, "gamedata/units/tankmodels")
             act = self.aces.resolve("%s/%s.blk" % (sub, uid))
-            if not act or act not in self.aces.edited:
+            if not act:
+                continue
+            t = self.aces.edited.get(act)
+            if t is None:
                 continue
             try:
-                path.write_bytes(self.aces.member_bytes(act))
+                if isinstance(t, (bytes, bytearray)):
+                    out[uid] = bytes(t)
+                elif isinstance(t, str):
+                    out[uid] = t.encode("utf-8")
+                else:
+                    out[uid] = W.enc(t)
+            except Exception as _e:
+                note("跨国副本回写序列化失败（%s）：%r" % (uid, _e))
+        return out
+
+    def _cross_flush_native(self, pending=None):
+        """装机后：把**被工具改过**的副本 blk 写回 Mod 包 native 文件（游戏实际加载的就是这份）。
+
+        fix365：pending = 装机前用 _cross_pending_native() 抓好的 {uid: bytes}；
+        不传（旧调用）时退回读 aces.edited（仅在 edited 尚未清空时有效）。
+        """
+        n = 0
+        if pending is None:
+            pending = self._cross_pending_native()
+        for uid, (kind, path) in list((self._cross_mod_native_map() or {}).items()):
+            bs = pending.get(uid)
+            if bs is None:
+                continue
+            try:
+                path.write_bytes(bs)
                 n += 1
             except Exception as _e:
                 note("跨国副本回写失败（%s）：%r" % (uid, _e))
