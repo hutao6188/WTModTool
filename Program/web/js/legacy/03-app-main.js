@@ -66,10 +66,31 @@ $('#btnTheme').onclick=()=>applyTheme(!document.documentElement.classList.contai
   document.addEventListener('click',e=>{ if(!wrap.contains(e.target)) close(); });
   document.addEventListener('keydown',e=>{ if(e.key==='Escape') close(); });
 })();
-function toast(m,ms=3200,isErr){const t=$('#toast');t.innerHTML=m;t.classList.toggle('err',!!isErr);t.style.display='block';
-  /* fix305：toast 是单例节点，内容会互相覆盖；至少把语义/语气区分开，读屏可感知，错误不混进普通状态播报 */
-  t.setAttribute('role',isErr?'alert':'status');t.setAttribute('aria-live',isErr?'assertive':'polite');
-  clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',ms)}
+/* fix355（P-04）：toast 队列 —— 以前单例节点，后一条直接覆盖前一条（长错误可能被冲掉）。
+   现在：逐条排队显示；isErr 错误 toast 插队优先（role=alert / aria-live=assertive 保留）；
+   连续相同的普通提示合并（不刷屏）；队内最多 20 条。 */
+const _TOAST_Q=[]; let _TOAST_BUSY=false, _TOAST_LAST='';
+function _toastNext(){
+  if(_TOAST_BUSY) return;
+  const t=$('#toast'); if(!t){ _TOAST_Q.length=0; return; }
+  while(_TOAST_Q.length){
+    const it=_TOAST_Q.shift();
+    if(!it.isErr && it.m===_TOAST_LAST) continue;
+    _TOAST_LAST=it.m; _TOAST_BUSY=true;
+    t.innerHTML=it.m; t.classList.toggle('err',!!it.isErr); t.style.display='block';
+    t.setAttribute('role',it.isErr?'alert':'status');
+    t.setAttribute('aria-live',it.isErr?'assertive':'polite');
+    clearTimeout(t._h);
+    t._h=setTimeout(()=>{ t.style.display='none'; _TOAST_BUSY=false; _toastNext(); }, it.ms);
+    return;
+  }
+}
+function toast(m,ms=3200,isErr){
+  const it={m:String(m==null?'':m),ms:Number(ms)||3200,isErr:!!isErr};
+  if(it.isErr) _TOAST_Q.unshift(it); else _TOAST_Q.push(it);
+  if(_TOAST_Q.length>20) _TOAST_Q.length=20;
+  _toastNext();
+}
 /* 全局自定义提示：接管所有 title，用深色圆角框替代原生提示（原生提示在暗色主题下难读） */
 (function(){
   const tip=document.createElement('div'); tip.id='wl-tip'; document.body.appendChild(tip);
@@ -836,11 +857,8 @@ function showSaveError(msg){
     if(!b){
       b=document.createElement('div'); b.id='saveErrBar';
       b.setAttribute('role','alert');
-      b.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:44px;z-index:100001;'
-        +'max-width:min(980px,94vw);background:#b42318;color:#fff;font:12.5px/1.55 system-ui,sans-serif;'
-        +'padding:8px 12px;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.35);display:flex;gap:10px;align-items:flex-start';
-      b.innerHTML='<span id="saveErrMsg" style="flex:1;white-space:pre-wrap"></span>'
-        +'<button type="button" id="saveErrClose" style="flex:none;border:0;border-radius:6px;padding:2px 10px;cursor:pointer">知道了</button>';
+      b.innerHTML='<span id="saveErrMsg"></span>'
+        +'<button type="button" id="saveErrClose">知道了</button>';
       document.body.appendChild(b);
       b.querySelector('#saveErrClose').onclick=()=>{ b.remove(); };
     }
@@ -1041,9 +1059,8 @@ async function revertPendingAll(){
 }
 /* 撤销后把页面上的旧值换回内存里的新值（保持当前载具 / 页签 / 弹药视图不变） */
 async function refreshAfterPendingChange(){
-  try{ UNIT_CACHE.clear(); }catch(e){}
   // B6：撤销后内存树整体回退了 → 对比器/挂架/3D 的缓存一起失效
-  AMMO_CAT=null; RACK_LIB=null; CMP_LIB=null; CMP_POOL=[]; V3=null; V3SHOWN=null;
+  invalidateClientCaches('pending-change');
   if(mode==='ammo'){
     try{ await renderAmmoCatalog(); }catch(e){}
   }else if(curUnit){
@@ -1057,6 +1074,16 @@ async function refreshAfterPendingChange(){
 let mode='vehicle';        // 'vehicle' | 'ammo' | 'mod'
 let AMMO_CAT=null;         // /api/ammo-catalog 缓存
 let RACK_LIB=null;         // /api/rack-library 缓存（蛋巢/挂架容器）
+/* fix355（P-02）：缓存失效集中入口 —— 以前清单散落（V3/V3SHOWN/AMMO_CAT/RACK_LIB/CMP_LIB/CMP_POOL/UNIT_CACHE…），
+   漏一个就出「改完/撤销后仍显示旧数据」。统一从这里清；why 仅用于调试/日志。 */
+function invalidateClientCaches(why){
+  try{ UNIT_CACHE.clear(); }catch(e){}
+  try{ AMMO_CAT=null; }catch(e){}
+  try{ RACK_LIB=null; }catch(e){}
+  try{ CMP_LIB=null; CMP_POOL=[]; }catch(e){}
+  try{ V3=null; V3SHOWN=null; V3KEY=null; V3SEL=null; }catch(e){}
+  try{ window.__cacheEpoch=(Number(window.__cacheEpoch)||0)+1; window.__cacheEpochWhy=String(why||''); }catch(e){}
+}
 let MOD_ONLY=false;        // 只看「玩家自制武器」
 let BOMB_FILTER='all';     // 炸弹目录细分筛选：all / iron / guided / cluster / rocket / nuke / depth
 const BOMB_FLAG_CN={cluster:'集束弹',rocket:'火箭助推',nuke:'核弹',depth:'深水炸弹'};
@@ -2060,6 +2087,54 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDlg()});
     else if(e.shiftKey&&a===first){ e.preventDefault(); last.focus(); }
   },true);
 })();
+/* ===== fix355（V-07）：#clDlg（更新日志详情）与 .cmp-big-dlg（3D 放大层）焦点圈定 / 归还 =====
+ * #dlg 的焦点圈定（fix305）在二级层打开时会让位（higherLayerOpen）——这里给两个二级层补上：
+ * 打开 → 记住原焦点、聚焦层内首个可聚焦控件；Tab 在层内循环；关闭 → 焦点归还。 */
+(function(){
+  const F='a[href],area[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),iframe,summary,[tabindex]:not([tabindex="-1"])';
+  const vis=el=>!!(el&&el.getClientRects().length)&&!el.closest('[hidden]');
+  const cl=document.getElementById('clDlg');
+  const bigMask=document.getElementById('cmpBigMask');
+  let clOpen=cl?cl.classList.contains('open'):false, bigOpen=bigMask?!bigMask.hidden:false;
+  let clPrev=null, bigPrev=null;
+  const focusIn=(root)=>{
+    const list=Array.from(root.querySelectorAll(F)).filter(vis);
+    try{ (list[0]||root).focus({preventScroll:true}); }catch(e){ try{ (list[0]||root).focus(); }catch(_){} }
+    return list;
+  };
+  if(cl){
+    try{ if(!cl.hasAttribute('tabindex')) cl.setAttribute('tabindex','-1'); }catch(_){}
+    new MutationObserver(()=>{
+      const o=cl.classList.contains('open');
+      if(o&&!clOpen){ clPrev=document.activeElement; requestAnimationFrame(()=>{ if(cl.classList.contains('open')&&!cl.contains(document.activeElement)) focusIn(cl); }); }
+      else if(!o&&clOpen){ const t=clPrev; clPrev=null; if(t&&t.isConnected&&t.focus){ try{t.focus({preventScroll:true});}catch(_){} } }
+      clOpen=o;
+    }).observe(cl,{attributes:true,attributeFilter:['class']});
+  }
+  if(bigMask){
+    const root=bigMask.querySelector('.cmp-big-dlg')||bigMask;
+    try{ if(!root.hasAttribute('tabindex')) root.setAttribute('tabindex','-1'); }catch(_){}
+    new MutationObserver(()=>{
+      const o=!bigMask.hidden;
+      if(o&&!bigOpen){ bigPrev=document.activeElement; requestAnimationFrame(()=>{ if(!bigMask.hidden&&!root.contains(document.activeElement)) focusIn(root); }); }
+      else if(!o&&bigOpen){ const t=bigPrev; bigPrev=null; if(t&&t.isConnected&&t.focus){ try{t.focus({preventScroll:true});}catch(_){} } }
+      bigOpen=o;
+    }).observe(bigMask,{attributes:true,attributeFilter:['hidden']});
+  }
+  document.addEventListener('keydown',e=>{
+    if(e.key!=='Tab') return;
+    let root=null;
+    if(cl&&cl.classList.contains('open')) root=cl;
+    else if(bigMask&&!bigMask.hidden) root=(bigMask.querySelector('.cmp-big-dlg')||bigMask);
+    if(!root) return;
+    const l=Array.from(root.querySelectorAll(F)).filter(vis);
+    if(!l.length){ e.preventDefault(); try{root.focus({preventScroll:true});}catch(_){} return; }
+    const first=l[0], last=l[l.length-1], a=document.activeElement;
+    if(!root.contains(a)){ e.preventDefault(); (e.shiftKey?last:first).focus(); return; }
+    if(!e.shiftKey&&a===last){ e.preventDefault(); first.focus(); }
+    else if(e.shiftKey&&a===first){ e.preventDefault(); last.focus(); }
+  },true);
+})();
 /* ===== 统一确认框（fix307）：替代原生 confirm，alertdialog + 焦点圈定/归还 + 六语按钮 =====
  * 调用：const ok = await uiConfirm(message, {okText?, cancelText?});
  * 默认焦点落在「取消」（危险操作回车不误确认）；Esc = 取消；独立叠层（z-index 80/81），
@@ -2559,8 +2634,7 @@ $('#btnInstall').onclick=async()=>{
     if(rep&&rep.ok){
       appliedChanges=0;                          // 安装成功 → 内存改动已落盘
       // B6：装机后磁盘已变 → 前端所有缓存都要失效，否则再点回载具/弹药库还是旧数据
-      try{ UNIT_CACHE.clear(); }catch(e){}
-      AMMO_CAT=null; CMP_LIB=null; CMP_POOL=[]; RACK_LIB=null; V3=null; V3SHOWN=null;
+      invalidateClientCaches('installed');
       // 安装结果分两类：写进容器 ≠ 游戏里能挂；自制武器要挂到挂点才可见
       const _ms=rep.mountSummary;
       const _extra=_ms?('　'+_ms.containerNote+(_ms.mountNote?('；'+_ms.mountNote):'')):'';
@@ -2572,9 +2646,8 @@ $('#btnInstall').onclick=async()=>{
         : ((_ds&&_ds.error)?('　后端挂载校验同步失败：'+esc(_ds.error)):'');
       toast('安装成功　sha=('+Object.entries(rep.sha||{}).map(([k,v])=>k+':'+v.slice(0,8)).join(' ')+
         ')　完整性 [OK] '+(rep.integrity?.ok_lines??'?')+' 项'+_extra+_dsTxt,17000);
-      V3=null; V3SHOWN=null;
       await loadUnits();                      // 刷新载具列表/科技树（装机可能改了 shop/wpcost，避免显示旧数据）
-      if(mode==='ammo'){ AMMO_CAT=null; renderAmmoCatalog(); }
+      if(mode==='ammo'){ renderAmmoCatalog(); }
       else if(curUnit) await openUnit(curUnit);
     }else{
       const _err=(rep&&rep.error)||'未知错误';
@@ -2637,7 +2710,7 @@ async function openFactoryResetDialog(){
       closeDlg();
       if(j&&j.ok){
         toast(T('ui.text.11262','已回原厂：{t1}；安全备份 {t2}（pinned）',{t1:(j.applied||[]).join('、'),t2:j.safety_backup||''}),18000);
-        appliedChanges=0; curKind=null; M=null; AIR=null; try{ UNIT_CACHE.clear(); }catch(e){}
+        appliedChanges=0; curKind=null; M=null; AIR=null; invalidateClientCaches('factory-reset');
         await loadUnits(); if(curUnit) openUnit(curUnit);
       }else{
         toast(T('ui.text.11263','回原厂失败：{t1}',{t1:(j&&j.error)||'未知错误'}),20000,true);

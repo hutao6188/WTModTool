@@ -444,6 +444,11 @@ padding:16px 18px;display:none;z-index:51}
 border:1px solid var(--line);padding:12px 20px;border-radius:8px;display:none;z-index:60;max-width:92vw;
 font-size:15px;line-height:1.55;word-break:break-all;box-shadow:0 4px 16px rgba(0,0,0,.25)}
 #toast.err{border-color:var(--warn);background:rgba(120,40,30,.95);color:#fff}
+#saveErrBar{position:fixed;left:50%;transform:translateX(-50%);bottom:44px;z-index:100001;max-width:min(980px,94vw);
+  background:var(--color-status-danger,#b42318);color:#fff;font:12.5px/1.55 system-ui,sans-serif;
+  padding:8px 12px;border-radius:8px;box-shadow:var(--shadow-2);display:flex;gap:10px;align-items:flex-start}
+#saveErrBar #saveErrMsg{flex:1;white-space:pre-wrap}
+#saveErrBar #saveErrClose{flex:none;border:0;border-radius:6px;padding:2px 10px;cursor:pointer}
 /* fix307：统一确认框（替代原生 confirm；alertdialog + 六语按钮）。独立叠层，不占 #dlg。 */
 #uiConfirmMask{position:fixed;inset:0;background:color-mix(in srgb,var(--color-text-primary) 55%,transparent);z-index:80}
 #uiConfirmMask[hidden]{display:none!important}

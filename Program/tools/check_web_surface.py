@@ -427,7 +427,9 @@ WINDOW_ASSIGN2 = re.compile(r'window\[\s*["\']([A-Za-z_$][\w$]*)["\']\s*\]\s*=')
 
 
 def read(p):
-    return Path(p).read_bytes().decode('utf-8')
+    # fix355：带 UTF-8 BOM 的文件（Windows 记事本/某些编辑器存出）之前会把 \ufeff 留在源码开头，
+    # 导致 'export' 等识别失败；utf-8-sig 会自动剥 BOM。
+    return Path(p).read_bytes().decode('utf-8-sig')
 
 
 def page_id(rel):

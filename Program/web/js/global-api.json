@@ -336,7 +336,9 @@
   {
    "file": "/js/pages/smoke.js",
    "page": "smoke",
-   "exports": [],
+   "exports": [
+    "renderSmoke"
+   ],
    "imports": []
   },
   {
@@ -727,6 +729,7 @@
   "/js/pages/power.js",
   "/js/pages/settings.js",
   "/js/pages/ship.js",
+  "/js/pages/smoke.js",
   "/js/pages/tech.js",
   "/js/pages/weight.js"
  ],
@@ -743,7 +746,7 @@
  ],
  "pageTotals": {
   "air": 2594,
-  "ammo": 2259,
+  "ammo": 2291,
   "armor": 407,
   "backup": 123,
   "changelog": 736,
@@ -812,7 +815,7 @@
   },
   "/js/legacy/03-app-main.js": {
    "kind": "legacy",
-   "lines": 2961,
+   "lines": 3034,
    "page": null,
    "module": false,
    "exports": [],
@@ -930,6 +933,8 @@
     "WARM_LABELS",
     "WN",
     "W_KEY_PREFIXES",
+    "_TOAST_BUSY",
+    "_TOAST_Q",
     "_UMAP",
     "_ammoMore",
     "_ammoScroll",
@@ -948,6 +953,7 @@
     "_slowSt",
     "_slowStop",
     "_slowTick",
+    "_toastNext",
     "afterSave",
     "ammoEffect",
     "api",
@@ -986,6 +992,7 @@
     "hpShow",
     "hpStore",
     "installDisabledReason",
+    "invalidateClientCaches",
     "isPlaceholderUnit",
     "loadExplosives",
     "loadFieldOptions",
@@ -1584,12 +1591,13 @@
    "imports": [],
    "exposes": [
     "explosivesDialog",
+    "newBeltDialog",
     "newBulletDialog"
    ]
   },
   "/js/pages/ammo-editors.js": {
    "kind": "page",
-   "lines": 126,
+   "lines": 158,
    "page": "ammo",
    "module": true,
    "exports": [
@@ -1681,6 +1689,7 @@
     "armorGroupRow",
     "armorPartRow",
     "batchDialog",
+    "cnPart",
     "isNoisePart",
     "partWeight",
     "pushKinds",
@@ -1699,6 +1708,7 @@
    ],
    "imports": [],
    "exposes": [
+    "crossNationDialog",
     "duplicateDialog"
    ]
   },
@@ -1731,6 +1741,7 @@
     "clGoPage",
     "clI18nArr",
     "clI18nText",
+    "clLang",
     "clPageBody",
     "clPageDetail",
     "renderChangelog",
@@ -2217,6 +2228,7 @@
    "imports": [],
    "exposes": [
     "overheatDialog",
+    "powerFieldsHtml",
     "renderPower",
     "zoOpt"
    ]
@@ -2241,6 +2253,7 @@
     "flagGridHtml",
     "loadFlagList",
     "openSettingsDialog",
+    "saveTreeFlag",
     "treeFlagCode",
     "viewErrorLog"
    ]
@@ -2270,6 +2283,7 @@
     "oldShipWeaponsHtml",
     "renderShipArmor",
     "renderShipWeapons",
+    "shipCn",
     "shipGroupRow",
     "shipGuard",
     "shipPartRow",
@@ -2281,10 +2295,14 @@
    "kind": "page",
    "lines": 74,
    "page": "smoke",
-   "module": false,
-   "exports": [],
+   "module": true,
+   "exports": [
+    "renderSmoke"
+   ],
    "imports": [],
-   "exposes": []
+   "exposes": [
+    "renderSmoke"
+   ]
   },
   "/js/pages/tech.js": {
    "kind": "page",
@@ -2328,6 +2346,7 @@
     "applyViewUI",
     "bindCrossStrip",
     "bindTreeClicks",
+    "buildFilters",
     "crossCountryName",
     "crossKindName",
     "crossKindOf",
@@ -2368,6 +2387,7 @@
    ],
    "imports": [],
    "exposes": [
+    "brBaseTitle",
     "brHtml",
     "renderBR"
    ]
@@ -2647,6 +2667,7 @@
     "kindOfArmorPart",
     "kindOfSub",
     "kindsFromLayersBuckets",
+    "part3dTag",
     "sortParts"
    ]
   }
@@ -2809,6 +2830,21 @@
    ]
   },
   "applyTheme": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "_TOAST_Q": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "_TOAST_BUSY": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "_toastNext": {
    "owner": "/js/legacy/03-app-main.js",
    "kind": "legacy",
    "usedBy": []
@@ -3556,6 +3592,11 @@
     "/js/pages/ammo-catalog.js",
     "/js/pages/ammo-create.js"
    ]
+  },
+  "invalidateClientCaches": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
   },
   "MOD_ONLY": {
    "owner": "/js/legacy/03-app-main.js",
@@ -4915,6 +4956,11 @@
     "/js/shared-classic/ammo-utils.js"
    ]
   },
+  "newBeltDialog": {
+   "owner": "/js/pages/ammo-dialogs.js",
+   "kind": "module-page",
+   "usedBy": []
+  },
   "explosivesDialog": {
    "owner": "/js/pages/ammo-dialogs.js",
    "kind": "module-page",
@@ -5046,6 +5092,11 @@
     "/js/shared-classic/ammo-utils.js"
    ]
   },
+  "cnPart": {
+   "owner": "/js/pages/armor.js",
+   "kind": "module-page",
+   "usedBy": []
+  },
   "armorPartRow": {
    "owner": "/js/pages/armor.js",
    "kind": "module-page",
@@ -5090,8 +5141,18 @@
    "kind": "module-page",
    "usedBy": []
   },
+  "crossNationDialog": {
+   "owner": "/js/pages/backup.js",
+   "kind": "module-page",
+   "usedBy": []
+  },
   "duplicateDialog": {
    "owner": "/js/pages/backup.js",
+   "kind": "module-page",
+   "usedBy": []
+  },
+  "clLang": {
+   "owner": "/js/pages/changelog.js",
    "kind": "module-page",
    "usedBy": []
   },
@@ -5845,6 +5906,11 @@
    "kind": "module-page",
    "usedBy": []
   },
+  "powerFieldsHtml": {
+   "owner": "/js/pages/power.js",
+   "kind": "module-page",
+   "usedBy": []
+  },
   "zoOpt": {
    "owner": "/js/pages/power.js",
    "kind": "module-page",
@@ -5859,6 +5925,11 @@
   },
   "overheatDialog": {
    "owner": "/js/pages/power.js",
+   "kind": "module-page",
+   "usedBy": []
+  },
+  "saveTreeFlag": {
+   "owner": "/js/pages/settings.js",
    "kind": "module-page",
    "usedBy": []
   },
@@ -5893,6 +5964,11 @@
   },
   "viewErrorLog": {
    "owner": "/js/pages/settings.js",
+   "kind": "module-page",
+   "usedBy": []
+  },
+  "shipCn": {
+   "owner": "/js/pages/ship.js",
    "kind": "module-page",
    "usedBy": []
   },
@@ -5948,6 +6024,21 @@
    "kind": "module-page",
    "usedBy": [
     "/js/legacy/03-app-main.js"
+   ]
+  },
+  "renderSmoke": {
+   "owner": "/js/pages/smoke.js",
+   "kind": "module-page",
+   "usedBy": [
+    "/js/legacy/03-app-main.js"
+   ]
+  },
+  "buildFilters": {
+   "owner": "/js/pages/tech.js",
+   "kind": "module-page",
+   "usedBy": [
+    "/js/legacy/03-app-main.js",
+    "/js/legacy/04-glossary-watermark.js"
    ]
   },
   "rankLabel": {
@@ -6109,6 +6200,11 @@
    "kind": "module-page",
    "usedBy": []
   },
+  "brBaseTitle": {
+   "owner": "/js/pages/weight.js",
+   "kind": "module-page",
+   "usedBy": []
+  },
   "brHtml": {
    "owner": "/js/pages/weight.js",
    "kind": "module-page",
@@ -6164,6 +6260,14 @@
     "/js/pages/ammo-create.js",
     "/js/pages/ammo-dialogs.js",
     "/js/pages/ammo.js"
+   ]
+  },
+  "part3dTag": {
+   "owner": "/js/shared-classic/armor-utils.js",
+   "kind": "shared-classic",
+   "usedBy": [
+    "/js/pages/air.js",
+    "/js/pages/armor.js"
    ]
   },
   "kindOfArmorPart": {
@@ -7302,10 +7406,18 @@
    ]
   },
   {
+   "from": "/js/pages/smoke.js",
+   "to": "/js/legacy/03-app-main.js",
+   "symbols": [
+    "renderSmoke"
+   ]
+  },
+  {
    "from": "/js/pages/tech.js",
    "to": "/js/legacy/03-app-main.js",
    "symbols": [
     "applyViewUI",
+    "buildFilters",
     "loadCrossUnits",
     "loadLayouts",
     "renderUnits",
@@ -7317,6 +7429,7 @@
    "from": "/js/pages/tech.js",
    "to": "/js/legacy/04-glossary-watermark.js",
    "symbols": [
+    "buildFilters",
     "renderUnits"
    ]
   },
@@ -7416,7 +7529,8 @@
    "from": "/js/shared-classic/armor-utils.js",
    "to": "/js/pages/air.js",
    "symbols": [
-    "bindAirInputs"
+    "bindAirInputs",
+    "part3dTag"
    ]
   },
   {
@@ -7434,6 +7548,7 @@
     "bindAirInputs",
     "cssq",
     "kindOfArmorPart",
+    "part3dTag",
     "sortParts"
    ]
   },
@@ -7582,6 +7697,20 @@
    "page": null
   },
   "window.__bootT0": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "shim",
+   "usedBy": [],
+   "module": false,
+   "page": null
+  },
+  "window.__cacheEpoch": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "shim",
+   "usedBy": [],
+   "module": false,
+   "page": null
+  },
+  "window.__cacheEpochWhy": {
    "owner": "/js/legacy/03-app-main.js",
    "kind": "shim",
    "usedBy": [],
@@ -9587,7 +9716,7 @@
    "owner": "/js/pages/smoke.js",
    "kind": "shim",
    "usedBy": [],
-   "module": false,
+   "module": true,
    "page": "smoke"
   },
   "window.buildFilters": {
