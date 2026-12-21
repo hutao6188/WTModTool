@@ -298,6 +298,24 @@ document.addEventListener('pointerdown', (e)=>{
   const b=e.target&&e.target.closest?e.target.closest('button,[data-busy],[role="button"]'):null;
   if(b && !b.disabled) window.__lastBtn=b;
 }, true);
+  /* fix356（P-09）：按钮 busy / 禁用统一 —— 写操作按钮统一入口：
+     setBtnBusy(btn,true,'安装中…') → 记原文 + disabled + data-busy + aria-busy；setBtnBusy(btn,false) → 恢复原文可点。
+     api() 的自动 busy（__lastBtn）也用 data-busy → 共用同一条 CSS 规则 button[data-busy]。 */
+  function setBtnBusy(btn,on,text){
+    if(!btn) return;
+    try{
+      if(on){
+        if(btn.dataset.busyOld===undefined) btn.dataset.busyOld=btn.textContent;
+        btn.disabled=true; btn.dataset.busy='1'; btn.setAttribute('aria-busy','true');
+        if(text) btn.textContent=text;
+      }else{
+        const old=btn.dataset.busyOld;
+        delete btn.dataset.busy; delete btn.dataset.busyOld; btn.removeAttribute('aria-busy');
+        btn.disabled=false;
+        if(old!==undefined) btn.textContent=old;
+      }
+    }catch(e){}
+  }
 async function api(url,opt){
   const ac=(typeof AbortController!=='undefined')?new AbortController():null;
   const tok=_slowBegin(url, ac);
@@ -365,11 +383,30 @@ const LINK_PANEL_REFRESH={
   aero(){ if(tab==='air_aero') renderAirAero(); },
   power(){ if(tab==='air_power') renderAirPower(); },
 };
+/* fix356（P-01）：跨页联动 —— 保存后受影响的组若不在当前页签，记进 _STALE_LINKS；
+   切到对应页签时先 refetchData()（让 A/M/AIR 反映刚写入的新值）再 renderTab()。 */
+const LINK_GROUP_TABS={ammo:['ammo','air_ammo'],cm:['air_payload'],armor:['armor','ship_armor'],radar:null,aero:['air_aero'],power:['air_power']};
+const _STALE_LINKS=new Set();
+function _staleLinksForTab(t){
+  for(const g of _STALE_LINKS){ const ts=LINK_GROUP_TABS[g]; if(ts===null||(ts&&ts.indexOf(t)>=0)) return true; }
+  return false;
+}
+function _refreshStaleLinks(){   // 切页签后调用：有被影响且现在可见的组 → 重取数据再渲染
+  try{
+    if(!_STALE_LINKS.size||!_staleLinksForTab(tab)) return;
+    _STALE_LINKS.clear();
+    refetchData().then(()=>{ try{ renderTab(); updateCrumbs(); }catch(e){} }).catch(()=>{});
+  }catch(e){}
+}
 function afterSave(touched){
   try{
     (touched||[]).forEach(t=>{
       const g=t&&t.group, f=LINK_PANEL_REFRESH[g];
-      if(f){ try{ f(); }catch(e){ try{ console.warn('afterSave',g,e); }catch(_){} } }
+      if(!f) return;
+      const ts=LINK_GROUP_TABS[g];
+      const onCur=(ts===null)||((ts||[]).indexOf(tab)>=0);
+      if(onCur){ try{ f(); }catch(e){ try{ console.warn('afterSave',g,e); }catch(_){} } }
+      else _STALE_LINKS.add(g);
     });
   }catch(e){}
 }
@@ -1622,6 +1659,7 @@ $('#q').oninput=e=>{FILTER.q=e.target.value;if(mode==='ammo')renderAmmoCatalog()
 
 /* ==================================================================== 打开载具 */
 async function openUnit(uid){
+  try{ _STALE_LINKS.clear(); }catch(e){}
   const mySeq=++_openSeq;      // 本次打开序号：后续异步完成时对不上就丢弃
   // B3：只缓存「确实属于当前车」的数据。以前这里无条件把全局 A/M/AIR 存到 curUnit 名下，
   // 连着点 A→B→C 时 B 还没加载完，就用 A 的数据覆盖了 B 的缓存（再点回 B 显示成 A）。
@@ -1858,6 +1896,7 @@ $('#tabGroups').onclick=async e=>{
   renderTabs(kind);
   if(curUnit){ renderTab(); updateCrumbs(); }
   _saveState();
+  _refreshStaleLinks();
 };
 $('#tabs').onclick=async e=>{
   const b=e.target.closest('button'); if(!b)return;
@@ -1873,6 +1912,7 @@ $('#tabs').onclick=async e=>{
     updateCrumbs();
     _saveState();
   } else _saveState();
+  _refreshStaleLinks();
 };
 /* ===== 数值输入框增强：百分比微调按钮 + Delta 差值 =====
  * 需求（玩家 PRD）：气动这类「不敢调」的数值框，希望有 0.01% / 0.1% / 1% 的百分比步长微调；
@@ -2585,7 +2625,7 @@ $('#btnInstall').onclick=async()=>{
   }
   if(!changes.length&&!appliedChanges){ toast('没有检测到改动'); return; }
   if(!(await window.uiConfirm(I18N.t('ui.toast.156'))))return;
-  const btn=$('#btnInstall'); btn.disabled=true; btn.textContent='安装中…';
+  const btn=$('#btnInstall'); setBtnBusy(btn,true,'安装中…');
   let job=null, rep=null;
   try{
     // 1) 先把当前页输入写入内存（/api/save，快；失败则保留输入、不启动安装）
@@ -2657,7 +2697,7 @@ $('#btnInstall').onclick=async()=>{
   }catch(e){
     toast('安装请求失败：'+esc((e&&e.message)||e),14000,true);
   }finally{
-    btn.disabled=false; btn.textContent='保存并安装到游戏';
+    setBtnBusy(btn,false);
     updateDirtyBadge();
   }
 };

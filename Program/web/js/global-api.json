@@ -815,7 +815,7 @@
   },
   "/js/legacy/03-app-main.js": {
    "kind": "legacy",
-   "lines": 3034,
+   "lines": 3074,
    "page": null,
    "module": false,
    "exports": [],
@@ -899,6 +899,7 @@
     "LAYER_LEGEND",
     "LAYOUTS",
     "LAYOUTS_LOADING",
+    "LINK_GROUP_TABS",
     "LINK_PANEL_REFRESH",
     "MODS_PENDING",
     "MOD_ONLY",
@@ -933,6 +934,7 @@
     "WARM_LABELS",
     "WN",
     "W_KEY_PREFIXES",
+    "_STALE_LINKS",
     "_TOAST_BUSY",
     "_TOAST_Q",
     "_UMAP",
@@ -945,6 +947,7 @@
     "_loadState",
     "_openSeq",
     "_pollBusy",
+    "_refreshStaleLinks",
     "_saveState",
     "_slowBegin",
     "_slowBox",
@@ -953,6 +956,7 @@
     "_slowSt",
     "_slowStop",
     "_slowTick",
+    "_staleLinksForTab",
     "_toastNext",
     "afterSave",
     "ammoEffect",
@@ -1033,6 +1037,7 @@
     "revertPendingAll",
     "revertPendingOne",
     "scheduleDirtySync",
+    "setBtnBusy",
     "setHtml",
     "setMode",
     "setText",
@@ -2942,6 +2947,11 @@
    "kind": "legacy",
    "usedBy": []
   },
+  "setBtnBusy": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
   "api": {
    "owner": "/js/legacy/03-app-main.js",
    "kind": "legacy",
@@ -3004,6 +3014,26 @@
    ]
   },
   "LINK_PANEL_REFRESH": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "LINK_GROUP_TABS": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "_STALE_LINKS": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "_staleLinksForTab": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "_refreshStaleLinks": {
    "owner": "/js/legacy/03-app-main.js",
    "kind": "legacy",
    "usedBy": []
