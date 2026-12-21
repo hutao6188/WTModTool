@@ -72,6 +72,63 @@ def _apply_cm_entry(wnode, blk, aces=None):
     return True
 
 
+def _apply_gunpod_entry(wnode, blk, tree=None, aces=None):
+    """fix363：机炮/机枪吊舱 —— 只换 blk 也会「只有个壳 / 打不响」。
+
+    实测原厂机炮吊舱 Weapon 条目（bf-110 cannonMG15120_underwing / f-4f suu_23a cannonGAU4 / cn_12_7_additionalpod_gun）：
+        trigger = "additional gun"（多数 155/177；少数 machine gun / gunner0-2）
+        bullets / spread / flash / dm / shell / traceOffset / counterIndex / emitter / external …
+    做法：① 同机树里找同 blk 的原厂条目当模板 → 整条抄（emitter 保留当前挂点的）；
+          ② 没有模板 → trigger=additional gun，bullets=blk 顶层默认（兜底 500）。
+    """
+    try:
+        is_gp = W.weapon_category(None, blk) == "gunpod"
+    except Exception:
+        is_gp = False
+    if not is_gp:
+        return False
+    tmpl = None
+    if isinstance(tree, dict):
+        try:
+            ws = W.first(tree, "WeaponSlots")
+            for slot in W.all_of(ws, "WeaponSlot"):
+                for p in W.all_of(slot, "WeaponPreset"):
+                    for w in W.all_of(p, "Weapon"):
+                        if W.gvt(w, "blk") == blk:
+                            tmpl = w
+                            break
+                    if tmpl is not None:
+                        break
+                if tmpl is not None:
+                    break
+        except Exception:
+            tmpl = None
+    if tmpl is not None:
+        try:
+            tcopy = W.copy.deepcopy(tmpl)
+            em = (W.gvt(wnode, "emitter") or "").strip()
+            if em:
+                _set_str_checked(tcopy, "emitter", em)
+            wnode.clear()
+            wnode.update(tcopy)
+            return True
+        except Exception:
+            pass
+    try:
+        _set_str_checked(wnode, "trigger", "additional gun")
+    except Exception:
+        pass
+    try:
+        cnt = None
+        rel = aces.resolve(blk) if aces is not None else None
+        if rel:
+            cnt = W.num_plain(W.gv(aces.load(rel), "bullets"))
+        _set_int_checked(wnode, "bullets", int(cnt) if cnt else 500)
+    except Exception:
+        pass
+    return True
+
+
 @register_kind('hardpoint_add_ammo', groups=('ammo',), needs=('ammo', 'catalog', 'effects', 'pkg', 'unit'))
 def hardpoint_add_ammo(store, ch):
     """给挂点新增可挂弹药：复制已有武器 blk → 改名 → 挂到挂点。
@@ -193,6 +250,8 @@ def hardpoint_add_ammo(store, ch):
             try:
                 if W.is_countermeasure_blk(new_rel):
                     _apply_cm_entry(one, new_rel, svc.pkg.aces)
+                else:
+                    _apply_gunpod_entry(one, new_rel, tree, svc.pkg.aces)
             except Exception:
                 pass
             _force_jettison(one, trig, is_container, ch.get("forceJettison"))
@@ -252,6 +311,8 @@ def hardpoint_add_ammo(store, ch):
             try:
                 if W.is_countermeasure_blk(new_rel):
                     _apply_cm_entry(tmpl_weapon, new_rel, svc.pkg.aces)
+                else:
+                    _apply_gunpod_entry(tmpl_weapon, new_rel, tree, svc.pkg.aces)
             except Exception:
                 pass
             # 旧格式同样统一标外挂+可抛（AAM/ATGM/炸弹/火箭/容器）
@@ -696,6 +757,8 @@ def hardpoint_replace(store, ch):
                 try:
                     if W.is_countermeasure_blk(new_blk):
                         _apply_cm_entry(wnode, new_blk, svc.pkg.aces)
+                    else:
+                        _apply_gunpod_entry(wnode, new_blk, tree, svc.pkg.aces)
                 except Exception:
                     pass
                 replaced += 1

@@ -4805,6 +4805,8 @@ def weapon_trigger(gun, blk="", loader=None, _depth=0, _seen=None):
         # 以前没映射 → 落到默认 "bombs"，换/加干扰挂架后游戏里只有个壳、不发射干扰弹。
         "countermeasure": "countermeasures",
         "countermeasure_pod": "countermeasures",
+        # fix363：机炮/机枪吊舱 → "additional gun"（实测全库 177 条吊舱条目：additional gun 155 多数，少数 machine gun / gunner0-2）
+        "gunpod": "additional gun",
     }.get(cat, "bombs")
 
 
