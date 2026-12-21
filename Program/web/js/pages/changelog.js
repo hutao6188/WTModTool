@@ -118,8 +118,16 @@ $('#clDlgClose').onclick=clDetailClose;     // 右上 ✕ 关
    「上一页 / 下一页」按版本翻页，翻页自动收起详情并回到顶部。
    数据按 新 → 旧 排；正文沿用原来的 .changelog h4 / h5 / ul 结构，详情里的表格用 .cld-body table。 */
 const CHANGELOG_PAGES=[
+  {v:'v3.9.12', body:`
+    <h4>v3.9.12 · 2026-12-22 <span class="tag ok">最新</span></h4>
+    <p>本版重点：<b>跨国副本改动回写修复</b>（工具里改副本的装甲/参数/弹药后「保存并安装」，游戏里不生效）。</p>
+    <ul>
+      <li><b>跨国副本回写（fix365）</b>：<code>_cross_flush_native()</code> 原来在 <code>Installer.run()</code> 清空 <code>edited</code> 之后才跑 → 永远回写 0 个 → 改副本装甲「没用」。改为装机前 <code>_cross_pending_native()</code> 先抓待回写字节（树用 <code>W.enc</code> 序列化），装完按快照写回 <code>Mod/wt_cross_nation/native/*.blk</code>。</li>
+      <li>跨国车是<b>独立新车</b>：点自定义/跨国载具卡片 = 打开副本自己的 blk（不改母体）。</li>
+    </ul>
+`},
   {v:'v3.9.11', body:`
-    <h4>v3.9.11 · 2026-12-21 <span class="tag ok">最新</span></h4>
+    <h4>v3.9.11 · 2026-12-21</h4>
     <p>本版重点：<b>挂载/吊舱修复</b>（空挂点崩溃、干扰吊舱、机炮吊舱）、<b>飞机「干扰措施」独立页签</b>、<b>一键还原数据源修复</b>。</p>
     <ul>
       <li><b>机炮读取失败（fix360）</b>：挂载矩阵/展开视图里空挂点 <code>a</code> 为 undefined 时仍读 <code>a.preset</code> → TypeError（fix351 回归）→ 改 <code>(a&amp;&amp;a.preset)||''</code>。</li>

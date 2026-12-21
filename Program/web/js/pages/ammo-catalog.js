@@ -3,7 +3,7 @@ export /* ======================================================================
  *
  * 形态：**经典脚本**（非 ES module）—— 见 ARCH-CONTRACT §8.1 / F1 接口合理化。
  * 加载位置：index.html 里 legacy/03 之后、已有 pages/* 之后
- *   <script src="/js/pages/ammo-catalog.js?v=3.9.11"></script>
+ *   <script src="/js/pages/ammo-catalog.js?v=3.9.12"></script>
  * 归属：本文件里的符号都是显式登记在 web/js/global-api.json 的「全局 API 面」；
  *       新增/删除符号必须同步改清单，否则 tools/check_web_surface.py 会 FAIL。
  * 维护：只做逐字符搬运，**不要在这里顺手重构**；回滚 python B4-migrate.py restore ammo-catalog。
@@ -19,7 +19,7 @@ export /* ======================================================================
  *   renderAmmo() / renderAmmoCatalog()，所以页面函数必须保持经典脚本语义：
  *   顶层 function 声明天然进 window，全局符号集合与迁移前逐项相同，无需 window shim。
  * 加载：index.html 里紧跟 legacy/03 之后：
- *   <script src="/js/pages/ammo.js?v=3.9.11"></script>
+ *   <script src="/js/pages/ammo.js?v=3.9.12"></script>
  * 维护：本文件只做逐字符搬运，**不要在这里顺手重构**；改逻辑请另开提交。
  *      迁回/回滚：python B4-migrate.py restore（team/work/wtmodtool/refactor2）。
  * ========================================================================== */

@@ -750,7 +750,7 @@
   "ammo": 2291,
   "armor": 407,
   "backup": 123,
-  "changelog": 766,
+  "changelog": 774,
   "compare": 2541,
   "economy": 37,
   "electronics": 898,
@@ -1112,11 +1112,11 @@
    "exports": [],
    "imports": [
     {
-     "from": "/js/pages/economy.js?v=3.9.11",
+     "from": "/js/pages/economy.js?v=3.9.12",
      "names": []
     },
     {
-     "from": "/js/shared/dom.js?v=3.9.11",
+     "from": "/js/shared/dom.js?v=3.9.12",
      "names": [
       "$",
       "$$",
@@ -1129,7 +1129,7 @@
      ]
     },
     {
-     "from": "/js/shared/api.js?v=3.9.11",
+     "from": "/js/shared/api.js?v=3.9.12",
      "names": [
       "api",
       "post",
@@ -1137,7 +1137,7 @@
      ]
     },
     {
-     "from": "/js/shared/i18n.js?v=3.9.11",
+     "from": "/js/shared/i18n.js?v=3.9.12",
      "names": [
       "t",
       "apply as applyI18n",
@@ -1146,7 +1146,7 @@
      ]
     },
     {
-     "from": "/js/shared/state.js?v=3.9.11",
+     "from": "/js/shared/state.js?v=3.9.12",
      "names": [
       "readGlobal",
       "valueOf",
@@ -1159,7 +1159,7 @@
      ]
     },
     {
-     "from": "/js/shared/dirty.js?v=3.9.11",
+     "from": "/js/shared/dirty.js?v=3.9.12",
      "names": [
       "dirtyCount",
       "hasDirty",
@@ -1168,126 +1168,126 @@
      ]
     },
     {
-     "from": "/js/shared/damage-effects.js?v=3.9.11",
+     "from": "/js/shared/damage-effects.js?v=3.9.12",
      "names": [
       "deFxEditorHtml",
       "bindDamageEffects"
      ]
     },
     {
-     "from": "/js/shared/install-progress.js?v=3.9.11",
+     "from": "/js/shared/install-progress.js?v=3.9.12",
      "names": []
     },
     {
-     "from": "/js/shared/glossary.js?v=3.9.11",
+     "from": "/js/shared/glossary.js?v=3.9.12",
      "names": []
     },
     {
-     "from": "/js/pages/ammo.js?v=3.9.11",
+     "from": "/js/pages/ammo.js?v=3.9.12",
      "names": []
     },
     {
-     "from": "/js/pages/ammo-catalog.js?v=3.9.11",
+     "from": "/js/pages/ammo-catalog.js?v=3.9.12",
      "names": []
     },
     {
-     "from": "/js/pages/ammo-editors.js?v=3.9.11",
+     "from": "/js/pages/ammo-editors.js?v=3.9.12",
      "names": []
     },
     {
-     "from": "/js/pages/ammo-dialogs.js?v=3.9.11",
+     "from": "/js/pages/ammo-dialogs.js?v=3.9.12",
      "names": []
     },
     {
-     "from": "/js/pages/ammo-create.js?v=3.9.11",
+     "from": "/js/pages/ammo-create.js?v=3.9.12",
      "names": []
     },
     {
-     "from": "/js/pages/armor.js?v=3.9.11",
+     "from": "/js/pages/armor.js?v=3.9.12",
      "names": []
     },
     {
-     "from": "/js/pages/air.js?v=3.9.11",
+     "from": "/js/pages/air.js?v=3.9.12",
      "names": []
     },
     {
-     "from": "/js/pages/air-hardpoints.js?v=3.9.11",
+     "from": "/js/pages/air-hardpoints.js?v=3.9.12",
      "names": []
     },
     {
-     "from": "/js/pages/air-dialogs.js?v=3.9.11",
+     "from": "/js/pages/air-dialogs.js?v=3.9.12",
      "names": []
     },
     {
-     "from": "/js/pages/air-engine.js?v=3.9.11",
+     "from": "/js/pages/air-engine.js?v=3.9.12",
      "names": []
     },
     {
-     "from": "/js/pages/mesh.js?v=3.9.11",
+     "from": "/js/pages/mesh.js?v=3.9.12",
      "names": []
     },
     {
-     "from": "/js/pages/ship.js?v=3.9.11",
+     "from": "/js/pages/ship.js?v=3.9.12",
      "names": []
     },
     {
-     "from": "/js/pages/power.js?v=3.9.11",
+     "from": "/js/pages/power.js?v=3.9.12",
      "names": []
     },
     {
-     "from": "/js/pages/smoke.js?v=3.9.11",
+     "from": "/js/pages/smoke.js?v=3.9.12",
      "names": []
     },
     {
-     "from": "/js/pages/electronics.js?v=3.9.11",
+     "from": "/js/pages/electronics.js?v=3.9.12",
      "names": []
     },
     {
-     "from": "/js/pages/electronics-radar.js?v=3.9.11",
+     "from": "/js/pages/electronics-radar.js?v=3.9.12",
      "names": []
     },
     {
-     "from": "/js/pages/weight.js?v=3.9.11",
+     "from": "/js/pages/weight.js?v=3.9.12",
      "names": []
     },
     {
-     "from": "/js/pages/overview.js?v=3.9.11",
+     "from": "/js/pages/overview.js?v=3.9.12",
      "names": []
     },
     {
-     "from": "/js/pages/settings.js?v=3.9.11",
+     "from": "/js/pages/settings.js?v=3.9.12",
      "names": []
     },
     {
-     "from": "/js/pages/backup.js?v=3.9.11",
+     "from": "/js/pages/backup.js?v=3.9.12",
      "names": []
     },
     {
-     "from": "/js/pages/changelog.js?v=3.9.11",
+     "from": "/js/pages/changelog.js?v=3.9.12",
      "names": []
     },
     {
-     "from": "/js/pages/tech.js?v=3.9.11",
+     "from": "/js/pages/tech.js?v=3.9.12",
      "names": []
     },
     {
-     "from": "/js/pages/compare-data.js?v=3.9.11",
+     "from": "/js/pages/compare-data.js?v=3.9.12",
      "names": []
     },
     {
-     "from": "/js/pages/compare-charts.js?v=3.9.11",
+     "from": "/js/pages/compare-charts.js?v=3.9.12",
      "names": []
     },
     {
-     "from": "/js/pages/compare-3d.js?v=3.9.11",
+     "from": "/js/pages/compare-3d.js?v=3.9.12",
      "names": []
     },
     {
-     "from": "/js/pages/compare-hover.js?v=3.9.11",
+     "from": "/js/pages/compare-hover.js?v=3.9.12",
      "names": []
     },
     {
-     "from": "/js/pages/compare-picker.js?v=3.9.11",
+     "from": "/js/pages/compare-picker.js?v=3.9.12",
      "names": []
     }
    ],
@@ -1726,7 +1726,7 @@
   },
   "/js/pages/changelog.js": {
    "kind": "page",
-   "lines": 766,
+   "lines": 774,
    "page": "changelog",
    "module": true,
    "exports": [
