@@ -3697,6 +3697,7 @@ _SD_EXTRA_LABELS = {
     "filterBetta": ("滤波 β filterBetta", ""),
     "designationSourceTypeMask": ("指示来源掩码 designationSourceTypeMask", ""),
     "mandatoryDesignationSources": ("必需指示来源 mandatoryDesignationSources", ""),
+    "active": "主动雷达：true=导弹自己发射；缺省 false（semiActive 缺省取反值 → 进半主动分支）",
     "semiActive": ("半主动 semiActive", ""),
     "useTargetId": ("使用目标编号 useTargetId", ""),
     "multipathEffect": ("多径效应 multipathEffect", ""),
@@ -3819,14 +3820,14 @@ _SD_AERO_LABELS = {
     "dragCx": ("基础阻力系数 dragCx", ""),
     "CxK": ("阻力系数 K CxK", ""),
     "CyK": ("升力系数 CyK", ""),
-    "CyMaxAoA": ("最大可用迎角 CyMaxAoA", "rad"),
+    "CyMaxAoA": ("升力折返阈值 CyMaxAoA（不是角度）", ""),
     "CxAoA": ("迎角附加阻力 CxAoA", ""),
     "brakeCxK": ("制动/减速阻力 brakeCxK", ""),
     "wingAreaMult": ("翼面积倍率 wingAreaMult", "×"),
-    "finsAoaHor": ("水平舵面有效迎角 finsAoaHor", "rad"),
-    "finsAoaVer": ("垂直舵面有效迎角 finsAoaVer", "rad"),
-    "finsLatAccel": ("舵面横向加速度上限 finsLatAccel", "G"),
-    "distFromCmToStab": ("重心到舵面距离 distFromCmToStab", "m"),
+    "finsAoaHor": ("舵面虚拟偏置系数 finsAoaHor", "rad"),
+    "finsAoaVer": ("舵面虚拟偏置系数 finsAoaVer", "rad"),
+    "finsLatAccel": ("舵面偏置限幅系数 finsLatAccel", ""),
+    "distFromCmToStab": ("质心到稳定面距离 distFromCmToStab", "m"),
     "maxDeltaAngle": ("初始最大偏角 maxDeltaAngle", "rad"),
     "loadFactorMax": ("可承受过载上限 loadFactorMax", "G"),
     "machMax": ("最大马赫 machMax", ""),
@@ -3844,8 +3845,9 @@ _SD_AERO_LABELS = {
 _SD_DESC = {
     # ---- 链路 / INS / 状态机（guidance 顶层）----
     "lockTimeOut": "发射后经过这段时间（判断为严格大于）导引头才进入主动搜索/开锁；R-77-1 与 AIM-120 均为 0.75 s",
+    "trackResetTimeMax": "角状态重建阈值：丢失时间超过它（常 1 s）后角速率从零种子重新初始化；未超过则沿用原观测器状态（trackResetTimeMax）",
     "lockDistance": "导引头允许进入主动搜索/锁定的距离条件（不是雷达最大探测距离）；R-77-1 16 km、AIM-120 20 km",
-    "prolongationTimeMax": "失锁后允许继续用预测（Held）制导的最长时间；累计丢失时间小于它仍可预测，超过即真正失锁；常见 1 s",
+    "prolongationTimeMax": "无新测量时允许继续用预测（Held）制导的上限：累计丢失 < 它仍可预测，超过即真失锁回 mode2；R-77-1 / AIM-120 = 1 s、AIM-9M / AAM-3 = 3 s",
     "inertialNavigation": "惯性导航（INS）中制导：发射后按载机指示/缓存的目标位置与速度外推预测，载机暂时不给新数据也能继续",
     "inertialNavigationDriftSpeed": "INS 预测的目标状态漂移速度（时间越久外推误差越大）",
     "inertialNavigationMandatory": "强制使用惯导中制导（不满足则不允许发射/锁定）",
@@ -3882,16 +3884,16 @@ _SD_DESC = {
     "launchDistanceRange": "发射距离范围",
     "lockAngleMax": "最大锁定角（目标偏离天线轴多少度内可锁）",
     "angleMax": "最大跟踪角（跟踪时允许的最大偏角）",
-    "rateMax": "最大跟踪角速率",
-    "angleGateRate": "角门速率（角度门限变化速度）",
+    "rateMax": "机构最大跟踪角速率（°/s）；和 angleGateRate（角误差门）不是一回事；也不是所有角状态更新的绝对上限",
+    "angleGateRate": "角误差门：|ei| ≤ angleGateRate×dt 的测量方向才被接受（不是角限幅/角速率上限）。R-77-1 / AIM-120 = 30°/s",
     "angleHalfSens": "天线半敏感角（波束半宽，影响增益/偏角衰减）",
     "sideLobesAttenuation": "旁瓣衰减（dB，抑制旁瓣回波/干扰）",
     "distGateSearchRange": "距离门搜索范围（m，主动搜索时距离门可扫的范围）",
     "dopplerSpeedGateSearchRange": "多普勒速度门搜索范围（速度门可扫范围）",
     "signalWidthMin": "回波信号最小宽度门限（太窄的回波不算有效测量）",
     "limitTimeOut": "距离/速度门限超时",
-    "fov": "导引头视场角（搜索/跟踪的角度范围）",
-    "gateWidth": "跟踪门宽度（目标偏离门中心太多会丢跟踪）",
+    "fov": "导引头视场角（全角）：加载后 /2 得半角；fov 3.6° → 半角 1.8°（不是左右各 3.6°）",
+    "gateWidth": "跟踪门宽度（全角、下限）：缺省 90° 比 fov 上限还大 → 实际停在 FOV 上限（AIM-9M / AAM-3 不会自动缩门）；只有搜索/指示初始化才重新打开",
     "targetRadiusMin": "最小目标半径（过小目标/杂波门限）",
     "targetSignatureType": "目标信号类型（infraRed 红外 / optic 光学 / radarIntercept 雷达反射）",
     "groundVehiclesAsTarget": "以地面车辆为目标",
@@ -3916,11 +3918,11 @@ _SD_DESC = {
     "beaconBand": "信标频段",
     "reloadTime": "装填/换弹时间（秒）",
     # ---- 红外导引头（IR）----
-    "emissionProfile": "热诱弹/目标辐射曲线（梯形：上升-保持-下降时间与强度；影响热诱弹对导引头的干扰效果）",
+    "emissionProfile": "热诱弹/热源辐射梯形曲线 [上升, 峰值, 下降]（加载时前面补 0）：普通 0.4,4,4.4；BOL 0.75,1.65,1.8（峰值平台数秒）",
     "emission2": "第二辐射曲线/内部标度（热诱弹分 band 曲线的标度系数）",
-    "bandMaskToReject": "拒斥频段掩码（哪些频段回波过强时触发“闭眼”拒斥）",
-    "rejectionReactionTime": "拒斥反应时间（s；持续满足拒斥条件多久才闭眼，不是瞬时）",
-    "signalRelRejectedTreshold": "相对拒斥阈值（回波强度相对目标的比例；超过即判为热诱弹/干扰）",
+    "bandMaskToReject": "拒斥频段位掩码（AIM-9M / AAM-3 = 4 → band2）：先给每个目标选最强 band 再和掩码比对；不是直接判断「是不是热诱弹」",
+    "rejectionReactionTime": "拒斥反应时间（s）：比例持续超阈值的时间严格大于它，本轮测量才失败（AIM-9M 0.02、AAM-3 0）；不是固定闭眼时长",
+    "signalRelRejectedTreshold": "拒斥阈值：被拒信号 / 当前聚合总信号 严格大于它才累计拒斥（AIM-9M 0.1、AAM-3 0.001）；比例回落即清零",
     "rangeBand0": "频段0 探测距离（红外各波段作用距离）",
     "rangeBand1": "频段1 探测距离（红外各波段作用距离）",
     "rangeBand2": "频段2 探测距离（红外各波段作用距离）",
@@ -3959,16 +3961,16 @@ _SD_DESC = {
     "timeOut": "超时",
     # ---- 气动（rocket 块）----
     "dragCx": "基础阻力系数（0.018 左右）；越小飞行/存速越远（配合 CxK 一起决定阻力）",
-    "CxK": "阻力系数 K：基础阻力 + 迎角附加阻力的修正；越大迎角阻力越大、转向掉速越明显",
-    "CyK": "升力系数 K：越大升力越大、转弯能力越强（部分弹种未单独写，用 CyMaxAoA/翼面积等推算）",
-    "CyMaxAoA": "最大可用迎角（升力折返点：超过后升力不再线性增长、“折返”）；越大可用攻角越大",
-    "CxAoA": "迎角附加阻力系数（按迎角追加的阻力）",
+    "CxK": "阻力系数 K：CD = CxK·F(M) + CxK·CxAOA_eff·sin²α·H(M)；基础阻力与迎角附加阻力都乘它。R-77-1 1.4、AIM-120 1.225",
+    "CyK": "升力中间系数倍率：t=CyK·CyMachMult·sinα（再按 CyMaxAoA 折返）；同时出现在 Kfin 分母。R-77-1 / AIM-120 都是 2.2",
+    "CyMaxAoA": "升力折返阈值 C*（不是角度）：t=CyK·CyMachMult·sinα；t>C* 后升力按 2C*−t 折返（t=2C* 时 CL=0）。R-77-1 1.3、AIM-120 1.0；不要当「最大迎角 rad」",
+    "CxAoA": "迎角附加阻力系数 CxAOA（全局 9）：CDa=CxK·CxAOA_eff·sin²α·H(M)；applyWingAreaMultToCxAoA=true 时 CxAOA_eff=CxAOA×wingAreaMult²",
     "brakeCxK": "制动/减速阻力系数（打开减速/制动时）",
-    "wingAreaMult": "翼面积倍率（升力、阻力按比例放大；越大升力/阻力都越大）",
-    "finsAoaHor": "水平舵面有效迎角（rad；舵面可用迎角/舵效相关）",
-    "finsAoaVer": "垂直舵面有效迎角（rad；舵面可用迎角/舵效相关）",
-    "finsLatAccel": "舵面横向加速度上限（G；直接限制转向过载；如 R-77-1 55g、AIM-120 35g）",
-    "distFromCmToStab": "重心到舵面距离（m；力臂越大控制力矩越大、响应越猛）",
+    "wingAreaMult": "翼面积倍率：同时改 Sw 升力面积、有效力臂 l=distFromCmToStab/wingAreaMult、Kfin——不是单纯「升力乘数」。R-77-1 1.5、AIM-120A 1.745",
+    "finsAoaHor": "舵面虚拟来流偏置系数（rad）：δH=uH×finsAoaHor，d_v=normalize(d+δH·ez+δV·ey)；不是舵面最大偏角/失速迎角。R-77-1 0.698132、AIM-120 0.452936",
+    "finsAoaVer": "舵面虚拟来流偏置系数（rad）：δV=uV×finsAoaVer；不是舵面最大偏角/失速迎角。R-77-1 0.698132、AIM-120 0.452936",
+    "finsLatAccel": "偏置限幅系数（不是直接过载上限）：Kfin=finsLatAccel×g×m0/(Sw×CyK)；g·√(δH²+δV²)>Kfin 时两轴一起缩小。R-77-1 55、AIM-120 35",
+    "distFromCmToStab": "质心到稳定面的距离（m）：有效力臂 l=distFromCmToStab/wingAreaMult；R-77-1 0.4",
     "maxDeltaAngle": "初始最大偏角（rad）",
     "loadFactorMax": "可承受过载上限（G；同时影响导弹能否跟得上目标机动）",
     "machMax": "最大马赫数",
@@ -3982,6 +3984,71 @@ _SD_DESC = {
     "length": "弹长（m）",
     "damageCaliber": "伤害口径（m）",
 }
+# ===================================================================== fix354：导弹调参向导
+# 参考《战争雷霆导弹逻辑_楼主发言按楼层整理.docx》（贴吧“熊孩子skyking” 2026-10-26）。
+# 只做「按效果找字段」的参考卡片：每项 = [字段 id, 调什么, 参考值（原厂/文档示例）, 建议范围/备注]。
+# 字段 id 与 seekerDetail 的 field.id 对应（guidance 顶层用叶名 / seeker 内用叶名；气动用 rocket 叶名）。
+_SD_TUNE = {
+    "note": "参考《战争雷霆导弹逻辑》（社区逆向，2026-10-26）：数值以包内 blk 为准；一次只小步改一项（±10~20%），改完「保存并安装」再实测。"
+            " 转弯链：PN a=vg×(G·N·W) → |a|≤regAccelMax×9.81 → PID（Kp=P√s、Ki=I√s、Kd=D·s）→ δ=u×finsAoa → 气动力矩 → 姿态 → 升力。"
+            " 动力段（force/timeFire/mass/massEnd）在「基础参数 / 高级参数」里改：R-77-1 23835 N×7 s、190→119 kg；AIM-120A 两段 26687.5 N×1.4 s + 13346.5 N×5.3 s。",
+    "groups": [
+        {"id": "agility", "cn": "转弯 / 过载（更灵活）",
+         "desc": "PN 请求 → 限幅 → PID → 舵面虚拟来流 → 气动力矩 → 姿态 → 升力；改大不一定更强，先小步。",
+         "items": [
+             ["propNavMult", "比例导引系数 N（a=vg×(G·N·W)）", "R-77-1 / AIM-120 = 6", "4~8；>10 容易抖、耗能"],
+             ["regAccelMax", "PN 请求过载上限（g）", "R-77-1 50 / AIM-120 35", "30~55 g（只是请求上限）"],
+             ["finsAoaHor", "水平舵虚拟偏置系数（rad）", "R-77-1 0.698 / AIM-120 0.453", "0.30~0.75 rad（不是角度）"],
+             ["finsAoaVer", "垂直舵虚拟偏置系数（rad）", "R-77-1 0.698 / AIM-120 0.453", "0.30~0.75 rad"],
+             ["finsLatAccel", "偏置限幅系数 Kfin（非直接过载）", "R-77-1 55 / AIM-120 35", "30~60"],
+             ["CyK", "升力中间系数倍率", "R-77-1 2.2 / AIM-120 2.2", "1.8~2.6"],
+             ["CyMaxAoA", "升力折返阈值 C*（不是角度）", "R-77-1 1.3 / AIM-120 1.0", "1.0~1.6"],
+             ["distFromCmToStab", "质心→稳定面距离（m）", "R-77-1 0.4", "0.30~0.50 m；l=dist/wingAreaMult"],
+             ["wingAreaMult", "翼面积倍率（同时改力臂/Kfin）", "R-77-1 1.5 / AIM-120A 1.745", "1.3~1.9（不是单纯升力倍率）"],
+             ["accelControlProp", "PID P（固定值弹）", "R-77-1 0.002125", "0.0015~0.003"],
+             ["accelControlIntg", "PID I", "R-77-1 0.006481", "0.004~0.010"],
+             ["accelControlDiff", "PID D", "R-77-1 0.000023", "0.00001~0.00005"],
+             ["accelControlIntgLim", "PID 积分限幅", "1", "0.5~2"],
+             ["baseIndSpeed", "PID 速度调度基准（km/h）", "1800（500 m/s）", "1200~2400"],
+         ]},
+        {"id": "range", "cn": "射程 / 能量（打得更远）",
+         "desc": "Loft 负责高抛弹道，CxK/dragCx 决定存速；推力/质量在基础/高级参数里。",
+         "items": [
+             ["loftEnabled", "Loft 弹道抬升开关", "R-77-1 / AIM-120 开", "开 / 关"],
+             ["loftElevation", "Loft 仰角（°）", "R-77-1 24 / AIM-120 22", "18~28°"],
+             ["loftAngleToAccelMult", "仰角偏差→竖直加速度系数", "R-77-1 17.5 / AIM-120 5", "3~20"],
+             ["CxK", "阻力 K（基础 + 迎角附加阻力）", "R-77-1 1.4 / AIM-120 1.225", "1.0~1.5"],
+             ["dragCx", "基础阻力 dragCx", "常见 ~0.018", "0.010~0.030"],
+             ["CxAoA", "迎角附加阻力系数 CxAOA", "全局 9", "6~12"],
+         ]},
+        {"id": "seeker", "cn": "雷达 / 半主动导引头（锁得稳、抗干扰）",
+         "desc": "搜索→捕获（Fresh）→跟踪（mode3）→无测量时 Held（≤prolongationTimeMax）→失锁重搜（mode2/4）。",
+         "items": [
+             ["lockTimeOut", "发射后多久才进主动搜索（严格大于）", "R-77-1 / AIM-120 = 0.75 s", "0.5~1.0 s"],
+             ["lockDistance", "进入主动搜索的距离条件（不是最大探测）", "R-77-1 16 km / AIM-120 20 km", "16000~25000 m"],
+             ["prolongationTimeMax", "Held 保持上限（无新测量还能预测多久）", "R-77-1 / AIM-120 1 s；红外 3 s", "1~3 s"],
+             ["trackResetTimeMax", "角速率重建阈值（超时从零种子重来）", "1 s", "0.5~2 s"],
+             ["angleGateRate", "角误差门（|ei|≤angleGateRate×dt 才收）", "30°/s", "25~40°/s"],
+             ["rateMax", "机构最大跟踪角速率", "20°/s", "20~40°/s"],
+             ["fov", "视场角（全角；3.6°→半角 1.8°）", "3.6°", "2~6°"],
+             ["gateWidth", "跟踪门宽度下限（缺省 90°→停在 FOV 上限，不缩门）", "AIM-9M / AAM-3 缺省 90°", "非 90° 才真正收窄"],
+             ["filterAlpha", "Alpha-Beta 滤波 α（新测量修正）", "0.25", "0.15~0.35"],
+             ["filterBetta", "Alpha-Beta 滤波 β（变化率修正）", "0.03", "0.01~0.08"],
+         ]},
+        {"id": "ir", "cn": "红外导引头（热诱弹对抗）",
+         "desc": "单目标内选最强 band；多目标按信号加权合成方向；拒斥 = 被拒信号/聚合总信号 持续超阈值才「闭眼」。",
+         "items": [
+             ["bandMaskToReject", "拒斥频段位掩码（band2 = 4）", "AIM-9M / AAM-3 = 4", "4；0=关闭拒斥"],
+             ["signalRelRejectedTreshold", "拒斥阈值（被拒/聚合总信号）", "AIM-9M 0.1 / AAM-3 0.001", "0.01~0.3"],
+             ["rejectionReactionTime", "拒斥反应时间（持续多久才本轮失败）", "AIM-9M 0.02 s / AAM-3 0", "0~0.1 s"],
+             ["prolongationTimeMax", "Held 保持上限", "AIM-9M / AAM-3 = 3 s", "1~3 s"],
+             ["fov", "视场角（全角）", "3.6°（半角 1.8°）", "2~6°"],
+             ["gateWidth", "跟踪门宽度下限（缺省 90° → 不缩门）", "缺省 90°", "—"],
+             ["rangeBand0", "band0 探测距离（平方反比衰减）", "按弹体", "rangeBand0~3"],
+         ]},
+    ],
+}
+
 _SD_DESC_NOTE = ("字段说明来自社区逆向整理（贴吧“熊孩子skyking”帖，2026-10-26）：部分公式/数值有 OCR/推算误差，"
                  "以包内 blk 实际值为准；这里只加说明，不改任何取值/写入逻辑。气动字段在 rocket 块（CxK/CyK/CyMaxAoA/"
                  "wingAreaMult/fins*/distFromCmToStab…），链路/导引头/PN/PID/Loft 在 guidance 块。")
@@ -4163,6 +4230,7 @@ def seeker_detail(rnode):
     # fix299：气动两档（rocket 块）+ 字段说明备注
     out["aero"] = _aero_detail(rnode)
     out["descNote"] = _SD_DESC_NOTE
+    out["tune"] = _SD_TUNE
     return out
 
 

@@ -62,10 +62,42 @@ function seekerDetailHtml(sd,path){
   });
   const legendHtml=legend.length?`<details class="fold" data-sd-legend><summary>字段说明（社区逆向参考 · 以包内 blk 为准）</summary>
     <div class="hint" style="margin:2px 0 6px">${esc(sd.descNote||'')}</div>${legend.join('')}</details>`:'';
+  // fix354：调参向导（参考《战争雷霆导弹逻辑》docx）——按效果找字段 + 定位跳转
+  const tune=(sd.tune&&Array.isArray(sd.tune.groups))?sd.tune.groups:[];
+  const tuneHtml=tune.length?`<details class="fold sd-tune" data-sd-tune><summary><b>调参向导</b> <span class="hint">按效果找字段 · 参考《战争雷霆导弹逻辑》 · 点「定位」跳到字段（改完记得保存并安装）</span></summary>
+    <div class="hint" style="margin:2px 0 6px">${esc((sd.tune&&sd.tune.note)||'')}</div>
+    ${tune.map(g=>`<div style="margin:8px 0 2px"><b>${esc(g.cn||'')}</b> <span class="hint">${esc(g.desc||'')}</span></div>
+      <table style="width:100%;font-size:12px;border-collapse:collapse"><thead><tr><th style="text-align:left">字段</th><th style="text-align:left">参考值（R-77-1 / AIM-120 / 红外）</th><th style="text-align:left">建议 / 备注</th><th></th></tr></thead><tbody>
+      ${(g.items||[]).map(it=>`<tr><td style="padding:2px 4px"><b>${esc(it[1]||it[0])}</b><br><code style="opacity:.8">${esc(it[0])}</code></td><td style="padding:2px 4px">${esc(it[2]||'')}</td><td style="padding:2px 4px">${esc(it[3]||'')}</td><td><button type="button" class="sm ghost" data-sd-jump="${esc(it[0])}">定位</button></td></tr>`).join('')}
+      </tbody></table>`).join('')}
+  </details>`:'';
+  if(typeof document!=='undefined' && !document.__sdTuneJump){
+    document.__sdTuneJump=true;
+    document.addEventListener('click',ev=>{
+      const b=(ev.target&&ev.target.closest)?ev.target.closest('[data-sd-jump]'):null;
+      if(!b) return;
+      const id=b.getAttribute('data-sd-jump')||'';
+      const root=b.closest('[data-sd-root]')||document;
+      let el=null;
+      try{
+        el=root.querySelector('[data-sd="'+id+'"]')||root.querySelector('[data-sd="rocket.'+id+'"]');
+        if(!el){
+          const all=root.querySelectorAll('[data-sd]');
+          for(const x of all){ const v=x.getAttribute('data-sd')||''; if(v===id||v.endsWith('.'+id)){ el=x; break; } }
+        }
+      }catch(_e){}
+      if(!el) return;
+      const det=el.closest('details'); if(det) det.open=true;
+      try{ el.scrollIntoView({block:'center'}); }catch(_e){}
+      try{ el.focus(); }catch(_e){}
+      try{ el.style.outline='2px solid var(--acc)'; setTimeout(()=>{ el.style.outline=''; },1600); }catch(_e){}
+    });
+  }
   return `<details class="fold" open data-sd-root><summary>导引头/制导/气动全量参数（guidance 共 ${all} 项${aDetail.length?(' + rocket 气动 '+aDetail.length+' 项（简易/详细）'):''}）</summary>
     <div class="hint" style="margin:2px 0 6px">${esc(sd.guidanceLabel||'')}；只显示这枚弹实际存在的字段（guidance：顶层 + 各 seeker + autopilot + table；气动：rocket 块，简易/详细两档）。布尔=开/关，枚举=下拉，数组用 [a, b]；改的是整份武器文件（同型号/孪生共享）。悬停字段名/输入框，或点 <span class="hint sd-q">?</span> 看中文说明。</div>
     ${sd.descNote?`<div class="hint" style="margin:2px 0 6px">${esc(sd.descNote)}</div>`:''}
     <div class="row"><label>搜索参数</label><input class="sd-search" placeholder="按字段名/中文名过滤：fov / targetSignatureType / rangeBand / CxK / finsLatAccel / pid" style="width:420px"></div>
+    ${tuneHtml}
     ${groups.map(grp).join('')}
     ${aeroHtml}
     ${legendHtml}</details>`;
