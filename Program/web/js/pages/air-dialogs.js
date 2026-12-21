@@ -5,7 +5,7 @@ export /* ======================================================================
  *
  * 形态：**经典脚本**（非 ES module）—— 见 ARCH-CONTRACT §8.1 / F1 接口合理化。
  * 加载位置：index.html 里 legacy/03 之后、已有 pages/* 之后
- *   <script src="/js/pages/air-dialogs.js?v=3.9.8"></script>
+ *   <script src="/js/pages/air-dialogs.js?v=3.9.9"></script>
  * 归属：本文件里的符号都是显式登记在 web/js/global-api.json 的「全局 API 面」；
  *       新增/删除符号必须同步改清单，否则 tools/check_web_surface.py 会 FAIL。
  * 维护：只做逐字符搬运，**不要在这里顺手重构**；回滚 python B4-migrate.py restore air-dialogs。
@@ -22,12 +22,12 @@ function newHardpointAmmoDialog(slotIndex, groupName){
     <div class="toolbar"><input id="ha_q" placeholder="搜索弹药名" style="width:260px">
       <span class="hint" id="ha_cnt">读取全局弹药库…</span></div>
     <div id="ha_list" style="max-height:280px;overflow:auto"><div class="hint">读取中…</div></div>
-    <div class="kv" style="margin-top:8px">
+    <div class="kv" style="margin-top:var(--sp-4)">
       <div><label>新 id（留空=源名_user）</label><input id="ha_id" style="width:100%"></div>
     </div>
-    <div class="foot"><label class="hint" style="margin-right:auto;display:flex;gap:4px;align-items:center"
+    <div class="foot"><label class="hint" style="margin-right:auto;display:flex;gap:var(--sp-2);align-items:center"
         title="${esc(I18N.t('ui.text.10929'))}"><input type="checkbox" id="ha_force"> ${esc(I18N.t('ui.text.10928'))}</label>
-      <label class="hint" style="display:flex;gap:4px;align-items:center" title="${esc(I18N.t('ui.text.10974'))}"><input type="checkbox" id="ha_jettison" checked> ${esc(I18N.t('ui.text.10973'))}</label>
+      <label class="hint" style="display:flex;gap:var(--sp-2);align-items:center" title="${esc(I18N.t('ui.text.10974'))}"><input type="checkbox" id="ha_jettison" checked> ${esc(I18N.t('ui.text.10973'))}</label>
       <button type="button" class="sm ghost" id="ha_fixj" title="${esc(I18N.t('ui.text.10974'))}">${esc(I18N.t('ui.text.10975'))}</button>
       <button class="ghost" data-close>取消</button><button class="primary" id="ha_go" disabled>复制并挂载</button></div>`;
   $('#dlg').classList.add('open');$('#dlg').classList.add('wide');$('#mask').classList.add('open');
@@ -51,7 +51,7 @@ function newHardpointAmmoDialog(slotIndex, groupName){
       // 「玩家自制武器」分类常显，空的时候给一个入口
       if(!items.length){
         if(c.id==='mod') return `<details class="ammo-drawer" open><summary>${c.icon} ${c.cn} <span class="cnt">0 个</span></summary>
-          <div class="hint" style="padding:6px 8px">还没有自制武器。<button class="sm" onclick="customWeaponDialog()">＋ 自制一件</button></div></details>`;
+          <div class="hint" style="padding:var(--sp-3) var(--sp-4)">还没有自制武器。<button class="sm" onclick="customWeaponDialog()">＋ 自制一件</button></div></details>`;
         return '';
       }
       const rows=items.map(it=>{
@@ -240,7 +240,7 @@ export function replaceAmmoDialog(oldBlk, slot, kind){
       // 「玩家自制武器」分类常显，空的时候给一个入口
       if(!items.length){
         if(c.id==='mod') return `<details class="ammo-drawer" open><summary>${c.icon} ${c.cn} <span class="cnt">0 个</span></summary>
-          <div class="hint" style="padding:6px 8px">还没有自制武器。<button class="sm" onclick="customWeaponDialog()">＋ 自制一件</button></div></details>`;
+          <div class="hint" style="padding:var(--sp-3) var(--sp-4)">还没有自制武器。<button class="sm" onclick="customWeaponDialog()">＋ 自制一件</button></div></details>`;
         return '';
       }
       const rows=items.map(it=>{
@@ -306,7 +306,7 @@ export function rackSetAmmoDialog(rackBlk){
       // 「玩家自制武器」分类常显，空的时候给一个入口
       if(!items.length){
         if(c.id==='mod') return `<details class="ammo-drawer" open><summary>${c.icon} ${c.cn} <span class="cnt">0 个</span></summary>
-          <div class="hint" style="padding:6px 8px">还没有自制武器。<button class="sm" onclick="customWeaponDialog()">＋ 自制一件</button></div></details>`;
+          <div class="hint" style="padding:var(--sp-3) var(--sp-4)">还没有自制武器。<button class="sm" onclick="customWeaponDialog()">＋ 自制一件</button></div></details>`;
         return '';
       }
       const rows=items.map(it=>{
@@ -405,8 +405,8 @@ async function nestRackDialog(){
       <div style="grid-column:1/-1"><label>${esc(I18N.t('ui.text.10727'))}</label>
         <input id="nr_group" style="width:100%" placeholder="${esc((curUnit||'unit')+'_nest_1')}"></div>
       <div style="grid-column:1/-1"><label class="rwr-switch"><input type="checkbox" id="nr_all" checked> ${esc(I18N.t('ui.text.10729'))}</label>
-        <label style="margin-top:6px;display:block">${esc(I18N.t('ui.text.10728'))}</label>
-        <input id="nr_slots" style="width:100%;margin-top:4px" placeholder="${esc(slots.join(','))}"></div>
+        <label style="margin-top:var(--sp-3);display:block">${esc(I18N.t('ui.text.10728'))}</label>
+        <input id="nr_slots" style="width:100%;margin-top:var(--sp-2)" placeholder="${esc(slots.join(','))}"></div>
     </div>
     <div class="foot"><button class="ghost" id="nr_clean" title="${esc(I18N.t('ui.text.11051'))}">${esc(I18N.t('ui.text.11050'))}</button><button class="ghost" data-close>取消</button>
       <button class="primary" id="nr_go">${esc(I18N.t('ui.text.10731'))}</button></div>`;

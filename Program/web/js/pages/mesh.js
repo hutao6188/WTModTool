@@ -6,7 +6,7 @@ export /* ======================================================================
  *   所以页面函数必须保持经典脚本语义：顶层 function 声明天然进 window，
  *   全局符号集合与迁移前逐项相同，无需 window shim。
  * 加载：index.html 里紧跟 legacy/03（在已有 pages/* 之后）：
- *   <script src="/js/pages/mesh.js?v=3.9.8"></script>
+ *   <script src="/js/pages/mesh.js?v=3.9.9"></script>
  * 维护：本文件只做逐字符搬运，**不要在这里顺手重构**；改逻辑请另开提交。
  *      迁回/回滚：python B4-migrate.py restore mesh（team/work/wtmodtool/refactor2）。
  * ========================================================================== */
@@ -42,7 +42,7 @@ export function v3Legend(){
       <i style="background:${fill}"></i><b>${LAYER_CN[k]}</b><span>${esc(txt.split('·')[1]||txt)}</span></div>`).join('')}
     <div class="row sep"><i style="background:rgba(154,168,184,.35)"></i><b>底图</b>
       <span>外观模型粗块 26% 灰蓝（不可编辑）</span></div>
-    <div class="row"><i style="background:#f97316"></i><b>发动机</b><span>橙色（来自 _xray 模型）</span></div>
+    <div class="row"><i style="background:var(--viz-orange)"></i><b>发动机</b><span>橙色（来自 _xray 模型）</span></div>
   </div>`;
 }
 
@@ -114,7 +114,7 @@ export function v3Shell(){
       <button type="button" class="sm ghost" id="v3-fit" title="把镜头缩放到当前高亮的那一块（先在 3D 或列表里点一块）">缩放到选中</button>
       <span class="hint">鼠标：左键转 · 滚轮远近 · 右键平移</span>
     </div>
-    <div class="card" style="margin-bottom:12px"><h3>批量 ERA（爆反）厚度/显示值 <span class="sub">勾选「装甲」页签里的 ERA 组，这里一键批量写</span></h3>
+    <div class="card" style="margin-bottom:var(--sp-6)"><h3>批量 ERA（爆反）厚度/显示值 <span class="sub">勾选「装甲」页签里的 ERA 组，这里一键批量写</span></h3>
       <div class="toolbar">
         <label title="${esc(I18N.t('ui.text.10690'))}">${esc(I18N.t('ui.text.10790'))} <input id="v3_era_th" style="width:60px" placeholder="留空不改"></label>
         <label title="${esc(I18N.t('ui.text.10692'))}">${esc(I18N.t('ui.text.10693'))} <input id="v3_era_hp" style="width:60px" placeholder="留空不改"></label>
@@ -126,7 +126,7 @@ export function v3Shell(){
         <span class="sp"></span>
         <span class="hint" id="v3_era_sel_cnt">已选 ${BATCH_ERA.size} 个 ERA 组</span>
       
-        <div class="hint" style="margin-top:6px">${esc(I18N.t('ui.text.10791'))}</div></div>
+        <div class="hint" style="margin-top:var(--sp-3)">${esc(I18N.t('ui.text.10791'))}</div></div>
     </div>
     <div id="v3d-wrap">
       <div>
@@ -134,7 +134,7 @@ export function v3Shell(){
         <div class="card" id="v3d-panel"></div>
         <div class="card"><h3>部件（按部位分组） <span class="sub" id="v3d-count"></span>
             <span class="sp"></span><span class="hint">单击=高亮 · 双击=高亮+缩放</span></h3>
-          <div id="v3d-list"><div class="empty" style="padding:8px">读取中…</div></div></div>
+          <div id="v3d-list"><div class="empty" style="padding:var(--sp-4)">读取中…</div></div></div>
       </div>
       <div id="v3d">
         <div class="v3d-msg" id="v3d-msg">正在按需解码 ${esc(d.model||d.unit)} …</div>
@@ -153,7 +153,7 @@ function deFxBoxHtml(s){
   const fx=a.effects||{}, fb=a.forcedBy||[];
   if(!Object.keys(fx).length && !fb.length) return '';
   /* fix334：受击强制切断改为可编辑（shared/damage-effects.js；快捷/删除按钮 POST 后本页重取 /api/mesh） */
-  return `<div class="de-fx-box" style="margin-top:10px"><h4 style="margin:8px 0 4px">${esc(I18N.t('ui.text.11113'))}</h4>
+  return `<div class="de-fx-box" style="margin-top:var(--sp-5)"><h4 style="margin:var(--sp-4) 0 var(--sp-2)">${esc(I18N.t('ui.text.11113'))}</h4>
     <div class="hint">${esc(I18N.t('ui.text.11114'))}</div>${window.__WTSHARED.damageEffects.deFxEditorHtml(s.part||s.name, s.cn||s.name, fx, fb)}</div>`;
 }
 
@@ -176,17 +176,17 @@ const v3RackHtml=(s)=>{
     :(mis==='capacity>bullets'
       ?`本组弹药架合计 ${rk.capacity} > 总弹量 ${rk.bullets}：战局按总弹量封顶，多余容量空着。`
       :'');
-  return `<div class="row" style="margin-top:8px"><label>弹药架</label>
+  return `<div class="row" style="margin-top:var(--sp-4)"><label>弹药架</label>
       <div class="mono">${esc(rk.stow)}/${esc(rk.group)} · 第 ${rk.slotIndex+1}/${rk.slotTotal} 格（${esc(rk.dm)}）${rk.blocks>1?` · ${rk.blocks} 块`:''} ${tag}</div></div>
     <div class="row"><label title="该格容量 count（弹药架容量 = 各格 count 之和）。只改这一格，其它格不动">本格数量 count</label>
       <input data-stow-slot="${esc(rk.stow+'|'+rk.group+'|'+rk.dm)}" value="${num(rk.count)}" data-orig="${num(rk.count)}" placeholder="留空不改" title="该格能装几发；只改这一格"></div>
     <div class="row"><label>本组合计 / 总弹量</label>
       <div class="mono">${rk.capacity} / ${rk.bullets} 发 <span class="hint">（总弹量=HUD 显示；实际可装填 = min(总弹量, 弹药架合计)）</span></div></div>
-    ${note?`<div class="hint" style="color:var(--warn);margin:4px 0">${esc(note)}</div>`:''}
-    <div style="margin:6px 0"><button type="button" class="sm" id="v3_stow_sync"
+    ${note?`<div class="hint" style="color:var(--warn);margin:var(--sp-2) 0">${esc(note)}</div>`:''}
+    <div style="margin:var(--sp-3) 0"><button type="button" class="sm" id="v3_stow_sync"
         title="把本车所有弹药架的 shells/charges 各格重新分配，使各组合计 = 总弹量（保留格数与 firstStage 标记；改装件 effects 覆写同步）">按总弹量同步本车弹药架</button>
       <span class="hint">本格数量改完点右上角「保存并安装到游戏」；点按钮=按总弹量重分配（写入内存后同样要保存安装）</span></div>
-    <div class="hint" style="margin:2px 0">弹药架只有勾了「X 光内部模块」（?xray）才会出现；不勾时点不到弹药架子块。</div>`;
+    <div class="hint" style="margin:var(--sp-1) 0">弹药架只有勾了「X 光内部模块」（?xray）才会出现；不勾时点不到弹药架子块。</div>`;
 };
   const bindV3Rack=()=>{
   const b=$('#v3_stow_sync');
@@ -258,7 +258,7 @@ const v3RackHtml=(s)=>{
     const e=d.engine||{};
     const fromXray=s.source==='xray';
     p.innerHTML=head+layerRow+
-      `<div class="alert info" style="margin:8px 0">发动机几何来自 <b>${fromXray?'_xray':'_dmg'}</b> 模型
+      `<div class="alert info" style="margin:var(--sp-4) 0">发动机几何来自 <b>${fromXray?'_xray':'_dmg'}</b> 模型
        ${fromXray?'（该车 <code>_dmg</code> 里没有发动机网格）':'（该车 <code>_dmg</code> 里就有发动机网格）'}。
        马力写 <code>VehiclePhys/engine/horsePowers</code>（游戏显示 = horsePowers × ${HP_FACTOR}），改完点右上角「保存并安装到游戏」。</div>
       <div class="row"><label>马力（游戏显示值）★</label><input id="v3_eng_hp" data-eng="horsePowers"
@@ -267,7 +267,7 @@ const v3RackHtml=(s)=>{
       <div class="row"><label>maxRPM</label><input id="v3_eng_rpm" data-eng="maxRPM"
         value="${num(e.maxRPM)}" data-orig="${num(e.maxRPM)}" placeholder="留空不改"></div>
       ${s.armor?`<div class="row"><label title="${esc(ARMOR_TIPS.hp)}">生命值 hp</label><input data-g="${esc(s.group||'')}" data-n="${esc(s.part||s.name)}" data-f="hp" data-link="armor|${esc(s.group||'')}|${esc(s.part||s.name)}|hp" value="${num(s.armor.hp)}" data-orig="${num(s.armor.hp)}" placeholder="留空不改" title="${esc(ARMOR_TIPS.hp)}"></div>`:''}
-      <div class="hint" style="margin-top:6px">${esc(eng.note||'')}</div>`+deFxBoxHtml(s)+rackHtml;
+      <div class="hint" style="margin-top:var(--sp-3)">${esc(eng.note||'')}</div>`+deFxBoxHtml(s)+rackHtml;
     bindV3PanelInputs();          // 必须等 innerHTML 落进 DOM 之后才能挂监听
     bindV3Rack();
     return;
@@ -291,7 +291,7 @@ const v3RackHtml=(s)=>{
     <div class="row"><label title="${esc(ARMOR_TIPS.hp)}">生命值 hp</label>${inp('hp',a.hp,'留空不改',ARMOR_TIPS.hp)}</div>
     <div class="row"><label title="${esc(ARMOR_TIPS.armorEffectiveThicknessMax)}">有效上限</label>${inp('max',a.max,'留空不改',ARMOR_TIPS.armorEffectiveThicknessMax)}</div>
     <div class="row"><label>有效抗穿</label><div class="mono" id="v3-eff" title="有效抗穿 ≈ 标称厚度 × 装甲质量（未含角度修正）">${eff}</div></div>
-    <div class="hint" style="margin-top:8px">★ = 真正乘到抗穿上的系数。厚度只影响 X 光显示。
+    <div class="hint" style="margin-top:var(--sp-4)">★ = 真正乘到抗穿上的系数。厚度只影响 X 光显示。
       ${a.inherited&&a.inherited.quality?'<br>当前质量是<b>继承组值</b>，填数会写在这块板自己的节点上。':''}</div>`+deFxBoxHtml(s)+rackHtml;
   bindV3PanelInputs();            // 同上：先落 DOM 再挂监听
   bindV3Rack();
@@ -400,7 +400,7 @@ function v3List(){
         <button type="button" class="sm ghost v3d-only" data-only="${k}"
           title="只在 3D 里显示「${cn}」，看这一块的整体装甲；用「重置筛选」恢复">只看</button></summary>
       <div class="v3d-lay-list">${rowHtml}</div></details>`;
-  }).join('')||'<div class="empty" style="padding:8px">当前筛选下一个可点选部件都没有 —— 点「重置筛选」，或放宽部位 / 搜索 / 两个勾选项再看看</div>';
+  }).join('')||'<div class="empty" style="padding:var(--sp-4)">当前筛选下一个可点选部件都没有 —— 点「重置筛选」，或放宽部位 / 搜索 / 两个勾选项再看看</div>';
 }
 
 export async function v3Select(idx){
@@ -645,7 +645,7 @@ export async function renderMesh(){
       if(bar && !document.getElementById('v3StructChk')){
         const lab=document.createElement('label');
         lab.style.cssText='display:flex;gap:4px;align-items:center;font-size:12px;color:var(--color-text-secondary)';
-        lab.innerHTML='<span style="margin-right:2px">'+esc(I18N.t('ui.text.10882'))+'</span>'+
+        lab.innerHTML='<span style="margin-right:var(--sp-1)">'+esc(I18N.t('ui.text.10882'))+'</span>'+
           '<select id="v3StructMode" style="font-size:12px">'+
           '<option value="off">'+esc(I18N.t('ui.text.10883'))+'</option>'+
           '<option value="wire" selected>'+esc(I18N.t('ui.text.10884'))+'</option>'+

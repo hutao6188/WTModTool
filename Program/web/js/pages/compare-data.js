@@ -5,7 +5,7 @@ export /* ======================================================================
  *
  * 形态：**经典脚本**（非 ES module）—— 见 ARCH-CONTRACT §8.1 / F1 接口合理化。
  * 加载位置：index.html 里 legacy/03 之后、已有 pages/* 之后
- *   <script src="/js/pages/compare-data.js?v=3.9.8"></script>
+ *   <script src="/js/pages/compare-data.js?v=3.9.9"></script>
  * 归属：本文件里的符号都是显式登记在 web/js/global-api.json 的「全局 API 面」；
  *       新增/删除符号必须同步改清单，否则 tools/check_web_surface.py 会 FAIL。
  * 维护：只做逐字符搬运，**不要在这里顺手重构**；回滚 python B4-migrate.py restore compare-data。
@@ -274,7 +274,7 @@ export function renderCmpCands(){
       esc(e.label)+'</span>'+tags.join('')+'<span class="sp"></span>'+
       '<button type="button" class="sm" data-cmp-add="'+esc(e.key)+'"'+(on||full?' disabled':'')+'>'+
       (on?'已选':'＋ 加入')+'</button></div>';
-  }).join('')||'<div style="padding:8px 4px;color:var(--dim);font-size:12px">没有匹配的弹药</div>';
+  }).join('')||'<div style="padding:var(--sp-4) var(--sp-2);color:var(--dim);font-size:12px">没有匹配的弹药</div>';
   const cnt=$('#cmp_cnt');
   if(cnt){
     const uf=(CMP.unitFilter&&!CMP.unitAll)?CMP.unitFilter:null;
@@ -535,7 +535,7 @@ function cmpHeatColor(t){
   return 'rgb('+c.join(',')+')';
 }
 
-export function cmpHeatText(t){ return t>0.62?'#ffffff':'#1b1b1b'; }
+export function cmpHeatText(t){ return t>0.62?'var(--viz-white)':'#1b1b1b'; }
 
 export function cmpHeatmap(rec,dmax,scaleMax,amax){
   const p0=cmpPen(rec);
@@ -577,7 +577,7 @@ export function cmpHeatmap(rec,dmax,scaleMax,amax){
   let hi=0;
   angs.forEach((a,i)=>{ if(Math.abs(a-(CMP.angle||0))<Math.abs(angs[hi]-(CMP.angle||0))) hi=i; });
   g+='<rect x="'+(ml+hi*cw).toFixed(1)+'" y="'+(mt+hj*ch).toFixed(1)+'" width="'+cw+'" height="'+ch+
-    '" fill="none" stroke="#ef4444" stroke-width="1.8" stroke-dasharray="3 2"/>';
+    '" fill="none" stroke="var(--viz-red)" stroke-width="1.8" stroke-dasharray="3 2"/>';
   return '<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="角度×距离穿深热力图">'+g+'</svg>';
 }
 

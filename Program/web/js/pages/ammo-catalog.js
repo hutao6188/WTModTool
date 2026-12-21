@@ -3,7 +3,7 @@ export /* ======================================================================
  *
  * 形态：**经典脚本**（非 ES module）—— 见 ARCH-CONTRACT §8.1 / F1 接口合理化。
  * 加载位置：index.html 里 legacy/03 之后、已有 pages/* 之后
- *   <script src="/js/pages/ammo-catalog.js?v=3.9.8"></script>
+ *   <script src="/js/pages/ammo-catalog.js?v=3.9.9"></script>
  * 归属：本文件里的符号都是显式登记在 web/js/global-api.json 的「全局 API 面」；
  *       新增/删除符号必须同步改清单，否则 tools/check_web_surface.py 会 FAIL。
  * 维护：只做逐字符搬运，**不要在这里顺手重构**；回滚 python B4-migrate.py restore ammo-catalog。
@@ -19,7 +19,7 @@ export /* ======================================================================
  *   renderAmmo() / renderAmmoCatalog()，所以页面函数必须保持经典脚本语义：
  *   顶层 function 声明天然进 window，全局符号集合与迁移前逐项相同，无需 window shim。
  * 加载：index.html 里紧跟 legacy/03 之后：
- *   <script src="/js/pages/ammo.js?v=3.9.8"></script>
+ *   <script src="/js/pages/ammo.js?v=3.9.9"></script>
  * 维护：本文件只做逐字符搬运，**不要在这里顺手重构**；改逻辑请另开提交。
  *      迁回/回滚：python B4-migrate.py restore（team/work/wtmodtool/refactor2）。
  * ========================================================================== */
@@ -246,7 +246,7 @@ export async function renderAmmoCatalog(){
           .sort((a,b)=>(Number(b.yield)||0)-(Number(a.yield)||0));
         const fname=(g.bombFilters||[]).find(f=>f.id===BOMB_FILTER);
         const grid=items.length?ammoGridHtml(items)
-          :'<div class="hint" style="padding:10px">这一类里没有匹配的炸弹</div>';
+          :'<div class="hint" style="padding:var(--sp-5)">这一类里没有匹配的炸弹</div>';
         return `<details class="${cls} ${esc(g.id)}" ${idAttr} open>
           <summary>${esc(g.cn)}<span class="cnt">${items.length} 种 · 已筛选「${esc(fname?fname.cn:BOMB_FILTER)}」</span></summary>
           <div class="ammo-cat-body">${bar}${grid}</div></details>`;
@@ -273,11 +273,11 @@ export async function renderAmmoCatalog(){
       <div class="ammo-cat-body">${grid}</div></details>`;
   };
   for(const g of (lib.groups||[])) html+=renderGroup(g,0);
-  box.innerHTML=(MOD_ONLY?'':`<div class="card" style="margin-top:14px"><h3>全局弹药管理 <span class="sub">按武器类型 · 当量排序 · 点卡片展开编辑</span>
+  box.innerHTML=(MOD_ONLY?'':`<div class="card" style="margin-top:var(--sp-7)"><h3>全局弹药管理 <span class="sub">按武器类型 · 当量排序 · 点卡片展开编辑</span>
       <span class="sp"></span><span class="tag">共 ${lib.total} 种</span>
       <button type="button" class="sm" id="btnCmpAmmo" title="只读：选 2~4 发弹药并排对比弹道 / 穿深 / 装药，可拖入射角；正好 2 发时出柱状对比。不会修改任何游戏数据">弹道对比器</button></h3>
     <div class="alert info">大类按 <code>weapon_category</code> 分类（炸弹 → 铁炸弹/制导炸弹 → 空空导弹 → 空地导弹 → 反坦克导弹 → 火箭 → 鱼雷 → 吊舱）；炸弹目录顶部可再按<b>铁炸弹 / 制导炸弹 / 集束弹 / 火箭助推 / 核弹 / 深水炸弹</b>筛选；<b>不分国别</b>，每类一张卡片。火箭/炸弹按<b>当量</b>排序。
-      点卡片展开编辑（复用导弹/炸弹编辑器），每条可点<b>「＋子弹药」</b>复制生成变体。改完点右上角「保存并安装到游戏」。</div></div>`)+(MOD_ONLY?'':nav)+(html||(MOD_ONLY?'<div class="hint" style="padding:10px">还没有自制武器。点上面的「＋ 自制武器」创建一个。</div>':'<div class="hint" style="padding:10px">没有匹配的弹药</div>'));
+      点卡片展开编辑（复用导弹/炸弹编辑器），每条可点<b>「＋子弹药」</b>复制生成变体。改完点右上角「保存并安装到游戏」。</div></div>`)+(MOD_ONLY?'':nav)+(html||(MOD_ONLY?'<div class="hint" style="padding:var(--sp-5)">还没有自制武器。点上面的「＋ 自制武器」创建一个。</div>':'<div class="hint" style="padding:var(--sp-5)">没有匹配的弹药</div>'));
   bindAmmoCatalog();
   // 导航跳转（平滑滚动到对应大类）
   $$('#tabbox .ammo-nav-btn').forEach(btn=>btn.onclick=()=>{
@@ -410,7 +410,7 @@ export function ammoItemBody(it){
     // fix295：把后端算好的弹种域与「旧版只换块坏弹」标记带进制导转换 UI（红外供体限制 / 重新转换提示）
     const w={path:it.blk,category:it.category,categoryCn:it.categoryCn,rocket:it.rocket,bomb:null,
              guidanceDomain:it.guidanceDomain||'',guidanceLegacy:it.guidanceLegacy||''};
-    return `<div class="hint" style="margin:2px 0 6px">导弹/火箭 = <code>rocketGun</code> + 顶层 <code>rocket</code> 块。改的是整份武器文件，同型号共享。</div>`+missileEditorHtml(w);
+    return `<div class="hint" style="margin:var(--sp-1) 0 var(--sp-3)">导弹/火箭 = <code>rocketGun</code> + 顶层 <code>rocket</code> 块。改的是整份武器文件，同型号共享。</div>`+missileEditorHtml(w);
   }
   if(it.bomb){
     const w={path:it.blk,category:it.category,categoryCn:it.categoryCn,rocket:null,bomb:it.bomb};
@@ -423,7 +423,7 @@ export function ammoItemBody(it){
 export function torpedoReadonlyHtml(it){
   const t=it.torpedo||{};
   const row=(l,u,v)=> v!=null?`<div><label>${esc(l)}${u?` <span class="hint">(${u})</span>`:''}</label><input value="${num(v)}" disabled></div>`:'';
-  return `<div class="hint" style="margin:2px 0 6px">鱼雷 = <code>torpedoGun</code> + 顶层 <code>torpedo</code> 块。当前为<b>只读展示</b>（鱼雷暂无专用编辑器；当量优先 <code>explosiveMass</code>，老数据用 <code>explodeHitPower</code> 兜底，改鱼雷请进入对应载具的武器页）。</div>
+  return `<div class="hint" style="margin:var(--sp-1) 0 var(--sp-3)">鱼雷 = <code>torpedoGun</code> + 顶层 <code>torpedo</code> 块。当前为<b>只读展示</b>（鱼雷暂无专用编辑器；当量优先 <code>explosiveMass</code>，老数据用 <code>explodeHitPower</code> 兜底，改鱼雷请进入对应载具的武器页）。</div>
     <div class="kv">${row('质量 mass','kg',t.mass)}${row('口径 caliber','m',t.caliber)}${row('装药 explosiveMass','kg',t.explosiveMass)}${row('爆炸威力 explodeHitPower','',t.explodeHitPower)}${row('破甲威力 explodeArmorPower','',t.explodeArmorPower)}${row('水中最大速度 maxSpeedInWater','m/s',t.maxSpeedInWater)}</div>`;
 }
 

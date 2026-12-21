@@ -91,7 +91,7 @@ export function renderAmmo(){
       就在下面武器卡片的「总弹量（本车携弹）」里改；炮文件的 <code>weapon.bullets</code> 对地面炮是 -1 占位，不参与计数。
       弹链旁的「补给 ammoCount/maxCount」是 <code>char/wpcost</code> 的改装/补给经济口径（每次购买发数 / 补给库上限），
       <b>改它不会改携弹量</b>。炮文件是<b>多车共用</b>的：本车改装列表（<code>modifications</code>）里没有的弹种游戏内用不到，默认不显示。</div>
-      <div class="am-tools" style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+      <div class="am-tools" style="margin-top:var(--sp-4);display:flex;gap:var(--sp-3);flex-wrap:wrap;align-items:center">
         <button class="sm primary" id="amBtnAdd" title="${esc(I18N.t('ui.text.10617'))}">${esc(I18N.t('ui.text.10618'))}</button>
         <button class="sm" id="amBtnBeltDel" title="${esc(I18N.t('ui.text.10619'))}">${esc(I18N.t('ui.text.10620'))}</button>
         <button class="sm" id="amBtnMag" title="${esc(I18N.t('ui.text.10621'))}">${esc(I18N.t('ui.text.10622'))}</button>
@@ -365,8 +365,8 @@ export function ammoWeaponCards(d){
       :hasOwnBody
         ?(isRocket?missileEditorHtml(w):bombEditorHtml(w))
         :(w.belts.map((b,bi)=>beltHtml(w,b)).join('')||((w.category==='container'||w.category==='countermeasure_pod'||w.category==='gunpod')
-            ?'<div class="hint" style="padding:6px">这是<b>挂架/容器</b>（如地狱火/AIM-9 挂架）：容器本身没有 <code>guidance</code> 块；<b>导引头/制导方式/导弹参数请到「弹药库」里改它引用的内层导弹文件</b>（如 <code>us_hellfire_agm_114_k</code>）；容器只负责挂载数量/阻力/图标。'
-            :'<div class="hint" style="padding:6px">这门炮没有可编辑的弹链</div>'));
+            ?'<div class="hint" style="padding:var(--sp-3)">这是<b>挂架/容器</b>（如地狱火/AIM-9 挂架）：容器本身没有 <code>guidance</code> 块；<b>导引头/制导方式/导弹参数请到「弹药库」里改它引用的内层导弹文件</b>（如 <code>us_hellfire_agm_114_k</code>）；容器只负责挂载数量/阻力/图标。'
+            :'<div class="hint" style="padding:var(--sp-3)">这门炮没有可编辑的弹链</div>'));
     const catTag=w.categoryCn?`<span class="tag${(w.category||'').startsWith('missile')?' mis':''}">${esc(w.categoryCn)}</span>`:'';
     const torpTag=(isTorpedo&&w.torpedo&&w.torpedo.explosiveMass!=null)
       ?`<span class="tag mis" title="鱼雷当量 explosiveMass">当量 ${num(w.torpedo.explosiveMass)}</span>`:'';
@@ -399,7 +399,7 @@ export function ammoWeaponCards(d){
       <button class="sm" onclick="newBeltDialog('${esc(w.path||'')}','${esc(w.name||'')}')" title="按选定弹种与数量新建一条弹链（会复制源弹链结构）">新建弹链</button>
       <button class="sm ghost" data-revert-weapon="${esc(w.path||'')}" title="丢弃该武器文件（含 _default 副本）本会话的全部 in-memory 编辑，回到归档原值。注意：只还原炮文件里的 weapon.bullets / 弹参数；wpcost 的「备弹 ammoCount」改动用每条弹链旁的「还原备弹」按钮">还原此武器原值</button>
       ${w.error?`<span class="tag bad">${esc(w.error)}</span>`:''}</h3>
-      ${(w.stats.maxDeltaAngle!=null||w.stats.maxDeltaAngleVertical!=null)?`<div class="kv" style="margin:4px 0">
+      ${(w.stats.maxDeltaAngle!=null||w.stats.maxDeltaAngleVertical!=null)?`<div class="kv" style="margin:var(--sp-2) 0">
         <div><label title="${esc(I18N.t('ui.text.10670'))}">${esc(I18N.t('ui.text.10672'))}</label>
           <input data-gd="h" data-blk="${esc(w.path||w.blk||'')}" value="${num(w.stats.maxDeltaAngle)}" data-orig="${num(w.stats.maxDeltaAngle)}"
             title="${esc(I18N.t('ui.text.10673'))}"></div>
@@ -408,15 +408,15 @@ export function ammoWeaponCards(d){
             title="${esc(I18N.t('ui.text.10674'))}"></div>`:''}
         <div style="grid-column:1/-1"><span class="hint">${esc(I18N.t('ui.text.10676'))}</span></div>
       </div>`:''}
-      ${hasOwnBody?'':(ground?(w.vehicleBullets==null?'':`<div class="kv" style="margin:4px 0">
+      ${hasOwnBody?'':(ground?(w.vehicleBullets==null?'':`<div class="kv" style="margin:var(--sp-2) 0">
         <div><label title="${esc(I18N.t('ui.text.10968'))}">${esc(I18N.t('ui.text.10963'))} ★</label>
           <input data-vb="bullets" data-blk="${esc(w.blk||'')}" value="${num(w.vehicleBullets)}" data-orig="${num(w.vehicleBullets)}"
             placeholder="commonWeapons/Weapon/bullets"
             title="${esc(I18N.t('ui.text.10968'))}"></div>
         <div style="align-self:end"><button class="sm" type="button" onclick="openAmmoDistributeDialog()" title="按门设携弹量，或填该炮总弹量后均分">总备弹分配</button>
-          <label class="hint" style="display:block;margin-top:4px" title="${esc(I18N.t('ui.text.10950'))}"><input type="checkbox" data-vb-drop="${esc(w.blk||'')}"> ${esc(I18N.t('ui.text.10951'))}</label></div>
+          <label class="hint" style="display:block;margin-top:var(--sp-2)" title="${esc(I18N.t('ui.text.10950'))}"><input type="checkbox" data-vb-drop="${esc(w.blk||'')}"> ${esc(I18N.t('ui.text.10951'))}</label></div>
         <div style="grid-column:1/-1"><span class="hint">这一项<b>就是游戏里能带多少发</b>：载具 blk 的 <code>commonWeapons/Weapon/bullets</code>（多门炮各改各的）。炮文件里的 <code>weapon.bullets</code> 对地面炮是 <code>-1</code> 占位、不参与计数；下面每条弹链的「备弹 ammoCount/maxCount」是<b>改装/补给经济口径</b>（每次购买发数 / 补给库上限），改它不会改游戏内携弹量。</span></div>
-      </div>`):`<div class="kv" style="margin:4px 0">
+      </div>`):`<div class="kv" style="margin:var(--sp-2) 0">
         <div><label title="${esc(I18N.t('ui.text.10968'))}">${esc(I18N.t('ui.text.10963'))}（每门）</label>
           <input data-wm="bullets" data-blk="${esc(w.path||'')}" value="${num(w.stats.bullets)}" data-orig="${num(w.stats.bullets)}" placeholder="weapon.bullets" title="weapon.bullets：整门炮的总携弹量。改大 = 带更多；改小 = 更少"></div>
         <div><label title="${esc(I18N.t('ui.text.10967'))}">${esc(I18N.t('ui.text.10959'))}</label>
@@ -424,7 +424,7 @@ export function ammoWeaponCards(d){
         <div style="align-self:end"><button class="sm" type="button" onclick="openAmmoDistributeDialog()" title="按门设携弹量，或填总备弹量后均分">总备弹分配</button></div>
         <div style="grid-column:1/-1"><span class="hint">这两项是<b>整门炮共用</b>的武器参数。飞机真正生效的每门备弹是载具 blk 的 <code>commonWeapons/Weapon/bullets</code>（本工具会同步写两处）；弹链旁的「备弹 ammoCount」是改装/补给口径。</span></div>
       </div>`)}
-      ${hasOwnBody?'':`<div class="kv" style="margin:4px 0">
+      ${hasOwnBody?'':`<div class="kv" style="margin:var(--sp-2) 0">
         <div><label title="射速（shotFreq，发/秒）：装填间隔 = 1 / shotFreq">${w.stats.shotFreq>0&&w.stats.shotFreq<1?I18N.t('ui.text.9980',{t1:Math.round(1/w.stats.shotFreq)}):I18N.t('ui.text.678')}</label>
           <input data-rl="shotFreq" data-blk="${esc(w.path||'')}" value="${num(w.stats.shotFreq)}" data-orig="${num(w.stats.shotFreq)}" placeholder="shotFreq" title="射速：每秒发射数。88mm KwK43 shotFreq=0.117 ≈ 8.5 秒/发；机枪 shotFreq=100 ≈ 100 发/秒">
           ${(()=>{ const eff=w.effectiveShotFreq, ov=w.shotFreqOverrides||[];
@@ -437,7 +437,7 @@ export function ammoWeaponCards(d){
           ? (w.stats.shotFreq>=1 ? I18N.t('ui.text.9982',{t1:Math.round(w.stats.shotFreq*60),t2:num(w.stats.shotFreq)}) : I18N.t('ui.text.9983',{t1:(1/w.stats.shotFreq).toFixed(1)}))
           : ''}${w.stats.shotFreq>0?' · ':''}整门炮共用</span></div>
       </div>`}
-      ${w.category==='container'?`<div class="hint" style="margin:8px 0 0">这是<b>挂架 / 火箭巢容器</b>：这里改的是「每巢发数、吊舱阻力」这类<b>容器</b>属性。火箭弹本体（质量 / 推力 / 装药 / 阻力）在<b>「弹药」页</b>对应的火箭条目里改；改弹体时会连字节相同的 <code>_default</code> 副本一起写，游戏里才一定生效。</div>`:''}
+      ${w.category==='container'?`<div class="hint" style="margin:var(--sp-4) 0 0">这是<b>挂架 / 火箭巢容器</b>：这里改的是「每巢发数、吊舱阻力」这类<b>容器</b>属性。火箭弹本体（质量 / 推力 / 装药 / 阻力）在<b>「弹药」页</b>对应的火箭条目里改；改弹体时会连字节相同的 <code>_default</code> 副本一起写，游戏里才一定生效。</div>`:''}
       ${body}</div>`;
   }).join('');
 }
@@ -513,7 +513,7 @@ export function beltHtml(w,b){
       ${b.kind==='section'&&/(^|_)_user\d*$/i.test(b.id)?`<button class="sm danger" data-belt-del="${esc(w.path||'')}|${esc(b.id)}"
         title="删除这条弹链（belt_remove）：只删工具建的 *_user section。炮文件多车共用，删了同炮的车都会少这条">删弹链</button>`:''}
     </div>
-    <div class="bb">${shared&&b.canAdd?`<div class="hint" style="margin:2px 0 5px">「加入此炮弹」只把这发弹登记进本车（免费、无前置；<b>不改共享炮文件</b>，不影响别的车）。保存并安装后，<b>进游戏「改装」界面可能需要免费购买 / 装配一次</b>，弹种才会出现在弹药列表。</div>`:''}${added?`<div class="hint" style="margin:2px 0 5px">这是本工具加进来的弹种（只写在本车 wpcost）。游戏里若没看到，去改装界面免费购买 / 装配一次；不想保留点右上「移除此炮弹」。</div>`:''}${mag}
+    <div class="bb">${shared&&b.canAdd?`<div class="hint" style="margin:var(--sp-1) 0 5px">「加入此炮弹」只把这发弹登记进本车（免费、无前置；<b>不改共享炮文件</b>，不影响别的车）。保存并安装后，<b>进游戏「改装」界面可能需要免费购买 / 装配一次</b>，弹种才会出现在弹药列表。</div>`:''}${added?`<div class="hint" style="margin:var(--sp-1) 0 5px">这是本工具加进来的弹种（只写在本车 wpcost）。游戏里若没看到，去改装界面免费购买 / 装配一次；不想保留点右上「移除此炮弹」。</div>`:''}${mag}
       <div style="max-height:420px;overflow:auto"><table>
         <thead><tr><th title="这一发在弹链里的序号（从上到下依次装填）">序号</th>
         <th title="弹种名（bulletName）：游戏里显示的中文全名">弹种名</th>
@@ -545,7 +545,7 @@ export function bulletEditorHtml(w,b,bl){
     demarreCaliberPow:'口径的指数（通常 ≈0.5）'};
   const kinFields=['demarrePenetrationK','demarreSpeedPow','demarreMassPow','demarreCaliberPow']
     .map(f=>`<div><label title="${esc(KIN_TIP[f]||f)}">${esc(KIN_CN[f]||f)}</label><input data-kf="${f}" data-blk="${esc(w.path||'')}" data-belt="${esc(b.id)}" data-ci="${bl.i}" value="${num(kin[f])}" data-orig="${num(kin[f])}" title="${esc(KIN_TIP[f]||f)}"></div>`).join('');
-  const typeSel=`<div style="margin:8px 0 2px;font-weight:600;color:var(--acc);display:flex;gap:8px;align-items:center;flex-wrap:wrap">${esc(I18N.t('ui.text.11206'))} · 弹种 / 装药 / 弹道 <button type="button" class="sm ghost" data-glossary-open="firepower">${esc(I18N.t('ui.text.11177'))}</button></div>
+  const typeSel=`<div style="margin:var(--sp-4) 0 var(--sp-1);font-weight:600;color:var(--acc);display:flex;gap:var(--sp-4);align-items:center;flex-wrap:wrap">${esc(I18N.t('ui.text.11206'))} · 弹种 / 装药 / 弹道 <button type="button" class="sm ghost" data-glossary-open="firepower">${esc(I18N.t('ui.text.11177'))}</button></div>
     <div class="seg-fields">
       <div><label title="弹药类型 bulletType：决定弹道与毁伤模型。ap=穿甲 aphe=穿甲爆破 heat_tank=破甲 he_frag=杀伤爆破 apds_fs_tank=尾翼脱壳 aam=空空导弹（悬停看全部取值）">弹药类型</label>
         ${optSelect(`data-bf="bulletType" data-blk="${esc(w.path||'')}" data-belt="${esc(b.id)}" data-ci="${bl.i}" data-orig="${esc(bl.bulletType||'')}" title="bulletType：弹药类型（有限取值，用下拉）"`, bl.bulletType, BULLET_TYPES)}</div>
@@ -562,17 +562,17 @@ export function bulletEditorHtml(w,b,bl){
     ${typeSel}
     ${effPreviewHtml(bl)}
     <details class="fold"><summary>${esc(I18N.t('ui.text.11207'))} · 破片 / 命中威力 / 德马尔穿深</summary>
-    <div class="hint" style="margin:4px 0;color:var(--warn)">⚠ ${esc(I18N.t('ui.text.11209'))}</div>
-    ${sh?`<div style="margin:6px 0 2px;font-weight:600;color:var(--acc)">破片段（segment 是重名节点，改一个只影响一段）</div>
+    <div class="hint" style="margin:var(--sp-2) 0;color:var(--warn)">⚠ ${esc(I18N.t('ui.text.11209'))}</div>
+    ${sh?`<div style="margin:var(--sp-3) 0 var(--sp-1);font-weight:600;color:var(--acc)">破片段（segment 是重名节点，改一个只影响一段）</div>
     <table><thead><tr><th title="破片段的序号">段</th>
       <th title="该段占总破片数的比例（countPortion）">数量系数</th>
       <th title="该段破片的穿甲能力比例（penetrationScale）">穿深系数</th>
       <th title="该段破片的扩散半径比例（radiusScale）">半径系数</th>
       <th title="该段破片的伤害比例（damageScale）">伤害系数</th><th>角度</th></tr></thead>
     <tbody>${segs}</tbody></table>`:`<div class="hint">这一发没有 shatter 块（AP/APDS 常见）。要加就得复制一个带 shatter 的真实弹种。</div>`}
-    <div style="margin:10px 0 2px;font-weight:600;color:var(--acc)" title="hitpower：按距离衰减的穿深系数（p2 = 系数, 距离 m）">命中威力（穿深系数 / 距离）</div>
+    <div style="margin:var(--sp-5) 0 var(--sp-1);font-weight:600;color:var(--acc)" title="hitpower：按距离衰减的穿深系数（p2 = 系数, 距离 m）">命中威力（穿深系数 / 距离）</div>
     ${hp?`<table><tbody>${hp}</tbody></table>`:'<div class="hint">没有 hitpower 块</div>'}
-    <div style="margin:10px 0 2px;font-weight:600;color:var(--acc)" title="德马尔公式：P = K × m^质量指数 × v^速度指数 ÷ d^口径指数">德马尔公式系数（决定穿深）</div>
+    <div style="margin:var(--sp-5) 0 var(--sp-1);font-weight:600;color:var(--acc)" title="德马尔公式：P = K × m^质量指数 × v^速度指数 ÷ d^口径指数">德马尔公式系数（决定穿深）</div>
     <div class="kv">${kinFields||'<span class="hint">没有 kinetic 块</span>'}</div>
     </details>
   </div>`;

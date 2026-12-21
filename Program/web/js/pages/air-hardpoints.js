@@ -6,7 +6,7 @@ export /* ======================================================================
  *
  * 形态：**经典脚本**（非 ES module）—— 见 ARCH-CONTRACT §8.1 / F1 接口合理化。
  * 加载位置：index.html 里 legacy/03 之后、已有 pages/* 之后
- *   <script src="/js/pages/air-hardpoints.js?v=3.9.8"></script>
+ *   <script src="/js/pages/air-hardpoints.js?v=3.9.9"></script>
  * 归属：本文件里的符号都是显式登记在 web/js/global-api.json 的「全局 API 面」；
  *       新增/删除符号必须同步改清单，否则 tools/check_web_surface.py 会 FAIL。
  * 维护：只做逐字符搬运，**不要在这里顺手重构**；回滚 python B4-migrate.py restore air-hardpoints。
@@ -31,10 +31,10 @@ export function rackDragEditorHtml(it){
   const ownVal=(it.ownDragCx!=null)?num(it.ownDragCx):'';
   const ref=it.ref;
   const refVal=(ref&&ref.dragCx!=null)?num(ref.dragCx):'';
-  const own=`<div class="mag" style="margin:4px 0"><span class="hint">挂架阻力 dragCx（container 顶层，空 = 未单独设置，实际阻力由引用弹药决定）</span>
+  const own=`<div class="mag" style="margin:var(--sp-2) 0"><span class="hint">挂架阻力 dragCx（container 顶层，空 = 未单独设置，实际阻力由引用弹药决定）</span>
     <input data-rack-cx="${esc(it.path||it.blk||'')}" value="${ownVal}" data-orig="${ownVal}" placeholder="${refVal?('同引用弹药 '+refVal):'无'}">
   </div>`;
-  const refHtml=ref&&ref.blk?`<div class="mag" style="margin:4px 0"><span class="hint">引用武器阻力 dragCx（<span class="mono">${esc(ref.blk)}</span>）</span>
+  const refHtml=ref&&ref.blk?`<div class="mag" style="margin:var(--sp-2) 0"><span class="hint">引用武器阻力 dragCx（<span class="mono">${esc(ref.blk)}</span>）</span>
     <input data-ref-cx="${esc(ref.blk)}" value="${refVal}" data-orig="${refVal}" placeholder="无">
   </div>`:'';
   return own+refHtml;
@@ -218,7 +218,7 @@ function hpMatrixHtml(m){
         cells.push(`<td class="hp-mx-cell hp-mx-hit" data-hp-blk="${esc(blk)}" data-hp-n="${n}" data-hp-preset="${esc(p.name||'')}">
           <div class="hp-mx-body">${iconHtml}
             <div class="hp-mx-ops"><button class="sm ghost" data-hp-add-more="${esc(p.name||'')}" data-ammo="${esc(blk)}" data-slot="${s.index ?? ''}" data-preset="${esc(a.preset||'')}" title="${esc(I18N.t('ui.text.10640',{t1:hpItemName(it,blk),t2:(s.index??'')}))}">＋1</button><button class="sm danger" data-hp-ammo-minus="${esc(p.name||'')}" data-ammo="${esc(blk)}" data-delta="-1" data-slot="${s.index ?? ''}" data-preset="${esc(a.preset||'')}" title="${esc(I18N.t('ui.text.10641',{t1:hpItemName(it,blk),t2:(s.index??'')}))}">－1</button></div>
-            <div class="hp-mx-cap" style="font-size:10px;line-height:1.15;max-width:72px;margin:2px auto 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.85" title="${esc(hpItemName(it,blk))}${n>1?(' ×'+n):''}">${esc(hpItemName(it,blk))}${n>1?(' ×'+n):''}</div></div></td>`);
+            <div class="hp-mx-cap" style="font-size:10px;line-height:1.15;max-width:72px;margin:var(--sp-1) auto 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.85" title="${esc(hpItemName(it,blk))}${n>1?(' ×'+n):''}">${esc(hpItemName(it,blk))}${n>1?(' ×'+n):''}</div></div></td>`);
       }else{
         cells.push(`<td class="hp-mx-cell hp-mx-empty" data-hp-add-preset="${esc(p.name||'')}" data-slot="${s.index}" title="挂点 ${s.index}（空，点此添加）">
           <div class="hp-mx-body"><span class="hp-mx-plus">＋</span><span class="hp-mx-emptytxt">（空）</span></div></td>`);
@@ -278,10 +278,10 @@ export function hardpointRow(h){
     </div>`;
   }).join('');
   const ck=(h.customKeys&&Object.keys(h.customKeys).length)
-    ?`<div class="hint" style="margin:2px 0">wpcost 可挂清单：${Object.entries(h.customKeys).filter(([k])=>/^[a-z0-9_]/.test(k)).map(([k,v])=>esc(k)+' ×'+num(v)).join(' · ')}</div>`:'';
+    ?`<div class="hint" style="margin:var(--sp-1) 0">wpcost 可挂清单：${Object.entries(h.customKeys).filter(([k])=>/^[a-z0-9_]/.test(k)).map(([k,v])=>esc(k)+' ×'+num(v)).join(' · ')}</div>`:'';
   // 旧格式预设（weaponPresets/<名>.blk）里是「第 N 个挂点选它的哪个 WeaponPreset」，这里还原出来给人看
   const assigns=(h.assignments&&h.assignments.length)
-    ?`<div class="hint" style="margin:2px 0 4px">${h.assignments.map(a=>`挂点 #${a.slot} ← ${esc(wname(a.preset,a.preset))}${a.blks.length>1?' ×'+a.blks.length:''}`).join(' · ')}</div>`:'';
+    ?`<div class="hint" style="margin:var(--sp-1) 0 var(--sp-2)">${h.assignments.map(a=>`挂点 #${a.slot} ← ${esc(wname(a.preset,a.preset))}${a.blks.length>1?' ×'+a.blks.length:''}`).join(' · ')}</div>`:'';
   // 紧凑图标行：每个挂载一个小图标（+数量），点图标 = 替换这个指定位置的挂载（对应游戏挂载界面）
   const iconStrip = items.length
     ? `<span class="hp-icons">${items.map(it=>{
@@ -294,7 +294,7 @@ export function hardpointRow(h){
   // 吊舱联动：这些预设需要同时挂某个吊舱（DependentWeaponPreset）
   const depList=(h.presets||[]).filter(p=>p.depends&&p.depends.length);
   const depHint=depList.length
-    ? `<div class="hint" style="margin:2px 0">${depList.slice(0,8).map(p=>
+    ? `<div class="hint" style="margin:var(--sp-1) 0">${depList.slice(0,8).map(p=>
         `${esc(p.name)} → 需吊舱 ${esc(p.depends[0].preset||'')}（槽 ${esc(String(p.depends[0].slot))}）`).join(' · ')}</div>`
     : '';
   // 「+ 弹药 / + 挂架 / 删除」放进格子展开后的正文，summary 只留「挂点号 + 图标行」
@@ -308,7 +308,7 @@ export function hardpointRow(h){
     </summary>
     <div class="hp-group-body">
       <div class="hp-slot-label">挂点 ${h.kind==='slot'?('#'+h.index):esc(h.name||'')}</div>
-      ${h.reqModification?`<div class="hint" style="margin:2px 0">需改装 ${esc(h.reqModification)}</div>`:''}
+      ${h.reqModification?`<div class="hint" style="margin:var(--sp-1) 0">需改装 ${esc(h.reqModification)}</div>`:''}
       ${(ammoRows||rackRows)?'':'<div class="hint">（无挂载）</div>'}
       ${ammoRows}
       ${rackRows}
@@ -384,9 +384,9 @@ function hpApplyView(kind){
   if(pins){
     pins.innerHTML=(s.pins||[]).map(p=>{
       const x=s.tx+p.x*s.k, y=s.ty+p.y*s.k;
-      const lab=p.label===''?'':`<text x="${x.toFixed(1)}" y="${(y-7).toFixed(1)}" text-anchor="middle" font-size="9.5" fill="${p.bad?'#b42318':'#334155'}">${esc(p.label)}</text>`;
+      const lab=p.label===''?'':`<text x="${x.toFixed(1)}" y="${(y-7).toFixed(1)}" text-anchor="middle" font-size="9.5" fill="${p.bad?'#b42318':'var(--viz-slate)'}">${esc(p.label)}</text>`;
       return `<g class="hp-pin" data-mk="${esc(p.key)}" data-i="${p.i}">
-        <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${p.bad?5.2:4.6}" fill="${p.color}" stroke="#fff" stroke-width="1.2"/>${lab}</g>`;
+        <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${p.bad?5.2:4.6}" fill="${p.color}" stroke="var(--viz-white)" stroke-width="1.2"/>${lab}</g>`;
     }).join('');
   }
   const pj=svg.closest('.hp-proj');
@@ -464,15 +464,15 @@ export function hpBindView(kind, svg){
 export async function renderHardpointMap(unit,hs){
   const box=$('#hp-map');
   if(!box) return;
-  box.innerHTML='<div class="hint" style="padding:10px">读取 3D 正投影…</div>';
+  box.innerHTML='<div class="hint" style="padding:var(--sp-5)">读取 3D 正投影…</div>';
   let g;
   try{ g=await api('/api/airhardpoints/'+encodeURIComponent(unit)); }
-  catch(e){ box.innerHTML='<div class="hint" style="padding:10px">投影加载失败</div>'; return; }
+  catch(e){ box.innerHTML='<div class="hint" style="padding:var(--sp-5)">投影加载失败</div>'; return; }
   if(g.error || !g.outline || g.outline.length<3){
-    box.innerHTML='<div class="hint" style="padding:10px">该机无轮廓/挂点坐标，退回分组列表。</div>'; return;
+    box.innerHTML='<div class="hint" style="padding:var(--sp-5)">该机无轮廓/挂点坐标，退回分组列表。</div>'; return;
   }
   const ms = g.markers || [];
-  const color=m=>{const c=(m.items&&m.items[0]&&m.items[0].category)||'';return c.startsWith('missile')?'#f59e0b':(c==='bomb'?'#dc2626':(c==='rocket'?'#0ea5e9':(c==='drop_tank'?'#64748b':'#16a34a')))};
+  const color=m=>{const c=(m.items&&m.items[0]&&m.items[0].category)||'';return c.startsWith('missile')?'var(--viz-amber)':(c==='bomb'?'var(--viz-red-deep)':(c==='rocket'?'#0ea5e9':(c==='drop_tank'?'#64748b':'#16a34a')))};
   const maxLen = arr => (arr||[]).reduce((m,it)=>Math.max(m, (it.length||0)), 0);
   const sameSlot = (a,b) => (a.kind==='slot' && b.kind==='slot' && a.index===b.index);
   const conflict = new Set();
@@ -510,7 +510,7 @@ export async function renderHardpointMap(unit,hs){
       x:toX(m[ax]), y:toY(m[ay]), i,
       key:(m.index==null?m.name:m.index),
       bad:conflict.has(i),
-      color:conflict.has(i)?'#dc2626':color(m),
+      color:conflict.has(i)?'var(--viz-red-deep)':color(m),
       label:(m.index!=null?String(m.index):(conflict.has(i)?'⚠':'')),
     }));
     HP_VIEWS[kind]={k:1,tx:0,ty:0,pins,W,H};
@@ -522,7 +522,7 @@ export async function renderHardpointMap(unit,hs){
         <button type="button" class="sm ghost" data-hpz="reset" title="恢复 100%（整机适配）">重置</button>
         <span class="hp-zoomv" title="当前缩放比例">100%</span></div>
       <svg class="hp-svg" data-proj="${kind}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">
-        <g class="hp-shape">${pts.length?`<polygon points="${poly}" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1.3"
+        <g class="hp-shape">${pts.length?`<polygon points="${poly}" fill="#e2e8f0" stroke="var(--viz-gray)" stroke-width="1.3"
             stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`:''}
           <line x1="${W/2}" y1="0" x2="${W/2}" y2="${H}" stroke="#cbd5e1" stroke-width="1"
             stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/></g>
@@ -540,9 +540,9 @@ export async function renderHardpointMap(unit,hs){
       <span class="sp"></span><span class="hint">轮廓已平滑（服务端 320×320 栅格正投影）</span>
       ${notes.length?`<span class="hint" style="color:var(--color-status-warning)">⚠ ${esc(notes.join('；'))}</span>`:''}</div>
     <div class="hp-views${((front?1:0)+(top?1:0))===1?' single':''}">${front}${top}</div>`+(conflict.size
-    ? `<div class="alert" style="margin-top:8px">⚠ <b>挂点冲突</b>：${[...conflict].map(i=>esc(ms[i].index!=null?('挂点 '+ms[i].index):ms[i].name)).join('、')}
+    ? `<div class="alert" style="margin-top:var(--sp-4)">⚠ <b>挂点冲突</b>：${[...conflict].map(i=>esc(ms[i].index!=null?('挂点 '+ms[i].index):ms[i].name)).join('、')}
        的弹药过长，会压到相邻挂点（红区）——挂载预设里这些挂点应互斥，只挂其中一个。</div>`
-    : `<div class="hint" style="margin-top:6px">无挂点冲突（长弹药未压到相邻挂点）</div>`);
+    : `<div class="hint" style="margin-top:var(--sp-3)">无挂点冲突（长弹药未压到相邻挂点）</div>`);
   ['front','top'].forEach(kind=>{
     const svg=box.querySelector('.hp-svg[data-proj="'+kind+'"]');
     if(!svg) return;

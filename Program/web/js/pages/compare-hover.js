@@ -5,7 +5,7 @@ export /* ======================================================================
  *
  * 形态：**经典脚本**（非 ES module）—— 见 ARCH-CONTRACT §8.1 / F1 接口合理化。
  * 加载位置：index.html 里 legacy/03 之后、已有 pages/* 之后
- *   <script src="/js/pages/compare-hover.js?v=3.9.8"></script>
+ *   <script src="/js/pages/compare-hover.js?v=3.9.9"></script>
  * 归属：本文件里的符号都是显式登记在 web/js/global-api.json 的「全局 API 面」；
  *       新增/删除符号必须同步改清单，否则 tools/check_web_surface.py 会 FAIL。
  * 维护：只做逐字符搬运，**不要在这里顺手重构**；回滚 python B4-migrate.py restore compare-hover。
@@ -58,18 +58,18 @@ function bindCmpChartHover(){
       const gx=X(xv);
       const rows=series.map(s=>({label:s.label,color:s.color,y:interp(s.pts,xv)}));
       guide.innerHTML='<line x1="'+gx.toFixed(1)+'" y1="'+mt+'" x2="'+gx.toFixed(1)+'" y2="'+(mt+ph)+
-        '" stroke="#ef4444" stroke-opacity=".75" stroke-dasharray="4 3"/>';
+        '" stroke="var(--viz-red)" stroke-opacity=".75" stroke-dasharray="4 3"/>';
       rows.forEach(rw=>{
         if(rw.y==null) return;
         const c=document.createElementNS('http://www.w3.org/2000/svg','circle');
         c.setAttribute('cx',gx.toFixed(1)); c.setAttribute('cy',Y(rw.y).toFixed(1));
-        c.setAttribute('r','2.8'); c.setAttribute('fill',rw.color||'#3b82f6');
-        c.setAttribute('stroke','#ffffff'); c.setAttribute('stroke-width','1');
+        c.setAttribute('r','2.8'); c.setAttribute('fill',rw.color||'var(--viz-blue)');
+        c.setAttribute('stroke','var(--viz-white)'); c.setAttribute('stroke-width','1');
         guide.appendChild(c);
       });
       tip.innerHTML='<b>'+esc(data.title||'')+'</b><br>'+
         esc(opt.xlabel||'x')+' <b>'+cmpN(xv, xmax<10?2:(xmax<100?1:0))+'</b><br>'+
-        rows.map(rw=>'<span style="color:'+(rw.color||'#3b82f6')+'">●</span> '+esc(rw.label)+
+        rows.map(rw=>'<span style="color:'+(rw.color||'var(--viz-blue)')+'">●</span> '+esc(rw.label)+
           '：<b>'+(rw.y==null?'—':cmpN(rw.y,2))+'</b>'+(opt.ylabel?(' '+esc(opt.ylabel)):'')).join('<br>');
       const wr=el.getBoundingClientRect();
       const tw=tip.offsetWidth||240;
@@ -127,14 +127,14 @@ export function bindCmpLineDiffHover(){
       const dv=a-b;
       const gx=X(xv);
       guide.innerHTML='<line x1="'+gx.toFixed(1)+'" y1="'+mt+'" x2="'+gx.toFixed(1)+'" y2="'+(mt+ph)+
-        '" stroke="#ef4444" stroke-opacity=".8" stroke-dasharray="4 3"/>'+
-        '<circle cx="'+gx.toFixed(1)+'" cy="'+Y(dv).toFixed(1)+'" r="2.8" fill="#a855f7" stroke="#fff" stroke-width="1"/>';
+        '" stroke="var(--viz-red)" stroke-opacity=".8" stroke-dasharray="4 3"/>'+
+        '<circle cx="'+gx.toFixed(1)+'" cy="'+Y(dv).toFixed(1)+'" r="2.8" fill="var(--viz-purple)" stroke="var(--viz-white)" stroke-width="1"/>';
       const pct=(b!==0)?(dv/Math.abs(b)*100):null;
       const xl=(data.opt&&data.opt.xlabel)||'x';
       const yl=(data.opt&&data.opt.ylabel)||'';
       tip.innerHTML='<b>'+esc(data.title)+' · A − B</b><br>'+esc(xl)+' '+cmpN(xv,xmax<10?2:(xmax<100?1:0))+'<br>'+
-        '<span style="color:#3b82f6">●</span> A '+esc(data.series[0].label)+'：<b>'+cmpN(a,2)+'</b>'+(yl?(' '+esc(yl)):'')+'<br>'+
-        '<span style="color:#f97316">●</span> B '+esc(data.series[1].label)+'：<b>'+cmpN(b,2)+'</b>'+(yl?(' '+esc(yl)):'')+'<br>'+
+        '<span style="color:var(--viz-blue)">●</span> A '+esc(data.series[0].label)+'：<b>'+cmpN(a,2)+'</b>'+(yl?(' '+esc(yl)):'')+'<br>'+
+        '<span style="color:var(--viz-orange)">●</span> B '+esc(data.series[1].label)+'：<b>'+cmpN(b,2)+'</b>'+(yl?(' '+esc(yl)):'')+'<br>'+
         '差值 <b>'+cmpN(dv,2)+'</b>'+(pct!=null?('（相对 B '+(pct>=0?'+':'')+cmpN(pct,1)+'%）'):'')+
         (dv>0?'<br>该点 <b>A 更大</b>':(dv<0?'<br>该点 <b>B 更大</b>':'<br>两者相同'));
       const wr=el.getBoundingClientRect();
@@ -177,13 +177,13 @@ export function bindCmpKlineHover(){
     const va=cmpPenAt(k.recA,k.pa.v,a);
     const vb=cmpPenAt(k.recB,k.pb.v,a);
     guide.innerHTML='<line x1="'+gx.toFixed(1)+'" y1="'+mt+'" x2="'+gx.toFixed(1)+'" y2="'+(mt+ph)+
-      '" stroke="#ef4444" stroke-opacity=".8" stroke-dasharray="4 3"/>'+
-      '<circle cx="'+(gx-slot*0.15).toFixed(1)+'" cy="'+phY(va).toFixed(1)+'" r="2.6" fill="#3b82f6" stroke="#fff" stroke-width="1"/>'+
-      '<circle cx="'+(gx+slot*0.15).toFixed(1)+'" cy="'+phY(vb).toFixed(1)+'" r="2.6" fill="#f97316" stroke="#fff" stroke-width="1"/>';
+      '" stroke="var(--viz-red)" stroke-opacity=".8" stroke-dasharray="4 3"/>'+
+      '<circle cx="'+(gx-slot*0.15).toFixed(1)+'" cy="'+phY(va).toFixed(1)+'" r="2.6" fill="var(--viz-blue)" stroke="var(--viz-white)" stroke-width="1"/>'+
+      '<circle cx="'+(gx+slot*0.15).toFixed(1)+'" cy="'+phY(vb).toFixed(1)+'" r="2.6" fill="var(--viz-orange)" stroke="var(--viz-white)" stroke-width="1"/>';
     const unit=(k.srcA===k.srcB)?(k.srcA==='LO'?' mm':'（德马尔指数）'):'';
     tip.innerHTML='<b>柱状对比 · '+a+'°</b><br>'+
-      '<span style="color:#3b82f6">●</span> A '+esc(k.labelA)+'：<b>'+cmpN(va,1)+'</b>'+unit+'<br>'+
-      '<span style="color:#f97316">●</span> B '+esc(k.labelB)+'：<b>'+cmpN(vb,1)+'</b>'+unit+
+      '<span style="color:var(--viz-blue)">●</span> A '+esc(k.labelA)+'：<b>'+cmpN(va,1)+'</b>'+unit+'<br>'+
+      '<span style="color:var(--viz-orange)">●</span> B '+esc(k.labelB)+'：<b>'+cmpN(vb,1)+'</b>'+unit+
       (k.srcA===k.srcB?('<br><span style="color:var(--dim)">较强：'+(va>vb?'A':'B')+'（差 '+cmpN(Math.abs(va-vb),1)+'）</span>'):'');
     const wr=el.getBoundingClientRect();
     const tw=tip.offsetWidth||240;
@@ -225,14 +225,14 @@ export function bindCmpKlineDiffHover(){
     const dv=va-vb;
     const gx=X(ang);
     guide.innerHTML='<line x1="'+gx.toFixed(1)+'" y1="'+mt+'" x2="'+gx.toFixed(1)+'" y2="'+(mt+ph)+
-      '" stroke="#ef4444" stroke-opacity=".8" stroke-dasharray="4 3"/>'+
-      '<circle cx="'+gx.toFixed(1)+'" cy="'+Y(dv).toFixed(1)+'" r="2.8" fill="#a855f7" stroke="#fff" stroke-width="1"/>';
+      '" stroke="var(--viz-red)" stroke-opacity=".8" stroke-dasharray="4 3"/>'+
+      '<circle cx="'+gx.toFixed(1)+'" cy="'+Y(dv).toFixed(1)+'" r="2.8" fill="var(--viz-purple)" stroke="var(--viz-white)" stroke-width="1"/>';
     const same=k.srcA===k.srcB;
     const unit=same?(k.srcA==='LO'?' mm':'（德马尔指数）'):'（来源不同，仅参考）';
     const pct=(vb!==0)?(dv/Math.abs(vb)*100):null;
     tip.innerHTML='<b>A − B 差值</b><br>入射角 '+cmpN(ang,1)+'°<br>'+
-      '<span style="color:#3b82f6">●</span> A '+esc(k.labelA)+'：<b>'+cmpN(va,1)+'</b>'+unit+'<br>'+
-      '<span style="color:#f97316">●</span> B '+esc(k.labelB)+'：<b>'+cmpN(vb,1)+'</b>'+unit+'<br>'+
+      '<span style="color:var(--viz-blue)">●</span> A '+esc(k.labelA)+'：<b>'+cmpN(va,1)+'</b>'+unit+'<br>'+
+      '<span style="color:var(--viz-orange)">●</span> B '+esc(k.labelB)+'：<b>'+cmpN(vb,1)+'</b>'+unit+'<br>'+
       '差值 <b>'+cmpN(dv,1)+'</b>'+unit+(pct!=null?('（相对 B '+ (pct>=0?'+':'') + cmpN(pct,1)+'%）'):'')+
       (dv>0?'<br>该角度 <b>A 更厚</b>':(dv<0?'<br>该角度 <b>B 更厚</b>':'<br>两者相同'));
     const wr=el.getBoundingClientRect();

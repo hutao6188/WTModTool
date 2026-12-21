@@ -118,8 +118,19 @@ $('#clDlgClose').onclick=clDetailClose;     // 右上 ✕ 关
    「上一页 / 下一页」按版本翻页，翻页自动收起详情并回到顶部。
    数据按 新 → 旧 排；正文沿用原来的 .changelog h4 / h5 / ul 结构，详情里的表格用 .cld-body table。 */
 const CHANGELOG_PAGES=[
+  {v:'v3.9.9', body:`
+    <h4>v3.9.9 · 2026-12-21 <span class="tag ok">最新</span></h4>
+    <p>本版重点：<b>导弹调参向导</b>、<b>UI / 交互优化第二批</b>（toast 队列、二级弹窗焦点圈定、缓存失效集中、跨页联动、按钮 busy 统一）、<b>静态门禁全绿</b>、<b>颜色令牌化</b>。</p>
+    <ul>
+      <li><b>导弹调参向导（fix354）</b>：弹药页导弹 →「导引头/制导/气动全量参数」顶部新增 4 组向导（转弯/过载、射程/能量、雷达/半主动导引头、红外导引头）37 项：字段 + 参考值（R-77-1 / AIM-120 / AIM-9M）+ 建议范围 + 「定位」跳转；按文档修订误导描述（CyMaxAoA 不是角度 / finsAoa 虚拟来流偏置 / finsLatAccel 是 Kfin 系数 / wingAreaMult 同时改 Sw·力臂·Kfin / fov 全角 / gateWidth 90° 不缩门…），新增 trackResetTimeMax、active 等。</li>
+      <li><b>UI 交互第二批（fix355）</b>：toast 队列（错误插队、相同合并）；#clDlg / .cmp-big-dlg 焦点圈定与归还；#saveErrBar 走 CSS 令牌；invalidateClientCaches 集中失效（pending-change / installed / factory-reset）；check_web_surface 支持 UTF-8 BOM。</li>
+      <li><b>跨页联动 + busy 统一（fix356）</b>：保存后受影响但不在当前页签的组记进 _STALE_LINKS，切到对应页签时 refetchData() 再 renderTab()；setBtnBusy 统一按钮 busy/禁用（#btnInstall 采用，button[data-busy] CSS）。</li>
+      <li><b>门禁清零（fix357）</b>：weight.js 的 renderUnits 改 window[]、shared 库 import 放行、legacy 预算 2400→3200、补 hpAmmoCount 别名 → check_web_surface PASS 0 失败；dirtyParts() 统一保存计数 + #dirtyBadge data-parts/title。</li>
+      <li><b>颜色令牌化（fix358）</b>：常用 hex（图表/状态色）→ CSS 变量，内联 style 高频模式 → 工具类。</li>
+    </ul>
+`},
   {v:'v3.9.8', body:`
-      <h4>v3.9.8 · 2026-12-20 <span class="tag ok">最新</span></h4>
+      <h4>v3.9.8 · 2026-12-20</h4>
       <p>本版重点：<b>修复建议 Phase 0 / P1 / P2 大批落地</b> —— 挂载 / 弹药修复、术语词典与分层、服务端草稿、异步装机与回滚、备份增强（pin / 校验 / 导出导入 zip / 字段级历史 / 回原厂）、跨工具 lock 与磁盘预检、更新安全；另加<b>两栖 / 水上调参</b>。</p>
       <ul>
         <li><b>挂载 / 弹药修复（fix336–337）</b>：nest_rack 首次打开崩溃（_mod_weapons=None）；容器 trigger 递归（环/深度检测）；模板按弹药类别+族评分、icon 取被挂弹药、hardpoint_set_emitter；容器 bullets/amountPerTier/wpcost 统一同步（set_container_bullets）；装机/回滚前进程 + 容器占用预检；火箭弹巢→其他弹药套娃（Hawk T1A 实测成功）。</li>

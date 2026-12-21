@@ -6,7 +6,7 @@ export /* ======================================================================
  *
  * 形态：**经典脚本**（非 ES module）—— 见 ARCH-CONTRACT §8.1 / F1 接口合理化。
  * 加载位置：index.html 里 legacy/03 之后、已有 pages/* 之后
- *   <script src="/js/pages/compare-3d.js?v=3.9.8"></script>
+ *   <script src="/js/pages/compare-3d.js?v=3.9.9"></script>
  * 归属：本文件里的符号都是显式登记在 web/js/global-api.json 的「全局 API 面」；
  *       新增/删除符号必须同步改清单，否则 tools/check_web_surface.py 会 FAIL。
  * 维护：只做逐字符搬运，**不要在这里顺手重构**；回滚 python B4-migrate.py restore compare-3d。
@@ -42,12 +42,12 @@ function cmpSurface3d(rec,dmax,scaleMax,amax,opts){
   for(let j=0;j<nd;j++){
     let d='M';
     for(let i=0;i<na;i++) d+=(i?' L':'')+X(i,j).toFixed(1)+' '+Y(i,j,vals[j][i]).toFixed(1);
-    g+='<path d="'+d+'" fill="none" stroke="#3b82f6" stroke-opacity=".9" stroke-width="1.2"/>';
+    g+='<path d="'+d+'" fill="none" stroke="var(--viz-blue)" stroke-opacity=".9" stroke-width="1.2"/>';
   }
   for(let i=0;i<na;i++){
     let d='M';
     for(let j=0;j<nd;j++) d+=(j?' L':'')+X(i,j).toFixed(1)+' '+Y(i,j,vals[j][i]).toFixed(1);
-    g+='<path d="'+d+'" fill="none" stroke="#f97316" stroke-opacity=".35" stroke-width=".9"/>';
+    g+='<path d="'+d+'" fill="none" stroke="var(--viz-orange)" stroke-opacity=".35" stroke-width=".9"/>';
   }
   g+='<text x="'+(X(0,0)+2).toFixed(1)+'" y="'+(Y(0,0,0)+15).toFixed(1)+'" text-anchor="start" font-size="9" fill="currentColor" fill-opacity=".75">0°</text>';
   g+='<text x="'+(X(na-1,0)+2).toFixed(1)+'" y="'+(Y(na-1,0,0)+15).toFixed(1)+'" text-anchor="start" font-size="9" fill="currentColor" fill-opacity=".75">'+
@@ -63,8 +63,8 @@ function cmpSurface3d(rec,dmax,scaleMax,amax,opts){
   const vc=cmpPenAt(rec,p0.v*cc,CMP.angle);
   const px=ml+ci*(na-1)*dx+cj*(nd-1)*dcx;
   const py=baseY-cj*(nd-1)*dcy-vc*sz;
-  g+='<circle cx="'+px.toFixed(1)+'" cy="'+py.toFixed(1)+'" r="3.2" fill="#ef4444" stroke="#ffffff" stroke-width="1"/>'+
-    '<text x="'+(px+5).toFixed(1)+'" y="'+(py-5).toFixed(1)+'" font-size="8.5" fill="#ef4444">当前</text>';
+  g+='<circle cx="'+px.toFixed(1)+'" cy="'+py.toFixed(1)+'" r="3.2" fill="var(--viz-red)" stroke="var(--viz-white)" stroke-width="1"/>'+
+    '<text x="'+(px+5).toFixed(1)+'" y="'+(py-5).toFixed(1)+'" font-size="8.5" fill="var(--viz-red)">当前</text>';
   return '<div class="cmp-surf3d" data-cmp3d-key="'+esc(rec.key)+'" '+cmp3dAttrs(g0,dmax,scaleMax,amax)+'>'+
     '<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="角度×距离穿深 3D 线框曲面（可旋转，鼠标悬停读数）">'+g+'</svg>'+
     '<div class="cmp-surf3d-tip"></div></div>';
@@ -121,7 +121,7 @@ export function cmpSurface3dOverlay(cols,dmax,scaleMax,amax,opts){
     const vc=cmpPenAt(rec,p0.v*cc,curA);
     const px=ml+ci*(na-1)*dx+cj*(nd-1)*dcx;
     const py=baseY-cj*(nd-1)*dcy-vc*sz;
-    g+='<circle cx="'+px.toFixed(1)+'" cy="'+py.toFixed(1)+'" r="3" fill="'+col+'" stroke="#ffffff" stroke-width="1"/>';
+    g+='<circle cx="'+px.toFixed(1)+'" cy="'+py.toFixed(1)+'" r="3" fill="'+col+'" stroke="var(--viz-white)" stroke-width="1"/>';
   });
   g+='<text x="'+(X(0,0)+2).toFixed(1)+'" y="'+(Y(0,0,0)+15).toFixed(1)+'" text-anchor="start" font-size="9" fill="currentColor" fill-opacity=".75">0°</text>';
   g+='<text x="'+(X(na-1,0)+2).toFixed(1)+'" y="'+(Y(na-1,0,0)+15).toFixed(1)+'" text-anchor="start" font-size="9" fill="currentColor" fill-opacity=".75">'+
@@ -138,9 +138,9 @@ export function cmpSurface3dOverlay(cols,dmax,scaleMax,amax,opts){
   }).join(' &nbsp;·&nbsp; ');
   return '<div class="cmp-surf3d" data-cmp3d-keys="'+esc(JSON.stringify(list.map(r=>r.key)))+'" '+
     cmp3dAttrs({W,H,ml,mr,mt,mb,na,nd,az},dmax,scaleMax,amax)+'>'+
-    '<div class="cmp-legend" style="margin:2px 0 4px">'+legend.join('')+'</div>'+
+    '<div class="cmp-legend" style="margin:var(--sp-1) 0 var(--sp-2)">'+legend.join('')+'</div>'+
     '<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="多枚弹药穿深曲面叠加 3D 线框（可旋转，鼠标悬停读数）">'+g+'</svg>'+
-    '<div class="cmp-note" style="margin:4px 0 0">当前 <b>距离 '+Math.round(curD)+' m · 入射角 '+cmpN(curA,1)+'°</b> 下：'+curRows+'</div>'+
+    '<div class="cmp-note" style="margin:var(--sp-2) 0 0">当前 <b>距离 '+Math.round(curD)+' m · 入射角 '+cmpN(curA,1)+'°</b> 下：'+curRows+'</div>'+
     '<div class="cmp-surf3d-tip"></div></div>';
 }
 
@@ -167,7 +167,7 @@ function cmpSurfaceBars(rec,dmax,scaleMax,amax,opts){
       const v=cmpPenAt(rec,p0.v*coef,a);
       const px=X(i,j), py0=Y(i,j,0), py1=Y(i,j,v);
       g+='<line x1="'+px.toFixed(1)+'" y1="'+py0.toFixed(1)+'" x2="'+px.toFixed(1)+'" y2="'+py1.toFixed(1)+
-        '" stroke="#3b82f6" stroke-opacity=".75" stroke-width="'+bw.toFixed(1)+'" stroke-linecap="butt"/>';
+        '" stroke="var(--viz-blue)" stroke-opacity=".75" stroke-width="'+bw.toFixed(1)+'" stroke-linecap="butt"/>';
     }
   }
   g+='<text x="'+(X(0,0)+2).toFixed(1)+'" y="'+(Y(0,0,0)+15).toFixed(1)+'" text-anchor="start" font-size="9" fill="currentColor" fill-opacity=".75">0°</text>';
@@ -307,7 +307,7 @@ function bindCmp3dHover(){
           '距离 '+Math.round(best.d)+' m · 入射角 '+cmpN(best.a,1)+'°<br>'+
           rows.map(rw=>{
             const u=(rw.it.p0.src==='LO')?' mm':'（德马尔）';
-            return '<span style="color:'+(rw.it.color||'#3b82f6')+'">●</span> '+esc(rw.it.rec.label)+
+            return '<span style="color:'+(rw.it.color||'var(--viz-blue)')+'">●</span> '+esc(rw.it.rec.label)+
               '：<b>'+cmpN(rw.v,1)+u+'</b>';
           }).join('<br>')+
           '<br><span style="color:var(--dim)">点击可把「距离 / 入射角」设为该点</span>';

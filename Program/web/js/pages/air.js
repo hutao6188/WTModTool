@@ -9,7 +9,7 @@ export /* ======================================================================
  *   所以页面函数必须保持经典脚本语义：顶层 function 声明天然进 window，
  *   全局符号集合与迁移前逐项相同，无需 window shim。
  * 加载：index.html 里紧跟 legacy/03（在已有 pages/* 之后）：
- *   <script src="/js/pages/air.js?v=3.9.8"></script>
+ *   <script src="/js/pages/air.js?v=3.9.9"></script>
  * 维护：本文件只做逐字符搬运，**不要在这里顺手重构**；改逻辑请另开提交。
  *      迁回/回滚：python B4-migrate.py restore air（team/work/wtmodtool/refactor2）。
  * ========================================================================== */
@@ -317,7 +317,7 @@ function damageEffectsAllHtml(groups){
   <div class="card" id="airInnerCard"><h3>${esc(I18N.t('ui.text.10878'))}</h3>
     <div class="alert info">${esc(I18N.t('ui.text.10879'))}</div>
     <div id="airEnginesBrief"></div>
-    <label style="display:flex;gap:6px;align-items:center;margin:8px 0">
+    <label style="display:flex;gap:var(--sp-3);align-items:center;margin:var(--sp-4) 0">
       <input type="checkbox" id="airStructOnly"> <span>${esc(I18N.t('ui.text.10876'))}</span>
       <span class="hint">${esc(I18N.t('ui.text.10877'))}</span>
     </label>
@@ -331,7 +331,7 @@ function damageEffectsAllHtml(groups){
   </div>
   <div class="card"><h3>${esc(I18N.t('ui.text.10630'))}</h3>
     <div class="alert info">${esc(I18N.t('ui.text.10631'))}</div>
-    <input id="airPartQ" placeholder="${esc(I18N.t('ui.text.10632'))}" style="width:100%;margin:0 0 8px">
+    <input id="airPartQ" placeholder="${esc(I18N.t('ui.text.10632'))}" style="width:100%;margin:0 0 var(--sp-4)">
     <div id="airPartAll">${airSkinPartsHtml(d.armor.groups||[])}</div>
   </div>
   <div class="card"><h3>装甲区 · DamageParts（防护材质）</h3>
@@ -422,7 +422,7 @@ export function countermeasureHtml(c){
       <span class="tag bad">全局生效</span>
       <span class="sp"></span>
       <span class="hint mono">${esc(c.path||c.blk)}</span></div>
-    ${c.error?`<div class="hint" style="margin:4px 0">解析失败：${esc(c.error)}</div>`:''}
+    ${c.error?`<div class="hint" style="margin:var(--sp-2) 0">解析失败：${esc(c.error)}</div>`:''}
     <div class="kv">
       ${fld('bullets','数量 bullets（热焰弹+箔条）',true)}
       ${fld('bulletsCluster','每簇 bulletsCluster',true)}
@@ -435,7 +435,7 @@ export function countermeasureHtml(c){
       <div><label title="${esc(CM_TIPS.length)}">长度 length <span class="hint">(m)</span></label>
         <input data-cm="length" data-cm-blk="${esc(c.blk)}" value="${lenM}" data-orig="${lenM}" placeholder="无"></div>
     </div>
-    <div class="hint" style="margin-top:6px">该机挂载配额（只读）：${mounts||'（无挂载引用）'}</div>
+    <div class="hint" style="margin-top:var(--sp-3)">该机挂载配额（只读）：${mounts||'（无挂载引用）'}</div>
   </div>`;
 }
 
@@ -494,7 +494,7 @@ export function airSimpleHtml(){
   return `<div class="card" id="airSimpleCard"><h3>${esc(I18N.t('ui.text.10888'))}</h3>
     <div class="alert info">${esc(I18N.t('ui.text.10889'))}</div>
     <div id="as_preview" class="hint">${esc(I18N.t('ui.text.10896'))}</div>
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:8px 0">
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:var(--sp-5);margin:var(--sp-4) 0">
       <div><label>${esc(I18N.t('ui.text.10890'))} <b id="as_v_m">100</b>%</label>
         <input type="range" id="as_maneuver" min="0" max="200" step="5" value="100" style="width:100%"></div>
       <div><label>${esc(I18N.t('ui.text.10891'))} <b id="as_v_s">100</b>%</label>
@@ -504,7 +504,7 @@ export function airSimpleHtml(){
       <div><label>${esc(I18N.t('ui.text.10893'))} <b id="as_v_st">1.00</b>×</label>
         <input type="range" id="as_strength" min="0.1" max="10" step="0.1" value="1" style="width:100%"></div>
     </div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">
+    <div style="display:flex;gap:var(--sp-3);flex-wrap:wrap;margin:var(--sp-3) 0">
       <button class="sm" data-as-preset="safe">${esc(I18N.t('ui.text.10897'))}</button>
       <button class="sm" data-as-preset="normal">${esc(I18N.t('ui.text.10898'))}</button>
       <button class="sm" data-as-preset="激进">${esc(I18N.t('ui.text.10899'))}</button>
@@ -563,7 +563,7 @@ export function renderAirAero(){
   const body=airAeroHtml();
   const _simple=(AIR_AERO_MODE==='simple');
   const modeBar=`<div class="card"><h3>${esc(I18N.t('ui.text.10886'))}</h3>
-    <div style="display:flex;gap:8px;margin:6px 0">
+    <div style="display:flex;gap:var(--sp-4);margin:var(--sp-3) 0">
       <button class="sm ${_simple?'primary':''}" id="aeroModeSimple">${esc(I18N.t('ui.text.10887'))}</button>
       <button class="sm ${_simple?'':'primary'}" id="aeroModeDetail">${esc(I18N.t('ui.text.10888'))}</button>
     </div></div>`;

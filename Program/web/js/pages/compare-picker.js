@@ -6,7 +6,7 @@ export /* ======================================================================
  *
  * 形态：**经典脚本**（非 ES module）—— 见 ARCH-CONTRACT §8.1 / F1 接口合理化。
  * 加载位置：index.html 里 legacy/03 之后、已有 pages/* 之后
- *   <script src="/js/pages/compare-picker.js?v=3.9.8"></script>
+ *   <script src="/js/pages/compare-picker.js?v=3.9.9"></script>
  * 归属：本文件里的符号都是显式登记在 web/js/global-api.json 的「全局 API 面」；
  *       新增/删除符号必须同步改清单，否则 tools/check_web_surface.py 会 FAIL。
  * 维护：只做逐字符搬运，**不要在这里顺手重构**；回滚 python B4-migrate.py restore compare-picker。
@@ -192,10 +192,10 @@ function renderCmpCountries(box){
       '<div class="cmp-split-div"></div>'+
       '<div class="cmp-split-bot">'+sections+'</div>'+
     '</div>'+
-    '<div class="cmp-note" style="margin-top:10px">下半是 10 国各一段（大旗 + 一排 5 张载具卡），可滚动；'+
+    '<div class="cmp-note" style="margin-top:var(--sp-5)">下半是 10 国各一段（大旗 + 一排 5 张载具卡），可滚动；'+
     '点上面的国卡会高亮并平滑滚到对应那一段；点载具卡进入第 3 步看它的弹药。'+
     '国卡上的数字按 UNITS 里该国的条目数统计。</div>'+
-    '<div class="cmp-bar" style="margin-top:10px"><span class="sp"></span>'+
+    '<div class="cmp-bar" style="margin-top:var(--sp-5)"><span class="sp"></span>'+
     '<button type="button" class="sm" id="cmp_oldpick" title="临时入口：③ 选弹药完全接好后移除">'+
     '暂时跳到「搜索选弹」（旧界面）</button></div></div>';
   bindAmmoCompareSteps();
@@ -258,7 +258,7 @@ export function renderCmpVList(){
   }else{
     html='<div class="cmp-vrank-row">'+show.map(one).join('')+'</div>';
   }
-  box.innerHTML=html||'<div class="cmp-note" style="padding:8px 4px">没有匹配的载具（换个关键词或类型试试）</div>';
+  box.innerHTML=html||'<div class="cmp-note" style="padding:var(--sp-4) var(--sp-2)">没有匹配的载具（换个关键词或类型试试）</div>';
   const cnt=$('#cmp_vcnt');
   if(cnt) cnt.textContent='匹配 '+total+' 台 · 已显示 '+show.length;
   const wrap=$('#cmp_vmore_wrap');
@@ -503,7 +503,7 @@ function renderCmpPickPage(box){
     '<button type="button" class="sm" id="cmp_gotree" title="国家卡 → 科技树选车 → 勾选弹药 → 确定选择">＋ 选国家 / 添加弹药</button>'+
     '<button type="button" class="sm" id="cmp_back">← 返回弹药列表</button></h3>'+
     '<div class="cmp-ro">本页只读：只调用查询接口（GET），<b>不会修改任何游戏数据</b>（不写 aces、不调 /api/save）。</div>'+
-    '<div class="cmp-note" style="margin:0 0 8px">点「<b>＋ 选国家 / 添加弹药</b>」→ 国家卡 → 科技树选车 → 在该车弹药列表里勾选 2~4 发 →「<b>确定选择</b>」回到这里；'+
+    '<div class="cmp-note" style="margin:0 0 var(--sp-4)">点「<b>＋ 选国家 / 添加弹药</b>」→ 国家卡 → 科技树选车 → 在该车弹药列表里勾选 2~4 发 →「<b>确定选择</b>」回到这里；'+
     '已选弹药会<b>追加保留</b>（跨载具 / 跨系都行），下面的对比随选随更新。'+
     (CMP.sel.length?'':' 现在还没选弹药。')+'</div>'+
     '<div class="cmp-sel" id="cmp_sel"></div>'+
@@ -522,7 +522,7 @@ export function renderCmpAmmoPicker(){
   const box=$('#tabbox');
   const un=CMP.unit;
   const empty=CMP_POOL.length?''
-    :'<div style="margin:0 0 10px;color:var(--bad);font-size:12px">全局弹药库没读到（<code>/api/ammo-library</code> 失败或为空），候选列表会是空的；稍后重试，或先看右上角服务状态。</div>';
+    :'<div style="margin:0 0 var(--sp-5);color:var(--bad);font-size:12px">全局弹药库没读到（<code>/api/ammo-library</code> 失败或为空），候选列表会是空的；稍后重试，或先看右上角服务状态。</div>';
   // 弹药库整条接口不可用（典型原因：游戏客户端正在跑，独占 client/aces.vromfs.bin）
   // 服务端已降级为「200 + 说明」；这里明确告知已切到「只读该车炮文件」
   const libDown=!!(CMP.unitFilter&&CMP.unitFilter.libDown);
@@ -530,18 +530,18 @@ export function renderCmpAmmoPicker(){
   const isGameRunning=(CMP.unitFilter&&CMP.unitFilter.libReason==='game_running')||
                       CMP_LIB_REASON==='game_running'||/游戏运行中/.test(libMsg);
   const libWarn=!libDown?''
-    :'<div style="margin:0 0 10px;color:var(--bad);font-size:12px">⚠ '+
+    :'<div style="margin:0 0 var(--sp-5);color:var(--bad);font-size:12px">⚠ '+
       (isGameRunning?'<b>游戏运行中，弹药库暂不可用</b>（关闭游戏后刷新即恢复）'
                    :'全局弹药库 <code>/api/ammo-library</code> 暂不可用')+
       (!isGameRunning&&libMsg?('：'+esc(libMsg).slice(0,120)):'')+
       '。已改为<b>直接读该车的炮文件</b>：下面只列这台车档案里的真实弹药'+
       '（口径 / 初速 / 质量 / 装药都来自该车），不会被全库的其他弹药污染。</div>';
   const staleWarn=(CMP_LIB_STALE&&!libDown)
-    ?'<div style="margin:0 0 10px;color:var(--warn,#b45309);font-size:12px">⚠ 弹药库接口刚才不可用，当前用的是<b>上次成功读取的缓存</b>（可能与当前版本略有差异）；关掉游戏后刷新即可重建。</div>'
+    ?'<div style="margin:0 0 var(--sp-5);color:var(--warn,#b45309);font-size:12px">⚠ 弹药库接口刚才不可用，当前用的是<b>上次成功读取的缓存</b>（可能与当前版本略有差异）；关掉游戏后刷新即可重建。</div>'
     :'';
   // P1-5：本车没有炮弹数据时过滤无法生效 → 明确告知，不再静默放行（用户不会以为自己选错了车）
   const noShellWarn=(CMP.unitFilter&&CMP.unitFilter.hit==null)
-    ?'<div style="margin:0 0 10px;color:var(--warn,#b45309);font-size:12px">⚠ '+
+    ?'<div style="margin:0 0 var(--sp-5);color:var(--warn,#b45309);font-size:12px">⚠ '+
       esc(CMP.unitFilter.note||'本车没有炮弹数据，已关闭过滤')+
       '：下面列的是全库弹药（含其他载具的炮弹/挂载），请按名称自行核对。</div>'
     :'';

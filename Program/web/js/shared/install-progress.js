@@ -250,7 +250,7 @@ export function showJobError(job) {
     if (!dlg) return;
     dlg.innerHTML = '<h3>' + _escHtml(L('ui.text.11169', '安装失败')) + '</h3>'
       + (jid ? '<div class="alert">' + _escHtml(L('ui.text.11172', '任务 ID：{t1}', { t1: jid })) + '</div>' : '')
-      + '<textarea id="installErrText" readonly style="width:100%;box-sizing:border-box;min-height:150px;font:12px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap;background:#111820;color:#e6edf5;border:1px solid #334155;border-radius:6px;padding:8px"></textarea>'
+      + '<textarea id="installErrText" readonly style="width:100%;box-sizing:border-box;min-height:150px;font:12px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap;background:#111820;color:#e6edf5;border:1px solid var(--viz-slate);border-radius:6px;padding:var(--sp-4)"></textarea>'
       + '<div class="foot"><button type="button" id="installErrCopy" class="primary sm">' + _escHtml(L('ui.text.11170', '复制错误')) + '</button>'
       + '<button type="button" data-close class="ghost sm">' + _escHtml(L('ui.text.11162', '关闭')) + '</button></div>';
     const ta = $id('installErrText'); if (ta) ta.value = errText;

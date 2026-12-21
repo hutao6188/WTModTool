@@ -5,7 +5,7 @@ export /* ======================================================================
  *
  * 形态：**经典脚本**（非 ES module）—— 见 ARCH-CONTRACT §8.1 / F1 接口合理化。
  * 加载位置：index.html 里 legacy/03 之后、已有 pages/* 之后
- *   <script src="/js/pages/electronics-radar.js?v=3.9.8"></script>
+ *   <script src="/js/pages/electronics-radar.js?v=3.9.9"></script>
  * 归属：本文件里的符号都是显式登记在 web/js/global-api.json 的「全局 API 面」；
  *       新增/删除符号必须同步改清单，否则 tools/check_web_surface.py 会 FAIL。
  * 维护：只做逐字符搬运，**不要在这里顺手重构**；回滚 python B4-migrate.py restore electronics-radar。
@@ -43,7 +43,7 @@ function avionicsHtml(d){
     const kit=kits.find(k=>k.stem===stem)||kits[0];
     if(!kit) return '';
     const fields=kit.fields||[];
-    if(!fields.length) return `<div class="hint" style="margin:4px 0">该 kit（<code>${esc(kit.stem)}</code>）没有本工具可编辑的标量参数。</div>`;
+    if(!fields.length) return `<div class="hint" style="margin:var(--sp-2) 0">该 kit（<code>${esc(kit.stem)}</code>）没有本工具可编辑的标量参数。</div>`;
     const groups={};
     fields.forEach(f=>{(groups[f.group]=groups[f.group]||[]).push(f)});
     const rows=Object.keys(groups).map(g=>{
@@ -58,9 +58,9 @@ function avionicsHtml(d){
       }).join('');
       return `<div class="cm-grp"><b>${esc(g)}</b><div class="kv">${items}</div></div>`;
     }).join('');
-    return `<div class="hint" style="margin:4px 0">改的是<b>全局 kit 文件</b> <code>${esc(kit.stem)}.blk</code>（影响所有用该 kit 的载具）。逐项可改，缺字段的 kit 不显示对应输入框。</div>
+    return `<div class="hint" style="margin:var(--sp-2) 0">改的是<b>全局 kit 文件</b> <code>${esc(kit.stem)}.blk</code>（影响所有用该 kit 的载具）。逐项可改，缺字段的 kit 不显示对应输入框。</div>
       ${rows}
-      <div style="margin:4px 0"><button class="sm primary" data-cmapply="${key}" data-cmk="${esc(kit.stem)}">写入 ${esc(key==='ecm'?'ECM':'IRCM')} kit 参数</button></div>`;
+      <div style="margin:var(--sp-2) 0"><button class="sm primary" data-cmapply="${key}" data-cmk="${esc(kit.stem)}">写入 ${esc(key==='ecm'?'ECM':'IRCM')} kit 参数</button></div>`;
   };
   const cmSourceSuffix=(obj)=>{
     const detail=obj&&obj.detail;
@@ -116,7 +116,7 @@ function avionicsHtml(d){
       </label>
       <details class="fold" style="grid-column:1/-1" ${rwr.equipped?'open':''}>
         <summary>RWR 参数（雷达告警能力，改的是复制出来的 _user 传感器文件）</summary>
-        <div class="hint" style="margin:6px 0 8px">RWR＝雷达告警接收机：被敌方雷达照射时提示你。下面四项决定「听多远、同时报几个、能听哪些频段、能不能判断已被锁定」。</div>
+        <div class="hint" style="margin:var(--sp-3) 0 var(--sp-4)">RWR＝雷达告警接收机：被敌方雷达照射时提示你。下面四项决定「听多远、同时报几个、能听哪些频段、能不能判断已被锁定」。</div>
         <div class="kv">
           <div><label>接受距离（米）</label>
             <input data-rwrp="range" value="${rwr.current&&rwr.current.range!=null?num(rwr.current.range):70000}">
@@ -139,7 +139,7 @@ function avionicsHtml(d){
         <select data-avsel="radar">${radarSel}</select>
         <span class="ee-detail">${radarDetail}</span>
       </label>
-      <div class="hint" style="grid-column:1/-1;margin:-2px 0 4px 30px">${esc(I18N.t('ui.text.10918'))}</div>
+      <div class="hint" style="grid-column:1/-1;margin:-var(--sp-1) 0 var(--sp-2) 30px">${esc(I18N.t('ui.text.10918'))}</div>
       ${radarFieldsHtml}
       ${eotRow}
       ${cmItems}
@@ -174,20 +174,20 @@ function radarFieldsPanelHtml(radar){
   return `<div data-rs-host style="grid-column:1/-1">${radarSimpleHtml(radar||{})}</div>` +
   `<details class="fold" style="grid-column:1/-1" data-avrf>
     <summary>${esc(I18N.t('ui.text.9966'))}（${fs.length}）</summary>
-    <div class="alert warn" style="margin:6px 0 8px">${esc(I18N.t('ui.text.9967',{t1:relBlk}))}</div>
-    <div class="alert info" style="margin:0 0 8px">${esc(I18N.t('ui.text.9968',{t1:(radar.categoryCn||radar.category||'—'),t2:groups.size,t3:known,t4:dl}))}</div>
-    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:2px 0 8px">
+    <div class="alert warn" style="margin:var(--sp-3) 0 var(--sp-4)">${esc(I18N.t('ui.text.9967',{t1:relBlk}))}</div>
+    <div class="alert info" style="margin:0 0 var(--sp-4)">${esc(I18N.t('ui.text.9968',{t1:(radar.categoryCn||radar.category||'—'),t2:groups.size,t3:known,t4:dl}))}</div>
+    <div style="display:flex;gap:var(--sp-5);align-items:center;flex-wrap:wrap;margin:var(--sp-1) 0 var(--sp-4)">
       <input type="search" data-avrf-search placeholder="${esc(I18N.t('ui.text.9969'))}" autocomplete="off" style="max-width:340px;flex:1 1 220px">
-      <label class="hint" style="display:flex;gap:4px;align-items:center"><input type="checkbox" data-avrf-onlydl> ${esc(I18N.t('ui.text.9971'))}（${dl}）</label>
+      <label class="hint" style="display:flex;gap:var(--sp-2);align-items:center"><input type="checkbox" data-avrf-onlydl> ${esc(I18N.t('ui.text.9971'))}（${dl}）</label>
       <span class="hint" data-avrf-count>${fs.length} / ${fs.length}</span>
     </div>
     <div class="kv" data-avrf-list>
-      ${gkeys.map(g=>`<div class="rf-grp" data-avrf-grp="${esc(g)}" style="grid-column:1/-1;margin:8px 0 2px;font-weight:600;color:var(--acc);border-bottom:1px solid var(--line,#2a3550)">${esc(grpLabel(groups.get(g)[0]))} <span class="hint">${groups.get(g).length}</span></div>
+      ${gkeys.map(g=>`<div class="rf-grp" data-avrf-grp="${esc(g)}" style="grid-column:1/-1;margin:var(--sp-4) 0 var(--sp-1);font-weight:600;color:var(--acc);border-bottom:1px solid var(--line,#2a3550)">${esc(grpLabel(groups.get(g)[0]))} <span class="hint">${groups.get(g).length}</span></div>
         ${groups.get(g).map(item).join('')}`).join('')}
       <div class="hint" data-avrf-empty style="display:none;grid-column:1/-1">${esc(I18N.t('ui.text.9972'))}</div>
     </div>
-    <div style="margin:8px 0 2px"><button type="button" class="sm primary" data-avrf-apply="1">${esc(I18N.t('ui.text.9973'))}</button>
-      <span class="hint" style="margin-left:6px">${esc(I18N.t('ui.text.9974'))}</span></div>
+    <div style="margin:var(--sp-4) 0 var(--sp-1)"><button type="button" class="sm primary" data-avrf-apply="1">${esc(I18N.t('ui.text.9973'))}</button>
+      <span class="hint" style="margin-left:var(--sp-3)">${esc(I18N.t('ui.text.9974'))}</span></div>
   </details>`;
 }
 

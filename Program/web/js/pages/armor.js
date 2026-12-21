@@ -6,7 +6,7 @@
  *   所以页面函数必须保持经典脚本语义：顶层 function 声明天然进 window，
  *   全局符号集合与迁移前逐项相同，无需 window shim。
  * 加载：index.html 里紧跟 legacy/03（在已有 pages/* 之后）：
- *   <script src="/js/pages/armor.js?v=3.9.8"></script>
+ *   <script src="/js/pages/armor.js?v=3.9.9"></script>
  * 维护：本文件只做逐字符搬运，**不要在这里顺手重构**；改逻辑请另开提交。
  *      迁回/回滚：python B4-migrate.py restore armor（team/work/wtmodtool/refactor2）。
  * ========================================================================== */
@@ -214,7 +214,7 @@ export function renderArmor(){
       <span class="tag">正面 ${d.stats.zones.front} / 侧面 ${d.stats.zones.side} / 顶部 ${d.stats.zones.top} / 底部 ${d.stats.zones.bottom}</span>
       ${d.wpcostKey?`<span class="tag">wpcost ${esc(d.wpcostKey)}</span>`:''}</h3>
     ${ALERT_ARMOR}
-    <div class="hint" style="margin:4px 0 6px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><b style="color:var(--acc)">${esc(I18N.t('ui.text.11206'))}</b><span>部位厚度 armorThickness · 装甲质量 armorQuality · 材质 armorClass · 部件 HP hp</span><button type="button" class="sm ghost" data-glossary-open="armor">${esc(I18N.t('ui.text.11177'))}</button><span>${esc(I18N.t('ui.text.11207'))}：伤害倍率 ke/ce、ERA、复合/间隙装甲、DamageParts 细项与下方批量/ERA 工具</span></div>
+    <div class="hint" style="margin:var(--sp-2) 0 var(--sp-3);display:flex;gap:var(--sp-4);flex-wrap:wrap;align-items:center"><b style="color:var(--acc)">${esc(I18N.t('ui.text.11206'))}</b><span>部位厚度 armorThickness · 装甲质量 armorQuality · 材质 armorClass · 部件 HP hp</span><button type="button" class="sm ghost" data-glossary-open="armor">${esc(I18N.t('ui.text.11177'))}</button><span>${esc(I18N.t('ui.text.11207'))}：伤害倍率 ke/ce、ERA、复合/间隙装甲、DamageParts 细项与下方批量/ERA 工具</span></div>
     ${HAS_PART3D?`<div class="alert info"><b>「位置 / 3D」两列</b>：位置按部件名与分组推断（如 <code>optic_turret_03_dm</code> → 炮塔 · 观瞄设备）。
       「3D」列由工具解出这台车的模型节点名后逐个比对：命中 → <b>3D 可见</b>；没命中 → <b>无独立模型</b>
       （伤害模型 DamageParts 里有这条记录，但 3D 模型里没有它的几何，本来就不参与 3D 渲染 —— 不是工具漏画）。
@@ -236,7 +236,7 @@ export function renderArmor(){
       <b>ex_armor_* 不排除</b>：它们属于「附加装甲」，在下面单独成组，可直接改。
       内部件分组：ammo · crew · fuel_tanks · equipment_body_turret …</div>
     <div class="kindbar">${chips}<span class="hint">← 和「3D 装甲视图」的部位筛选是同一份状态</span></div>
-    <div class="toolbar" style="margin-top:8px">
+    <div class="toolbar" style="margin-top:var(--sp-4)">
       <span class="hint">批量 ERA（爆反）厚度/显示值：</span>
       <label title="${esc(I18N.t('ui.text.10690'))}">${esc(I18N.t('ui.text.10790'))} <input id="era_th" style="width:60px" placeholder="留空不改"></label>
       <label title="${esc(I18N.t('ui.text.10692'))}">${esc(I18N.t('ui.text.10693'))} <input id="era_hp" style="width:60px" placeholder="留空不改"></label>
@@ -248,7 +248,7 @@ export function renderArmor(){
       <span class="sp"></span>
       <span class="hint" id="era_sel_cnt">已选 ${BATCH_ERA.size} 个 ERA 组</span>
     
-        <div class="hint" style="margin-top:6px">${esc(I18N.t('ui.text.10791'))}</div></div>
+        <div class="hint" style="margin-top:var(--sp-3)">${esc(I18N.t('ui.text.10791'))}</div></div>
   </div>
   <div class="card" id="compMatCard"><h3>${esc(I18N.t('ui.text.10702'))}</h3>
     <div class="alert info">${esc(I18N.t('ui.text.10703'))}</div>

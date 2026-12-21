@@ -3,7 +3,7 @@
  *
  * 形态：**经典脚本**（非 ES module）—— 见 ARCH-CONTRACT §8.1 / F1 接口合理化。
  * 加载位置：index.html 里 legacy/03 之后、已有 pages/* 之后
- *   <script src="/js/pages/weight.js?v=3.9.8"></script>
+ *   <script src="/js/pages/weight.js?v=3.9.9"></script>
  * 归属：本文件里的符号都是显式登记在 web/js/global-api.json 的「全局 API 面」；
  *       新增/删除符号必须同步改清单，否则 tools/check_web_surface.py 会 FAIL。
  * 维护：只做逐字符搬运，**不要在这里顺手重构**；回滚 python B4-migrate.py restore weight。
@@ -25,8 +25,8 @@ export function brHtml(d){
   const yearlyBrNow=(br&&br.yearlyBattleRating!=null)?String(br.yearlyBattleRating):null;
   const histCard=`<div class="card"><h3>真实历史 / 真实年份 · 特殊模式 <span class="sub">Mod/historical_br</span></h3>
   <div class="alert info">两套特殊权重写成 WOP 模组 <code>Mod/historical_br</code>：<b>真实历史</b>（旧「历史权重」：按服役年份分段映射）→ <code>真实历史-历史-空战/陆战/海战</code>，地图用普通街机+历史并集；<b>真实年份</b>（1935=1.0，每年前进一档 1/3；1946 起从 6.0 继续，<b>不封顶</b>，2025 年到 32.3）→ <code>真实年份-街机/历史-空战/陆战/海战</code>，按难度用各自的普通地图池。<b>只有这些模式</b>用对应表；普通街机 / 历史 / 全真权重保持原值。</div>
-  ${(histBrNow!=null||yearlyBrNow!=null)?`<div style="margin:4px 0 8px">本车特殊权重：${histBrNow!=null?`真实历史 <b style="color:var(--acc)">BR ${esc(histBrNow)}</b>`:''}${histBrNow!=null&&yearlyBrNow!=null?' · ':''}${yearlyBrNow!=null?`真实年份 <b style="color:var(--acc)">BR ${esc(yearlyBrNow)}</b>`:''}（仅对应模式）</div>`:''}
-  <div style="display:flex;gap:8px;flex-wrap:wrap">
+  ${(histBrNow!=null||yearlyBrNow!=null)?`<div style="margin:var(--sp-2) 0 var(--sp-4)">本车特殊权重：${histBrNow!=null?`真实历史 <b style="color:var(--acc)">BR ${esc(histBrNow)}</b>`:''}${histBrNow!=null&&yearlyBrNow!=null?' · ':''}${yearlyBrNow!=null?`真实年份 <b style="color:var(--acc)">BR ${esc(yearlyBrNow)}</b>`:''}（仅对应模式）</div>`:''}
+  <div style="display:flex;gap:var(--sp-4);flex-wrap:wrap">
     <button class="primary" id="btnHistBr">生成 / 刷新特殊权重模组</button>
     <button class="ghost" id="btnRestoreBr">停用特殊权重模组</button>
     <span class="hint" id="histBrMsg"></span></div></div>`;
@@ -51,7 +51,7 @@ export function brHtml(d){
   });
   return histCard + `<div class="card"><h3>权重（分房 BR） <span class="sub">${esc(d.unit)}</span></h3>
     <div class="alert info">权重会同时写两份数据：data/unit-catalog.json（分房匹配 / 收益 / 研发）和 char.vromfs.bin 的 config/wpcost.blk → economicRank*（载具卡片 / 科技树显示），按 round(economicRank / 3 + 1, 1) 互相换算，只写其中一份会出现「右上角是新值、卡片还是旧值」。battleRating 与街机 arcade 是同一个 BR，改一个会自动同步另一个。catalog 改前自动备份到 work/_before-br-*；char 随右上角「保存并安装到游戏」装机生效。</div>
-    <div style="margin-top:10px;font-weight:600;color:var(--acc)">${esc(brBaseTitle(d&&d.kind))}</div>
+    <div style="margin-top:var(--sp-5);font-weight:600;color:var(--acc)">${esc(brBaseTitle(d&&d.kind))}</div>
     <div class="kv">
       <div><label>等级 rank（整数）</label>${inp('br_rank','rank',br.rank,'如 4')}</div>
       <div><label>分房权重 battleRating</label>${inp('br_br','battleRating',br.battleRating,'如 7.0')}</div>
@@ -59,7 +59,7 @@ export function brHtml(d){
       <div><label>历史 realistic</label>${inp('br_realistic','realistic',b.realistic,'如 6.7')}</div>
       <div><label>全真 simulator</label>${inp('br_simulator','simulator',b.simulator,'如 6.7')}</div>
     </div>
-    ${bymRows.length?`<div style="margin-top:10px;font-weight:600;color:var(--acc)">陆地 / 舰队权重（battleRatingsByMode）</div>
+    ${bymRows.length?`<div style="margin-top:var(--sp-5);font-weight:600;color:var(--acc)">陆地 / 舰队权重（battleRatingsByMode）</div>
     <div class="kv">${bymRows.join('')}</div>`:''}
     <div class="hint">陆历 / 陆战全真 / 海战权重和上面的 battleRatings 互相独立：只写填了的字段，留空表示这一项不改，不会再随 battleRatings 自动同步。</div>
   </div>`;
@@ -110,7 +110,7 @@ document.addEventListener('click', async (ev)=>{
         const all=un.map(x=>`<li>${esc(x.name||x.id)} <span class="hint">${esc(x.id)} · ${esc(rlab(x.reason))}</span></li>`).join('');
         const t1=(window.I18N?I18N.t('ui.text.10981',{t1:un.length}):('未覆盖 '+un.length+' 台'));
         const t2=(window.I18N?I18N.t('ui.text.10982'):'展开全部未覆盖载具');
-        extra=`<div style="margin-top:6px"><b>${esc(t1)}</b>：${head}`
+        extra=`<div style="margin-top:var(--sp-3)"><b>${esc(t1)}</b>：${head}`
           + (un.length>12?`… <details><summary>${esc(t2)}</summary><ul style="max-height:220px;overflow:auto">${all}</ul></details>`:'')
           + `</div>`;
       }

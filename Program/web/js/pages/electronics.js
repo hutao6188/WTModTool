@@ -5,7 +5,7 @@ export /* ======================================================================
  *
  * 形态：**经典脚本**（非 ES module）—— 见 ARCH-CONTRACT §8.1 / F1 接口合理化。
  * 加载位置：index.html 里 legacy/03 之后、已有 pages/* 之后
- *   <script src="/js/pages/electronics.js?v=3.9.8"></script>
+ *   <script src="/js/pages/electronics.js?v=3.9.9"></script>
  * 归属：本文件里的符号都是显式登记在 web/js/global-api.json 的「全局 API 面」；
  *       新增/删除符号必须同步改清单，否则 tools/check_web_surface.py 会 FAIL。
  * 维护：只做逐字符搬运，**不要在这里顺手重构**；回滚 python B4-migrate.py restore electronics。
@@ -86,13 +86,13 @@ export function devicesHtml(d){
       // 雷达：参数不在载具 blk，而在引用的 gamedata/sensors/<雷达>.blk（全局共享）
       const radarPar = (it.fields && it.fields.length) ? `
         <div class="ee-radar-fields">
-          <div class="hint" style="margin:2px 0 6px">雷达参数来自 <code>${esc(it.fields[0].sensor||'')}.blk</code>（<b>全局共享</b>：所有用这台雷达的载具一起变）。改完点下面「写入雷达参数」。</div>
+          <div class="hint" style="margin:var(--sp-1) 0 var(--sp-3)">雷达参数来自 <code>${esc(it.fields[0].sensor||'')}.blk</code>（<b>全局共享</b>：所有用这台雷达的载具一起变）。改完点下面「写入雷达参数」。</div>
           <div class="kv">
             ${it.fields.map(f=>`<div><label>${esc(f.label)}</label>
               <input data-rf="${esc(f.id)}" data-kind="${esc(f.kind)}" data-link="radar|${esc(f.id)}" value="${num(f.value)}" data-orig="${num(f.value)}" placeholder="${esc(f.id)}"></div>`).join('')}
           </div>
-          <div style="margin:6px 0 2px"><button type="button" class="sm primary" data-rf-apply="1">写入雷达参数</button>
-            <span class="hint" style="margin-left:6px">写的是传感器文件本身（不进 aces 载具 blk）；保存并安装后生效。</span></div>
+          <div style="margin:var(--sp-3) 0 var(--sp-1)"><button type="button" class="sm primary" data-rf-apply="1">写入雷达参数</button>
+            <span class="hint" style="margin-left:var(--sp-3)">写的是传感器文件本身（不进 aces 载具 blk）；保存并安装后生效。</span></div>
         </div>` : '';
       // P1-4：区分「本工具注入」和「原厂」；原厂设备取消勾选不会删原厂数据，可恢复原厂
       const srcTag = it.source==='native'
@@ -156,7 +156,7 @@ function apsHtml(d){
         <select data-aps-donor>${donors}</select>
       </label>
     </div>
-    ${a.present?`<div class="kv" style="margin:6px 0">
+    ${a.present?`<div class="kv" style="margin:var(--sp-3) 0">
       ${topFld('reactionTime','反应时间 reactionTime','s')}
       ${topFld('reloadTime','再装填 reloadTime','s')}
       ${topFld('rearmTime','整备 rearmTime','s')}
@@ -165,8 +165,8 @@ function apsHtml(d){
       ${vecFld('verAngles',    I18N.t('ui.text.10916'), '°')}
       ${vecFld('horAngles',    I18N.t('ui.text.10917'), '°')}
     </div>
-    <div style="margin:6px 0"><button class="sm primary" data-aps-apply>写入以上 APS 参数</button>
-      <span class="hint" style="margin-left:6px">改的是顶层标量 / 向量（拦截弹速范围、视场角）与各 module 的标量叶子（拦截弹数/距离/时间），不新增块。
+    <div style="margin:var(--sp-3) 0"><button class="sm primary" data-aps-apply>写入以上 APS 参数</button>
+      <span class="hint" style="margin-left:var(--sp-3)">改的是顶层标量 / 向量（拦截弹速范围、视场角）与各 module 的标量叶子（拦截弹数/距离/时间），不新增块。
       提示：拦截弹速范围是「能拦截的目标速度」，不是拦截弹自身速度。</span></div>
     ${mods}`:''}
   </div>`;
@@ -495,7 +495,7 @@ export /* ===== 自 /js/pages/radar.js 迁入（F2：消除页面间直接引用
  *
  * 形态：**经典脚本**（非 ES module）—— 见 ARCH-CONTRACT §8.1 / F1 接口合理化。
  * 加载位置：index.html 里 legacy/03 之后、已有 pages/* 之后
- *   <script src="/js/pages/radar.js?v=3.9.8"></script>
+ *   <script src="/js/pages/radar.js?v=3.9.9"></script>
  * 归属：本文件里的符号都是显式登记在 web/js/global-api.json 的「全局 API 面」；
  *       新增/删除符号必须同步改清单，否则 tools/check_web_surface.py 会 FAIL。
  * 维护：只做逐字符搬运，**不要在这里顺手重构**；回滚 python B4-migrate.py restore radar。
@@ -507,21 +507,21 @@ function radarSimpleHtml(radar){
   const rel=String(radar.blk||'').replace(/^gamedata\//,'');
   const sim=RADAR_MODE==='simple';
   return `<div data-rs-wrap style="grid-column:1/-1">
-    <div style="display:flex;gap:8px;align-items:center;margin:4px 0 8px">
+    <div style="display:flex;gap:var(--sp-4);align-items:center;margin:var(--sp-2) 0 var(--sp-4)">
       <b>${esc(I18N.t('ui.text.10900'))}</b>
       <button type="button" class="sm ${sim?'':'primary'}" data-rs-mode="detail">${esc(I18N.t('ui.text.10901'))}</button>
       <button type="button" class="sm ${sim?'primary':''}" data-rs-mode="simple">${esc(I18N.t('ui.text.10902'))}</button>
       <span class="hint">${esc(I18N.t('ui.text.10914'))} <code>${esc(rel)}</code></span>
     </div>
     <div data-rs-simple style="display:${sim?'':'none'}">
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;margin:4px 0 8px">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:var(--sp-4);margin:var(--sp-2) 0 var(--sp-4)">
         <div><label>${esc(I18N.t('ui.text.10903'))}</label><input type="number" step="0.05" min="0.2" max="5" value="1" data-rs="searchRange" style="width:100%"></div>
         <div><label>${esc(I18N.t('ui.text.10904'))}</label><input type="number" step="0.05" min="0.2" max="5" value="1" data-rs="scanPeriod" style="width:100%"></div>
         <div><label>${esc(I18N.t('ui.text.10905'))}</label><input type="number" step="0.05" min="0.3" max="3" value="1" data-rs="sector" style="width:100%"></div>
         <div><label>${esc(I18N.t('ui.text.10906'))}</label><input type="number" step="0.05" min="0.2" max="5" value="1" data-rs="displayRange" style="width:100%"></div>
         <div><label>${esc(I18N.t('ui.text.10907'))}</label><input type="number" step="1" min="1" max="64" value="" placeholder="原值" data-rs="targets" style="width:100%"></div>
       </div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin:4px 0">
+      <div style="display:flex;gap:var(--sp-3);flex-wrap:wrap;margin:var(--sp-2) 0">
         <button type="button" class="sm" data-rs-preset="safe">${esc(I18N.t('ui.text.10911'))}</button>
         <button type="button" class="sm" data-rs-preset="normal">${esc(I18N.t('ui.text.10912'))}</button>
         <button type="button" class="sm" data-rs-preset="激进">${esc(I18N.t('ui.text.10913'))}</button>

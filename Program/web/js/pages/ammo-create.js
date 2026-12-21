@@ -5,7 +5,7 @@ export /* ======================================================================
  *
  * 形态：**经典脚本**（非 ES module）—— 见 ARCH-CONTRACT §8.1 / F1 接口合理化。
  * 加载位置：index.html 里 legacy/03 之后、已有 pages/* 之后
- *   <script src="/js/pages/ammo-create.js?v=3.9.8"></script>
+ *   <script src="/js/pages/ammo-create.js?v=3.9.9"></script>
  * 归属：本文件里的符号都是显式登记在 web/js/global-api.json 的「全局 API 面」；
  *       新增/删除符号必须同步改清单，否则 tools/check_web_surface.py 会 FAIL。
  * 维护：只做逐字符搬运，**不要在这里顺手重构**；回滚 python B4-migrate.py restore ammo-create。
@@ -42,7 +42,7 @@ function openAmmoDistributeDialog(){
       '</tr>';
   }).join('');
   $('#dlg').innerHTML='<h3>'+(ground?'总弹量分配':'总备弹分配')+' <span class="badge">'+esc(d.unit||'')+'</span></h3>'+
-    '<div class="hint" style="margin-bottom:8px">每行是一种枪炮（「×N」= 该枪炮的挂载数量）。可以直接改<b>单门携弹</b>；也可以填「总数」后点<b>均分</b>——按挂载数量平分，不能整除时自动上调到最近的整除值并提示。<br>'+
+    '<div class="hint" style="margin-bottom:var(--sp-4)">每行是一种枪炮（「×N」= 该枪炮的挂载数量）。可以直接改<b>单门携弹</b>；也可以填「总数」后点<b>均分</b>——按挂载数量平分，不能整除时自动上调到最近的整除值并提示。<br>'+
     (ground
       ?'<b style="color:var(--warn)">注意</b>：这里改的是<b>载具 blk 的 <code>commonWeapons/Weapon/bullets</code></b>（游戏里这门炮能带多少发），多门炮各改各的；弹链旁的「补给 ammoCount/maxCount」（wpcost）是改装/补给经济口径，<b>不影响携弹量</b>。'
       :'<b style="color:var(--warn)">注意</b>：这里改的是武器文件的 <code>weapon.bullets</code>（显示值）。飞机真正生效的每门备弹是载具 blk 的 <code>commonWeapons/Weapon/bullets</code>，本工具会同步写入两处。')+
@@ -50,7 +50,7 @@ function openAmmoDistributeDialog(){
     '<div style="max-height:46vh;overflow:auto"><table style="width:100%">'+
       '<thead><tr><th>枪炮</th><th>挂载</th><th title="取自武器 blk 的 bullet/mass（真实 30mm 约 0.33 kg；若显示很大说明该弹质量被改过）">单发质量</th><th>单门携弹</th><th>'+(ground?'该炮总弹量':'总备弹量')+' → 均分</th></tr></thead>'+
       '<tbody>'+rows+'</tbody></table></div>'+
-    '<div class="alert info" style="margin-top:8px">合计：<b id="ad_sum">—</b><span id="ad_wt_box" style="margin-left:14px">估算携弹重量：<b id="ad_wt">—</b></span><div id="ad_warn" style="display:none;margin-top:4px;color:var(--warn)">⚠ 携弹过重：游戏会把弹药质量计入整机重量，过多会导致无法起飞或机动严重变差。</div></div>'+
+    '<div class="alert info" style="margin-top:var(--sp-4)">合计：<b id="ad_sum">—</b><span id="ad_wt_box" style="margin-left:var(--sp-7)">估算携弹重量：<b id="ad_wt">—</b></span><div id="ad_warn" style="display:none;margin-top:var(--sp-2);color:var(--warn)">⚠ 携弹过重：游戏会把弹药质量计入整机重量，过多会导致无法起飞或机动严重变差。</div></div>'+
     '<div class="foot"><button class="ghost" data-close>取消</button><button class="primary" id="ad_apply">填入并返回</button></div>';
   $('#dlg').classList.add('open'); $('#dlg').classList.remove('wide');
   $('#mask').classList.add('open');
@@ -214,13 +214,13 @@ async function customWeaponDialog(){
       <b>注意：生成只是把武器文件写进游戏容器，游戏内还看不到；必须再把它挂到某个载具挂点，才会进游戏的挂载列表。</b></div>
     <div class="kv">
       <div style="grid-column:1/-1"><label>母体武器</label>
-        <div style="display:flex;gap:8px;align-items:center">
+        <div style="display:flex;gap:var(--sp-4);align-items:center">
           <button class="sm" type="button" id="cw_pick_p">选择母体…</button>
           <span class="hint" id="cw_psel">未选择</span></div>
-        <div id="cw_pdrawer" style="display:none;margin-top:8px">
-          <input id="cw_pq" placeholder="搜索母体（名称/文件名）" style="width:100%;margin-bottom:6px">
-          <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;max-height:58vh;overflow:auto;width:100%">
-            ${COLS.map(c=>`<div><div class="hint" style="margin-bottom:4px"><b>${c.cn}</b></div><div data-cw-col="${c.id}" style="display:flex;flex-direction:column;gap:4px"></div></div>`).join('')}
+        <div id="cw_pdrawer" style="display:none;margin-top:var(--sp-4)">
+          <input id="cw_pq" placeholder="搜索母体（名称/文件名）" style="width:100%;margin-bottom:var(--sp-3)">
+          <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--sp-5);max-height:58vh;overflow:auto;width:100%">
+            ${COLS.map(c=>`<div><div class="hint" style="margin-bottom:var(--sp-2)"><b>${c.cn}</b></div><div data-cw-col="${c.id}" style="display:flex;flex-direction:column;gap:var(--sp-2)"></div></div>`).join('')}
           </div>
         </div>
       </div>
@@ -231,16 +231,16 @@ async function customWeaponDialog(){
       <div><label title="显示名只用于工具与游戏内显示（可中文、可空格），不会改文件名；留空 = 显示文件名。生成时会登记进语言表 lang/units_weaponry.csv 的 weapons/&lt;id&gt;。">显示名（游戏内显示，可留空）</label>
         <input id="cw_name" placeholder="例如 我的核弹" title="可中文；留空则显示文件名（内部 id 不变）">
         <span class="hint">只影响显示，文件名/内部 id 仍是上面那个。</span></div>
-      <div><label>模式</label><span style="display:flex;gap:12px">
+      <div><label>模式</label><span style="display:flex;gap:var(--sp-6)">
         <label class="rwr-switch"><input type="radio" name="cw_mode" value="conv" checked> 常规武器</label>
         <label class="rwr-switch"><input type="radio" name="cw_mode" value="nuke"> 原子弹</label></span></div>
       <div style="grid-column:1/-1"><label>装药</label>
-        <div style="display:flex;gap:8px;align-items:center">
+        <div style="display:flex;gap:var(--sp-4);align-items:center">
           <button class="sm" type="button" id="cw_pick_e">选择装药…</button>
           <span class="hint" id="cw_esel">未选择（留空=母体原装药）</span></div>
-        <div id="cw_edrawer" style="display:none;margin-top:8px">
-          <input id="cw_eq" placeholder="搜索装药名（如 rdx / tnt / okfol）" style="width:100%;margin-bottom:6px">
-          <div id="cw_elist" style="display:flex;flex-wrap:wrap;gap:6px;max-height:26vh;overflow:auto"></div>
+        <div id="cw_edrawer" style="display:none;margin-top:var(--sp-4)">
+          <input id="cw_eq" placeholder="搜索装药名（如 rdx / tnt / okfol）" style="width:100%;margin-bottom:var(--sp-3)">
+          <div id="cw_elist" style="display:flex;flex-wrap:wrap;gap:var(--sp-3);max-height:26vh;overflow:auto"></div>
         </div>
       </div>
       <div><label title="仅常规武器模式可改；原子弹模式锁定（核爆模板自带装药），要改威力请填 TNT 当量">装药质量（kg）</label><input id="cw_exm" type="number" step="0.1"></div>
@@ -285,7 +285,7 @@ async function customWeaponDialog(){
         // 挂架容器候选额外标一个 ×N（一次挂几发），跟同名/同前缀的内层弹候选区分开
         const cnt=(w.isContainer&&w.bullets!=null)
           ?`<span class="hint" style="flex:none;font-size:10px;opacity:.75">×${esc(num(w.bullets))}</span>`:'';
-        return `<button class="sm ${selParent&&selParent.blk===w.blk?'on':''}" data-pick-p="${esc(w.blk)}" title="${esc(w.blk)}${w.isContainer?' · 挂架容器（复制整个挂架做自制挂架）':''}" style="text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:flex;align-items:center;gap:6px">
+        return `<button class="sm ${selParent&&selParent.blk===w.blk?'on':''}" data-pick-p="${esc(w.blk)}" title="${esc(w.blk)}${w.isContainer?' · 挂架容器（复制整个挂架做自制挂架）':''}" style="text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:flex;align-items:center;gap:var(--sp-3)">
           <span style="overflow:hidden;text-overflow:ellipsis">${esc(label)}</span>
           ${cnt}
           ${same>1?`<span class="hint" style="flex:none;font-size:10px;opacity:.75">${esc(stem)}</span>`:''}

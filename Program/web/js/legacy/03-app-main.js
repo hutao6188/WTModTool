@@ -243,11 +243,11 @@ function _slowBox(){
   if(b) return b;
   b=document.createElement('div'); b.id='slowBox';
   b.style.cssText='position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:10000;width:min(420px,calc(100vw - 48px));padding:20px 22px;border-radius:16px;background:linear-gradient(140deg,#1d262e,#161b22 70%);border:1px solid #ffffff20;color:#edf3fa;box-shadow:0 24px 80px #0009;font:14px system-ui;color-scheme:dark;display:none';
-  b.innerHTML='<div style="display:flex;align-items:center;gap:10px;margin-bottom:12px"><span style="width:20px;height:20px;border-radius:50%;border:3px solid #51dec531;border-top-color:#51dec5;display:inline-block;animation:slowturn .95s linear infinite"></span><b id="slowTitle" style="font-size:16px"></b></div>'
-    +'<div id="slowSecs" class="hint" style="margin-bottom:8px"></div>'
-    +'<div style="height:8px;border-radius:6px;background:#38424c;overflow:hidden"><i id="slowFill" style="display:block;height:100%;width:35%;background:#51dec5;transition:width .3s"></i></div>'
-    +'<div class="hint" style="margin-top:8px" id="slowHint"></div>'
-    +'<div style="display:flex;justify-content:flex-end;margin-top:10px"><button class="ghost" id="slowCancel"></button></div>'
+  b.innerHTML='<div style="display:flex;align-items:center;gap:var(--sp-5);margin-bottom:var(--sp-6)"><span style="width:20px;height:20px;border-radius:50%;border:3px solid #51dec531;border-top-color:var(--viz-teal);display:inline-block;animation:slowturn .95s linear infinite"></span><b id="slowTitle" style="font-size:16px"></b></div>'
+    +'<div id="slowSecs" class="hint" style="margin-bottom:var(--sp-4)"></div>'
+    +'<div style="height:8px;border-radius:6px;background:#38424c;overflow:hidden"><i id="slowFill" style="display:block;height:100%;width:35%;background:var(--viz-teal);transition:width .3s"></i></div>'
+    +'<div class="hint" style="margin-top:var(--sp-4)" id="slowHint"></div>'
+    +'<div style="display:flex;justify-content:flex-end;margin-top:var(--sp-5)"><button class="ghost" id="slowCancel"></button></div>'
     +'<style>@keyframes slowturn{to{transform:rotate(1turn)}}</style>';
   document.body.appendChild(b);
   return b;
@@ -1246,7 +1246,7 @@ let CMP={sel:[],angle:0,q:'',dist:0,recs:new Map(),loading:new Set(),penMixed:fa
   step:'country',ccode:'',ccn:'',vq:'',vkind:'all',vsort:'rank',vlimit:48,
   unit:null,unitFilter:null,unitAll:false};
 const CMP_DIST_CAP=10000;         // 距离滑块上限（m）：再远 hitpower 也只有 10km 档
-const CMP_COLORS=['#3b82f6','#f97316','#10b981','#a855f7'];
+const CMP_COLORS=['var(--viz-blue)','var(--viz-orange)','var(--viz-green)','var(--viz-purple)'];
 let cmpRAF=0;
 const CMP_COUNTRY_FULL={德:'德国',苏:'苏联',美:'美国',英:'英国',日:'日本',中:'中国',意:'意大利',
   法:'法国',瑞:'瑞典',以:'以色列'};
@@ -1763,7 +1763,7 @@ function updateDraftUi(){
     if(d.exists && d.orphan && d.count>0){
       if(!bar){
         bar=document.createElement('div'); bar.id='draftRecoverBar';
-        bar.style.cssText='position:fixed;left:50%;top:54px;transform:translateX(-50%);z-index:100002;max-width:min(980px,94vw);background:#1f3a5f;color:#fff;font:13px/1.5 system-ui,sans-serif;padding:9px 14px;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.35);display:flex;gap:10px;align-items:center;flex-wrap:wrap';
+        bar.style.cssText='position:fixed;left:50%;top:54px;transform:translateX(-50%);z-index:100002;max-width:min(980px,94vw);background:#1f3a5f;color:var(--viz-white);font:13px/1.5 system-ui,sans-serif;padding:9px 14px;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.35);display:flex;gap:10px;align-items:center;flex-wrap:wrap';
         document.body.appendChild(bar);
       }
       bar.innerHTML='<span style="flex:1;min-width:240px">'+esc(trText('ui.text.11143','发现上次未安装的改动（{t1} 项，{t2}）',{t1:d.count,t2:d.ts||''}))+'</span>'
@@ -2318,10 +2318,10 @@ const BUCKET_CN={hull:'车体',turret:'炮塔',mask:'炮盾',other:'其它'};
 /* 图例：每层的"颜色/线型"说明（和 viewer3d.js 里的渲染规则一一对应） */
 const LAYER_LEGEND=[
   ['outer','#93c5fd','rgba(37,99,235,.45)','外部/附加装甲 · 半透明可穿透（按装甲质量上色）'],
-  ['hull','#4d7c0f','#4d7c0f','车体/炮塔主装甲 · 实体（按装甲质量上色）'],
-  ['inner','#0f172a','#0f172a','内部装甲/内部模块 · 压暗深色（X 光模型）'],
+  ['hull','var(--viz-olive)','var(--viz-olive)','车体/炮塔主装甲 · 实体（按装甲质量上色）'],
+  ['inner','var(--viz-night)','var(--viz-night)','内部装甲/内部模块 · 压暗深色（X 光模型）'],
   ['struct','#a78bfa','#7c3aed','机体结构件（翼梁/操纵钢索/连杆）· 紫色，可与内部件分开看'],
-  ['other','#94a3b8','#94a3b8','其它（履带/负重轮/炮管…）· 灰实心'],
+  ['other','var(--viz-gray)','var(--viz-gray)','其它（履带/负重轮/炮管…）· 灰实心'],
 ];
 
 /* 本车游戏内到底有没有这条弹链：
@@ -2738,12 +2738,12 @@ async function openFactoryResetDialog(){
   dlg.innerHTML=`<h3>${esc(T('ui.text.11254','一键回原厂基线（危险操作）'))}</h3>
     <div class="alert warn">${esc(T('ui.text.11255','会改写游戏容器（只恢复有原厂基线的容器）；先自动备份当前状态到 work/_before-factoryreset-* 并固定（pinned）；失败会用该备份回滚。不会删除用户 Mod / 自制武器 / 配置。'))}</div>
     <table><thead><tr><th>容器</th><th>原厂基线</th><th>当前大小</th></tr></thead><tbody>${rows}</tbody></table>
-    <div class="hint" style="margin-top:6px">${esc(T('ui.text.11256','将还原：tools/rebuild_mod_resources.py 补丁 ← .bak-wttool（当前补丁=${t1}，备份存在=${t2}）；移除 Mod/noloadoutbr（${t3}）+ config 键；清空草稿/字段历史/安装历史与内存 pending。',{t1:rb.patched?'是':'否',t2:rb.restorable?'是':'否',t3:md.noloadoutbr?'存在':'不存在'}))}</div>
+    <div class="hint" style="margin-top:var(--sp-3)">${esc(T('ui.text.11256','将还原：tools/rebuild_mod_resources.py 补丁 ← .bak-wttool（当前补丁=${t1}，备份存在=${t2}）；移除 Mod/noloadoutbr（${t3}）+ config 键；清空草稿/字段历史/安装历史与内存 pending。',{t1:rb.patched?'是':'否',t2:rb.restorable?'是':'否',t3:md.noloadoutbr?'存在':'不存在'}))}</div>
     <div class="hint">${esc(T('ui.text.11257','保留（不删）：_custom_weapons.json / _change_country.json / _cross_nation.json / _ammo_unlocks.json / config.json / 其它 Mod 目录（wt_cross_nation、wt_newvehicles、historical_br 及用户 Mod）。'))}</div>
     <div class="hint">state: ${esc(stateTxt)} · pendingFiles=${esc(plan.pendingFiles??'—')}</div>
     ${(plan.missing||[]).length?`<div class="alert warn">${esc(T('ui.text.11258','缺少原厂基线的容器（将保持现状，不会假装已还原）：{t1}',{t1:(plan.missing||[]).join('、')}))}</div>`:''}
     ${(plan.warnings||[]).length?`<div class="hint" style="color:var(--warn)">⚠ ${esc((plan.warnings||[]).join('；'))}</div>`:''}
-    <div class="toolbar" style="margin-top:8px"><label>${esc(T('ui.text.11259','输入 RESET 确认执行'))}</label><input id="fr_confirm" placeholder="RESET" autocomplete="off" style="width:160px"><button type="button" class="primary" id="fr_go" disabled>${esc(T('ui.text.11260','执行一键回原厂'))}</button></div>
+    <div class="toolbar" style="margin-top:var(--sp-4)"><label>${esc(T('ui.text.11259','输入 RESET 确认执行'))}</label><input id="fr_confirm" placeholder="RESET" autocomplete="off" style="width:160px"><button type="button" class="primary" id="fr_go" disabled>${esc(T('ui.text.11260','执行一键回原厂'))}</button></div>
     <div class="foot"><button type="button" class="ghost" data-close>${esc(T('ui.text.11162','关闭'))}</button></div>`;
   dlg.classList.add('open'); $('#mask').classList.add('open');
   $$('#dlg button[data-close]').forEach(b=>b.onclick=closeDlg);
@@ -2833,11 +2833,11 @@ $('#btnBackups').onclick=async()=>{
   const fsize=n=>{ n=Number(n||0); return n>=1048576 ? (n/1048576).toFixed(1)+' MB' : Math.max(1,Math.round(n/1024))+' KB'; };
   const changeHtml=b=>{
     if(!b.hasChanges || !(b.changes||[]).length) return `<span class="hint">${esc(T('ui.text.11224','未记录 changes'))}</span>`;
-    const rows=(b.changes||[]).slice(0,20).map(c=>`<div style="margin:2px 0"><code>${esc(c.kind||'?')}</code> ${esc(JSON.stringify(c.target||{}))} <span class="hint">${esc(JSON.stringify(c.params||{}).slice(0,180))}</span></div>`).join('');
+    const rows=(b.changes||[]).slice(0,20).map(c=>`<div style="margin:var(--sp-1) 0"><code>${esc(c.kind||'?')}</code> ${esc(JSON.stringify(c.target||{}))} <span class="hint">${esc(JSON.stringify(c.params||{}).slice(0,180))}</span></div>`).join('');
     return `<details><summary>${esc(T('ui.text.11216','改了什么（{t1} 项）',{t1:b.changesCount||b.changes.length}))}</summary><div style="max-height:180px;overflow:auto">${rows}</div></details>`;
   };
   const hist=(meta.history||[]).slice(0,20);
-  const histHtml=hist.length?`<details style="margin-top:10px"><summary>${esc(T('ui.text.11223','安装历史（最近 {t1} 次）',{t1:hist.length}))}</summary>
+  const histHtml=hist.length?`<details style="margin-top:var(--sp-5)"><summary>${esc(T('ui.text.11223','安装历史（最近 {t1} 次）',{t1:hist.length}))}</summary>
     <div style="max-height:220px;overflow:auto"><table><thead><tr><th>时间</th><th>结果</th><th>备份</th><th>改动</th></tr></thead><tbody>
     ${hist.map(h=>`<tr><td>${esc(h.ts||'')}</td><td>${h.ok?'✅':(h.cancelled?'⏹':'❌')} ${esc(h.error?String(h.error).slice(0,80):'')}</td><td class="hint">${esc(h.backupName||'—')}</td><td>${esc(T('ui.text.11216','改了什么（{t1} 项）',{t1:h.changesCount||0}))}${h.changes&&h.changes.length?`<div class="hint">${esc((h.changes||[]).slice(0,6).map(c=>c.kind+' '+JSON.stringify(c.target||{})).join('；'))}</div>`:''}</td></tr>`).join('')}
     </tbody></table></div></details>`:'';
@@ -2893,7 +2893,7 @@ $('#btnBackups').onclick=async()=>{
       const v=j&&j.verify||{};
       const msg=(j&&j.ok)? T('ui.text.11219','校验通过（{t1} 项）',{t1:(v.checked||[]).length}) : T('ui.text.11220','校验失败：{t1}',{t1:((v.errors||[]).join('；')||(j&&j.error)||'未知错误').slice(0,300)});
       const tgt=[...document.querySelectorAll('#dlg [data-vres]')].find(el=>el.getAttribute('data-vres')===dir)||null;
-      if(tgt){ tgt.textContent=msg; tgt.style.color=(j&&j.ok)?'var(--ok,#51dec5)':'var(--bad,#f87171)'; }
+      if(tgt){ tgt.textContent=msg; tgt.style.color=(j&&j.ok)?'var(--ok,var(--viz-teal))':'var(--bad,var(--viz-red-soft))'; }
       toast(msg, j&&j.ok?5000:10000, !(j&&j.ok));
     }catch(e){ toast('校验失败：'+esc((e&&e.message)||e),8000,true); }
     btn.disabled=false; btn.textContent=old;

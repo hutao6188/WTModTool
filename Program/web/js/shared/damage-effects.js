@@ -43,9 +43,9 @@ function deRuleRow(part, mode, idx, r){
   const tg = Object.entries(r.targets || {});
   const tgtHtml = tg.length ? tg.map(([k, v]) => {
     const ov = deFmtNum(v);
-    return `<span style="display:inline-flex;align-items:center;gap:3px;margin-right:6px">` +
+    return `<span style="display:inline-flex;align-items:center;gap:3px;margin-right:var(--sp-3)">` +
       `${deTargetInput(base, k, ov, ov)}<span class="mono">${esc(k)}</span>` +
-      `<button type="button" class="sm ghost" data-de-delt="${esc(base)}|${esc(k)}" title="${esc(T('ui.text.11136'))}" style="padding:0 4px">×</button></span>`;
+      `<button type="button" class="sm ghost" data-de-delt="${esc(base)}|${esc(k)}" title="${esc(T('ui.text.11136'))}" style="padding:0 var(--sp-2)">×</button></span>`;
   }).join('') : '<span class="hint">—</span>';
   const oth = Object.entries(r.others || {}).map(([k, v]) => `${k}=${typeof v === 'number' ? deFmtNum(v) : String(v)}`).join(' ') || '—';
   const dmg = r.damage == null ? '' : deFmtNum(r.damage);
@@ -69,14 +69,14 @@ function deIncomingRow(name, fb){
     <td>${esc(fb.mode)}</td>
     <td>${deInput(base, 'damage', dm, dm, T('ui.text.11138'), 74)}${fb.damageType ? ` <span class="hint">${esc(String(fb.damageType))}</span>` : ''}</td>
     <td>${deTargetInput(base, name, ov, ov)} <span class="mono">${esc(name)}</span>
-      <button type="button" class="sm ghost" data-de-delt="${esc(base)}|${esc(name)}" title="${esc(T('ui.text.11136'))}" style="padding:0 4px">×</button></td>
+      <button type="button" class="sm ghost" data-de-delt="${esc(base)}|${esc(name)}" title="${esc(T('ui.text.11136'))}" style="padding:0 var(--sp-2)">×</button></td>
   </tr>`;
 }
 
 function deOpsHtml(name){
   const btn = (act, factor, label, cls) => `<button type="button" class="sm ${cls}" data-de-act="${act}"` +
     (factor ? ` data-de-factor="${factor}"` : '') + ` data-de-part="${esc(name)}" title="${esc(T('ui.text.11142'))}">${esc(label)}</button>`;
-  return `<div class="de-ops" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:5px 0 4px">
+  return `<div class="de-ops" style="display:flex;flex-wrap:wrap;gap:var(--sp-3);align-items:center;margin:5px 0 var(--sp-2)">
     <span class="hint">${esc(T('ui.text.11129'))}</span>
     ${btn('silence', 0, T('ui.text.11130'), '')}
     ${[2, 3, 5].map(f => btn('raise', f, T('ui.text.11132', { t1: f }), 'ghost')).join('')}
@@ -94,15 +94,15 @@ export function deFxEditorHtml(name, cn, fx, forcedBy){
     : `<div class="hint">${esc(T('ui.text.11124'))}</div>`;
   const inRows = forcedBy.map(fb => deIncomingRow(name, fb)).join('');
   const inTbl = inRows
-    ? `<div class="hint" style="margin:6px 0 2px">${esc(T('ui.text.11116'))}</div><table><thead><tr>` +
+    ? `<div class="hint" style="margin:var(--sp-3) 0 var(--sp-1)">${esc(T('ui.text.11116'))}</div><table><thead><tr>` +
       `<th>${esc(T('ui.text.11127'))}</th><th>${esc(T('ui.text.11117'))}</th><th>${esc(T('ui.text.11118'))}</th>` +
       `<th>${esc(T('ui.text.11120'))}</th></tr></thead><tbody>${inRows}</tbody></table>`
     : '';
-  return `<div class="de-fx" data-de-fx="${esc(name)}" style="margin:6px 0 10px;padding:6px 8px;border:1px solid var(--line);border-radius:8px">
+  return `<div class="de-fx" data-de-fx="${esc(name)}" style="margin:var(--sp-3) 0 var(--sp-5);padding:var(--sp-3) var(--sp-4);border:1px solid var(--line);border-radius:8px">
     <div><b>${esc(cn || name)}</b> <span class="mono">${esc(name)}</span></div>
     <div class="hint" style="margin-top:3px">${esc(T('ui.text.11128'))}</div>
     ${deOpsHtml(name)}
-    <div style="margin-top:4px"><span class="tag">${esc(T('ui.text.11115'))}</span></div>
+    <div style="margin-top:var(--sp-2)"><span class="tag">${esc(T('ui.text.11115'))}</span></div>
     ${selfTbl}${inTbl}</div>`;
 }
 

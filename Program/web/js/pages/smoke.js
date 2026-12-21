@@ -6,7 +6,7 @@
  *   所以页面函数必须保持经典脚本语义：顶层 function 声明天然进 window，
  *   全局符号集合与迁移前逐项相同，无需 window shim。
  * 加载：index.html 里紧跟 legacy/03（在已有 pages/* 之后）：
- *   <script src="/js/pages/smoke.js?v=3.9.8"></script>
+ *   <script src="/js/pages/smoke.js?v=3.9.9"></script>
  * 维护：本文件只做逐字符搬运，**不要在这里顺手重构**；改逻辑请另开提交。
  *      迁回/回滚：python B4-migrate.py restore smoke（team/work/wtmodtool/refactor2）。
  * ========================================================================== */
@@ -32,8 +32,8 @@ function renderSmoke(){
       <div><label title="持续时间秒（rocket.smokeTime）">持续时间 s</label><input data-sg-f="smokeTime" value="${numV(g.smokeTime)}" data-orig="${numV(g.smokeTime)}"></div>
       <div><label title="激活延迟秒（rocket.smokeActivateTime）">激活延迟 s</label><input data-sg-f="smokeActivateTime" value="${numV(g.smokeActivateTime)}" data-orig="${numV(g.smokeActivateTime)}"></div>
     </div>`;
-    if(g.launcherBlk) gren+=`<div class="hint" style="margin-top:4px">发射器：<code>${esc(g.launcherBlk)}</code></div>`;
-    if(g.note) gren+=`<div class="hint" style="margin-top:2px">${esc(g.note)}</div>`;
+    if(g.launcherBlk) gren+=`<div class="hint" style="margin-top:var(--sp-2)">发射器：<code>${esc(g.launcherBlk)}</code></div>`;
+    if(g.note) gren+=`<div class="hint" style="margin-top:var(--sp-1)">${esc(g.note)}</div>`;
   }
   gren+=`</div>`;
   // 炮射烟雾弹
@@ -62,7 +62,7 @@ function renderSmoke(){
       <div><label title="发烟范围米（smokeScreenRad）">发烟范围 m</label><input data-se-f="rad" value="${numV(e.rad)}" data-orig="${numV(e.rad)}"></div>
       <div><label title="发烟时长秒（smokeScreenEffectTime）">发烟时长 s</label><input data-se-f="effectTime" value="${numV(e.effectTime)}" data-orig="${numV(e.effectTime)}"></div>
       <div><label title="激活时间秒（smokeScreenActivateTime）">激活时间 s</label><input data-se-f="activateTime" value="${numV(e.activateTime)}" data-orig="${numV(e.activateTime)}"></div>
-    </div>${e.fx?`<div class="hint" style="margin-top:4px">特效：${esc(e.fx)}</div>`:''}</div>`;
+    </div>${e.fx?`<div class="hint" style="margin-top:var(--sp-2)">特效：${esc(e.fx)}</div>`:''}</div>`;
   $('#tabbox').innerHTML=`<div class="alert info">烟雾系统三块：<b>抛射烟雾弹</b>（发射器）、<b>炮射烟雾弹</b>（特殊弹种）、<b>引擎烟 ESS</b>。范围/时长若在共享发射器或主炮里，改动会自动 clone 成 <code>_user</code> 副本，只影响这一台车。</div>${gren}${cannon}${eng}`;
   $$('#tabbox input, #tabbox select').forEach(inp=>inp.addEventListener('input',()=>changed(inp)));
   $$('#tabbox select[data-se-enable]').forEach(sel=>sel.addEventListener('change',()=>changed(sel)));

@@ -3,7 +3,7 @@ export /* ======================================================================
  *
  * 形态：**经典脚本**（非 ES module）—— 见 ARCH-CONTRACT §8.1 / F1 接口合理化。
  * 加载位置：index.html 里 legacy/03 之后、已有 pages/* 之后
- *   <script src="/js/pages/ammo-editors.js?v=3.9.8"></script>
+ *   <script src="/js/pages/ammo-editors.js?v=3.9.9"></script>
  * 归属：本文件里的符号都是显式登记在 web/js/global-api.json 的「全局 API 面」；
  *       新增/删除符号必须同步改清单，否则 tools/check_web_surface.py 会 FAIL。
  * 维护：只做逐字符搬运，**不要在这里顺手重构**；回滚 python B4-migrate.py restore ammo-editors。
@@ -43,13 +43,13 @@ function seekerDetailHtml(sd,path){
   const grp=g=>`<details class="fold sd-grp" open><summary><b>${esc(g.cn||g.id)}</b> <span class="hint">${esc(g.id)}</span> <span class="cnt">(<span class="sd-cnt">${(g.fields||[]).length}</span> 项)</span></summary><div class="kv">${(g.fields||[]).map(fld).join('')}</div></details>`;
   // fix299：导弹气动（rocket 块）简易 ● 详细 两档（纯显示切换；字段走 data-sd="rocket.*"，同一保存通道）
   const aeroMissing=(aero.simpleMissing&&aero.simpleMissing.length)
-    ? `<div class="hint" style="margin:2px 0">本弹 rocket 块未写这些简易档字段（不显示/不可改）：<span class="mono">${esc(aero.simpleMissing.join(' / '))}</span></div>`:'';
-  const aeroHtml=aDetail.length?`<div data-aero-wrap data-aero-mode="simple" style="margin:6px 0">
-    <div class="row" style="align-items:center;gap:6px;flex-wrap:wrap"><b>导弹气动</b> <span class="hint">rocket 块（与上面的链路/导引头 guidance 分开）</span>
+    ? `<div class="hint" style="margin:var(--sp-1) 0">本弹 rocket 块未写这些简易档字段（不显示/不可改）：<span class="mono">${esc(aero.simpleMissing.join(' / '))}</span></div>`:'';
+  const aeroHtml=aDetail.length?`<div data-aero-wrap data-aero-mode="simple" style="margin:var(--sp-3) 0">
+    <div class="row" style="align-items:center;gap:var(--sp-3);flex-wrap:wrap"><b>导弹气动</b> <span class="hint">rocket 块（与上面的链路/导引头 guidance 分开）</span>
       <button type="button" class="sm primary" data-aero-tab="simple" aria-pressed="true" onclick="aeroModeSet(this.closest('[data-aero-wrap]'),'simple')" title="简易：常用气动字段（基础阻力/升力/舵面等）">简易</button>
       <button type="button" class="sm" data-aero-tab="detail" aria-pressed="false" onclick="aeroModeSet(this.closest('[data-aero-wrap]'),'detail')" title="详细：全部气动字段（含 CyMachMult 马赫-升力曲线点等）">详细</button>
       <span class="hint">默认「简易」只列常用项；切「详细」看全部气动字段；两档都能改并保存（共 ${aDetail.length} 项气动字段）</span></div>
-    <div class="hint" style="margin:2px 0 6px">气动说明来自社区逆向（部分公式/数值有误差，以包内 blk 为准）：dragCx 基础阻力、CxK 阻力修正、CyK/CyMaxAoA 升力与可用迎角、wingAreaMult 翼面积倍率、finsAoa*/finsLatAccel 舵面、distFromCmToStab 力臂等；改的是整份武器文件（同型号/孪生共享），改完点「保存并安装」生效。</div>
+    <div class="hint" style="margin:var(--sp-1) 0 var(--sp-3)">气动说明来自社区逆向（部分公式/数值有误差，以包内 blk 为准）：dragCx 基础阻力、CxK 阻力修正、CyK/CyMaxAoA 升力与可用迎角、wingAreaMult 翼面积倍率、finsAoa*/finsLatAccel 舵面、distFromCmToStab 力臂等；改的是整份武器文件（同型号/孪生共享），改完点「保存并安装」生效。</div>
     ${aeroMissing}
     <details class="fold sd-grp" open data-aero-simple><summary><b>气动 · 简易</b> <span class="hint">rocket</span> <span class="cnt">(<span class="sd-cnt">${aSimple.length}</span> 项)</span></summary><div class="kv">${aSimple.map(fld).join('')}</div></details>
     <details class="fold sd-grp" style="display:none" data-aero-detail><summary><b>气动 · 详细（全部）</b> <span class="hint">rocket</span> <span class="cnt">(<span class="sd-cnt">${aDetail.length}</span> 项)</span></summary><div class="kv">${aDetail.map(fld).join('')}</div></details>
@@ -61,14 +61,14 @@ function seekerDetailHtml(sd,path){
     legend.push(`<div class="sd-lg"><b>${esc(f.label||f.key)}</b> <span class="hint mono">${esc(f.id)}</span>：${esc(f.desc)}</div>`);
   });
   const legendHtml=legend.length?`<details class="fold" data-sd-legend><summary>字段说明（社区逆向参考 · 以包内 blk 为准）</summary>
-    <div class="hint" style="margin:2px 0 6px">${esc(sd.descNote||'')}</div>${legend.join('')}</details>`:'';
+    <div class="hint" style="margin:var(--sp-1) 0 var(--sp-3)">${esc(sd.descNote||'')}</div>${legend.join('')}</details>`:'';
   // fix354：调参向导（参考《战争雷霆导弹逻辑》docx）——按效果找字段 + 定位跳转
   const tune=(sd.tune&&Array.isArray(sd.tune.groups))?sd.tune.groups:[];
   const tuneHtml=tune.length?`<details class="fold sd-tune" data-sd-tune><summary><b>调参向导</b> <span class="hint">按效果找字段 · 参考《战争雷霆导弹逻辑》 · 点「定位」跳到字段（改完记得保存并安装）</span></summary>
-    <div class="hint" style="margin:2px 0 6px">${esc((sd.tune&&sd.tune.note)||'')}</div>
-    ${tune.map(g=>`<div style="margin:8px 0 2px"><b>${esc(g.cn||'')}</b> <span class="hint">${esc(g.desc||'')}</span></div>
+    <div class="hint" style="margin:var(--sp-1) 0 var(--sp-3)">${esc((sd.tune&&sd.tune.note)||'')}</div>
+    ${tune.map(g=>`<div style="margin:var(--sp-4) 0 var(--sp-1)"><b>${esc(g.cn||'')}</b> <span class="hint">${esc(g.desc||'')}</span></div>
       <table style="width:100%;font-size:12px;border-collapse:collapse"><thead><tr><th style="text-align:left">字段</th><th style="text-align:left">参考值（R-77-1 / AIM-120 / 红外）</th><th style="text-align:left">建议 / 备注</th><th></th></tr></thead><tbody>
-      ${(g.items||[]).map(it=>`<tr><td style="padding:2px 4px"><b>${esc(it[1]||it[0])}</b><br><code style="opacity:.8">${esc(it[0])}</code></td><td style="padding:2px 4px">${esc(it[2]||'')}</td><td style="padding:2px 4px">${esc(it[3]||'')}</td><td><button type="button" class="sm ghost" data-sd-jump="${esc(it[0])}">定位</button></td></tr>`).join('')}
+      ${(g.items||[]).map(it=>`<tr><td style="padding:var(--sp-1) var(--sp-2)"><b>${esc(it[1]||it[0])}</b><br><code style="opacity:.8">${esc(it[0])}</code></td><td style="padding:var(--sp-1) var(--sp-2)">${esc(it[2]||'')}</td><td style="padding:var(--sp-1) var(--sp-2)">${esc(it[3]||'')}</td><td><button type="button" class="sm ghost" data-sd-jump="${esc(it[0])}">定位</button></td></tr>`).join('')}
       </tbody></table>`).join('')}
   </details>`:'';
   if(typeof document!=='undefined' && !document.__sdTuneJump){
@@ -94,8 +94,8 @@ function seekerDetailHtml(sd,path){
     });
   }
   return `<details class="fold" open data-sd-root><summary>导引头/制导/气动全量参数（guidance 共 ${all} 项${aDetail.length?(' + rocket 气动 '+aDetail.length+' 项（简易/详细）'):''}）</summary>
-    <div class="hint" style="margin:2px 0 6px">${esc(sd.guidanceLabel||'')}；只显示这枚弹实际存在的字段（guidance：顶层 + 各 seeker + autopilot + table；气动：rocket 块，简易/详细两档）。布尔=开/关，枚举=下拉，数组用 [a, b]；改的是整份武器文件（同型号/孪生共享）。悬停字段名/输入框，或点 <span class="hint sd-q">?</span> 看中文说明。</div>
-    ${sd.descNote?`<div class="hint" style="margin:2px 0 6px">${esc(sd.descNote)}</div>`:''}
+    <div class="hint" style="margin:var(--sp-1) 0 var(--sp-3)">${esc(sd.guidanceLabel||'')}；只显示这枚弹实际存在的字段（guidance：顶层 + 各 seeker + autopilot + table；气动：rocket 块，简易/详细两档）。布尔=开/关，枚举=下拉，数组用 [a, b]；改的是整份武器文件（同型号/孪生共享）。悬停字段名/输入框，或点 <span class="hint sd-q">?</span> 看中文说明。</div>
+    ${sd.descNote?`<div class="hint" style="margin:var(--sp-1) 0 var(--sp-3)">${esc(sd.descNote)}</div>`:''}
     <div class="row"><label>搜索参数</label><input class="sd-search" placeholder="按字段名/中文名过滤：fov / targetSignatureType / rangeBand / CxK / finsLatAccel / pid" style="width:420px"></div>
     ${tuneHtml}
     ${groups.map(grp).join('')}
@@ -142,7 +142,7 @@ function propulsionHtml(r){
         title="动力段时长 time ／ 推力 force ／ 抛掉的推进剂质量 massLost"></div>`;
   }).join('');
   return `<details class="fold" open><summary>动力段（propulsion 格式，只读）</summary>
-    <div class="hint" style="margin:2px 0 6px">这份导弹把动力段放在 <code>${esc(ps.map(p=>p.stage).join(' / '))}</code> 的
+    <div class="hint" style="margin:var(--sp-1) 0 var(--sp-3)">这份导弹把动力段放在 <code>${esc(ps.map(p=>p.stage).join(' / '))}</code> 的
       <code>impulse0</code> 块里（<code>time</code> / <code>force</code> / <code>massLost</code>），顶层没有
       <code>timeFire</code>/<code>force</code>：<b>该格式目前不支持在界面写入动力段</b>（顶层改了对它无效）。
       需要改这种弹的动力段请把弹药 id 反馈给作者。</div>

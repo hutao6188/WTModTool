@@ -3,7 +3,7 @@
  *
  * 形态：**经典脚本**（非 ES module）—— 见 ARCH-CONTRACT §8.1 / F1 接口合理化。
  * 加载位置：index.html 里 legacy/03 之后、已有 pages/* 之后
- *   <script src="/js/pages/settings.js?v=3.9.8"></script>
+ *   <script src="/js/pages/settings.js?v=3.9.9"></script>
  * 归属：本文件里的符号都是显式登记在 web/js/global-api.json 的「全局 API 面」；
  *       新增/删除符号必须同步改清单，否则 tools/check_web_surface.py 会 FAIL。
  * 维护：只做逐字符搬运，**不要在这里顺手重构**；回滚 python B4-migrate.py restore settings。
@@ -86,19 +86,19 @@ async function openSettingsDialog(){
         <span class="hint">半透明水印铺在科技树后面，不挡点击；改完立即生效并记住（存本机浏览器）。</span>
       </div>
       <div id="st_flaggrid" class="flag-grid">${flagGridHtml(flags)}</div>
-      ${fullList?'':'<p class="hint" style="margin:6px 0 0">当前服务暂不支持国旗清单（还没重启，或归档还在启动），先只列出 10 面主国旗；服务就绪 / 重启后可选全部 86 面（含子国家 / 历史国旗）。</p>'}
+      ${fullList?'':'<p class="hint" style="margin:var(--sp-3) 0 0">当前服务暂不支持国旗清单（还没重启，或归档还在启动），先只列出 10 面主国旗；服务就绪 / 重启后可选全部 86 面（含子国家 / 历史国旗）。</p>'}
       <div id="st_flagprev" class="settings-preview"></div>
     </div>
-    <div class="settings-sec" style="margin-top:14px">
+    <div class="settings-sec" style="margin-top:var(--sp-7)">
       <h4>游戏目录</h4>
-      <p class="hint" style="margin:0 0 10px">不同版本 / 安装位置请在此指定游戏根目录。判定标准：目录下存在 <code>client\\aces.vromfs.bin</code>。</p>
-      <label for="gd_path" style="display:block;margin-bottom:6px;font-size:12.5px">游戏根目录</label>
+      <p class="hint" style="margin:0 0 var(--sp-5)">不同版本 / 安装位置请在此指定游戏根目录。判定标准：目录下存在 <code>client\\aces.vromfs.bin</code>。</p>
+      <label for="gd_path" style="display:block;margin-bottom:var(--sp-3);font-size:12.5px">游戏根目录</label>
       <input id="gd_path" style="width:100%;box-sizing:border-box" placeholder="例如 F:\\WarThunderOffline" value="${esc(cur)}">
-      <p class="hint" style="margin:8px 0 0">保存后写入 <code>config.json</code>，需<b>重启服务</b>（关闭后重新用「网页版」启动）才会生效。</p>
+      <p class="hint" style="margin:var(--sp-4) 0 0">保存后写入 <code>config.json</code>，需<b>重启服务</b>（关闭后重新用「网页版」启动）才会生效。</p>
     </div>
-    <div class="settings-sec" style="margin-top:14px">
+    <div class="settings-sec" style="margin-top:var(--sp-7)">
       <h4>便捷更新</h4>
-      <p class="hint" style="margin:0 0 8px">当前版本 <b id="st_ver">…</b>。一键从 GitHub 检查并更新到最新版；只覆盖代码文件（.py/.html/.bat 等），
+      <p class="hint" style="margin:0 0 var(--sp-4)">当前版本 <b id="st_ver">…</b>。一键从 GitHub 检查并更新到最新版；只覆盖代码文件（.py/.html/.bat 等），
         <code>config.json</code> / <code>cache</code> / <code>work</code> 备份 / 日志一律保留，更新前自动备份、失败自动回滚。</p>
       <div class="settings-row">
         <button class="sm" id="st_checkupd">检查更新</button>
@@ -106,32 +106,32 @@ async function openSettingsDialog(){
         <span class="hint" id="st_upd_msg">尚未检查</span>
       </div>
     </div>
-    <div class="settings-sec" style="margin-top:14px">
+    <div class="settings-sec" style="margin-top:var(--sp-7)">
       <h4>挂载权重限制</h4>
       <div class="settings-row">
         <label class="rwr-switch"><input type="checkbox" id="st_noloadoutbr">
           允许挂载超过动态权重（解除「所选挂载超过该载具在本场对局锁定的权重」限制）</label>
       </div>
-      <p class="hint" id="st_noloadoutbr_msg" style="margin:6px 0 0">读取中…（关闭 = 原版校验，默认关闭）</p>
+      <p class="hint" id="st_noloadoutbr_msg" style="margin:var(--sp-3) 0 0">读取中…（关闭 = 原版校验，默认关闭）</p>
     </div>
-    <div class="settings-sec" style="margin-top:14px">
+    <div class="settings-sec" style="margin-top:var(--sp-7)">
       <h4>${esc(I18N.t('ui.text.11095'))}</h4>
-      <p class="hint" style="margin:0 0 8px">${esc(I18N.t('ui.text.11096'))}</p>
+      <p class="hint" style="margin:0 0 var(--sp-4)">${esc(I18N.t('ui.text.11096'))}</p>
       <div class="settings-row">
         <span class="hint" id="st_gp_msg">${esc(I18N.t('ui.text.11097'))}</span>
         <button class="sm" id="st_gp_apply">${esc(I18N.t('ui.text.11103'))}</button>
         <button class="sm ghost" id="st_gp_restore">${esc(I18N.t('ui.text.11104'))}</button>
       </div>
     </div>
-    <div class="settings-sec" style="margin-top:14px">
+    <div class="settings-sec" style="margin-top:var(--sp-7)">
       <h4>${esc(I18N.t('ui.text.10032'))}</h4>
       <div class="settings-row">
         <button class="sm" id="st_bcsync">${esc(I18N.t('ui.text.10033'))}</button>
         <span class="hint" id="st_bcsync_msg">${esc(I18N.t('ui.text.10034'))}</span>
       </div>
-      <p class="hint" style="margin:6px 0 0">${esc(I18N.t('ui.text.10035'))}</p>
+      <p class="hint" style="margin:var(--sp-3) 0 0">${esc(I18N.t('ui.text.10035'))}</p>
     </div>
-    <div class="settings-sec" style="margin-top:14px">
+    <div class="settings-sec" style="margin-top:var(--sp-7)">
       <h4>日本語表記</h4>
       <div class="settings-row">
         <select id="st_ja_notation" aria-label="日本語表記">
@@ -141,9 +141,9 @@ async function openSettingsDialog(){
         <span class="hint">航空术语的表记方式，切换后刷新页面生效（仅日语模式）。</span>
       </div>
     </div>
-    <div class="settings-sec" style="margin-top:14px">
+    <div class="settings-sec" style="margin-top:var(--sp-7)">
       <h4>aces 权限自动修复</h4>
-      <p class="hint" style="margin:0 0 8px">游戏（尤其以管理员身份）重建资源包后，
+      <p class="hint" style="margin:0 0 var(--sp-4)">游戏（尤其以管理员身份）重建资源包后，
         <code>client/aces.vromfs.bin</code> 可能变成只有管理员可读 → 工具打不开 / 装机写不进去。
         注入补丁后会写进游戏的 <code>tools/rebuild_mod_resources.py</code>，以后每次重建自动把权限修回普通用户可读。</p>
       <div class="settings-row">
@@ -153,9 +153,9 @@ async function openSettingsDialog(){
         <button class="sm ghost" id="st_aces_restore">还原补丁</button>
       </div>
     </div>
-    <div class="settings-sec" style="margin-top:14px">
+    <div class="settings-sec" style="margin-top:var(--sp-7)">
       <h4>排障</h4>
-      <p class="hint" style="margin:0 0 8px">接口报「内部错误（id=…）」时，完整 traceback 只写在本机工具目录的
+      <p class="hint" style="margin:0 0 var(--sp-4)">接口报「内部错误（id=…）」时，完整 traceback 只写在本机工具目录的
         <code>_server_errors.log</code>，不会返回给页面（避免泄露本地路径/源码）。点下面按钮就能看。</p>
       <div class="settings-row">
         <label class="rwr-switch"><input type="checkbox" id="st_apidebug" ${API_DEBUG_ON()?'checked':''}>
@@ -433,7 +433,7 @@ async function viewErrorLog(){
     : (lines.length?'<p class="hint">文件：<code>'+esc(j.file||'_server_errors.log')+'</code>（工具目录下，最近 200 行）</p>'
                    :'<div class="alert">还没有内部错误记录（<code>'+esc((j&&j.file)||'_server_errors.log')+'</code> 不存在或为空）。</div>');
   dlg.innerHTML='<h3>错误日志</h3>'+head
-    +(lines.length?`<pre class="mono" style="max-height:52vh;overflow:auto;white-space:pre-wrap;word-break:break-all;background:var(--bg2);border:1px solid var(--line);border-radius:6px;padding:10px;font-size:11.5px">${esc(lines.join('\n'))}</pre>`:'')
+    +(lines.length?`<pre class="mono" style="max-height:52vh;overflow:auto;white-space:pre-wrap;word-break:break-all;background:var(--bg2);border:1px solid var(--line);border-radius:6px;padding:var(--sp-5);font-size:11.5px">${esc(lines.join('\n'))}</pre>`:'')
     +'<div class="foot"><button class="ghost" data-close>关闭</button></div>';
   $$('#dlg button[data-close]').forEach(b=>b.onclick=closeDlg);
 }

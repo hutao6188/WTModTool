@@ -3,7 +3,7 @@
  *
  * 形态：**经典脚本**（非 ES module）—— 见 ARCH-CONTRACT §8.1 / F1 接口合理化。
  * 加载位置：index.html 里 legacy/03 之后、已有 pages/* 之后
- *   <script src="/js/pages/tech.js?v=3.9.8"></script>
+ *   <script src="/js/pages/tech.js?v=3.9.9"></script>
  * 归属：本文件里的符号都是显式登记在 web/js/global-api.json 的「全局 API 面」；
  *       新增/删除符号必须同步改清单，否则 tools/check_web_surface.py 会 FAIL。
  * 维护：只做逐字符搬运，**不要在这里顺手重构**；回滚 python B4-migrate.py restore tech。
@@ -183,8 +183,8 @@ export function crossUnitsStripHtml(){
       ${hidden?`<div class="hint">当前筛选外还有 ${hidden} 个</div>`:''}
       <div class="hint">这些副本不在游戏原版科技树（shop.blk）里，所以在下面的树格里没有位置；属性、图、移除都在这里。</div>
       <div class="tt-custom-actions"><button type="button" class="sm ghost" data-cross-manage="1" title="列出自定义/跨国载具，逐个或一键移除">管理 / 全部移除</button></div>
-      ${shown.length?`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${cards}</div>`
-        :`<div class="hint" style="margin-top:6px">当前筛选下没有自定义/跨国载具${hidden?'（换国家/类型筛选可看到）':''}</div>`}
+      ${shown.length?`<div style="display:flex;gap:var(--sp-4);flex-wrap:wrap;margin-top:var(--sp-4)">${cards}</div>`
+        :`<div class="hint" style="margin-top:var(--sp-3)">当前筛选下没有自定义/跨国载具${hidden?'（换国家/类型筛选可看到）':''}</div>`}
     </div>
   </details>`;
 }
@@ -279,7 +279,7 @@ export function renderUnits(){
       : (window.I18N?I18N.t('ui.text.11021'):'没有扫描到本地 MOD 载具：把载具放进 client/content/pkg_local 后重启工具');
     $('#unitlist').innerHTML=`<div class="card" id="modGrid"><h3>${_lbl(11019)||'MOD 载具'} <span class="sub">${_lbl(11020)||'本地导入'}</span> <span class="hint">${esc(_summary)}</span></h3>
       ${_list.length?'':`<div class="alert info">${esc(_emptyHint)}</div>`}
-      <div class="mod-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px">${
+      <div class="mod-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:var(--sp-5)">${
         _list.map(u=>`<button class="card" data-unit="${esc(u.id)}" style="text-align:left;cursor:pointer;overflow:hidden;max-width:100%">
           <div class="ttn">${esc(u.name||u.id)} <span class="tag warn">MOD</span>${u.overrides?' <span class="tag">覆盖原版</span>':''}</div>
           <div class="hint">${esc(u.kind)}${u.modClass?(' · '+esc(u.modClass)):''}${u.battleRating!=null?(' · BR '+num(u.battleRating)):''}</div>
@@ -566,7 +566,7 @@ function techTreeHtml(lay){
   }
 
   // 列：52px 等级列 + cols 个 1fr 自适应列 + 右侧 24px 留白列（永不会贴边）
-  return `<div class="tt-scroll"><div class="tt-grid" style="grid-template-columns:52px repeat(${cols},minmax(76px,1fr)) 24px;grid-template-rows:${HD}px repeat(${totalRows},${CH}px);gap:${GY}px 14px">${rkSep}${premLine}${secHtml}${rkHtml}${cellHtml}</div></div>`;
+  return `<div class="tt-scroll"><div class="tt-grid" style="grid-template-columns:52px repeat(${cols},minmax(76px,1fr)) 24px;grid-template-rows:${HD}px repeat(${totalRows},${CH}px);gap:${GY}px var(--sp-7)">${rkSep}${premLine}${secHtml}${rkHtml}${cellHtml}</div></div>`;
 }
 
 export function applyViewUI(){
@@ -617,7 +617,7 @@ function unitListHtml(list){
         <div class="i">${esc(u.id)}${u.cls?' · '+esc(u.cls):''}${u.battleRating!=null?' · BR '+num(u.battleRating):''}</div></div>`).join('');
     html+='</details>';
   });
-  return `<div class="tt-list">${html||'<div class="hint" style="padding:10px">没有匹配</div>'}</div>`;
+  return `<div class="tt-list">${html||'<div class="hint" style="padding:var(--sp-5)">没有匹配</div>'}</div>`;
 }
 
 export function renderUnitList(list){

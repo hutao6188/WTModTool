@@ -132,7 +132,7 @@ function _jumpTo(key, domain, entry) {
     try { el.focus({ preventScroll: true }); } catch (_) {}
     try {
       const old = el.style.boxShadow;
-      el.style.boxShadow = '0 0 0 3px var(--acc, #51dec5)';
+      el.style.boxShadow = '0 0 0 3px var(--acc, var(--viz-teal))';
       setTimeout(() => { el.style.boxShadow = old || ''; }, 1600);
     } catch (_) {}
     return true;
@@ -151,14 +151,14 @@ function _ensureModal() {
   m = document.createElement('div');
   m.id = 'glossaryModal';
   m.style.cssText = 'position:fixed;inset:0;z-index:100006;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.55);padding:16px;box-sizing:border-box';
-  m.innerHTML = '<div id="glossaryPanel" role="dialog" aria-modal="true" style="width:min(1040px,96vw);max-height:88vh;display:flex;flex-direction:column;background:var(--color-bg-surface,#1a2230);color:var(--color-text-primary,#e8eef5);border:1px solid var(--line,#334155);border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.5);overflow:hidden">'
-    + '<div style="display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line,#334155);flex-wrap:wrap">'
+  m.innerHTML = '<div id="glossaryPanel" role="dialog" aria-modal="true" style="width:min(1040px,96vw);max-height:88vh;display:flex;flex-direction:column;background:var(--color-bg-surface,#1a2230);color:var(--color-text-primary,#e8eef5);border:1px solid var(--line,var(--viz-slate));border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.5);overflow:hidden">'
+    + '<div style="display:flex;align-items:center;gap:var(--sp-5);padding:var(--sp-7) var(--sp-8);border-bottom:1px solid var(--line,var(--viz-slate));flex-wrap:wrap">'
     + '<b id="glossaryTitle" style="font-size:16px"></b><span id="glossaryCount" class="hint"></span><span class="sp" style="flex:1"></span>'
-    + '<input id="glossarySearch" type="search" autocomplete="off" style="width:min(360px,60vw);padding:6px 10px;border-radius:8px;border:1px solid var(--line,#334155);background:var(--color-bg-canvas,#101720);color:inherit">'
+    + '<input id="glossarySearch" type="search" autocomplete="off" style="width:min(360px,60vw);padding:var(--sp-3) var(--sp-5);border-radius:8px;border:1px solid var(--line,var(--viz-slate));background:var(--color-bg-canvas,#101720);color:inherit">'
     + '<button type="button" id="glossaryClose" class="ghost sm"></button></div>'
-    + '<div id="glossaryDomains" style="display:flex;gap:6px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--line,#334155)"></div>'
-    + '<div id="glossaryList" style="overflow:auto;padding:12px 16px;display:flex;flex-direction:column;gap:8px"></div>'
-    + '<div class="hint" style="padding:8px 16px;border-top:1px solid var(--line,#334155)" id="glossaryFoot"></div></div>';
+    + '<div id="glossaryDomains" style="display:flex;gap:var(--sp-3);flex-wrap:wrap;padding:var(--sp-5) var(--sp-8);border-bottom:1px solid var(--line,var(--viz-slate))"></div>'
+    + '<div id="glossaryList" style="overflow:auto;padding:var(--sp-6) var(--sp-8);display:flex;flex-direction:column;gap:var(--sp-4)"></div>'
+    + '<div class="hint" style="padding:var(--sp-4) var(--sp-8);border-top:1px solid var(--line,var(--viz-slate))" id="glossaryFoot"></div></div>';
   document.body.appendChild(m);
   m.addEventListener('click', ev => {
     if (ev.target === m) { closeGlossary(); return; }
@@ -181,7 +181,7 @@ function _renderDomainChips(doc) {
   if (!box) return;
   const all = [{ id: 'all', cn: tr('ui.text.11179', '全部') }].concat((doc.domains || []).map(d => ({ id: d.id, cn: _domainLabel(d) })));
   box.innerHTML = all.map(d => `<button type="button" class="sm ${_activeDomain === d.id ? 'primary' : 'ghost'}" data-gloss-domain="${_esc(d.id)}">${_esc(d.cn)}</button>`).join('')
-    + `<span class="hint" style="margin-left:6px">${_esc(tr('ui.text.11204', '参数词典 · 按域检索'))}</span>`;
+    + `<span class="hint" style="margin-left:var(--sp-3)">${_esc(tr('ui.text.11204', '参数词典 · 按域检索'))}</span>`;
 }
 function _renderList() {
   const doc = _data || { entries: [], domains: [] };
@@ -203,14 +203,14 @@ function _renderList() {
     const rg = Array.isArray(e.range) && e.range.length === 2 ? `${e.range[0]} ~ ${e.range[1]}` : '—';
     const d = dm[e.domain] || { id: e.domain, cn: DOMAIN_NAME_CN[e.domain] || e.domain };
     const ex = String(e.example == null ? '' : e.example);
-    return `<div class="gc-entry" data-gloss-entry="${_esc(e.domain + ':' + e.id)}" style="border:1px solid var(--line,#334155);border-radius:10px;padding:9px 12px;background:var(--card2,rgba(255,255,255,.03))">`
-      + `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="font-size:14px">${_esc(e.cn || e.id)}</b>`
-      + `<code style="font-size:12px;color:var(--acc,#51dec5)">${_esc(e.id)}</code>`
+    return `<div class="gc-entry" data-gloss-entry="${_esc(e.domain + ':' + e.id)}" style="border:1px solid var(--line,var(--viz-slate));border-radius:10px;padding:9px var(--sp-6);background:var(--card2,rgba(255,255,255,.03))">`
+      + `<div style="display:flex;gap:var(--sp-4);align-items:center;flex-wrap:wrap"><b style="font-size:14px">${_esc(e.cn || e.id)}</b>`
+      + `<code style="font-size:12px;color:var(--acc,var(--viz-teal))">${_esc(e.id)}</code>`
       + `<span class="tag ${e.tier === 'basic' ? 'ok' : 'warn'}" title="${_esc(tr(tierKey, tierZh))}">${_esc(tr(tierKey, tierZh))}</span>`
       + `<span class="tag">${_esc(_domainLabel(d))}</span>`
       + (e.unit ? `<span class="hint">${_esc(tr('ui.text.11203', '单位'))}：${_esc(e.unit)}</span>` : '')
       + `<span class="sp" style="flex:1"></span><button type="button" class="sm ghost" data-gloss-copy="${_esc(e.id)}">${_esc(tr('ui.text.11193', '复制变量名'))}</button></div>`
-      + `<div style="margin-top:4px;line-height:1.55">${_esc(e.desc || tr('ui.text.11190', '暂无说明'))}</div>`
+      + `<div style="margin-top:var(--sp-2);line-height:1.55">${_esc(e.desc || tr('ui.text.11190', '暂无说明'))}</div>`
       + `<div class="hint" style="margin-top:3px">${_esc(tr('ui.text.11191', '示例'))}：<code>${_esc(ex)}</code>　·　${_esc(tr('ui.text.11192', '安全范围'))}：${_esc(rg)}${e.aliases && e.aliases.length ? '　·　别名：' + _esc(e.aliases.join(', ')) : ''}</div>`
       + `</div>`;
   }).join('');
@@ -254,7 +254,7 @@ function _validateGlossEl(el) {
       if (lo != null && n < Number(lo)) bad = true;
       if (hi != null && n > Number(hi)) bad = true;
     }
-    el.style.outline = bad ? '2px solid #f87171' : '';
+    el.style.outline = bad ? '2px solid var(--viz-red-soft)' : '';
     el.style.outlineOffset = bad ? '1px' : '';
     const bt = el.dataset.glossBaseTitle || el.title || '';
     el.title = bad ? (bt + ' ⚠ 超出范围 ' + (lo == null ? '' : lo) + '~' + (hi == null ? '' : hi)) : bt;
@@ -312,18 +312,18 @@ function _cardHtml(doc, domain) {
     const val = _valueOf(key);
     const found = val != null;
     const isFav = favs.indexOf(key) >= 0;
-    return `<span class="gc-chip" data-gc-key="${_esc(key)}" style="display:inline-flex;align-items:center;border:1px solid var(--line,#334155);border-radius:8px;overflow:hidden;background:var(--card2,rgba(255,255,255,.03))">`
-      + `<button type="button" data-gc-jump="${_esc(key)}" title="${_esc((e.cn || '') + '：' + (e.desc || '') + (found ? '' : '（' + tr('ui.text.11199', '点击参数名跳到本页输入框') + '）'))}" style="border:0;background:transparent;color:inherit;cursor:pointer;padding:4px 8px;font:inherit;text-align:left"><b>${_esc(e.cn || e.id)}</b> <span class="hint" style="color:var(--acc,#51dec5)">${_esc(found ? String(val).slice(0, 28) : '—')}</span>${e.unit ? ` <span class="hint">${_esc(e.unit)}</span>` : ''}</button>`
-      + `<button type="button" data-gc-fav="${_esc(key)}" title="${_esc(isFav ? tr('ui.text.11197', '取消收藏') : tr('ui.text.11196', '收藏'))}" style="border:0;border-left:1px solid var(--line,#334155);background:transparent;color:${isFav ? 'var(--warn,#f6c343)' : 'var(--dim,#8b9bb0)'};cursor:pointer;padding:4px 6px;font:inherit">${isFav ? '★' : '☆'}</button></span>`;
+    return `<span class="gc-chip" data-gc-key="${_esc(key)}" style="display:inline-flex;align-items:center;border:1px solid var(--line,var(--viz-slate));border-radius:8px;overflow:hidden;background:var(--card2,rgba(255,255,255,.03))">`
+      + `<button type="button" data-gc-jump="${_esc(key)}" title="${_esc((e.cn || '') + '：' + (e.desc || '') + (found ? '' : '（' + tr('ui.text.11199', '点击参数名跳到本页输入框') + '）'))}" style="border:0;background:transparent;color:inherit;cursor:pointer;padding:var(--sp-2) var(--sp-4);font:inherit;text-align:left"><b>${_esc(e.cn || e.id)}</b> <span class="hint" style="color:var(--acc,var(--viz-teal))">${_esc(found ? String(val).slice(0, 28) : '—')}</span>${e.unit ? ` <span class="hint">${_esc(e.unit)}</span>` : ''}</button>`
+      + `<button type="button" data-gc-fav="${_esc(key)}" title="${_esc(isFav ? tr('ui.text.11197', '取消收藏') : tr('ui.text.11196', '收藏'))}" style="border:0;border-left:1px solid var(--line,var(--viz-slate));background:transparent;color:${isFav ? 'var(--warn,#f6c343)' : 'var(--dim,#8b9bb0)'};cursor:pointer;padding:var(--sp-2) var(--sp-3);font:inherit">${isFav ? '★' : '☆'}</button></span>`;
   };
   let pending = 0;
   try { pending = (typeof window.dirtyCount === 'function') ? Number(window.dirtyCount() || 0) : 0; } catch (_) { pending = 0; }
   const dname = DOMAIN_NAME_CN[domain] || domain;
-  return `<h3 style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 6px"><span>${_esc(tr('ui.text.11188', '常用参数（置顶）'))}</span><span class="tag">${_esc(dname)}</span>`
+  return `<h3 style="display:flex;align-items:center;gap:var(--sp-4);flex-wrap:wrap;margin:0 0 var(--sp-3)"><span>${_esc(tr('ui.text.11188', '常用参数（置顶）'))}</span><span class="tag">${_esc(dname)}</span>`
     + `<span class="tag ${pending ? 'warn' : ''}" id="glossaryPendingTag">${_esc(tr('ui.text.11189', '待安装 {t1} 项', { t1: pending }))}</span><span class="sp" style="flex:1"></span>`
     + `<button type="button" class="sm ghost" data-glossary-open="${_esc(domain)}">${_esc(tr('ui.text.11177', '参数词典'))}</button></h3>`
-    + `<div style="display:flex;flex-wrap:wrap;gap:6px">${keys.map(chip).join('') || '<span class="hint">—</span>'}</div>`
-    + (recents.length ? `<div class="hint" style="margin-top:6px;display:flex;flex-wrap:wrap;gap:6px;align-items:center"><span>${_esc(tr('ui.text.11198', '最近修改'))}：</span>${recents.map(k => `<button type="button" class="sm ghost" data-gc-jump="${_esc(k)}" style="padding:1px 7px">${_esc(map[k].cn || map[k].id)}</button>`).join('')}</div>` : '')
+    + `<div style="display:flex;flex-wrap:wrap;gap:var(--sp-3)">${keys.map(chip).join('') || '<span class="hint">—</span>'}</div>`
+    + (recents.length ? `<div class="hint" style="margin-top:var(--sp-3);display:flex;flex-wrap:wrap;gap:var(--sp-3);align-items:center"><span>${_esc(tr('ui.text.11198', '最近修改'))}：</span>${recents.map(k => `<button type="button" class="sm ghost" data-gc-jump="${_esc(k)}" style="padding:1px 7px">${_esc(map[k].cn || map[k].id)}</button>`).join('')}</div>` : '')
     + `<div class="hint" style="margin-top:5px">${_esc(tr('ui.text.11199', '点击参数名跳到本页输入框'))}　·　☆ ${_esc(tr('ui.text.11196', '收藏'))} / ★ ${_esc(tr('ui.text.11197', '取消收藏'))}</div>`;
 }
 function _updateCard(force) {
@@ -341,7 +341,7 @@ function _updateCard(force) {
     card = document.createElement('div');
     card.id = 'glossaryCommonCard';
     card.className = 'card';
-    card.style.cssText = 'margin-bottom:10px;border-color:var(--line,#334155)';
+    card.style.cssText = 'margin-bottom:10px;border-color:var(--line,var(--viz-slate))';
   }
   if (card.parentElement !== tabbox || tabbox.firstElementChild !== card) tabbox.insertBefore(card, tabbox.firstChild);
   card.innerHTML = _cardHtml(_data, domain);

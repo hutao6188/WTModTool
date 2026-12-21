@@ -5,7 +5,7 @@ export /* ======================================================================
  *
  * 形态：**经典脚本**（非 ES module）—— 见 ARCH-CONTRACT §8.1 / F1 接口合理化。
  * 加载位置：index.html 里 legacy/03 之后、已有 pages/* 之后
- *   <script src="/js/pages/air-engine.js?v=3.9.8"></script>
+ *   <script src="/js/pages/air-engine.js?v=3.9.9"></script>
  * 归属：本文件里的符号都是显式登记在 web/js/global-api.json 的「全局 API 面」；
  *       新增/删除符号必须同步改清单，否则 tools/check_web_surface.py 会 FAIL。
  * 维护：只做逐字符搬运，**不要在这里顺手重构**；回滚 python B4-migrate.py restore air-engine。
@@ -71,7 +71,7 @@ function airEngineAdvHtml(d){
     ? `<div class="hint">注意：<b>${dups.map(s=>esc(s)).join('、')}</b> 被多个引擎槽共用 —— 推力基准写的是同一个
        <code>ThrustMax0</code>，填一处会同时影响这些槽（都填以最后一个为准）。</div>`:'';
   return `<details class="fold"><summary>${esc(I18N.t('ui.text.11207'))} · 发动机 / 质量：推力网格 · 油量 · 油耗 · 空重</summary>
-    <div class="hint" style="margin:4px 0;color:var(--warn)">⚠ ${esc(I18N.t('ui.text.11205'))}</div>
+    <div class="hint" style="margin:var(--sp-2) 0;color:var(--warn)">⚠ ${esc(I18N.t('ui.text.11205'))}</div>
     <div class="alert info">这一组是<b>绝对值 + 倍率</b>，全部 <b>留空 = 不改</b>；非法数字会标红并拒绝提交。
       填完点「应用本组到内存」（只写服务端内存、不装机），之后统一用顶栏 <b>「保存并安装到游戏」</b>落盘。</div>
     ${dupHtml}
@@ -99,7 +99,7 @@ function airEngineAdvHtml(d){
     <div class="hint">油耗两项二选一：<b>绝对值</b> fuelBurn 把 4 个 FuelConsumptionOn* 直接设成该数；
       <b>倍率</b> fuelBurnMult 在当前值上乘系数。两项都填 → 绝对值覆盖倍率结果。
       油量倍率会同步放大所有油箱容量（保证合计 = MaxFuelMass0）；只改 MaxFuelMass0 一个数，游戏会按小的那个卡油量。</div>
-    <div style="margin-top:8px"><button class="sm primary" id="ae_apply" onclick="applyAirEngineAdv()"
+    <div style="margin-top:var(--sp-4)"><button class="sm primary" id="ae_apply" onclick="applyAirEngineAdv()"
       title="把本组「非空且已改动」的参数写入服务端内存（不装机、不写盘）；生成一条 air_engine 改动，之后点顶栏「保存并安装到游戏」才落地">
       应用本组到内存</button> <span class="hint" id="ae_state"></span></div>
   </details>`;
@@ -261,7 +261,7 @@ function airAutoTw(){
         <option value="mass">只调质量</option>
       </select></div>
     </div>
-    <div style="margin-top:10px"><h4 style="margin:0 0 6px">联动预览</h4><div id="atw_prev" class="hint">填目标推重比后点「预览」看逐项改动</div></div>
+    <div style="margin-top:var(--sp-5)"><h4 style="margin:0 0 var(--sp-3)">联动预览</h4><div id="atw_prev" class="hint">填目标推重比后点「预览」看逐项改动</div></div>
     <div class="foot"><button class="ghost" data-close>取消</button>
       <button class="ghost" id="atw_prevbtn">预览</button>
       <button class="primary" id="atw_go">执行并标注</button></div>`;
@@ -325,7 +325,7 @@ function airAutoTune(){
       <div><label>目标最大功率（马力）</label><input id="at_p" value="${basePower||1600}"><span class="hint">当前 ${basePower||'—'}</span></div>
       <div><label>目标静态推力（N，可留空）</label><input id="at_t" placeholder="留空 = 按功率比例同步"><span class="hint">当前 ${baseThrust||'—'}</span></div>
     </div>
-    <div id="at_res" style="max-height:34vh;overflow:auto;margin-top:8px"></div>
+    <div id="at_res" style="max-height:34vh;overflow:auto;margin-top:var(--sp-4)"></div>
     <div class="foot"><button class="ghost" data-close>取消</button><button class="primary" id="at_go">执行并标注</button></div>`;
   $('#dlg').classList.add('open'); $('#dlg').classList.remove('wide'); $('#mask').classList.add('open');
   $$('#dlg button[data-close]').forEach(b=>b.onclick=closeDlg);

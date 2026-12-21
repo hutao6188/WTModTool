@@ -3,7 +3,7 @@
  *
  * 形态：**经典脚本**（非 ES module）—— 见 ARCH-CONTRACT §8.1 / F1 接口合理化。
  * 加载位置：index.html 里 legacy/03 之后、已有 pages/* 之后
- *   <script src="/js/pages/backup.js?v=3.9.8"></script>
+ *   <script src="/js/pages/backup.js?v=3.9.9"></script>
  * 归属：本文件里的符号都是显式登记在 web/js/global-api.json 的「全局 API 面」；
  *       新增/删除符号必须同步改清单，否则 tools/check_web_surface.py 会 FAIL。
  * 维护：只做逐字符搬运，**不要在这里顺手重构**；回滚 python B4-migrate.py restore backup。
@@ -40,7 +40,7 @@ async function crossNationDialog(){
     <div class="kv">
       <div><label>显示名（留空 = 沿用母体名）</label><input id="cn_name" placeholder="例如：豹 2A8 (US)"></div>
     </div>
-    <div style="margin-top:10px"><b>已有的跨国副本</b></div>
+    <div style="margin-top:var(--sp-5)"><b>已有的跨国副本</b></div>
     <div id="cn_list">${listHtml}</div>
     <div class="foot"><button class="ghost" data-close>关闭</button><button class="primary" id="cn_go">复制一份</button></div>`;
   $('#dlg').classList.add('open');$('#mask').classList.add('open');
@@ -90,7 +90,7 @@ async function duplicateDialog(){
       <div><label>复制几辆（1-10）</label><input id="dup_count" type="number" min="1" max="10" value="1"></div>
       <div><label>金币价（仅 0.9.5 旧版生效）</label><input id="dup_gold" type="number" min="1" max="1000000" value="10000"></div>
     </div>
-    <div style="margin-top:10px"><b>已有的复制副本</b></div>
+    <div style="margin-top:var(--sp-5)"><b>已有的复制副本</b></div>
     <div id="dup_list">${listHtml}</div>
     <div class="foot"><button class="ghost" data-close>关闭</button><button class="primary" id="dup_go">开始复制</button></div>`;
   $('#dlg').classList.add('open');$('#mask').classList.add('open');

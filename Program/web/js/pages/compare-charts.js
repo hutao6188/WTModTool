@@ -7,7 +7,7 @@ export /* ======================================================================
  *
  * 形态：**经典脚本**（非 ES module）—— 见 ARCH-CONTRACT §8.1 / F1 接口合理化。
  * 加载位置：index.html 里 legacy/03 之后、已有 pages/* 之后
- *   <script src="/js/pages/compare-charts.js?v=3.9.8"></script>
+ *   <script src="/js/pages/compare-charts.js?v=3.9.9"></script>
  * 归属：本文件里的符号都是显式登记在 web/js/global-api.json 的「全局 API 面」；
  *       新增/删除符号必须同步改清单，否则 tools/check_web_surface.py 会 FAIL。
  * 维护：只做逐字符搬运，**不要在这里顺手重构**；回滚 python B4-migrate.py restore compare-charts。
@@ -31,7 +31,7 @@ export function cmpAngleBar(){
     '<input type="range" id="cmp_ang" min="0" max="90" step="0.5" value="'+CMP.angle+'" aria-label="入射角（度）">'+
     '<input type="number" id="cmp_angn" min="0" max="90" step="0.5" value="'+CMP.angle+'" aria-label="入射角（可直接输入，0~90 度）" title="可直接输入任意角度（0~90°，支持小数）">'+
     '<b id="cmp_angv" style="font-size:13px;color:var(--acc);min-width:36px;display:inline-block">'+CMP.angle+'°</b>'+
-    '<span style="width:1px;height:18px;background:var(--line);margin:0 4px"></span>'+
+    '<span style="width:1px;height:18px;background:var(--line);margin:0 var(--sp-2)"></span>'+
     '<b style="font-size:12.5px" title="目标 RHA 厚度：决定口径/厚度比 x；斜穿/转正表按它取">目标装甲</b>'+
     '<input type="number" id="cmp_armor" min="10" max="500" step="5" value="'+(cmpNum(CMP.targetArmor)||100)+'" aria-label="目标装甲厚度（毫米）" title="目标装甲 RHA 厚度（10~500mm），自调；x=口径/厚度">'+
     '<span style="font-size:11.5px;color:var(--dim)">mm</span>'+
@@ -43,7 +43,7 @@ export /* 距离滑块（0 ~ 该组弹药的最大有效距离）：驱动「当
  * 初始上限先给 10000，选中弹药后由 syncCmpDistUI() 改成这组弹药的实际最远距离；
  * 右边的数字框可直接输入任意距离（滑块按 25m 步进只是方便拖）。 */
 function cmpDistBar(){
-  return '<div class="cmp-bar cmp-ctl" style="margin-top:8px;border-top:1px solid var(--line);padding-top:8px">'+
+  return '<div class="cmp-bar cmp-ctl" style="margin-top:var(--sp-4);border-top:1px solid var(--line);padding-top:var(--sp-4)">'+
     '<b style="font-size:12.5px" title="按每发弹的 hitpower 命中威力系数沿距离折减">距离</b>'+
     '<input type="range" id="cmp_dist" min="0" max="'+CMP_DIST_CAP+'" step="10" value="'+Math.round(CMP.dist||0)+'" aria-label="交战距离（米）">'+
     '<input type="number" id="cmp_distn" min="0" max="'+CMP_DIST_CAP+'" step="10" value="'+Math.round(CMP.dist||0)+'" aria-label="交战距离（可直接输入，米）" title="可直接输入任意距离（0~'+CMP_DIST_CAP+' m）">'+
@@ -90,8 +90,8 @@ export function cmpKlineBody(a,b,dist){
   const ca=cmpCoefAt(a,dist), cb=cmpCoefAt(b,dist);
   const pa=pa0?{v:pa0.v*ca.coef,src:pa0.src,tip:pa0.tip}:null;
   const pb=pb0?{v:pb0.v*cb.coef,src:pb0.src,tip:pb0.tip}:null;
-  const legend='<div class="cmp-legend"><span><i style="background:#3b82f6"></i>A · '+esc(a.label)+'</span>'+
-    '<span><i style="background:#f97316"></i>B · '+esc(b.label)+'</span>'+
+  const legend='<div class="cmp-legend"><span><i style="background:var(--viz-blue)"></i>A · '+esc(a.label)+'</span>'+
+    '<span><i style="background:var(--viz-orange)"></i>B · '+esc(b.label)+'</span>'+
     '<span style="color:var(--dim)">距离 '+Math.round(dist)+' m（hitpower ×'+cmpN(ca.coef,2)+' / ×'+cmpN(cb.coef,2)+'）</span></div>';
   if(!pa||!pb){
     const who=[!pa?esc(a.label):'',!pb?esc(b.label):''].filter(Boolean).join('、');
@@ -121,15 +121,15 @@ export function cmpKlineBody(a,b,dist){
     // 90° 时几何近似正好 0；给 1.2px 底座，避免整组「消失」看不出有这个角度档
     const hA=Math.max(1.2,mt+ph-Y(va)), hB=Math.max(1.2,mt+ph-Y(vb));
     g+='<rect x="'+xa.toFixed(1)+'" y="'+(mt+ph-hA).toFixed(1)+'" width="'+bw.toFixed(1)+
-      '" height="'+hA.toFixed(1)+'" rx="1" fill="#3b82f6"/>';
+      '" height="'+hA.toFixed(1)+'" rx="1" fill="var(--viz-blue)"/>';
     g+='<rect x="'+xb.toFixed(1)+'" y="'+(mt+ph-hB).toFixed(1)+'" width="'+bw.toFixed(1)+
-      '" height="'+hB.toFixed(1)+'" rx="1" fill="#f97316"/>';
+      '" height="'+hB.toFixed(1)+'" rx="1" fill="var(--viz-orange)"/>';
     if(va>vb+1e-9){
       g+='<text x="'+(xa+bw/2).toFixed(1)+'" y="'+(Y(va)-3).toFixed(1)+
-        '" text-anchor="middle" font-size="8" fill="#3b82f6">▲</text>';
+        '" text-anchor="middle" font-size="8" fill="var(--viz-blue)">▲</text>';
     }else if(vb>va+1e-9){
       g+='<text x="'+(xb+bw/2).toFixed(1)+'" y="'+(Y(vb)-3).toFixed(1)+
-        '" text-anchor="middle" font-size="8" fill="#f97316">▲</text>';
+        '" text-anchor="middle" font-size="8" fill="var(--viz-orange)">▲</text>';
     }
     g+='<text x="'+cx.toFixed(1)+'" y="'+(mt+ph+13).toFixed(1)+
       '" text-anchor="middle" font-size="9" fill="currentColor" fill-opacity=".68">'+x+'°</text>';
@@ -140,8 +140,8 @@ export function cmpKlineBody(a,b,dist){
   const cang=Math.max(0,Math.min(90,CMP.angle||0));
   const cangX=ml+(cang/90)*pw;
   g+='<line x1="'+cangX.toFixed(1)+'" y1="'+mt+'" x2="'+cangX.toFixed(1)+'" y2="'+(mt+ph)+
-    '" stroke="#ef4444" stroke-opacity=".85" stroke-dasharray="4 3"/>'+
-    '<text x="'+cangX.toFixed(1)+'" y="'+(mt-4)+'" text-anchor="middle" font-size="9" fill="#ef4444">'+
+    '" stroke="var(--viz-red)" stroke-opacity=".85" stroke-dasharray="4 3"/>'+
+    '<text x="'+cangX.toFixed(1)+'" y="'+(mt-4)+'" text-anchor="middle" font-size="9" fill="var(--viz-red)">'+
     '当前 '+cmpN(cang,1)+'°</text>';
   g+='<text x="'+(ml+pw/2).toFixed(1)+'" y="'+(H-5)+
     '" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity=".7">入射角（每组两根：左=A 右=B，▲ = 该角度更强者）</text>';
@@ -198,20 +198,20 @@ function cmpKlineDiffHtml(a,b,dist){
       '<text x="'+X(v).toFixed(1)+'" y="'+(mt+ph+13)+'" text-anchor="middle" font-size="9" fill="currentColor" fill-opacity=".68">'+v+'°</text>';
   });
   const d='M'+pts.map(p=>X(p.x).toFixed(1)+' '+Y(p.y).toFixed(1)).join(' L');
-  g+='<path d="'+d+'" fill="none" stroke="#a855f7" stroke-width="1.8" stroke-linejoin="round"/>';
+  g+='<path d="'+d+'" fill="none" stroke="var(--viz-purple)" stroke-width="1.8" stroke-linejoin="round"/>';
   // 当前角度的差值点
   const cang=Math.max(0,Math.min(90,CMP.angle||0));
   const cva=cmpPenAt(a,va0,cang), cvb=cmpPenAt(b,vb0,cang);
   const cdv=cva-cvb;
   g+='<line x1="'+X(cang).toFixed(1)+'" y1="'+mt+'" x2="'+X(cang).toFixed(1)+'" y2="'+(mt+ph)+
-    '" stroke="#ef4444" stroke-opacity=".8" stroke-dasharray="4 3"/>'+
-    '<circle cx="'+X(cang).toFixed(1)+'" cy="'+Y(cdv).toFixed(1)+'" r="2.8" fill="#a855f7" stroke="#fff" stroke-width="1"/>'+
-    '<text x="'+(X(cang)+5).toFixed(1)+'" y="'+(Y(cdv)-5).toFixed(1)+'" font-size="9" fill="#a855f7">当前 '+cmpN(cdv,1)+'</text>';
+    '" stroke="var(--viz-red)" stroke-opacity=".8" stroke-dasharray="4 3"/>'+
+    '<circle cx="'+X(cang).toFixed(1)+'" cy="'+Y(cdv).toFixed(1)+'" r="2.8" fill="var(--viz-purple)" stroke="var(--viz-white)" stroke-width="1"/>'+
+    '<text x="'+(X(cang)+5).toFixed(1)+'" y="'+(Y(cdv)-5).toFixed(1)+'" font-size="9" fill="var(--viz-purple)">当前 '+cmpN(cdv,1)+'</text>';
   const cym=(mt+ph/2).toFixed(1);
   g+='<text x="12" y="'+cym+'" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity=".7" transform="rotate(-90 12 '+cym+')">A − B</text>';
   return '<div class="cmp-chart cmp-kdiff" data-cmp-kdiff="1" data-w="'+W+'" data-h="'+H+
     '" data-ml="'+ml+'" data-mr="'+mr+'" data-mt="'+mt+'" data-mb="'+mb+'" data-ymax="'+ymax+'">'+
-    '<div class="cmp-legend" style="margin:6px 0 2px"><span><i style="background:#a855f7"></i>差值曲线 A − B（0 以上 = A 更厚，0 以下 = B 更厚）</span>'+
+    '<div class="cmp-legend" style="margin:var(--sp-3) 0 var(--sp-1)"><span><i style="background:var(--viz-purple)"></i>差值曲线 A − B（0 以上 = A 更厚，0 以下 = B 更厚）</span>'+
       '<span style="color:var(--dim)">纵轴按最大差值放大到 ±'+cmpN(ymax,1)+'</span></div>'+
     '<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="A−B 穿深差值曲线（入射角）">'+g+'</svg>'+
     '<div class="cmp-chart-tip"></div></div>';
@@ -258,8 +258,8 @@ function cmpLineSvg(series,opt){
   if(opt.markX!=null&&isFinite(opt.markX)){
     const mx=X(opt.markX);
     g+='<line x1="'+mx.toFixed(1)+'" y1="'+mt+'" x2="'+mx.toFixed(1)+'" y2="'+(mt+ph)+
-      '" stroke="#ef4444" stroke-opacity=".8" stroke-dasharray="4 3"/>'+
-      '<text x="'+mx.toFixed(1)+'" y="'+(mt-4)+'" text-anchor="middle" font-size="9" fill="#ef4444">'+
+      '" stroke="var(--viz-red)" stroke-opacity=".8" stroke-dasharray="4 3"/>'+
+      '<text x="'+mx.toFixed(1)+'" y="'+(mt-4)+'" text-anchor="middle" font-size="9" fill="var(--viz-red)">'+
       esc(opt.markLabel||('当前 '+cmpN(opt.markX,1)))+'</text>';
   }
   g+='<line x1="'+ml+'" y1="'+(mt+ph)+'" x2="'+(W-mr)+'" y2="'+(mt+ph)+
@@ -346,16 +346,16 @@ function cmpLineDiffHtml(series,opt,title){
       cmpN(v,xmax<10?2:(xmax<100?1:0))+'</text>';
   }
   const d='M'+pts.map(p=>X(p.x).toFixed(1)+' '+Y(p.y).toFixed(1)).join(' L');
-  g+='<path d="'+d+'" fill="none" stroke="#a855f7" stroke-width="1.8" stroke-linejoin="round"/>';
+  g+='<path d="'+d+'" fill="none" stroke="var(--viz-purple)" stroke-width="1.8" stroke-linejoin="round"/>';
   // 当前值标记（距离/入射角滑块位置）
   if(opt.markX!=null&&isFinite(opt.markX)){
     const cx=Math.max(0,Math.min(xmax,opt.markX));
     const ca=interp(series[0].pts,cx), cb=interp(series[1].pts,cx);
     if(ca!=null&&cb!=null){
       g+='<line x1="'+X(cx).toFixed(1)+'" y1="'+mt+'" x2="'+X(cx).toFixed(1)+'" y2="'+(mt+ph)+
-        '" stroke="#ef4444" stroke-opacity=".75" stroke-dasharray="4 3"/>'+
-        '<circle cx="'+X(cx).toFixed(1)+'" cy="'+Y(ca-cb).toFixed(1)+'" r="2.8" fill="#a855f7" stroke="#fff" stroke-width="1"/>'+
-        '<text x="'+(X(cx)+5).toFixed(1)+'" y="'+(Y(ca-cb)-5).toFixed(1)+'" font-size="9" fill="#a855f7">当前 '+cmpN(ca-cb,1)+'</text>';
+        '" stroke="var(--viz-red)" stroke-opacity=".75" stroke-dasharray="4 3"/>'+
+        '<circle cx="'+X(cx).toFixed(1)+'" cy="'+Y(ca-cb).toFixed(1)+'" r="2.8" fill="var(--viz-purple)" stroke="var(--viz-white)" stroke-width="1"/>'+
+        '<text x="'+(X(cx)+5).toFixed(1)+'" y="'+(Y(ca-cb)-5).toFixed(1)+'" font-size="9" fill="var(--viz-purple)">当前 '+cmpN(ca-cb,1)+'</text>';
     }
   }
   const cym=(mt+ph/2).toFixed(1);
@@ -364,7 +364,7 @@ function cmpLineDiffHtml(series,opt,title){
   CMP_LINEDIFFS.push({series,opt,title,xmax,ymax,W,H,ml,mr,mt,mb});
   return '<div class="cmp-chart cmp-kdiff" data-cmp-lindiff="'+idx+'" data-w="'+W+'" data-h="'+H+
     '" data-ml="'+ml+'" data-mr="'+mr+'" data-mt="'+mt+'" data-mb="'+mb+'" data-ymax="'+ymax+
-    '"><div class="cmp-legend" style="margin:6px 0 2px"><span><i style="background:#a855f7"></i>'+
+    '"><div class="cmp-legend" style="margin:var(--sp-3) 0 var(--sp-1)"><span><i style="background:var(--viz-purple)"></i>'+
     esc(title)+' 差值 A − B（0 以上 = A 更大）</span><span style="color:var(--dim)">纵轴按最大差值放大到 ±'+cmpN(ymax,1)+'</span></div>'+
     '<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+esc(title)+' A−B 差值曲线">'+g+'</svg>'+
     '<div class="cmp-chart-tip"></div></div>';
@@ -476,7 +476,7 @@ export function renderCmpBody(){
   if(!box) return;
   const cols=CMP.sel.map(k=>CMP.recs.get(k)).filter(Boolean);
   if(!cols.length){
-    box.innerHTML='<div style="padding:10px 2px;color:var(--dim);font-size:12.5px">'+
+    box.innerHTML='<div style="padding:var(--sp-5) var(--sp-1);color:var(--dim);font-size:12.5px">'+
       '在上面搜索并「＋ 加入」2~4 发弹药：会并排对比 <b>名称 / 国别 / 弹种 · 初速 · 弹重 · 口径 · 阻力 Cx · 参考穿深 · 装药</b>；'+
       '选完会出现「<b>穿深随距离</b>」「<b>穿深随入射角（当前距离）</b>」「<b>弹道示意</b>」「<b>角度×距离穿深曲面</b>」四张图，'+
       '「<b>柱状对比</b>」区块常驻，勾上「显示柱状对比」且正好选 2 发时才画。用上面的「距离 / 入射角」滑块调。</div>'+
@@ -496,7 +496,7 @@ export function renderCmpBody(){
   const coefs=cols.map(r=>cmpCoefAt(r,dist));
   syncCmpDistUI(dmax);
   const head='<tr><th style="width:132px">字段</th>'+cols.map(r=>'<th>'+esc(r.label)+
-    '<div style="display:flex;gap:3px;flex-wrap:wrap;margin-top:2px">'+
+    '<div style="display:flex;gap:3px;flex-wrap:wrap;margin-top:var(--sp-1)">'+
     (r.bulletType?'<span class="tag">'+esc(r.bulletType)+'</span>':'')+
     (r.country?'<span class="tag ok">'+esc(r.country)+'</span>':'')+
     '<span class="tag">'+esc(r.where)+'</span>'+
@@ -579,10 +579,10 @@ export function renderCmpBody(){
   }
   const missing=CMP.sel.filter(k=>!CMP.recs.has(k));
   const extra=missing.length
-    ?'<div style="margin-top:6px;color:var(--dim);font-size:11.5px">还在读取明细：'+missing.length+' 发…</div>':'';
+    ?'<div style="margin-top:var(--sp-3);color:var(--dim);font-size:11.5px">还在读取明细：'+missing.length+' 发…</div>':'';
   // 服务端还没重启 / 老版本没有 /api/ammo-detail 时：明确说明，别让人以为数据就是空的
   const noDetail=cols.some(r=>r.detailError)
-    ?'<div style="margin-top:6px;color:var(--warn);font-size:11.5px">'+
+    ?'<div style="margin-top:var(--sp-3);color:var(--warn);font-size:11.5px">'+
      '服务端没有返回明细（<code>/api/ammo-detail</code> 不可用，重启服务后即可读 Cx / 德马尔系数 / 钢针穿深）；'+
      '当前只显示弹药库里的基础字段（口径 / 弹重 / 初速 / 装药）。</div>':'';
   // 柱状对比区块常驻（内部门槛：正好 2 发 + 勾选了「显示柱状对比」）
@@ -591,7 +591,7 @@ export function renderCmpBody(){
     cmpDistChart(cols)+cmpAngChart(cols,dist)+cmpTrajChart(cols)+cmpSurfSection(cols,dmax)+cmpNormSection(cols,dist)+'</div>';
   box.innerHTML='<div class="cmp-table-wrap"><table class="cmp-table"><thead>'+head+'</thead><tbody>'+
     rows.map(cmpRowHtml).join('')+'</tbody></table></div>'+
-    '<div style="margin-top:6px;color:var(--dim);font-size:11.5px">底色 = 该行更优（穿深 / 初速 / 距离系数取最大，阻力取最小）。'+
+    '<div style="margin-top:var(--sp-3);color:var(--dim);font-size:11.5px">底色 = 该行更优（穿深 / 初速 / 距离系数取最大，阻力取最小）。'+
     '穿深是<b>工具内估算值</b>（钢针 LO / 普通 AP 德马尔，再乘 hitpower 距离系数，并按游戏 <b>slope_effect</b> 表算斜穿），不是游戏内实测。</div>'+
     noDetail+extra+charts;
   bindCmp3dHover();
