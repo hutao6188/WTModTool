@@ -229,6 +229,18 @@ def main():
             unit = rel.rsplit("/", 1)[-1][:-4]
             if wanted is not None and unit.lower() not in wanted:
                 continue
+            # fix364：同一个 stem 会有多个文件（flightmodels/<u>.blk / flightmodels/fm/<u>.blk /
+            # flightmodels/performance/<u>.blk）→ 以前后扫到的子块把本体覆盖了（703/3471 条 blkPath 错）。
+            # 规则：只认 unit blk 本体（路径不含 /fm/ 或 /performance/）；已有本体就别被覆盖。
+            if unit in units:
+                prev = str(units[unit].get("blkPath") or "").lower()
+                cur = rel.lower()
+                prev_sub = ("/fm/" in prev) or ("/performance/" in prev)
+                cur_sub = ("/fm/" in cur) or ("/performance/" in cur)
+                if prev_sub and not cur_sub:
+                    pass            # 当前是本体重写
+                elif cur_sub or not prev_sub:
+                    continue        # 已有本体 / 两个都是子块 → 保留先来的
             try:
                 raw = pk.raw(rel)
                 tree = W.dec(raw, pk.arch)

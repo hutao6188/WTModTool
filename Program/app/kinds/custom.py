@@ -660,6 +660,12 @@ def restore_vehicle(store, ch):
     # ⓪ 原版性能表（随工具分发、带 sha 校验）：按表里的 blkPath 从原版 aces 取原文解码
     _spec = _orig_spec_entry(unit)
     snap_raw = None
+    # fix364：表条目的 blkPath 不是本车 unit blk 本体时不能用（见 extract_original_spec 的 stem 撞名 bug：
+    # 飞机被 performance/<u>.blk 或 fm/<u>.blk 覆盖了）。以前会拿错文件的树写进 unit blk → 整台车结构损坏。
+    if isinstance(_spec, dict) and _spec.get("blkPath") and str(_spec.get("blkPath")).lower() != str(rel).lower():
+        note("原版性能表条目 blkPath 不是本车 unit blk 本体（表 %s / 实际 %s）→ 跳过查表还原，改用快照/备份"
+             % (_spec.get("blkPath"), rel))
+        _spec = None
     if isinstance(_spec, dict) and _spec.get("blkPath") and _spec.get("rawSha256"):
         try:
             import hashlib as _hl
@@ -692,7 +698,10 @@ def restore_vehicle(store, ch):
         snap_raw = W.baseline_load(unit)
     if snap_raw:
         try:
-            target = W.dec(snap_raw, svc.pkg.aces.arch)
+            # fix364：zstd dctx 非线程安全 —— 解码必须持包锁（后台预热线程同时用同一个 dctx；
+            # 不持锁时实测 30 次里 23 次 ComposeError → 快照白存，退化成跨版本合并）。
+            with svc.pkg.aces.lock:
+                target = W.dec(snap_raw, svc.pkg.aces.arch)
             source = "每车原版快照"
         except Exception as e:
             note("原版快照解不开（%s）：%r —— 改用下一级数据源" % (W.baseline_path(unit), e))
