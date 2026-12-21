@@ -31,10 +31,10 @@ export function rackDragEditorHtml(it){
   const ownVal=(it.ownDragCx!=null)?num(it.ownDragCx):'';
   const ref=it.ref;
   const refVal=(ref&&ref.dragCx!=null)?num(ref.dragCx):'';
-  const own=`<div class="mag" style="margin:var(--sp-2) 0"><span class="hint">挂架阻力 dragCx（container 顶层，空 = 未单独设置，实际阻力由引用弹药决定）</span>
+  const own=`<div class="mag u-my-2"><span class="hint">挂架阻力 dragCx（container 顶层，空 = 未单独设置，实际阻力由引用弹药决定）</span>
     <input data-rack-cx="${esc(it.path||it.blk||'')}" value="${ownVal}" data-orig="${ownVal}" placeholder="${refVal?('同引用弹药 '+refVal):'无'}">
   </div>`;
-  const refHtml=ref&&ref.blk?`<div class="mag" style="margin:var(--sp-2) 0"><span class="hint">引用武器阻力 dragCx（<span class="mono">${esc(ref.blk)}</span>）</span>
+  const refHtml=ref&&ref.blk?`<div class="mag u-my-2"><span class="hint">引用武器阻力 dragCx（<span class="mono">${esc(ref.blk)}</span>）</span>
     <input data-ref-cx="${esc(ref.blk)}" value="${refVal}" data-orig="${refVal}" placeholder="无">
   </div>`:'';
   return own+refHtml;
@@ -278,7 +278,7 @@ export function hardpointRow(h){
     </div>`;
   }).join('');
   const ck=(h.customKeys&&Object.keys(h.customKeys).length)
-    ?`<div class="hint" style="margin:var(--sp-1) 0">wpcost 可挂清单：${Object.entries(h.customKeys).filter(([k])=>/^[a-z0-9_]/.test(k)).map(([k,v])=>esc(k)+' ×'+num(v)).join(' · ')}</div>`:'';
+    ?`<div class="hint u-my-1">wpcost 可挂清单：${Object.entries(h.customKeys).filter(([k])=>/^[a-z0-9_]/.test(k)).map(([k,v])=>esc(k)+' ×'+num(v)).join(' · ')}</div>`:'';
   // 旧格式预设（weaponPresets/<名>.blk）里是「第 N 个挂点选它的哪个 WeaponPreset」，这里还原出来给人看
   const assigns=(h.assignments&&h.assignments.length)
     ?`<div class="hint" style="margin:var(--sp-1) 0 var(--sp-2)">${h.assignments.map(a=>`挂点 #${a.slot} ← ${esc(wname(a.preset,a.preset))}${a.blks.length>1?' ×'+a.blks.length:''}`).join(' · ')}</div>`:'';
@@ -294,7 +294,7 @@ export function hardpointRow(h){
   // 吊舱联动：这些预设需要同时挂某个吊舱（DependentWeaponPreset）
   const depList=(h.presets||[]).filter(p=>p.depends&&p.depends.length);
   const depHint=depList.length
-    ? `<div class="hint" style="margin:var(--sp-1) 0">${depList.slice(0,8).map(p=>
+    ? `<div class="hint u-my-1">${depList.slice(0,8).map(p=>
         `${esc(p.name)} → 需吊舱 ${esc(p.depends[0].preset||'')}（槽 ${esc(String(p.depends[0].slot))}）`).join(' · ')}</div>`
     : '';
   // 「+ 弹药 / + 挂架 / 删除」放进格子展开后的正文，summary 只留「挂点号 + 图标行」
@@ -308,7 +308,7 @@ export function hardpointRow(h){
     </summary>
     <div class="hp-group-body">
       <div class="hp-slot-label">挂点 ${h.kind==='slot'?('#'+h.index):esc(h.name||'')}</div>
-      ${h.reqModification?`<div class="hint" style="margin:var(--sp-1) 0">需改装 ${esc(h.reqModification)}</div>`:''}
+      ${h.reqModification?`<div class="hint u-my-1">需改装 ${esc(h.reqModification)}</div>`:''}
       ${(ammoRows||rackRows)?'':'<div class="hint">（无挂载）</div>'}
       ${ammoRows}
       ${rackRows}
@@ -464,12 +464,12 @@ export function hpBindView(kind, svg){
 export async function renderHardpointMap(unit,hs){
   const box=$('#hp-map');
   if(!box) return;
-  box.innerHTML='<div class="hint" style="padding:var(--sp-5)">读取 3D 正投影…</div>';
+  box.innerHTML='<div class="hint u-p-5">读取 3D 正投影…</div>';
   let g;
   try{ g=await api('/api/airhardpoints/'+encodeURIComponent(unit)); }
-  catch(e){ box.innerHTML='<div class="hint" style="padding:var(--sp-5)">投影加载失败</div>'; return; }
+  catch(e){ box.innerHTML='<div class="hint u-p-5">投影加载失败</div>'; return; }
   if(g.error || !g.outline || g.outline.length<3){
-    box.innerHTML='<div class="hint" style="padding:var(--sp-5)">该机无轮廓/挂点坐标，退回分组列表。</div>'; return;
+    box.innerHTML='<div class="hint u-p-5">该机无轮廓/挂点坐标，退回分组列表。</div>'; return;
   }
   const ms = g.markers || [];
   const color=m=>{const c=(m.items&&m.items[0]&&m.items[0].category)||'';return c.startsWith('missile')?'var(--viz-amber)':(c==='bomb'?'var(--viz-red-deep)':(c==='rocket'?'#0ea5e9':(c==='drop_tank'?'#64748b':'#16a34a')))};
@@ -540,9 +540,9 @@ export async function renderHardpointMap(unit,hs){
       <span class="sp"></span><span class="hint">轮廓已平滑（服务端 320×320 栅格正投影）</span>
       ${notes.length?`<span class="hint" style="color:var(--color-status-warning)">⚠ ${esc(notes.join('；'))}</span>`:''}</div>
     <div class="hp-views${((front?1:0)+(top?1:0))===1?' single':''}">${front}${top}</div>`+(conflict.size
-    ? `<div class="alert" style="margin-top:var(--sp-4)">⚠ <b>挂点冲突</b>：${[...conflict].map(i=>esc(ms[i].index!=null?('挂点 '+ms[i].index):ms[i].name)).join('、')}
+    ? `<div class="alert u-mt-4">⚠ <b>挂点冲突</b>：${[...conflict].map(i=>esc(ms[i].index!=null?('挂点 '+ms[i].index):ms[i].name)).join('、')}
        的弹药过长，会压到相邻挂点（红区）——挂载预设里这些挂点应互斥，只挂其中一个。</div>`
-    : `<div class="hint" style="margin-top:var(--sp-3)">无挂点冲突（长弹药未压到相邻挂点）</div>`);
+    : `<div class="hint u-mt-3">无挂点冲突（长弹药未压到相邻挂点）</div>`);
   ['front','top'].forEach(kind=>{
     const svg=box.querySelector('.hp-svg[data-proj="'+kind+'"]');
     if(!svg) return;
@@ -591,20 +591,20 @@ export function bindHardpoints(){
         if(d.hpAddPreset!=null && d.hpAddPreset!==''){ presetAddAmmoDialog(d.hpAddPreset, d.slot); return; }
         if(d.hpAmmoMinus){
           const j=await post('/api/save',{changes:[{kind:'pylon_bullets_delta',unit:curUnit,slotIndex:Number(d.slot),preset:d.preset||'',blk:d.ammo,delta:-1}]});
-          if(j.ok){appliedChanges++;updateDirtyBadge();toast('已减少 1 发备弹',4000);reloadAirPayload();}
+          if(j.ok){addApplied(1);updateDirtyBadge();toast('已减少 1 发备弹',4000);reloadAirPayload();}
           else toast('失败：'+esc(j.results?.[0]?.error||j.error),6000);
           return;
         }
         if(d.hpSetAmmo){
           const j=await post('/api/save',{changes:[{kind:'preset_group_set_ammo',unit:curUnit,name:d.hpSetAmmo,ammo:d.ammo,delta:Number(d.delta)||0,slot:d.slot,preset:d.preset}]});
-          if(j.ok){appliedChanges++;updateDirtyBadge();toast((Number(d.delta)>0?'已增加':'已移除')+'弹药',4000);reloadAirPayload();}
+          if(j.ok){addApplied(1);updateDirtyBadge();toast((Number(d.delta)>0?'已增加':'已移除')+'弹药',4000);reloadAirPayload();}
           else toast('失败：'+esc(j.results?.[0]?.error||j.error));
           return;
         }
         if(d.hpAddMore){
           // fix351：＋1 = 每挂架备弹 +1（Weapon.bullets / 容器 bullets），不新增挂架
           const j=await post('/api/save',{changes:[{kind:'pylon_bullets_delta',unit:curUnit,slotIndex:Number(d.slot),preset:d.preset||'',blk:d.ammo,delta:1}]});
-          if(j.ok){appliedChanges++;updateDirtyBadge();toast('已增加 1 发备弹（不新增挂架）',4000);reloadAirPayload();}
+          if(j.ok){addApplied(1);updateDirtyBadge();toast('已增加 1 发备弹（不新增挂架）',4000);reloadAirPayload();}
           else toast('失败：'+esc(j.results?.[0]?.error||j.error),6000);
           return;
         }
@@ -623,7 +623,7 @@ export function bindHardpoints(){
     const name=prompt('新预设编组名称：', 'preset_'+n);
     if(!name || !name.trim()) return;
     const j=await post('/api/save',{changes:[{kind:'preset_group_new',unit:curUnit,name:name.trim()}]});
-    if(j.ok){appliedChanges++;updateDirtyBadge();toast('已新建预设编组 '+esc(name.trim()));reloadAirPayload();}
+    if(j.ok){addApplied(1);updateDirtyBadge();toast('已新建预设编组 '+esc(name.trim()));reloadAirPayload();}
     else toast('失败：'+esc(j.results?.[0]?.error||j.error));
   });
   // 综合图：点预设名展开/折叠该行的明细。
@@ -671,20 +671,20 @@ export function bindHardpoints(){
   $$('#tabbox button[data-hp-set-ammo]').forEach(btn=>btn.onclick=async e=>{
     e.preventDefault(); e.stopPropagation();
     const j=await post('/api/save',{changes:[{kind:'preset_group_set_ammo',unit:curUnit,name:btn.dataset.hpSetAmmo,ammo:btn.dataset.ammo,delta:Number(btn.dataset.delta)||0,slot:btn.dataset.slot,preset:btn.dataset.preset}]});
-    if(j.ok){appliedChanges++;updateDirtyBadge();toast((Number(btn.dataset.delta)>0?'已增加':'已移除')+'弹药',4000);reloadAirPayload();}
+    if(j.ok){addApplied(1);updateDirtyBadge();toast((Number(btn.dataset.delta)>0?'已增加':'已移除')+'弹药',4000);reloadAirPayload();}
     else toast('失败：'+esc(j.results?.[0]?.error||j.error));
   });
   // fix351：矩阵 ＋1/－1 = 每挂架备弹 ±1（Weapon.bullets / 容器 bullets）——不新增挂架
   $$('#tabbox button[data-hp-ammo-minus]').forEach(btn=>btn.onclick=async e=>{
     e.preventDefault(); e.stopPropagation();
     const j=await post('/api/save',{changes:[{kind:'pylon_bullets_delta',unit:curUnit,slotIndex:Number(btn.dataset.slot),preset:btn.dataset.preset||'',blk:btn.dataset.ammo,delta:-1}]});
-    if(j.ok){appliedChanges++;updateDirtyBadge();toast('已减少 1 发备弹',4000);reloadAirPayload();}
+    if(j.ok){addApplied(1);updateDirtyBadge();toast('已减少 1 发备弹',4000);reloadAirPayload();}
     else toast('失败：'+esc(j.results?.[0]?.error||j.error),6000);
   });
   $$('#tabbox button[data-hp-add-more]').forEach(btn=>btn.onclick=async e=>{
     e.preventDefault(); e.stopPropagation();
     const j=await post('/api/save',{changes:[{kind:'pylon_bullets_delta',unit:curUnit,slotIndex:Number(btn.dataset.slot),preset:btn.dataset.preset||'',blk:btn.dataset.ammo,delta:1}]});
-    if(j.ok){appliedChanges++;updateDirtyBadge();toast('已增加 1 发备弹（不新增挂架）',4000);reloadAirPayload();}
+    if(j.ok){addApplied(1);updateDirtyBadge();toast('已增加 1 发备弹（不新增挂架）',4000);reloadAirPayload();}
     else toast('失败：'+esc(j.results?.[0]?.error||j.error),6000);
   });
   // 综合图：空挂点添加（弹弹药库选一个，引用不复制）
@@ -704,7 +704,7 @@ export function bindHardpoints(){
     const changes=(hp.items||[]).map(it=>({kind:'hardpoint_remove_ammo',unit:curUnit,blk:it.blk,slotIndex,presetName}));
     if(!changes.length) changes.push({kind:'hardpoint_remove_ammo',unit:curUnit,blk:'',slotIndex,presetName});
     const j=await post('/api/save',{changes});
-    if(j.ok){appliedChanges+=changeFieldCount(changes);updateDirtyBadge();toast('已删除预设编组',5000);reloadAirPayload();}
+    if(j.ok){addApplied(changeFieldCount(changes));updateDirtyBadge();toast('已删除预设编组',5000);reloadAirPayload();}
     else toast('失败：'+esc(j.results?.[0]?.error||j.error));
   });
   $$('#tabbox button[data-hp-del]').forEach(btn=>btn.onclick=async e=>{
@@ -717,7 +717,7 @@ export function bindHardpoints(){
     const presetName=(kind==='preset') ? slotRaw : null;
     if(!(await window.uiConfirm(I18N.t('ui.msg.012')+blk))) return;
     const j=await post('/api/save',{changes:[{kind:'hardpoint_remove_ammo',unit:curUnit,blk,slotIndex,presetName}]});
-    if(j.ok){appliedChanges++;updateDirtyBadge();toast('已删除 '+esc(blk),5000);reloadAirPayload();}
+    if(j.ok){addApplied(1);updateDirtyBadge();toast('已删除 '+esc(blk),5000);reloadAirPayload();}
     else toast('失败：'+esc(j.results?.[0]?.error||j.error));
   });
   $$('#tabbox button[data-repl]').forEach(btn=>btn.onclick=()=>{

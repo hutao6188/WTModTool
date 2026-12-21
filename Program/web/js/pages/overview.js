@@ -33,7 +33,7 @@ function renderOverview(){
     <div><label>携弹量</label><div class="mono">${num(tu.bullets)}</div></div>
     <div><label>炮手镜 FOV（低/高）</label><div class="mono">${opt.gunner?num(opt.gunner.zoomOutFov)+' / '+num(opt.gunner.zoomInFov):'—'}</div></div>
     <div><label>车长镜 FOV（低/高）</label><div class="mono">${opt.commander?num(opt.commander.zoomOutFov)+' / '+num(opt.commander.zoomInFov):'—'}</div></div>
-    ${gear.length?`<div style="grid-column:1/-1"><label>档位传动比（R=倒车 / N=空 / F=前进）</label><div class="mono">${gear.map((g,i)=>`${g<0?'R':g===0?'N':'F'}${i}=${g}`).join('　')}</div></div>`:''}
+    ${gear.length?`<div class="u-gc-all"><label>档位传动比（R=倒车 / N=空 / F=前进）</label><div class="mono">${gear.map((g,i)=>`${g<0?'R':g===0?'N':'F'}${i}=${g}`).join('　')}</div></div>`:''}
   </div>`;
   const armorRows=parts.map(p=>`<tr>
     <td class="pname">${esc(p.group)}/<b>${esc(p.name)}</b></td>
@@ -96,7 +96,7 @@ function renderOverview(){
           <div><div class="hint">${esc(L(11058,'载具小图标（资料卡/编组/列表小图标，不是资料卡大图）'))}</div><div class="hint" data-ov-ddsx>${esc(L(11035,'DDSx')+'：'+(dx.found?((dx.source||'')+' · '+(dx.bytes||0)+'B'+(dx.width?(' · '+dx.width+'×'+dx.height):'')):L(11034,'未找到')))}</div></div>
           <div><div class="hint">${esc(L(11060,'HUD / 击杀图标（40×40 SVG）'))}</div><div style="width:40px;height:40px" data-ov-ico>${ic.found?(ic.svg||''):`<span class="hint">${L(11034,'未找到')}</span>`}</div></div>
         </div>
-        <div class="hint" style="margin-top:var(--sp-4)">event: <span data-ov-event>${esc(tx.event?(tx.event+(tx.eventName?('（'+tx.eventName+'）'):'')):L(11037,'未设置'))}</span> · exclusiveText: <span data-ov-ex>${esc(tx.exclusiveText||L(11037,'未设置'))}</span></div>`;
+        <div class="hint u-mt-4">event: <span data-ov-event>${esc(tx.event?(tx.event+(tx.eventName?('（'+tx.eventName+'）'):'')):L(11037,'未设置'))}</span> · exclusiveText: <span data-ov-ex>${esc(tx.exclusiveText||L(11037,'未设置'))}</span></div>`;
       const box=document.getElementById('tabbox'); if(box) box.appendChild(card);
     }catch(e){}
   })();
@@ -167,7 +167,7 @@ export function unitCardDialog(initUnit){
     return `<div class="card" style="margin:var(--sp-3) 0;padding:var(--sp-4) var(--sp-5)">
       <h3 style="font-size:13px;margin:0 0 var(--sp-2)">${esc(sd.t())}${sd.main?' <span class="tag ok" title="'+E(11094,'★ 改图主目标')+'">'+E(11094,'★ 改图主目标')+'</span>':''}</h3>
       <div class="hint"><span class="mono">${esc(sd.p(st.cur))}</span></div>
-      <div class="hint" style="margin:var(--sp-1) 0">${esc(sd.h())}</div>
+      <div class="hint u-my-1">${esc(sd.h())}</div>
       <div style="display:flex;gap:var(--sp-6);align-items:center;flex-wrap:wrap;margin:var(--sp-2) 0">${prev}<div class="hint">${esc(state)}</div></div>
       <div style="display:flex;gap:var(--sp-3);flex-wrap:wrap;align-items:center;margin:var(--sp-2) 0">
         <input type="file" data-file="${sd.slot}" accept="${sd.ac}" style="max-width:200px">
@@ -182,8 +182,8 @@ export function unitCardDialog(initUnit){
     const evIn=tx.eventName||tx.event||'';
     const exIn=tx.exclusiveText||'';
     dlg.innerHTML=`<h3>${E(11088,'改图 / 改文字…')} <span class="sub">${esc(st.cur)}</span></h3>
-      <div class="alert info" style="margin:var(--sp-2) 0">${E(11092,'三张图都写 client/ui/ 下的 loose 覆盖（文件名严格 = unit id，立即生效，不用「保存并安装」）；AVIF 只收现成文件：请先用 PS/Krita 导出 512×256 PNG → avifenc / Pillow / 在线工具转 AVIF 再上传（工具不内置编码）。')}</div>
-      <div class="row" style="margin:var(--sp-2) 0"><label>${E(11090,'unit id（默认当前车；可手填 Mod/新载具 id）')}</label>
+      <div class="alert info u-my-2">${E(11092,'三张图都写 client/ui/ 下的 loose 覆盖（文件名严格 = unit id，立即生效，不用「保存并安装」）；AVIF 只收现成文件：请先用 PS/Krita 导出 512×256 PNG → avifenc / Pillow / 在线工具转 AVIF 再上传（工具不内置编码）。')}</div>
+      <div class="row u-my-2"><label>${E(11090,'unit id（默认当前车；可手填 Mod/新载具 id）')}</label>
         <input id="uc_unit" value="${esc(st.cur)}" style="width:230px"><button type="button" class="sm" id="uc_load">${E(11091,'加载')}</button></div>
       ${SLOTS.map(slotHtml).join('')}
       <div class="card" style="margin:var(--sp-3) 0;padding:var(--sp-4) var(--sp-5)">
@@ -195,7 +195,7 @@ export function unitCardDialog(initUnit){
           <input id="uc_ev" value="${esc(evIn)}" placeholder="${E(11078,'活动载具文字（显示为「活动载具：<文字>」；留空=清除 event）')}" style="width:230px">
           <button type="button" class="sm primary" id="uc_ev_set">${E(11079,'写入 event')}</button><button type="button" class="sm" id="uc_ev_clr">${E(11080,'清除 event')}</button></div>
         <div style="display:flex;gap:var(--sp-3);flex-wrap:wrap;align-items:center;margin:var(--sp-2) 0"><label>${E(11081,'独占载具文字（Mod vehicles.json 的 exclusiveText；留空=清除）')}</label>
-          <input id="uc_ex" value="${esc(exIn)}" placeholder="${E(11081,'独占载具文字（Mod vehicles.json 的 exclusiveText；留空=清除）')}" style="width:260px">
+          <input id="uc_ex" value="${esc(exIn)}" placeholder="${E(11081,'独占载具文字（Mod vehicles.json 的 exclusiveText；留空=清除）')}" class="u-w260">
           <button type="button" class="sm primary" id="uc_ex_set">${E(11082,'写入 exclusiveText')}</button><button type="button" class="sm" id="uc_ex_clr">${E(11083,'清除 exclusiveText')}</button></div>
         <div class="hint">${esc((a.notes||[]).join('；'))}</div>
         <div class="hint">${E(11084,'已写入活动载具 event（需点右上角「保存并安装」才落盘）')}；${E(11086,'已写入独占载具 exclusiveText（重启游戏后生效）')}</div>

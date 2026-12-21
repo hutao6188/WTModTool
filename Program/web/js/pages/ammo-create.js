@@ -44,13 +44,13 @@ function openAmmoDistributeDialog(){
   $('#dlg').innerHTML='<h3>'+(ground?'总弹量分配':'总备弹分配')+' <span class="badge">'+esc(d.unit||'')+'</span></h3>'+
     '<div class="hint" style="margin-bottom:var(--sp-4)">每行是一种枪炮（「×N」= 该枪炮的挂载数量）。可以直接改<b>单门携弹</b>；也可以填「总数」后点<b>均分</b>——按挂载数量平分，不能整除时自动上调到最近的整除值并提示。<br>'+
     (ground
-      ?'<b style="color:var(--warn)">注意</b>：这里改的是<b>载具 blk 的 <code>commonWeapons/Weapon/bullets</code></b>（游戏里这门炮能带多少发），多门炮各改各的；弹链旁的「补给 ammoCount/maxCount」（wpcost）是改装/补给经济口径，<b>不影响携弹量</b>。'
-      :'<b style="color:var(--warn)">注意</b>：这里改的是武器文件的 <code>weapon.bullets</code>（显示值）。飞机真正生效的每门备弹是载具 blk 的 <code>commonWeapons/Weapon/bullets</code>，本工具会同步写入两处。')+
+      ?'<b class="u-color-warn">注意</b>：这里改的是<b>载具 blk 的 <code>commonWeapons/Weapon/bullets</code></b>（游戏里这门炮能带多少发），多门炮各改各的；弹链旁的「补给 ammoCount/maxCount」（wpcost）是改装/补给经济口径，<b>不影响携弹量</b>。'
+      :'<b class="u-color-warn">注意</b>：这里改的是武器文件的 <code>weapon.bullets</code>（显示值）。飞机真正生效的每门备弹是载具 blk 的 <code>commonWeapons/Weapon/bullets</code>，本工具会同步写入两处。')+
     '</div>'+
-    '<div style="max-height:46vh;overflow:auto"><table style="width:100%">'+
+    '<div style="max-height:46vh;overflow:auto"><table class="u-w100">'+
       '<thead><tr><th>枪炮</th><th>挂载</th><th title="取自武器 blk 的 bullet/mass（真实 30mm 约 0.33 kg；若显示很大说明该弹质量被改过）">单发质量</th><th>单门携弹</th><th>'+(ground?'该炮总弹量':'总备弹量')+' → 均分</th></tr></thead>'+
       '<tbody>'+rows+'</tbody></table></div>'+
-    '<div class="alert info" style="margin-top:var(--sp-4)">合计：<b id="ad_sum">—</b><span id="ad_wt_box" style="margin-left:var(--sp-7)">估算携弹重量：<b id="ad_wt">—</b></span><div id="ad_warn" style="display:none;margin-top:var(--sp-2);color:var(--warn)">⚠ 携弹过重：游戏会把弹药质量计入整机重量，过多会导致无法起飞或机动严重变差。</div></div>'+
+    '<div class="alert info u-mt-4">合计：<b id="ad_sum">—</b><span id="ad_wt_box" style="margin-left:var(--sp-7)">估算携弹重量：<b id="ad_wt">—</b></span><div id="ad_warn" style="display:none;margin-top:var(--sp-2);color:var(--warn)">⚠ 携弹过重：游戏会把弹药质量计入整机重量，过多会导致无法起飞或机动严重变差。</div></div>'+
     '<div class="foot"><button class="ghost" data-close>取消</button><button class="primary" id="ad_apply">填入并返回</button></div>';
   $('#dlg').classList.add('open'); $('#dlg').classList.remove('wide');
   $('#mask').classList.add('open');
@@ -90,7 +90,7 @@ function openAmmoDistributeDialog(){
     if(real!==total){
       const text='该数据无法整除（'+total+' ÷ '+n+'），已自动调至 '+real+'（每门 '+per+'）。';
       toast(text,8000);
-      if(msg) msg.innerHTML='<b style="color:var(--warn)">'+esc(text)+'</b> 合计：<b>'+sum()+' 发</b>';
+      if(msg) msg.innerHTML='<b class="u-color-warn">'+esc(text)+'</b> 合计：<b>'+sum()+' 发</b>';
     }else if(msg){
       msg.innerHTML='已均分：每门 '+per+' 发 × '+n+' = '+real+' 发。合计：<b>'+sum()+' 发</b>';
     }
@@ -213,7 +213,7 @@ async function customWeaponDialog(){
       （<code>explosion_massive</code>，火箭/导弹写入 rocket 节点）；TNT 当量可自定义（留空=原版 5 kt）；装药质量与图标在原子弹模式锁定。阻力系数两种模式共用。<br>
       <b>注意：生成只是把武器文件写进游戏容器，游戏内还看不到；必须再把它挂到某个载具挂点，才会进游戏的挂载列表。</b></div>
     <div class="kv">
-      <div style="grid-column:1/-1"><label>母体武器</label>
+      <div class="u-gc-all"><label>母体武器</label>
         <div style="display:flex;gap:var(--sp-4);align-items:center">
           <button class="sm" type="button" id="cw_pick_p">选择母体…</button>
           <span class="hint" id="cw_psel">未选择</span></div>
@@ -234,7 +234,7 @@ async function customWeaponDialog(){
       <div><label>模式</label><span style="display:flex;gap:var(--sp-6)">
         <label class="rwr-switch"><input type="radio" name="cw_mode" value="conv" checked> 常规武器</label>
         <label class="rwr-switch"><input type="radio" name="cw_mode" value="nuke"> 原子弹</label></span></div>
-      <div style="grid-column:1/-1"><label>装药</label>
+      <div class="u-gc-all"><label>装药</label>
         <div style="display:flex;gap:var(--sp-4);align-items:center">
           <button class="sm" type="button" id="cw_pick_e">选择装药…</button>
           <span class="hint" id="cw_esel">未选择（留空=母体原装药）</span></div>
@@ -252,7 +252,7 @@ async function customWeaponDialog(){
       <div><label title="仅常规武器模式可改；原子弹模式锁定为 bombs_heavy_nuke（核弹图标）">图标 iconType（留空=默认）</label><input id="cw_icon" list="cw_icons" placeholder="bombs_heavy_nuke">
         <datalist id="cw_icons">${['bombs_heavy_nuke','bombs_heavy','bombs_large','bombs_middle','bombs_small','bombs_special','guided_bomb_large_laser','missile_air_to_uni_large','missile_air_to_uni_middle','missile_type_b_air_to_air_midrange','nar_ap_large','nar_ap_middle','rocket_tiny','rocket_small'].map(x=>`<option value="${x}">`).join('')}</datalist></div>
       ${slotOpts?`<div><label title="选「不挂载」= 只生成武器文件，不改载具的任何挂载结构；要挂上再选具体挂点">挂到（默认只生成）</label><select id="cw_slot">${slotOpts}</select></div>`
-        :`<div style="grid-column:1/-1"><span class="hint">当前没有打开载具：只生成武器文件，生成后到「挂载」页用「＋ 弹药」挂上即可。</span></div>`}
+        :`<div class="u-gc-all"><span class="hint">当前没有打开载具：只生成武器文件，生成后到「挂载」页用「＋ 弹药」挂上即可。</span></div>`}
     </div>
     <div class="foot"><button class="ghost" data-close>取消</button><button class="primary" id="cw_go">生成武器文件</button></div>`;
   $('#dlg').classList.add('open'); $('#dlg').classList.remove('wide'); $('#mask').classList.add('open');
@@ -422,7 +422,7 @@ async function customWeaponDialog(){
     const j=await post('/api/save',{changes:[_payload]});
     const r=(j.results||[])[0]||{};
     if(!j.ok||!r.ok){ toast('生成失败：'+esc(r.error||''),9000); return; }
-    appliedChanges++;
+    addApplied(1);
     const slotEl=$('#cw_slot');
     const slot=slotEl?slotEl.value:'';
     let mounted=false, mountedGroup='';
@@ -491,9 +491,9 @@ function addAmmoDialog(){
     <div class="alert info">从<b>全局弹药库</b>（aces 全部炮文件按 bulletType 分类）点选原版弹 → 复制改名挂到<b>本车某门炮的弹链</b>；
       也可点子类的「自定义」自由编辑字段（弹速/装药/后坐力/破片…）。全部只进内存，装机才落盘。</div>
     <div class="addammo-target">
-      <div><label>挂到哪门炮的哪条弹链</label><select id="aa_target" style="width:100%">${targets.map((t,i)=>`<option value="${i}">${esc(t.label)}</option>`).join('')}</select></div>
-      <div><label>搜索弹名 / 弹种</label><input id="aa_q" style="width:100%" placeholder="如 100mm_br_412d / apfsds"></div>
-      <div style="grid-column:1/-1"><label class="rwr-switch"><input type="checkbox" id="aa_reg" checked>
+      <div><label>挂到哪门炮的哪条弹链</label><select id="aa_target" class="u-w100">${targets.map((t,i)=>`<option value="${i}">${esc(t.label)}</option>`).join('')}</select></div>
+      <div><label>搜索弹名 / 弹种</label><input id="aa_q" class="u-w100" placeholder="如 100mm_br_412d / apfsds"></div>
+      <div class="u-gc-all"><label class="rwr-switch"><input type="checkbox" id="aa_reg" checked>
         ${esc(I18N.t('ui.text.10600'))}</label>
         <span class="hint">${esc(I18N.t('ui.text.10601'))}</span></div>
     </div>
@@ -517,10 +517,10 @@ function addAmmoDialog(){
         <span class="tag">${esc(s.bulletType)}</span><span class="tag ok">${esc(s.sub)}</span>
         <span class="hint">${s.caliber!=null?('口径 '+num(s.caliber)+' · '):''}弹速 ${num(s.speed)} · 装药 ${num(s.explosiveMass)}</span></div>
       <div class="bb"><div class="kv">
-        <div style="grid-column:1/-1"><label>新 id（留空=原名_user）</label><input id="aa_id" style="width:100%" value="${esc(s.name? s.name+'_user':'')}"></div>
-        <div><label>显示名（中文）</label><input id="aa_label" style="width:100%"></div>
-        <div><label>短名</label><input id="aa_short" style="width:100%"></div>
-        <div><label>弹种 bulletType</label><select id="aa_bt" style="width:100%">${btOpts}</select></div>
+        <div class="u-gc-all"><label>新 id（留空=原名_user）</label><input id="aa_id" class="u-w100" value="${esc(s.name? s.name+'_user':'')}"></div>
+        <div><label>显示名（中文）</label><input id="aa_label" class="u-w100"></div>
+        <div><label>短名</label><input id="aa_short" class="u-w100"></div>
+        <div><label>弹种 bulletType</label><select id="aa_bt" class="u-w100">${btOpts}</select></div>
         <div><label>弹速 speed</label><input id="aa_speed" value="${num(s.speed)}"></div>
         <div><label>装药 explosiveMass</label><input id="aa_expl" value="${num(s.explosiveMass)}"></div>
         <div><label>弹重 mass</label><input id="aa_mass" value="${num(s.mass)}"></div>

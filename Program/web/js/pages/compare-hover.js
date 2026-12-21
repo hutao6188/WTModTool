@@ -184,7 +184,7 @@ export function bindCmpKlineHover(){
     tip.innerHTML='<b>柱状对比 · '+a+'°</b><br>'+
       '<span style="color:var(--viz-blue)">●</span> A '+esc(k.labelA)+'：<b>'+cmpN(va,1)+'</b>'+unit+'<br>'+
       '<span style="color:var(--viz-orange)">●</span> B '+esc(k.labelB)+'：<b>'+cmpN(vb,1)+'</b>'+unit+
-      (k.srcA===k.srcB?('<br><span style="color:var(--dim)">较强：'+(va>vb?'A':'B')+'（差 '+cmpN(Math.abs(va-vb),1)+'）</span>'):'');
+      (k.srcA===k.srcB?('<br><span class="u-color-dim">较强：'+(va>vb?'A':'B')+'（差 '+cmpN(Math.abs(va-vb),1)+'）</span>'):'');
     const wr=el.getBoundingClientRect();
     const tw=tip.offsetWidth||240;
     let lx=(ev.clientX-wr.left)+14;

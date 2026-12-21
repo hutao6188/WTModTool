@@ -19,11 +19,11 @@ function newHardpointAmmoDialog(slotIndex, groupName){
   $('#dlg').innerHTML=`<h3>给挂点 ${esc(String(slotLabel))} 自由挂载弹药</h3>
     <div class="alert info">从<b>全局弹药库</b>选任意导弹/火箭/炸弹 → 复制该武器文件（改名加 <code>_user</code>）→ 挂到挂点。
       ① aces 新增武器文件；② aces 机体 WeaponSlots/weapon_presets 追加预设；③ char wpcost 追加 custom 条目。全部只进内存，装机才落盘。</div>
-    <div class="toolbar"><input id="ha_q" placeholder="搜索弹药名" style="width:260px">
+    <div class="toolbar"><input id="ha_q" placeholder="搜索弹药名" class="u-w260">
       <span class="hint" id="ha_cnt">读取全局弹药库…</span></div>
     <div id="ha_list" style="max-height:280px;overflow:auto"><div class="hint">读取中…</div></div>
-    <div class="kv" style="margin-top:var(--sp-4)">
-      <div><label>新 id（留空=源名_user）</label><input id="ha_id" style="width:100%"></div>
+    <div class="kv u-mt-4">
+      <div><label>新 id（留空=源名_user）</label><input id="ha_id" class="u-w100"></div>
     </div>
     <div class="foot"><label class="hint" style="margin-right:auto;display:flex;gap:var(--sp-2);align-items:center"
         title="${esc(I18N.t('ui.text.10929'))}"><input type="checkbox" id="ha_force"> ${esc(I18N.t('ui.text.10928'))}</label>
@@ -128,7 +128,7 @@ function newHardpointAmmoDialog(slotIndex, groupName){
       }catch(e){ toast('写进编组异常：'+esc((e&&e.message)||e),12000,true); }
     }
     closeDlg();
-    appliedChanges++;updateDirtyBadge();
+    addApplied(1);updateDirtyBadge();
     toastUnitChange('已挂载 '+esc(newId)+(groupName?('　并加入编组 '+esc(groupName)):''));
     reloadAirPayload();
   };
@@ -173,7 +173,7 @@ export function presetAddAmmoDialog(presetName, slotIndex){
       : `给「${presetName}」添加挂载`;
   $('#dlg').innerHTML=`<h3 data-i18n-skip="1">${esc(_title || _titleFallback)}</h3>
     <div class="alert info">${want!==null?('只列出<b>挂点 #'+esc(want)+'</b> 能挂的弹药。'):''}每一行 = 挂点 + 弹药预设 + wpcost 弹药 key 三件套。挂点按物理顺序（左翼尖 → 右翼尖）排列。</div>
-    <div class="toolbar"><input id="pa_q" placeholder="搜索挂点 / 弹药名" style="width:280px"><span class="hint" id="pa_cnt"></span></div>
+    <div class="toolbar"><input id="pa_q" placeholder="搜索挂点 / 弹药名" class="u-w280"><span class="hint" id="pa_cnt"></span></div>
     <div id="pa_list" style="max-height:340px;overflow:auto"></div>
     <div class="foot">${want!==null?`<button class="ghost" id="pa_free" title="从全局弹药库选任意弹药：复制武器文件（_user）并自动给该挂点补 WeaponPreset">从全局弹药库自由挂载…</button><span class="sp"></span>`:''}<button class="ghost" data-close>取消</button><button class="primary" id="pa_go" disabled>添加</button></div>`;
   $('#dlg').classList.add('open');$('#dlg').classList.add('wide');$('#mask').classList.add('open');
@@ -216,7 +216,7 @@ export function presetAddAmmoDialog(presetName, slotIndex){
     const j=await post('/api/save',{changes:[{kind:'preset_group_set_ammo',unit:curUnit,name:presetName,
       slot:r.slot, preset:r.preset, ammo:r.ammo, delta:1}]});
     closeDlg();
-    if(j.ok){ appliedChanges++; updateDirtyBadge(); toast('已添加 挂点 #'+r.slot+' · '+esc(r.preset)); reloadAirPayload(); }
+    if(j.ok){ addApplied(1); updateDirtyBadge(); toast('已添加 挂点 #'+r.slot+' · '+esc(r.preset)); reloadAirPayload(); }
     else toast('失败：'+esc(j.results?.[0]?.error||j.error));
   };
 }
@@ -225,7 +225,7 @@ export function replaceAmmoDialog(oldBlk, slot, kind){
   if(!oldBlk){ toast('缺 oldBlk'); return; }
   $('#dlg').innerHTML=`<h3>替换挂载</h3>
     <div class="alert info">把当前挂载 <code>${esc(oldBlk)}</code> 换成另一个弹药 / 挂架（改 Weapon.blk，不新建预设）。全部只进内存，装机才落盘。</div>
-    <div class="toolbar"><input id="rp_q" placeholder="搜索弹药名" style="width:260px"><span class="hint" id="rp_cnt">读取全局弹药库…</span></div>
+    <div class="toolbar"><input id="rp_q" placeholder="搜索弹药名" class="u-w260"><span class="hint" id="rp_cnt">读取全局弹药库…</span></div>
     <div id="rp_list" style="max-height:300px;overflow:auto"><div class="hint">读取中…</div></div>
     <div class="foot"><button class="ghost" data-close>取消</button><button class="primary" id="rp_go" disabled>替换</button></div>`;
   $('#dlg').classList.add('open');$('#dlg').classList.add('wide');$('#mask').classList.add('open');
@@ -280,7 +280,7 @@ export function replaceAmmoDialog(oldBlk, slot, kind){
     const presetName=(kind==='preset') ? slot : null;
     const j=await post('/api/save',{changes:[{kind:'hardpoint_replace',unit:curUnit,oldBlk,newBlk:sel.blk,slotIndex,presetName}]});
     closeDlg();
-    if(j.ok){appliedChanges++;updateDirtyBadge();toastUnitChange('已替换 → '+esc(sel.name||sel.stem));reloadAirPayload();}
+    if(j.ok){addApplied(1);updateDirtyBadge();toastUnitChange('已替换 → '+esc(sel.name||sel.stem));reloadAirPayload();}
     else toast('失败：'+esc(j.results?.[0]?.error||j.error));
   };
 }
@@ -290,7 +290,7 @@ export function rackSetAmmoDialog(rackBlk){
   $('#dlg').innerHTML=`<h3>修改复合挂架引用的弹药</h3>
     <div class="alert info">改的是挂架文件 <code>${esc(rackBlk)}</code> 的 <code>blk</code> 字段——即挂架引用的弹药（挂架的子集）。
       不是新建预设，是<b>修改</b>。全部只进内存，装机才落盘。</div>
-    <div class="toolbar"><input id="rs_q" placeholder="搜索弹药名" style="width:260px">
+    <div class="toolbar"><input id="rs_q" placeholder="搜索弹药名" class="u-w260">
       <span class="hint" id="rs_cnt">读取全局弹药库…</span></div>
     <div id="rs_list" style="max-height:300px;overflow:auto"><div class="hint">读取中…</div></div>
     <div class="foot"><button class="ghost" data-close>取消</button><button class="primary" id="rs_go" disabled>修改引用</button></div>`;
@@ -344,7 +344,7 @@ export function rackSetAmmoDialog(rackBlk){
     if(!sel){toast('先选一个弹药');return}
     const j=await post('/api/save',{changes:[{kind:'rack_set_ammo',unit:curUnit,rackBlk:rackBlk,ammoBlk:sel.blk}]});
     closeDlg();
-    if(j.ok){appliedChanges++;updateDirtyBadge();toastUnitChange('已改挂架引用 → '+esc(sel.name||sel.stem));reloadAirPayload();}
+    if(j.ok){addApplied(1);updateDirtyBadge();toastUnitChange('已改挂架引用 → '+esc(sel.name||sel.stem));reloadAirPayload();}
     else toast('失败：'+esc(j.results?.[0]?.error||j.error));
   };
 }
@@ -396,15 +396,15 @@ async function nestRackDialog(){
   $('#dlg').innerHTML=`<h3>${esc(I18N.t('ui.text.10723'))}</h3>
     <div class="alert info">${esc(I18N.t('ui.text.10730'))}</div>
     <div class="kv">
-      <div style="grid-column:1/-1"><label>${esc(I18N.t('ui.text.10724'))}</label>
-        <select id="nr_rack" style="width:100%">${rackOpts}</select></div>
+      <div class="u-gc-all"><label>${esc(I18N.t('ui.text.10724'))}</label>
+        <select id="nr_rack" class="u-w100">${rackOpts}</select></div>
       <div><label>${esc(I18N.t('ui.text.10725'))}</label>
         <input id="nr_layers" type="number" min="0" max="5" step="1" value="1"></div>
-      <div style="grid-column:1/-1"><label>${esc(I18N.t('ui.text.10726'))}</label>
-        <select id="nr_ammo" style="width:100%">${ammoOpts}</select></div>
-      <div style="grid-column:1/-1"><label>${esc(I18N.t('ui.text.10727'))}</label>
-        <input id="nr_group" style="width:100%" placeholder="${esc((curUnit||'unit')+'_nest_1')}"></div>
-      <div style="grid-column:1/-1"><label class="rwr-switch"><input type="checkbox" id="nr_all" checked> ${esc(I18N.t('ui.text.10729'))}</label>
+      <div class="u-gc-all"><label>${esc(I18N.t('ui.text.10726'))}</label>
+        <select id="nr_ammo" class="u-w100">${ammoOpts}</select></div>
+      <div class="u-gc-all"><label>${esc(I18N.t('ui.text.10727'))}</label>
+        <input id="nr_group" class="u-w100" placeholder="${esc((curUnit||'unit')+'_nest_1')}"></div>
+      <div class="u-gc-all"><label class="rwr-switch"><input type="checkbox" id="nr_all" checked> ${esc(I18N.t('ui.text.10729'))}</label>
         <label style="margin-top:var(--sp-3);display:block">${esc(I18N.t('ui.text.10728'))}</label>
         <input id="nr_slots" style="width:100%;margin-top:var(--sp-2)" placeholder="${esc(slots.join(','))}"></div>
     </div>
@@ -427,7 +427,7 @@ async function nestRackDialog(){
       const r=(j.results||[])[0]||{};
       if(!j.ok||r.ok===false){ toast(I18N.t('ui.text.11054')+esc(r.error||j.error||''),12000,true); cleanBtn.disabled=false; return; }
       const c=r.cleaned||{};
-      appliedChanges++; updateDirtyBadge();
+      addApplied(1); updateDirtyBadge();
       toast(I18N.t('ui.text.11052',{t1:c.recipesRemoved||0,t2:c.containersRemoved||0,t3:c.groupsRemoved||0,t4:c.mountPresetsRemoved||0})
             +`<br><span class="hint">${esc(r.note||'')}</span>`,16000);
       await reloadAirPayload();
@@ -449,7 +449,7 @@ async function nestRackDialog(){
       const j=await post('/api/save',{changes:[{kind:'nest_rack',unit:curUnit,rackBlk,ammoBlk,layers,slots:picked,groupName}]});
       const r=(j.results||[])[0]||{};
       if(!j.ok||r.ok===false){ toast(I18N.t('ui.text.10736')+esc(r.error||j.error||''),12000,true); btn.disabled=false; return; }
-      appliedChanges++;
+      addApplied(1);
       closeDlg();
       const _ren=r.renamed?`<br><span class="hint">${esc(I18N.t('ui.text.11053'))}</span>`:'';
       const _skip=(r.skippedSlots&&r.skippedSlots.length)?`<br><span class="hint">${esc(I18N.t('ui.text.11055',{t1:r.skippedSlots.join(',')}))}</span>`:'';
@@ -476,14 +476,14 @@ async function eraArmorDecorDialog(){
   $('#dlg').innerHTML = `<h3>${esc(I18N.t('ui.text.10740'))}</h3>
     <div class="alert info">${esc(I18N.t('ui.text.10745'))}</div>
     <div class="kv">
-      <div style="grid-column:1/-1"><label>${esc(I18N.t('ui.text.10741'))}</label>
-        <select id="ed_src" style="width:100%">${opts}</select></div>
+      <div class="u-gc-all"><label>${esc(I18N.t('ui.text.10741'))}</label>
+        <select id="ed_src" class="u-w100">${opts}</select></div>
       <div><label>${esc(I18N.t('ui.text.10742'))}</label>
         <input id="ed_multi" type="number" min="1" max="64" step="1" value="3"></div>
       <div><label>${esc(I18N.t('ui.text.10744'))}</label>
         <input id="ed_limit" type="number" min="1" step="1" value="30"></div>
-      <div style="grid-column:1/-1"><label>${esc(I18N.t('ui.text.10743'))}</label>
-        <input id="ed_label" style="width:100%" value="ERA Kontakt-1 (armored)"></div>
+      <div class="u-gc-all"><label>${esc(I18N.t('ui.text.10743'))}</label>
+        <input id="ed_label" class="u-w100" value="ERA Kontakt-1 (armored)"></div>
       <div><label>KE mm</label><input id="ed_ke" value="120"></div>
       <div><label>CE mm</label><input id="ed_ce" value="450"></div>
       <div><label>hp</label><input id="ed_hp" value="250"></div>
@@ -511,7 +511,7 @@ async function eraArmorDecorDialog(){
         toast(I18N.t('ui.text.10748') + esc(r.error || j.error || ''), 12000, true);
         btn.disabled = false; return;
       }
-      appliedChanges++;
+      addApplied(1);
       closeDlg();
       toast(I18N.t('ui.text.10747', {t1: r.newId || src + '_armor', t2: r.multi || multi, t3: label}), 16000);
       try{ await reloadAmmo(); }catch(e){}
@@ -526,7 +526,7 @@ export async function rackEditDialog(){
   $('#dlg').innerHTML=`<h3>改挂架 · 换挂架上的弹药</h3>
     <div class="alert info">选一个复合挂架（<code>gamedata/weapons/containers/*.blk</code>）→ 下一步选它要挂的弹药。
       <b>不做兼容性校验</b>（想挂什么都行）；改的是<b>挂架文件本身</b>，同型号挂架全局生效。只进内存，装机才落盘。</div>
-    <div class="toolbar"><input id="cwr_q" placeholder="搜索挂架名 / 当前引用武器" style="width:280px">
+    <div class="toolbar"><input id="cwr_q" placeholder="搜索挂架名 / 当前引用武器" class="u-w280">
       <span class="hint" id="cwr_cnt"></span></div>
     <div id="cwr_list" style="max-height:340px;overflow:auto"><div class="hint">读取挂架库…</div></div>
     <div class="foot"><button class="ghost" data-close>取消</button>
@@ -617,7 +617,7 @@ async function modAmmoDialog(blk){
     if(!ch.length){ toast('没有改动'); return; }
     const j=await post('/api/save',{changes:ch});
     closeDlg();
-    if(j.ok){appliedChanges+=changeFieldCount(ch);updateDirtyBadge();toast('已应用 '+changeFieldCount(ch)+' 项修改',5000);reloadAirPayload();}
+    if(j.ok){addApplied(changeFieldCount(ch));updateDirtyBadge();toast('已应用 '+changeFieldCount(ch)+' 项修改',5000);reloadAirPayload();}
     else toast('失败：'+esc(j.results?.[0]?.error||j.error));
   };
 }
@@ -629,7 +629,7 @@ export function newRackDialog(slotIndex, groupName){
       复制容器文件（改名 <code>_user</code>）→ 挂到挂点 ${esc(String(slotLabel))}。
       被引用的原版炸弹/导弹<b>不复制</b>（保持引用）；挂架阻力 dragCx 在挂点视图里另行编辑。
       全部只进内存，装机才落盘。</div>
-    <div class="toolbar"><input id="rk_q" placeholder="搜索挂架名 / 引用武器" style="width:280px">
+    <div class="toolbar"><input id="rk_q" placeholder="搜索挂架名 / 引用武器" class="u-w280">
       <span class="hint" id="rk_total"></span></div>
     <div id="rk_groups"><div class="hint">正在同步数据中…（首次需解析游戏数据，之后秒开）</div></div>
     <div class="foot"><button class="ghost" data-close>取消</button>
@@ -719,7 +719,7 @@ export function newRackDialog(slotIndex, groupName){
       }catch(e){ toast('写进编组异常：'+esc((e&&e.message)||e),14000,true); }
     }
     closeDlg();
-    appliedChanges++;updateDirtyBadge();
+    addApplied(1);updateDirtyBadge();
     toastUnitChange('已挂载 '+esc(newId)+(groupName?('　并加入编组 '+esc(groupName)):''));
     reloadAirPayload();
   };

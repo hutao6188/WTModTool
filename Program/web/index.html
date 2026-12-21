@@ -64,6 +64,15 @@ input.warn-range, select.warn-range { border-color: var(--color-status-warning-b
   --viz-slate:#334155; --viz-gray:#94a3b8; --viz-green:#10b981; --viz-amber:#f59e0b;
   --viz-red-deep:#dc2626; --viz-teal:#51dec5; --viz-red-soft:#f87171; --viz-olive:#4d7c0f;
   --viz-night:#0f172a; --viz-white:#ffffff;
+
+/* fix359：高频内联 style 的 utility class（!important 保持与 inline 同等优先级）*/
+.u-w100{width:100%!important}.u-w280{width:280px!important}.u-w260{width:260px!important}.u-w60{width:60px!important}
+.u-gc-all{grid-column:1/-1!important}.u-flex-1{flex:1!important}.u-p-5{padding:var(--sp-5)!important}
+.u-mt-3{margin-top:var(--sp-3)!important}.u-mt-4{margin-top:var(--sp-4)!important}.u-mt-5{margin-top:var(--sp-5)!important}.u-mt-7{margin-top:var(--sp-7)!important}
+.u-my-1{margin:var(--sp-1) 0!important}.u-my-2{margin:var(--sp-2) 0!important}.u-my-3{margin:var(--sp-3) 0!important}
+.u-my-1-3{margin:var(--sp-1) 0 var(--sp-3)!important}.u-my-3-1{margin:var(--sp-3) 0 var(--sp-1)!important}.u-mb-4{margin:0 0 var(--sp-4)!important}
+.u-ml-3{margin-left:var(--sp-3)!important}.u-ml-3px{margin-left:3px!important}
+.u-color-dim{color:var(--dim)!important}.u-color-warn{color:var(--warn)!important}.u-color-acc{color:var(--acc)!important}
 /* ===== 旧变量名兼容（页面仍在用 --bg/--card，已统一映射到语义 Token）===== */
 --bg:var(--color-bg-canvas); --card:var(--color-bg-surface); --card2:var(--color-bg-subtle);
 --line:var(--color-border-default); --txt:var(--color-text-primary); --dim:var(--color-text-secondary);

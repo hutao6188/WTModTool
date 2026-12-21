@@ -246,7 +246,7 @@ function _slowBox(){
   b.innerHTML='<div style="display:flex;align-items:center;gap:var(--sp-5);margin-bottom:var(--sp-6)"><span style="width:20px;height:20px;border-radius:50%;border:3px solid #51dec531;border-top-color:var(--viz-teal);display:inline-block;animation:slowturn .95s linear infinite"></span><b id="slowTitle" style="font-size:16px"></b></div>'
     +'<div id="slowSecs" class="hint" style="margin-bottom:var(--sp-4)"></div>'
     +'<div style="height:8px;border-radius:6px;background:#38424c;overflow:hidden"><i id="slowFill" style="display:block;height:100%;width:35%;background:var(--viz-teal);transition:width .3s"></i></div>'
-    +'<div class="hint" style="margin-top:var(--sp-4)" id="slowHint"></div>'
+    +'<div class="hint u-mt-4" id="slowHint"></div>'
     +'<div style="display:flex;justify-content:flex-end;margin-top:var(--sp-5)"><button class="ghost" id="slowCancel"></button></div>'
     +'<style>@keyframes slowturn{to{transform:rotate(1turn)}}</style>';
   document.body.appendChild(b);
@@ -671,6 +671,12 @@ let curKind=null;              // 当前载具 kind（tank/air/ship），驱动�
 let appliedChanges=0;          // 已进内存（未安装）的改动条数（客户端计数）
 let MODS_PENDING=0;            // Mod/ 目录（跨国/自定义副本）待生效条数：游戏下次启动重建资源后归零
 let dirtySeeded=false;         // 是否已用服务端 dirty 初始化过 appliedChanges
+/* fix359（P-03）：保存计数的**唯一写入入口** —— 直接改 appliedChanges / MODS_PENDING 一律走这里
+   （selftest_fix359 会查「除声明/helper 外没有直接赋值」）：
+   setApplied(n) / addApplied(n) / setModsPending(n)。它们只改状态；重绘仍由调用方 updateDirtyBadge() 负责。 */
+function setApplied(n){ appliedChanges=Math.max(0,Number(n)||0); }
+function addApplied(n){ setApplied((appliedChanges||0)+(Number(n)||0)); }
+function setModsPending(n){ MODS_PENDING=Math.max(0,Number(n)||0); }
 let FILTER={kind:'tank',country:'全部',water:'全部',q:''};
 /* 占位/测试条目（nt_ / ucav_ 等）：默认隐藏，避免误点；搜索框匹配到会自动显示，
    也可点左侧「占位」开关常显（偏好存 localStorage）。数据来自 /api/units 的 placeholder 字段。 */
@@ -850,7 +856,7 @@ function updateDirtyBadge(){
   });
 })();
 /* ==================================================================== 开关类改动的计数校准
- * 勾选/取消（航电、设备块、ECM/IRCM、APS…）是「按次追加」的：每次成功写入都 appliedChanges++，
+ * 勾选/取消（航电、设备块、ECM/IRCM、APS…）是「按次追加」的：每次成功写入都 appliedChanges 加一，
  * 反复点同一个开关 N 次就虚增 N 项 —— 哪怕最后回到原值（玩家实测：反复点 ECM，顶栏一路涨）。
  * 真实"待改动条数"只有服务端算得准（/api/pending 是逐字段 diff，且 apply 会清缓存），
  * 所以写成功后不再盲目 +1，而是**拿服务端条数校准**：回到原值 → 0 条；改了一处 → 1 条。
@@ -864,8 +870,8 @@ async function syncDirtyFromServer(){
     if(j && !j.error && typeof j.count==='number'){
       // j.count 里含「Mod/ 目录待生效」的条数（不是内存改动），先扣掉，别重复计数
       const m=(j.mods&&j.mods.pending)? Math.max(1, Number(j.mods.value||j.mods.count||0)||1) : 0;
-      MODS_PENDING=m;
-      appliedChanges=Math.max(0,(Number(j.count)||0)-m);
+      setModsPending(m);
+      setApplied(Math.max(0,(Number(j.count)||0)-m));
       dirtySeeded=true;
     }
   }catch(e){ /* 校准失败不影响使用：保留旧计数，下次再校准 */ }
@@ -1023,7 +1029,7 @@ function renderPendingPanel(j){
   // 徽章按「条数」计数，明细按「字段处数」计数：打开预览时用服务端的字段数校准，
   // 免得玩家看到「已改 2 项」点开却是 3 处。
   if(j&&typeof j.count==='number'){
-    appliedChanges=Math.max(0, Number(j.count||0)-modsN, dirtyFiles);
+    setApplied(Math.max(0, Number(j.count||0)-modsN, dirtyFiles));
     updateDirtyBadge();
   }
   const body=rows.length
@@ -1078,7 +1084,7 @@ async function revertPendingOne(id,btn){
     if(btn){ btn.disabled=false; btn.textContent='撤销'; }
     return;
   }
-  appliedChanges=Math.max(0,Number(j.count)||0);   // 用服务端剩余条数校准徽章
+  setApplied(Math.max(0,Number(j.count)||0));   // 用服务端剩余条数校准徽章
   updateDirtyBadge();
   await refreshAfterPendingChange();
   const pj=await api('/api/pending');
@@ -1094,7 +1100,7 @@ async function revertPendingAll(){
     if(b){ b.disabled=false; b.textContent='全部撤销'; }
     return;
   }
-  appliedChanges=0; dirtySeeded=true;
+  setApplied(0); dirtySeeded=true;
   updateDirtyBadge();
   await refreshAfterPendingChange();
   const pj=await api('/api/pending');
@@ -1554,7 +1560,7 @@ async function pollBody(){
   }
   // Mod/ 目录（跨国 / 自定义副本）还没被游戏重建消费 → 计入「已改 N 项」，让保存按钮亮起来
   const _mods=(j&&j.mods)||{};
-  MODS_PENDING=(_mods.pending? Math.max(1, Number(_mods.value||_mods.count||0)||1) : 0);
+  setModsPending((_mods.pending? Math.max(1, Number(_mods.value||_mods.count||0)||1) : 0));
   // 底部进度条：只增不减（同一操作内绝不倒退）；meta 分类 / busy 步骤 取最大
   let _bp = -1;
   if(j.meta && j.meta.total) _bp = Math.max(_bp, 100*j.meta.done/j.meta.total);
@@ -2254,7 +2260,7 @@ document.addEventListener('click',async e=>{
     const j=await post('/api/save',{changes:[{kind:'guidance_convert',blk,to}]});
     if(j.ok){
       const r=(j.results||[])[0]||{};
-      appliedChanges++; updateDirtyBadge();
+      addApplied(1); updateDirtyBadge();
       const _sk=(r.twinsSkipped||[]).map(x=>esc(String(x.rel||'').split('/').pop()+'（'+(x.reason||'跳过')+'）')).join('、');
       toast('已整体转换制导结构 → '+esc(r.guidanceLabel||to)
         +(r.donor?`<br><span class="hint">母体：${esc(String(r.donor).split('/').pop())}</span>`:'')
@@ -2443,7 +2449,7 @@ const RADAR_SIMPLE_PRESETS = {
 };
 /* 开关类改动成功后的统一收尾：按钮立即亮（乐观 +1）→ 350ms 后用服务端逐字段真值校准 */
 function bumpDirtyNow(){
-  appliedChanges++;
+  addApplied(1);
   updateDirtyBadge();
   scheduleDirtySync();
 }
@@ -2567,19 +2573,19 @@ async function bulkEditDialog(){
   $('#dlg').innerHTML=`<h3>${esc(I18N.t('ui.text.10761'))}</h3>
     <div class="alert info">${esc(I18N.t('ui.text.10762'))}</div>
     <div class="kv">
-      <div style="grid-column:1/-1"><label>${esc(I18N.t('ui.text.10763'))}</label>
-        <select id="bk_field" style="width:100%">
+      <div class="u-gc-all"><label>${esc(I18N.t('ui.text.10763'))}</label>
+        <select id="bk_field" class="u-w100">
           <option value="power">${esc(I18N.t('ui.text.10764'))}</option>
         </select></div>
-      <div style="grid-column:1/-1"><label>${esc(I18N.t('ui.text.10765'))}</label>
-        <select id="bk_mode" style="width:100%">
+      <div class="u-gc-all"><label>${esc(I18N.t('ui.text.10765'))}</label>
+        <select id="bk_mode" class="u-w100">
           <option value="mul">${esc(I18N.t('ui.text.10766'))}</option>
           <option value="abs">${esc(I18N.t('ui.text.10767'))}</option>
         </select></div>
       <div><label>${esc(I18N.t('ui.text.10768'))}</label>
-        <input id="bk_value" value="2" style="width:100%"></div>
+        <input id="bk_value" value="2" class="u-w100"></div>
       <div><label>${esc(I18N.t('ui.text.10769'))}</label>
-        <select id="bk_scope" style="width:100%">
+        <select id="bk_scope" class="u-w100">
           <option value="all">${esc(I18N.t('ui.text.10770'))}</option>
           <option value="tank">${esc(I18N.t('ui.text.10771'))}</option>
           <option value="air">${esc(I18N.t('ui.text.10772'))}</option>
@@ -2609,7 +2615,7 @@ async function bulkEditDialog(){
         toast(I18N.t('ui.toast.10780',{t1:offset,t2:total,t3:changed}),3000);
         if(!r.remaining||r.remaining<=0) break;
       }
-      appliedChanges+=changed;
+      addApplied(changed);
       updateDirtyBadge();
       closeDlg();
       toast(I18N.t('ui.toast.10778',{t1:changed,t2:skipped}),16000);
@@ -2643,7 +2649,7 @@ $('#btnInstall').onclick=async()=>{
         toast('保存失败：'+(bad.length?bad.map(b=>esc(b.kind+' → '+b.error)).join('；'):esc((s&&s.error)||'未知错误')),12000,true);
         return;
       }
-      appliedChanges+=changeFieldCount(changes);
+      addApplied(changeFieldCount(changes));
       refreshOrigAfterSave();
     }
     // 2) fix339（2.1）：启动异步安装 job（立即 202 jobId）；进度/取消/关闭由 shared/install-progress.js 驱动
@@ -2679,7 +2685,7 @@ $('#btnInstall').onclick=async()=>{
       toast('安装失败：服务端未返回 jobId',12000,true); return;
     }
     if(rep&&rep.ok){
-      appliedChanges=0;                          // 安装成功 → 内存改动已落盘
+      setApplied(0);                          // 安装成功 → 内存改动已落盘
       // B6：装机后磁盘已变 → 前端所有缓存都要失效，否则再点回载具/弹药库还是旧数据
       invalidateClientCaches('installed');
       // 安装结果分两类：写进容器 ≠ 游戏里能挂；自制武器要挂到挂点才可见
@@ -2738,12 +2744,12 @@ async function openFactoryResetDialog(){
   dlg.innerHTML=`<h3>${esc(T('ui.text.11254','一键回原厂基线（危险操作）'))}</h3>
     <div class="alert warn">${esc(T('ui.text.11255','会改写游戏容器（只恢复有原厂基线的容器）；先自动备份当前状态到 work/_before-factoryreset-* 并固定（pinned）；失败会用该备份回滚。不会删除用户 Mod / 自制武器 / 配置。'))}</div>
     <table><thead><tr><th>容器</th><th>原厂基线</th><th>当前大小</th></tr></thead><tbody>${rows}</tbody></table>
-    <div class="hint" style="margin-top:var(--sp-3)">${esc(T('ui.text.11256','将还原：tools/rebuild_mod_resources.py 补丁 ← .bak-wttool（当前补丁=${t1}，备份存在=${t2}）；移除 Mod/noloadoutbr（${t3}）+ config 键；清空草稿/字段历史/安装历史与内存 pending。',{t1:rb.patched?'是':'否',t2:rb.restorable?'是':'否',t3:md.noloadoutbr?'存在':'不存在'}))}</div>
+    <div class="hint u-mt-3">${esc(T('ui.text.11256','将还原：tools/rebuild_mod_resources.py 补丁 ← .bak-wttool（当前补丁=${t1}，备份存在=${t2}）；移除 Mod/noloadoutbr（${t3}）+ config 键；清空草稿/字段历史/安装历史与内存 pending。',{t1:rb.patched?'是':'否',t2:rb.restorable?'是':'否',t3:md.noloadoutbr?'存在':'不存在'}))}</div>
     <div class="hint">${esc(T('ui.text.11257','保留（不删）：_custom_weapons.json / _change_country.json / _cross_nation.json / _ammo_unlocks.json / config.json / 其它 Mod 目录（wt_cross_nation、wt_newvehicles、historical_br 及用户 Mod）。'))}</div>
     <div class="hint">state: ${esc(stateTxt)} · pendingFiles=${esc(plan.pendingFiles??'—')}</div>
     ${(plan.missing||[]).length?`<div class="alert warn">${esc(T('ui.text.11258','缺少原厂基线的容器（将保持现状，不会假装已还原）：{t1}',{t1:(plan.missing||[]).join('、')}))}</div>`:''}
-    ${(plan.warnings||[]).length?`<div class="hint" style="color:var(--warn)">⚠ ${esc((plan.warnings||[]).join('；'))}</div>`:''}
-    <div class="toolbar" style="margin-top:var(--sp-4)"><label>${esc(T('ui.text.11259','输入 RESET 确认执行'))}</label><input id="fr_confirm" placeholder="RESET" autocomplete="off" style="width:160px"><button type="button" class="primary" id="fr_go" disabled>${esc(T('ui.text.11260','执行一键回原厂'))}</button></div>
+    ${(plan.warnings||[]).length?`<div class="hint u-color-warn">⚠ ${esc((plan.warnings||[]).join('；'))}</div>`:''}
+    <div class="toolbar u-mt-4"><label>${esc(T('ui.text.11259','输入 RESET 确认执行'))}</label><input id="fr_confirm" placeholder="RESET" autocomplete="off" style="width:160px"><button type="button" class="primary" id="fr_go" disabled>${esc(T('ui.text.11260','执行一键回原厂'))}</button></div>
     <div class="foot"><button type="button" class="ghost" data-close>${esc(T('ui.text.11162','关闭'))}</button></div>`;
   dlg.classList.add('open'); $('#mask').classList.add('open');
   $$('#dlg button[data-close]').forEach(b=>b.onclick=closeDlg);
@@ -2757,7 +2763,7 @@ async function openFactoryResetDialog(){
       closeDlg();
       if(j&&j.ok){
         toast(T('ui.text.11262','已回原厂：{t1}；安全备份 {t2}（pinned）',{t1:(j.applied||[]).join('、'),t2:j.safety_backup||''}),18000);
-        appliedChanges=0; curKind=null; M=null; AIR=null; invalidateClientCaches('factory-reset');
+        setApplied(0); curKind=null; M=null; AIR=null; invalidateClientCaches('factory-reset');
         await loadUnits(); if(curUnit) openUnit(curUnit);
       }else{
         toast(T('ui.text.11263','回原厂失败：{t1}',{t1:(j&&j.error)||'未知错误'}),20000,true);
@@ -2781,7 +2787,7 @@ async function openHistoryDialog(){
     const dlg=$('#dlg');
     dlg.innerHTML=`<h3>${esc(T('ui.text.11236','改动历史（字段级）'))} <span class="badge">${items.length}</span> <span class="sub">${esc(T('ui.text.11237','最近 {t1} 批 / {t2} 字段（环形）',{t1:raw.batches??'?',t2:raw.total??'?'}))}</span></h3>
       <div class="alert info">${esc(T('ui.text.11238','每次保存成功都会记录字段级 old→new；撤销只改内存待改动（还需要正常「保存并安装」才生效）；结构/新增/删除类记录请在「待改动预览」里整文件撤销。'))}</div>
-      <div class="toolbar"><label>${esc(T('ui.text.11239','按载具/字段筛选'))}</label><input id="hist_q" value="${esc(unit||'')}" placeholder="${esc(T('ui.text.11240','载具 ID / 名称 / 字段 / 文件'))}" style="width:280px"><button type="button" class="sm" id="hist_search">${esc(T('ui.text.11241','筛选'))}</button><span class="sp"></span><button type="button" class="sm primary" id="hist_undo_last">${esc(T('ui.text.11242','撤销上一步'))}</button></div>
+      <div class="toolbar"><label>${esc(T('ui.text.11239','按载具/字段筛选'))}</label><input id="hist_q" value="${esc(unit||'')}" placeholder="${esc(T('ui.text.11240','载具 ID / 名称 / 字段 / 文件'))}" class="u-w280"><button type="button" class="sm" id="hist_search">${esc(T('ui.text.11241','筛选'))}</button><span class="sp"></span><button type="button" class="sm primary" id="hist_undo_last">${esc(T('ui.text.11242','撤销上一步'))}</button></div>
       <div style="max-height:52vh;overflow:auto"><table><thead><tr><th>${esc(T('ui.text.11243','时间 / 批次'))}</th><th>${esc(T('ui.text.11244','载具 / 文件'))}</th><th>${esc(T('ui.text.11245','字段'))}</th><th>${esc(T('ui.text.11246','旧值 → 新值'))}</th><th></th></tr></thead><tbody>
       ${items.length?items.map(e=>`<tr style="${e.undone?'opacity:.55':''}"><td style="white-space:nowrap">${esc(e.ts||'')}<div class="hint">${esc(e.batchId||'')} · ${esc(e.kind||'')}</div></td><td>${esc(e.unit||e.ctx||'—')}<div class="hint">${esc(e.label||'')} · ${esc(String(e.path||'').split('/').pop()||'')}</div></td><td><code>${esc(e.field||'')}</code><div class="hint">${esc(e.op||'')}</div></td><td>${esc(JSON.stringify(e.old))} → ${esc(JSON.stringify(e.new))}</td><td>${e.op==='changed'&&!e.undone?`<button type="button" class="sm" data-hist-undo="${esc(e.id)}">${esc(T('ui.text.11247','撤销此条'))}</button>`:(e.undone?`<span class="tag">${esc(T('ui.text.11248','已撤销'))}</span>`:`<span class="hint">${esc(T('ui.text.11249','结构类：用待改动预览'))}</span>`)}</td></tr>`).join(''):`<tr><td colspan="5" class="hint">${esc(T('ui.text.11250','没有历史记录（保存一次后才会出现）'))}</td></tr>`}
       </tbody></table></div>
@@ -2833,11 +2839,11 @@ $('#btnBackups').onclick=async()=>{
   const fsize=n=>{ n=Number(n||0); return n>=1048576 ? (n/1048576).toFixed(1)+' MB' : Math.max(1,Math.round(n/1024))+' KB'; };
   const changeHtml=b=>{
     if(!b.hasChanges || !(b.changes||[]).length) return `<span class="hint">${esc(T('ui.text.11224','未记录 changes'))}</span>`;
-    const rows=(b.changes||[]).slice(0,20).map(c=>`<div style="margin:var(--sp-1) 0"><code>${esc(c.kind||'?')}</code> ${esc(JSON.stringify(c.target||{}))} <span class="hint">${esc(JSON.stringify(c.params||{}).slice(0,180))}</span></div>`).join('');
+    const rows=(b.changes||[]).slice(0,20).map(c=>`<div class="u-my-1"><code>${esc(c.kind||'?')}</code> ${esc(JSON.stringify(c.target||{}))} <span class="hint">${esc(JSON.stringify(c.params||{}).slice(0,180))}</span></div>`).join('');
     return `<details><summary>${esc(T('ui.text.11216','改了什么（{t1} 项）',{t1:b.changesCount||b.changes.length}))}</summary><div style="max-height:180px;overflow:auto">${rows}</div></details>`;
   };
   const hist=(meta.history||[]).slice(0,20);
-  const histHtml=hist.length?`<details style="margin-top:var(--sp-5)"><summary>${esc(T('ui.text.11223','安装历史（最近 {t1} 次）',{t1:hist.length}))}</summary>
+  const histHtml=hist.length?`<details class="u-mt-5"><summary>${esc(T('ui.text.11223','安装历史（最近 {t1} 次）',{t1:hist.length}))}</summary>
     <div style="max-height:220px;overflow:auto"><table><thead><tr><th>时间</th><th>结果</th><th>备份</th><th>改动</th></tr></thead><tbody>
     ${hist.map(h=>`<tr><td>${esc(h.ts||'')}</td><td>${h.ok?'✅':(h.cancelled?'⏹':'❌')} ${esc(h.error?String(h.error).slice(0,80):'')}</td><td class="hint">${esc(h.backupName||'—')}</td><td>${esc(T('ui.text.11216','改了什么（{t1} 项）',{t1:h.changesCount||0}))}${h.changes&&h.changes.length?`<div class="hint">${esc((h.changes||[]).slice(0,6).map(c=>c.kind+' '+JSON.stringify(c.target||{})).join('；'))}</div>`:''}</td></tr>`).join('')}
     </tbody></table></div></details>`:'';
@@ -2927,7 +2933,7 @@ $('#btnBackups').onclick=async()=>{
     closeDlg();
     if(j&&j.ok&&j.ok!==false) toast(T('ui.text.11230','已采纳差异并恢复完成（完整性 [OK] {t1} 项）',{t1:j.integrity?.ok_lines??'?'})+(j.adopted&&j.adopted.length?(' · adopted '+j.adopted.length):''),10000);
     else toast('回滚失败：'+esc((j&&j.error)||('回滚后完整性异常 '+(j?.integrity?.bad_lines??'?'))),12000,true);
-    appliedChanges=0; curKind=null; M=null; AIR=null;
+    setApplied(0); curKind=null; M=null; AIR=null;
     await loadUnits(); if(curUnit) openUnit(curUnit);
   });
 

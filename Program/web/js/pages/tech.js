@@ -177,14 +177,14 @@ export function crossUnitsStripHtml(){
   return `<details class="tt-custom-strip">
     <summary class="tt-custom-head">
       <b>自定义 / 跨国载具</b><span class="tag q">${CROSS_UNITS.length} 个</span>
-      <span class="sp" style="flex:1"></span>
+      <span class="sp u-flex-1"></span>
     </summary>
     <div class="tt-custom-body">
       ${hidden?`<div class="hint">当前筛选外还有 ${hidden} 个</div>`:''}
       <div class="hint">这些副本不在游戏原版科技树（shop.blk）里，所以在下面的树格里没有位置；属性、图、移除都在这里。</div>
       <div class="tt-custom-actions"><button type="button" class="sm ghost" data-cross-manage="1" title="列出自定义/跨国载具，逐个或一键移除">管理 / 全部移除</button></div>
       ${shown.length?`<div style="display:flex;gap:var(--sp-4);flex-wrap:wrap;margin-top:var(--sp-4)">${cards}</div>`
-        :`<div class="hint" style="margin-top:var(--sp-3)">当前筛选下没有自定义/跨国载具${hidden?'（换国家/类型筛选可看到）':''}</div>`}
+        :`<div class="hint u-mt-3">当前筛选下没有自定义/跨国载具${hidden?'（换国家/类型筛选可看到）':''}</div>`}
     </div>
   </details>`;
 }
@@ -234,7 +234,7 @@ export function openCrossManage(){
       <code>backend/mod_loader.py</code> 建出来，所以不在原版 <code>shop.blk</code> 科技树里。
       「移除」会删该条目 + 它生成的 <code>native/*.blk</code>（只删没人引用的），并顺手清遗留的
       wpcost / shop / catalog 同名行；不碰其它载具。</div>
-    <div style="max-height:46vh;overflow:auto"><table style="width:100%">
+    <div style="max-height:46vh;overflow:auto"><table class="u-w100">
       <thead><tr><th>id</th><th>显示名</th><th>国家</th><th>类型</th><th>母体</th><th>nativeFile</th><th></th></tr></thead>
       <tbody>${rows||'<tr><td colspan="7" class="hint">没有自定义/跨国载具</td></tr>'}</tbody></table></div>
     <div class="foot"><button class="ghost" data-close>关闭</button>
@@ -300,14 +300,14 @@ export function renderUnits(){
   const lay=(FILTER.country==='全部')?null:layoutFor(FILTER.country, FILTER.kind, FILTER.water);
   const custom=crossUnitsStripHtml();          // 问题 1：自定义/跨国载具栏（科技树视图内）
   if(lay){
-    $('#unitlist').innerHTML=`<div class="tt-custom-wrap">${custom}<div class="ttree" style="flex:1">${techTreeHtml(lay)}</div></div>`;
+    $('#unitlist').innerHTML=`<div class="tt-custom-wrap">${custom}<div class="ttree u-flex-1">${techTreeHtml(lay)}</div></div>`;
     bindTreeClicks(); bindCrossStrip();
   }else if(FILTER.country==='全部'){
     // 科技树是按国家分页的，不猜；国家选择统一走左侧筛选行，这里只给引导
-    $('#unitlist').innerHTML=`<div class="tt-custom-wrap">${custom}<div class="ttree" style="flex:1">${techTreeCountryPicker()}</div></div>`;
+    $('#unitlist').innerHTML=`<div class="tt-custom-wrap">${custom}<div class="ttree u-flex-1">${techTreeCountryPicker()}</div></div>`;
     bindCrossStrip();
   }else{
-    $('#unitlist').innerHTML=`<div class="tt-custom-wrap">${custom}<div class="ttree" style="flex:1"><div class="tt-pick"><div class="tt-pick-h">该国家/类型没有科技树数据（shop.blk 无对应 page）</div></div></div></div>`;
+    $('#unitlist').innerHTML=`<div class="tt-custom-wrap">${custom}<div class="ttree u-flex-1"><div class="tt-pick"><div class="tt-pick-h">该国家/类型没有科技树数据（shop.blk 无对应 page）</div></div></div></div>`;
     bindCrossStrip();
   }
   applyTreeFlagBg();          // 国旗背景跟着「当前树的国家」走（全部 → 不显示）
@@ -382,7 +382,7 @@ function openGroupPopup(cellEl, groupId){
   pop.innerHTML=`<div class="tt-grp-h">${esc(gname||'折叠载具')} · ${kids.length} 台</div>`
     +kids.map(u=>`<div class="ttv ${u.premium?'prem':''}" data-gu="${esc(u.id)}" title="${esc(u.id)}${u.releaseDate?' · 发布 '+esc(u.releaseDate.slice(0,10)):''}">
       <img class="tt-ico" src="/api/unitimg/${encodeURIComponent(u.kind)}/${encodeURIComponent(u.id)}" loading="lazy" onerror="this.style.visibility='hidden'">
-      <div class="tt-info"><div class="ttn">${esc(u.name)}${u.isNew?' <span class="tag ok">新</span>':''}${u.mod?'<span class="tag warn" style="margin-left:3px">MOD</span>':''}</div><div class="tti">${rankLabel(u.rank)}${u.battleRating!=null?' · BR '+num(u.battleRating):''}</div></div></div>`).join('');
+      <div class="tt-info"><div class="ttn">${esc(u.name)}${u.isNew?' <span class="tag ok">新</span>':''}${u.mod?'<span class="tag warn u-ml-3px">MOD</span>':''}</div><div class="tti">${rankLabel(u.rank)}${u.battleRating!=null?' · BR '+num(u.battleRating):''}</div></div></div>`).join('');
   document.body.appendChild(pop);
   /* 尺寸按内容自适应（用户反馈：展开后应刚好装下全部成员，不要内部滚动条）。
      之前用 kids.length*54+12 硬估高度 + 常驻 overflow-y:auto —— 实际每条成员约 54px 还要加
@@ -550,7 +550,7 @@ function techTreeHtml(lay){
       +(u.releaseDate?` · 发布 ${u.releaseDate.slice(0,10)}`:'');
     cellHtml+=`<div class="ttv ${c.premium?'prem':''} ${u.id===curUnit?'on':''} ${grp?'isgrp':''} ${cl?`hasup`:''}" data-u="${esc(u.id)}" data-grp="${grp?esc(c.id):''}" style="grid-column:${c.col+2};grid-row:${dr+2}${cl?`;--conn:${cl}px`:''}" title="${esc(title)}">
       <img class="tt-ico" src="/api/unitimg/${encodeURIComponent(u.kind)}/${encodeURIComponent(u.id)}" loading="lazy" alt="" onerror="if(this.dataset.fb){this.style.visibility='hidden'}else{this.dataset.fb='1';this.src='/api/icon/${encodeURIComponent(u.id)}_ico'}">
-      <div class="tt-info"><div class="ttn">${esc(grp&&c.name?c.name:u.name)}${u.isNew?'<span class="tag ok" style="margin-left:3px">新</span>':''}${u.mod?'<span class="tag warn" style="margin-left:3px">MOD</span>':''}${grp?`<span class="ttg" data-grp="${esc(c.id)}" title="展开该组">+${c.children.length-1}</span>`:''}</div><div class="tti">${u.cls?esc(u.cls):''}${u.battleRating!=null?' · BR '+num(u.battleRating):''}</div></div></div>`;
+      <div class="tt-info"><div class="ttn">${esc(grp&&c.name?c.name:u.name)}${u.isNew?'<span class="tag ok u-ml-3px">新</span>':''}${u.mod?'<span class="tag warn u-ml-3px">MOD</span>':''}${grp?`<span class="ttg" data-grp="${esc(c.id)}" title="展开该组">+${c.children.length-1}</span>`:''}</div><div class="tti">${u.cls?esc(u.cls):''}${u.battleRating!=null?' · BR '+num(u.battleRating):''}</div></div></div>`;
     }catch(_e){ /* 单个格子渲染失败不影响整棵树 */ }
   });
   // ---- 折叠带：一排小图标（对应游戏 collapsed_icons） ----
@@ -613,11 +613,11 @@ function unitListHtml(list){
     const us=groups[r].slice().sort((a,b)=>a.name.localeCompare(b.name,'zh'));
     html+=`<details class="rk-group" open><summary class="rk-head">${esc(rankLabel(r))}<span class="tag">${us.length} 台</span></summary>`;
     html+=us.map(u=>`<div class="u ${u.id===curUnit?'on':''}" data-u="${esc(u.id)}">
-        <div class="n">${esc(u.name)}${u.isNew?' <span class="tag ok" title="发布日 '+(esc(u.releaseDate||'')||'未知')+'（60 天内/未来）">新</span>':''}${u.mod?'<span class="tag warn" style="margin-left:3px">MOD</span>':''}${u.premium?' <span class="tag">高级</span>':''}</div>
+        <div class="n">${esc(u.name)}${u.isNew?' <span class="tag ok" title="发布日 '+(esc(u.releaseDate||'')||'未知')+'（60 天内/未来）">新</span>':''}${u.mod?'<span class="tag warn u-ml-3px">MOD</span>':''}${u.premium?' <span class="tag">高级</span>':''}</div>
         <div class="i">${esc(u.id)}${u.cls?' · '+esc(u.cls):''}${u.battleRating!=null?' · BR '+num(u.battleRating):''}</div></div>`).join('');
     html+='</details>';
   });
-  return `<div class="tt-list">${html||'<div class="hint" style="padding:var(--sp-5)">没有匹配</div>'}</div>`;
+  return `<div class="tt-list">${html||'<div class="hint u-p-5">没有匹配</div>'}</div>`;
 }
 
 export function renderUnitList(list){

@@ -25,7 +25,7 @@ export function brHtml(d){
   const yearlyBrNow=(br&&br.yearlyBattleRating!=null)?String(br.yearlyBattleRating):null;
   const histCard=`<div class="card"><h3>真实历史 / 真实年份 · 特殊模式 <span class="sub">Mod/historical_br</span></h3>
   <div class="alert info">两套特殊权重写成 WOP 模组 <code>Mod/historical_br</code>：<b>真实历史</b>（旧「历史权重」：按服役年份分段映射）→ <code>真实历史-历史-空战/陆战/海战</code>，地图用普通街机+历史并集；<b>真实年份</b>（1935=1.0，每年前进一档 1/3；1946 起从 6.0 继续，<b>不封顶</b>，2025 年到 32.3）→ <code>真实年份-街机/历史-空战/陆战/海战</code>，按难度用各自的普通地图池。<b>只有这些模式</b>用对应表；普通街机 / 历史 / 全真权重保持原值。</div>
-  ${(histBrNow!=null||yearlyBrNow!=null)?`<div style="margin:var(--sp-2) 0 var(--sp-4)">本车特殊权重：${histBrNow!=null?`真实历史 <b style="color:var(--acc)">BR ${esc(histBrNow)}</b>`:''}${histBrNow!=null&&yearlyBrNow!=null?' · ':''}${yearlyBrNow!=null?`真实年份 <b style="color:var(--acc)">BR ${esc(yearlyBrNow)}</b>`:''}（仅对应模式）</div>`:''}
+  ${(histBrNow!=null||yearlyBrNow!=null)?`<div style="margin:var(--sp-2) 0 var(--sp-4)">本车特殊权重：${histBrNow!=null?`真实历史 <b class="u-color-acc">BR ${esc(histBrNow)}</b>`:''}${histBrNow!=null&&yearlyBrNow!=null?' · ':''}${yearlyBrNow!=null?`真实年份 <b class="u-color-acc">BR ${esc(yearlyBrNow)}</b>`:''}（仅对应模式）</div>`:''}
   <div style="display:flex;gap:var(--sp-4);flex-wrap:wrap">
     <button class="primary" id="btnHistBr">生成 / 刷新特殊权重模组</button>
     <button class="ghost" id="btnRestoreBr">停用特殊权重模组</button>
@@ -110,7 +110,7 @@ document.addEventListener('click', async (ev)=>{
         const all=un.map(x=>`<li>${esc(x.name||x.id)} <span class="hint">${esc(x.id)} · ${esc(rlab(x.reason))}</span></li>`).join('');
         const t1=(window.I18N?I18N.t('ui.text.10981',{t1:un.length}):('未覆盖 '+un.length+' 台'));
         const t2=(window.I18N?I18N.t('ui.text.10982'):'展开全部未覆盖载具');
-        extra=`<div style="margin-top:var(--sp-3)"><b>${esc(t1)}</b>：${head}`
+        extra=`<div class="u-mt-3"><b>${esc(t1)}</b>：${head}`
           + (un.length>12?`… <details><summary>${esc(t2)}</summary><ul style="max-height:220px;overflow:auto">${all}</ul></details>`:'')
           + `</div>`;
       }

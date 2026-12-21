@@ -650,7 +650,7 @@ async function refreshModsPending(){
     const st=await api('/api/status');
     if(st){ window._status=st; }
     const m=(st&&st.mods)||{};
-    MODS_PENDING=m.pending?Math.max(1,Number(m.value||m.count||0)||1):0;
+    setModsPending(m.pending?Math.max(1,Number(m.value||m.count||0)||1):0);
     updateDirtyBadge();
   }catch(e){ /* 刷不到就等下一次轮询 */ }
 }

@@ -328,7 +328,7 @@ function bindDarts(){
       if(j.ok&&r.ok){
         if(r.nochange){ toast('数值和当前完全一样，没有需要写回的变化',6000); return }
         const nd=r.dart||{};
-        appliedChanges++; updateDirtyBadge();
+        addApplied(1); updateDirtyBadge();
         const nm=(row.querySelector('.id')||{}).textContent||'钢针';
         toast(`已写入内存：${esc(nm)} `+
           `L=${num(nd.workingLength)}mm · D=${num(nd.D)}mm · ${esc(dartMaterialCn(nd.material))} ${num(nd.density)}kg/m³ · `+
@@ -399,32 +399,32 @@ export function ammoWeaponCards(d){
       <button class="sm" onclick="newBeltDialog('${esc(w.path||'')}','${esc(w.name||'')}')" title="按选定弹种与数量新建一条弹链（会复制源弹链结构）">新建弹链</button>
       <button class="sm ghost" data-revert-weapon="${esc(w.path||'')}" title="丢弃该武器文件（含 _default 副本）本会话的全部 in-memory 编辑，回到归档原值。注意：只还原炮文件里的 weapon.bullets / 弹参数；wpcost 的「备弹 ammoCount」改动用每条弹链旁的「还原备弹」按钮">还原此武器原值</button>
       ${w.error?`<span class="tag bad">${esc(w.error)}</span>`:''}</h3>
-      ${(w.stats.maxDeltaAngle!=null||w.stats.maxDeltaAngleVertical!=null)?`<div class="kv" style="margin:var(--sp-2) 0">
+      ${(w.stats.maxDeltaAngle!=null||w.stats.maxDeltaAngleVertical!=null)?`<div class="kv u-my-2">
         <div><label title="${esc(I18N.t('ui.text.10670'))}">${esc(I18N.t('ui.text.10672'))}</label>
           <input data-gd="h" data-blk="${esc(w.path||w.blk||'')}" value="${num(w.stats.maxDeltaAngle)}" data-orig="${num(w.stats.maxDeltaAngle)}"
             title="${esc(I18N.t('ui.text.10673'))}"></div>
         ${w.stats.maxDeltaAngleVertical!=null?`<div><label title="${esc(I18N.t('ui.text.10674'))}">${esc(I18N.t('ui.text.10675'))}</label>
           <input data-gd="v" data-blk="${esc(w.path||w.blk||'')}" value="${num(w.stats.maxDeltaAngleVertical)}" data-orig="${num(w.stats.maxDeltaAngleVertical)}"
             title="${esc(I18N.t('ui.text.10674'))}"></div>`:''}
-        <div style="grid-column:1/-1"><span class="hint">${esc(I18N.t('ui.text.10676'))}</span></div>
+        <div class="u-gc-all"><span class="hint">${esc(I18N.t('ui.text.10676'))}</span></div>
       </div>`:''}
-      ${hasOwnBody?'':(ground?(w.vehicleBullets==null?'':`<div class="kv" style="margin:var(--sp-2) 0">
+      ${hasOwnBody?'':(ground?(w.vehicleBullets==null?'':`<div class="kv u-my-2">
         <div><label title="${esc(I18N.t('ui.text.10968'))}">${esc(I18N.t('ui.text.10963'))} ★</label>
           <input data-vb="bullets" data-blk="${esc(w.blk||'')}" value="${num(w.vehicleBullets)}" data-orig="${num(w.vehicleBullets)}"
             placeholder="commonWeapons/Weapon/bullets"
             title="${esc(I18N.t('ui.text.10968'))}"></div>
         <div style="align-self:end"><button class="sm" type="button" onclick="openAmmoDistributeDialog()" title="按门设携弹量，或填该炮总弹量后均分">总备弹分配</button>
           <label class="hint" style="display:block;margin-top:var(--sp-2)" title="${esc(I18N.t('ui.text.10950'))}"><input type="checkbox" data-vb-drop="${esc(w.blk||'')}"> ${esc(I18N.t('ui.text.10951'))}</label></div>
-        <div style="grid-column:1/-1"><span class="hint">这一项<b>就是游戏里能带多少发</b>：载具 blk 的 <code>commonWeapons/Weapon/bullets</code>（多门炮各改各的）。炮文件里的 <code>weapon.bullets</code> 对地面炮是 <code>-1</code> 占位、不参与计数；下面每条弹链的「备弹 ammoCount/maxCount」是<b>改装/补给经济口径</b>（每次购买发数 / 补给库上限），改它不会改游戏内携弹量。</span></div>
-      </div>`):`<div class="kv" style="margin:var(--sp-2) 0">
+        <div class="u-gc-all"><span class="hint">这一项<b>就是游戏里能带多少发</b>：载具 blk 的 <code>commonWeapons/Weapon/bullets</code>（多门炮各改各的）。炮文件里的 <code>weapon.bullets</code> 对地面炮是 <code>-1</code> 占位、不参与计数；下面每条弹链的「备弹 ammoCount/maxCount」是<b>改装/补给经济口径</b>（每次购买发数 / 补给库上限），改它不会改游戏内携弹量。</span></div>
+      </div>`):`<div class="kv u-my-2">
         <div><label title="${esc(I18N.t('ui.text.10968'))}">${esc(I18N.t('ui.text.10963'))}（每门）</label>
           <input data-wm="bullets" data-blk="${esc(w.path||'')}" value="${num(w.stats.bullets)}" data-orig="${num(w.stats.bullets)}" placeholder="weapon.bullets" title="weapon.bullets：整门炮的总携弹量。改大 = 带更多；改小 = 更少"></div>
         <div><label title="${esc(I18N.t('ui.text.10967'))}">${esc(I18N.t('ui.text.10959'))}</label>
           <input data-wm="bulletsCartridge" data-blk="${esc(w.path||'')}" value="${num(w.stats.bulletsCartridge)}" data-orig="${num(w.stats.bulletsCartridge)}" placeholder="weapon.bulletsCartridge" title="weapon.bulletsCartridge：整门炮一次能压几个弹夹（弹巢容量）。一般不用改"></div>
         <div style="align-self:end"><button class="sm" type="button" onclick="openAmmoDistributeDialog()" title="按门设携弹量，或填总备弹量后均分">总备弹分配</button></div>
-        <div style="grid-column:1/-1"><span class="hint">这两项是<b>整门炮共用</b>的武器参数。飞机真正生效的每门备弹是载具 blk 的 <code>commonWeapons/Weapon/bullets</code>（本工具会同步写两处）；弹链旁的「备弹 ammoCount」是改装/补给口径。</span></div>
+        <div class="u-gc-all"><span class="hint">这两项是<b>整门炮共用</b>的武器参数。飞机真正生效的每门备弹是载具 blk 的 <code>commonWeapons/Weapon/bullets</code>（本工具会同步写两处）；弹链旁的「备弹 ammoCount」是改装/补给口径。</span></div>
       </div>`)}
-      ${hasOwnBody?'':`<div class="kv" style="margin:var(--sp-2) 0">
+      ${hasOwnBody?'':`<div class="kv u-my-2">
         <div><label title="射速（shotFreq，发/秒）：装填间隔 = 1 / shotFreq">${w.stats.shotFreq>0&&w.stats.shotFreq<1?I18N.t('ui.text.9980',{t1:Math.round(1/w.stats.shotFreq)}):I18N.t('ui.text.678')}</label>
           <input data-rl="shotFreq" data-blk="${esc(w.path||'')}" value="${num(w.stats.shotFreq)}" data-orig="${num(w.stats.shotFreq)}" placeholder="shotFreq" title="射速：每秒发射数。88mm KwK43 shotFreq=0.117 ≈ 8.5 秒/发；机枪 shotFreq=100 ≈ 100 发/秒">
           ${(()=>{ const eff=w.effectiveShotFreq, ov=w.shotFreqOverrides||[];
@@ -433,7 +433,7 @@ export function ammoWeaponCards(d){
             return `<span class="tag bad" title="${esc(I18N.t('ui.text.10950'))}">${esc(I18N.t('ui.text.10952'))} ${num(eff)} · ${esc(I18N.t('ui.text.10953',{t1:ov.map(o=>o.mod).join('/')}))}</span>`; })()}</div>
         ${w.stats.reloadTime!=null?`<div><label title="reloadTime：换弹/装填时间（秒）">换弹时间（秒）</label>
           <input data-rl="reloadTime" data-blk="${esc(w.path||'')}" value="${num(w.stats.reloadTime)}" data-orig="${num(w.stats.reloadTime)}" placeholder="reloadTime" title="换弹时间（机枪弹链换弹等），单位秒"></div>`:''}
-        <div style="grid-column:1/-1"><span class="hint">${w.stats.shotFreq>0
+        <div class="u-gc-all"><span class="hint">${w.stats.shotFreq>0
           ? (w.stats.shotFreq>=1 ? I18N.t('ui.text.9982',{t1:Math.round(w.stats.shotFreq*60),t2:num(w.stats.shotFreq)}) : I18N.t('ui.text.9983',{t1:(1/w.stats.shotFreq).toFixed(1)}))
           : ''}${w.stats.shotFreq>0?' · ':''}整门炮共用</span></div>
       </div>`}
@@ -588,7 +588,7 @@ async function ammoUnlockToggle(btn, spec, on){
   const r=(j.results||[])[0]||{};
   btn.disabled=false;
   if(j.ok&&r.ok){
-    appliedChanges++; if(typeof updateDirtyBadge==='function') updateDirtyBadge();
+    addApplied(1); if(typeof updateDirtyBadge==='function') updateDirtyBadge();
     toast((on?'已加入「':'已移除「')+beltNameCn(belt)+'」'
       +(on?'：保存并安装后，进游戏改装界面可能需要免费购买 / 装配一次':''),10000);
     await reloadAmmo();

@@ -310,14 +310,14 @@ function bindCmp3dHover(){
             return '<span style="color:'+(rw.it.color||'var(--viz-blue)')+'">●</span> '+esc(rw.it.rec.label)+
               '：<b>'+cmpN(rw.v,1)+u+'</b>';
           }).join('<br>')+
-          '<br><span style="color:var(--dim)">点击可把「距离 / 入射角」设为该点</span>';
+          '<br><span class="u-color-dim">点击可把「距离 / 入射角」设为该点</span>';
       }else{
         const it=best.item;
         const unit=(it.p0.src==='LO')?' mm':'（德马尔指数）';
         tip.innerHTML='<b>'+esc(it.rec.label)+'</b><br>'+
           '距离 '+Math.round(best.d)+' m · 入射角 '+cmpN(best.a,1)+'°<br>'+
           '等效穿深 <b>'+cmpN(best.v,1)+unit+'</b>'+
-          '<br><span style="color:var(--dim)">＝ 标称 '+cmpN(it.p0.v,1)+' × 距离系数 '+cmpN(best.coef,2)+' ÷ M(角度)'+
+          '<br><span class="u-color-dim">＝ 标称 '+cmpN(it.p0.v,1)+' × 距离系数 '+cmpN(best.coef,2)+' ÷ M(角度)'+
           '<br>点击可把「距离 / 入射角」设为该点</span>';
       }
       // 读数框固定在图表右上角，不跟着鼠标走（否则会挡住正在看的曲面点）

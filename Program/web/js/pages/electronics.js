@@ -86,13 +86,13 @@ export function devicesHtml(d){
       // 雷达：参数不在载具 blk，而在引用的 gamedata/sensors/<雷达>.blk（全局共享）
       const radarPar = (it.fields && it.fields.length) ? `
         <div class="ee-radar-fields">
-          <div class="hint" style="margin:var(--sp-1) 0 var(--sp-3)">雷达参数来自 <code>${esc(it.fields[0].sensor||'')}.blk</code>（<b>全局共享</b>：所有用这台雷达的载具一起变）。改完点下面「写入雷达参数」。</div>
+          <div class="hint u-my-1-3">雷达参数来自 <code>${esc(it.fields[0].sensor||'')}.blk</code>（<b>全局共享</b>：所有用这台雷达的载具一起变）。改完点下面「写入雷达参数」。</div>
           <div class="kv">
             ${it.fields.map(f=>`<div><label>${esc(f.label)}</label>
               <input data-rf="${esc(f.id)}" data-kind="${esc(f.kind)}" data-link="radar|${esc(f.id)}" value="${num(f.value)}" data-orig="${num(f.value)}" placeholder="${esc(f.id)}"></div>`).join('')}
           </div>
-          <div style="margin:var(--sp-3) 0 var(--sp-1)"><button type="button" class="sm primary" data-rf-apply="1">写入雷达参数</button>
-            <span class="hint" style="margin-left:var(--sp-3)">写的是传感器文件本身（不进 aces 载具 blk）；保存并安装后生效。</span></div>
+          <div class="u-my-3-1"><button type="button" class="sm primary" data-rf-apply="1">写入雷达参数</button>
+            <span class="hint u-ml-3">写的是传感器文件本身（不进 aces 载具 blk）；保存并安装后生效。</span></div>
         </div>` : '';
       // P1-4：区分「本工具注入」和「原厂」；原厂设备取消勾选不会删原厂数据，可恢复原厂
       const srcTag = it.source==='native'
@@ -156,7 +156,7 @@ function apsHtml(d){
         <select data-aps-donor>${donors}</select>
       </label>
     </div>
-    ${a.present?`<div class="kv" style="margin:var(--sp-3) 0">
+    ${a.present?`<div class="kv u-my-3">
       ${topFld('reactionTime','反应时间 reactionTime','s')}
       ${topFld('reloadTime','再装填 reloadTime','s')}
       ${topFld('rearmTime','整备 rearmTime','s')}
@@ -165,8 +165,8 @@ function apsHtml(d){
       ${vecFld('verAngles',    I18N.t('ui.text.10916'), '°')}
       ${vecFld('horAngles',    I18N.t('ui.text.10917'), '°')}
     </div>
-    <div style="margin:var(--sp-3) 0"><button class="sm primary" data-aps-apply>写入以上 APS 参数</button>
-      <span class="hint" style="margin-left:var(--sp-3)">改的是顶层标量 / 向量（拦截弹速范围、视场角）与各 module 的标量叶子（拦截弹数/距离/时间），不新增块。
+    <div class="u-my-3"><button class="sm primary" data-aps-apply>写入以上 APS 参数</button>
+      <span class="hint u-ml-3">改的是顶层标量 / 向量（拦截弹速范围、视场角）与各 module 的标量叶子（拦截弹数/距离/时间），不新增块。
       提示：拦截弹速范围是「能拦截的目标速度」，不是拦截弹自身速度。</span></div>
     ${mods}`:''}
   </div>`;
@@ -506,7 +506,7 @@ export /* ===== 自 /js/pages/radar.js 迁入（F2：消除页面间直接引用
 function radarSimpleHtml(radar){
   const rel=String(radar.blk||'').replace(/^gamedata\//,'');
   const sim=RADAR_MODE==='simple';
-  return `<div data-rs-wrap style="grid-column:1/-1">
+  return `<div data-rs-wrap class="u-gc-all">
     <div style="display:flex;gap:var(--sp-4);align-items:center;margin:var(--sp-2) 0 var(--sp-4)">
       <b>${esc(I18N.t('ui.text.10900'))}</b>
       <button type="button" class="sm ${sim?'':'primary'}" data-rs-mode="detail">${esc(I18N.t('ui.text.10901'))}</button>
@@ -515,11 +515,11 @@ function radarSimpleHtml(radar){
     </div>
     <div data-rs-simple style="display:${sim?'':'none'}">
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:var(--sp-4);margin:var(--sp-2) 0 var(--sp-4)">
-        <div><label>${esc(I18N.t('ui.text.10903'))}</label><input type="number" step="0.05" min="0.2" max="5" value="1" data-rs="searchRange" style="width:100%"></div>
-        <div><label>${esc(I18N.t('ui.text.10904'))}</label><input type="number" step="0.05" min="0.2" max="5" value="1" data-rs="scanPeriod" style="width:100%"></div>
-        <div><label>${esc(I18N.t('ui.text.10905'))}</label><input type="number" step="0.05" min="0.3" max="3" value="1" data-rs="sector" style="width:100%"></div>
-        <div><label>${esc(I18N.t('ui.text.10906'))}</label><input type="number" step="0.05" min="0.2" max="5" value="1" data-rs="displayRange" style="width:100%"></div>
-        <div><label>${esc(I18N.t('ui.text.10907'))}</label><input type="number" step="1" min="1" max="64" value="" placeholder="原值" data-rs="targets" style="width:100%"></div>
+        <div><label>${esc(I18N.t('ui.text.10903'))}</label><input type="number" step="0.05" min="0.2" max="5" value="1" data-rs="searchRange" class="u-w100"></div>
+        <div><label>${esc(I18N.t('ui.text.10904'))}</label><input type="number" step="0.05" min="0.2" max="5" value="1" data-rs="scanPeriod" class="u-w100"></div>
+        <div><label>${esc(I18N.t('ui.text.10905'))}</label><input type="number" step="0.05" min="0.3" max="3" value="1" data-rs="sector" class="u-w100"></div>
+        <div><label>${esc(I18N.t('ui.text.10906'))}</label><input type="number" step="0.05" min="0.2" max="5" value="1" data-rs="displayRange" class="u-w100"></div>
+        <div><label>${esc(I18N.t('ui.text.10907'))}</label><input type="number" step="1" min="1" max="64" value="" placeholder="原值" data-rs="targets" class="u-w100"></div>
       </div>
       <div style="display:flex;gap:var(--sp-3);flex-wrap:wrap;margin:var(--sp-2) 0">
         <button type="button" class="sm" data-rs-preset="safe">${esc(I18N.t('ui.text.10911'))}</button>
@@ -587,7 +587,7 @@ export function bindRadarSimple(box){
       Object.entries(p).forEach(([k,v])=>{ if(v!=='') params[k]=v; });
       const j=await api('/api/save',{method:'POST',body:{changes:[{kind:'radar_simple',unit:curUnit,params}]}});
       if(j&&j.ok){ const n=((j.results&&j.results[0]&&j.results[0].counts&&j.results[0].counts.wrote)||0);
-        toast(I18N.t('ui.text.10909')+' ✓ '+n); appliedChanges++; updateDirtyBadge(); await flushPendingEdits(); }
+        toast(I18N.t('ui.text.10909')+' ✓ '+n); addApplied(1); updateDirtyBadge(); await flushPendingEdits(); }
       else toast((j&&j.error)||'失败');
     }catch(e){ toast(String(e.message||e)); }
     ab.disabled=false;

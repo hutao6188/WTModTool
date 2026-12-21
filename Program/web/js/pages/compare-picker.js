@@ -192,10 +192,10 @@ function renderCmpCountries(box){
       '<div class="cmp-split-div"></div>'+
       '<div class="cmp-split-bot">'+sections+'</div>'+
     '</div>'+
-    '<div class="cmp-note" style="margin-top:var(--sp-5)">下半是 10 国各一段（大旗 + 一排 5 张载具卡），可滚动；'+
+    '<div class="cmp-note u-mt-5">下半是 10 国各一段（大旗 + 一排 5 张载具卡），可滚动；'+
     '点上面的国卡会高亮并平滑滚到对应那一段；点载具卡进入第 3 步看它的弹药。'+
     '国卡上的数字按 UNITS 里该国的条目数统计。</div>'+
-    '<div class="cmp-bar" style="margin-top:var(--sp-5)"><span class="sp"></span>'+
+    '<div class="cmp-bar u-mt-5"><span class="sp"></span>'+
     '<button type="button" class="sm" id="cmp_oldpick" title="临时入口：③ 选弹药完全接好后移除">'+
     '暂时跳到「搜索选弹」（旧界面）</button></div></div>';
   bindAmmoCompareSteps();
@@ -503,7 +503,7 @@ function renderCmpPickPage(box){
     '<button type="button" class="sm" id="cmp_gotree" title="国家卡 → 科技树选车 → 勾选弹药 → 确定选择">＋ 选国家 / 添加弹药</button>'+
     '<button type="button" class="sm" id="cmp_back">← 返回弹药列表</button></h3>'+
     '<div class="cmp-ro">本页只读：只调用查询接口（GET），<b>不会修改任何游戏数据</b>（不写 aces、不调 /api/save）。</div>'+
-    '<div class="cmp-note" style="margin:0 0 var(--sp-4)">点「<b>＋ 选国家 / 添加弹药</b>」→ 国家卡 → 科技树选车 → 在该车弹药列表里勾选 2~4 发 →「<b>确定选择</b>」回到这里；'+
+    '<div class="cmp-note u-mb-4">点「<b>＋ 选国家 / 添加弹药</b>」→ 国家卡 → 科技树选车 → 在该车弹药列表里勾选 2~4 发 →「<b>确定选择</b>」回到这里；'+
     '已选弹药会<b>追加保留</b>（跨载具 / 跨系都行），下面的对比随选随更新。'+
     (CMP.sel.length?'':' 现在还没选弹药。')+'</div>'+
     '<div class="cmp-sel" id="cmp_sel"></div>'+

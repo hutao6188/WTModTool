@@ -47,7 +47,7 @@ function missileEditorHtml(w){
   // 档案里没有的字段不渲染输入框（写了也没意义），但要说明，别让玩家以为漏了
   const absent=ROCKET_FLDS.map(f=>f[0]).filter(k=>r[k]===undefined||r[k]===null);
   const absentHint=absent.length
-    ? `<div class="hint" style="margin:var(--sp-1) 0 var(--sp-3)">该弹档案里没有这些字段，所以不显示输入框：
+    ? `<div class="hint u-my-1-3">该弹档案里没有这些字段，所以不显示输入框：
          ${absent.map(k=>'<code>'+esc(k)+'</code>').join(' ')}
          ${r.propulsion?'（动力段在下面的 propulsion 块里，格式见说明）':''}</div>`
     : '';
@@ -75,12 +75,12 @@ function missileEditorHtml(w){
   const gcLegacyName={ir_aam:'AIM-9L', ir_ground:'AGM-65D', tv:'AGM-65B', laser:'AGM-114K',
                       radar_active:'AIM-120C', radar_semi:'AGM-122', saclos:'TOW', sns:'GROM-1'};
   const gcLegacyAlert = gcLegacy
-    ? `<div class="alert warn" style="margin:var(--sp-2) 0" data-gc-legacy="1">⚠ ${esc(gcT('ui.text.11048',
+    ? `<div class="alert warn u-my-2" data-gc-legacy="1">⚠ ${esc(gcT('ui.text.11048',
         '旧版「只换块」转换留下的坏弹（导引头/弹道块与母体 {t1} 一致，但顶层仍是旧制导）：旧输出不会自动更新，请在下方重新转换一次',
         {t1:gcLegacyName[gcLegacy]||gcLegacy}))}</div>`
     : '';
   const seekerSel=`<div style="margin:var(--sp-4) 0 var(--sp-1);font-weight:600;color:var(--acc)">制导方式</div>
-    <div class="alert warn" style="margin:var(--sp-2) 0">改制导方式 = <b>整体换结构</b>：把 <code>guidance</code> 整块（顶层 + seeker/autopilot/table）换成母体，只保留通用标量（breakLockMaxTime/warmUpTime/workTime/lockTimeOut/acquisitionTime/惯导）；旧制导专用字段一律丢弃——只换块或只改 <code>guidanceType</code> 字符串会导致锁不了/打不出去。<b>红外/电视/激光/雷达主动/半主动结构不同</b>，按目标类型 + 弹种/目标域选母体；跨域（对空↔对地）沿用母体标志可能锁不了，留意下方提示。</div>
+    <div class="alert warn u-my-2">改制导方式 = <b>整体换结构</b>：把 <code>guidance</code> 整块（顶层 + seeker/autopilot/table）换成母体，只保留通用标量（breakLockMaxTime/warmUpTime/workTime/lockTimeOut/acquisitionTime/惯导）；旧制导专用字段一律丢弃——只换块或只改 <code>guidanceType</code> 字符串会导致锁不了/打不出去。<b>红外/电视/激光/雷达主动/半主动结构不同</b>，按目标类型 + 弹种/目标域选母体；跨域（对空↔对地）沿用母体标志可能锁不了，留意下方提示。</div>
     ${gcDomNote?`<div class="hint" style="margin:var(--sp-1) 0;color:var(--acc)" data-gc-domnote="1">${esc(gcDomNote)}</div>`:''}
     ${gcLegacyAlert}
     <div class="seg-fields">
@@ -92,11 +92,11 @@ function missileEditorHtml(w){
           ${gcOpts}
         </select></div>
     </div>
-    <div style="margin:var(--sp-2) 0">
+    <div class="u-my-2">
       <button class="sm primary" data-gc-apply="${esc(w.path||'')}">应用改制导方式</button>
       <button class="sm ghost" data-revert-weapon="${esc(w.path||'')}" title="丢弃该武器文件（含 _default 副本）本会话的全部 in-memory 编辑，回到归档原值">还原此武器原值</button>
     </div>
-    <div class="seg-fields" style="margin-top:var(--sp-3)">
+    <div class="seg-fields u-mt-3">
       <div><label title="锁定/跟踪告警音 guidanceSfx：alarm_con_scan=圆锥扫描告警、alarm_spin_scan=旋转扫描告警。只影响告警音效，不影响实际跟踪">跟踪告警音</label>
         ${optSelect(`data-rk="guidanceSfx" data-blk="${esc(w.path||'')}" data-orig="${esc(r.guidanceSfx||'')}" title="guidanceSfx：锁定/跟踪告警音"`, r.guidanceSfx, ['alarm_con_scan','alarm_spin_scan'])}</div>
     </div>`;
@@ -109,8 +109,8 @@ function missileEditorHtml(w){
       ${gd?`<span class="tag">导引头 ${esc(gd)}</span>`:''}
     </div>
     <div class="bb">
-      <div style="margin:var(--sp-4) 0 var(--sp-2);display:flex;gap:var(--sp-4);align-items:center;flex-wrap:wrap"><b style="color:var(--acc)">${esc(gcT('ui.text.11206','基础参数（默认显示）'))}</b><span class="hint">装药 / 速度 / 过载 / 射程 / 制导方式</span><button type="button" class="sm ghost" data-glossary-open="firepower">${esc(gcT('ui.text.11177','参数词典'))}</button></div>
-      <div class="hint" style="margin:var(--sp-1) 0 var(--sp-3)">
+      <div style="margin:var(--sp-4) 0 var(--sp-2);display:flex;gap:var(--sp-4);align-items:center;flex-wrap:wrap"><b class="u-color-acc">${esc(gcT('ui.text.11206','基础参数（默认显示）'))}</b><span class="hint">装药 / 速度 / 过载 / 射程 / 制导方式</span><button type="button" class="sm ghost" data-glossary-open="firepower">${esc(gcT('ui.text.11177','参数词典'))}</button></div>
+      <div class="hint u-my-1-3">
         <span title="导弹/火箭 = rocketGun + 顶层 rocket 块（不是炮的 bullet 列表）。改的是整份武器文件，同型号共享。可承受过载=loadFactorMax、动力段=timeFire、阻力=dragCx（+CxK 修正）">导弹/火箭参数（悬停看说明）</span>
         <b title="动力段射程 ≈ 初速(startSpeed) × 动力段时长(timeFire)；动力段后靠惯性滑行，受阻力(dragCx)衰减；上限看 maxDistance/rangeMax。推力 force 一般 1000~15000 N，改太低（如 &lt;1000）导弹飞不动">射程 ≈ startSpeed × timeFire · force 1000~15000 N</b>
         <span class="hint" title="fix299：导弹气动（dragCx/CxK/CyK/CyMaxAoA/wingAreaMult/fins*/distFromCmToStab/CyMachMult 曲线…）已移到下方「导弹气动（简易 ● 详细）」，带中文说明；两档都能改并保存">气动 → 下方「导弹气动（简易 ● 详细）」</span>
@@ -137,7 +137,7 @@ function bombEditorHtml(w){
       <span class="tag mis">${esc(w.categoryCn)}</span>
       ${b.bulletType?`<span class="tag">bulletType ${esc(b.bulletType)}</span>`:''}
     </div>
-    <div class="bb"><div class="hint" style="margin:var(--sp-1) 0 var(--sp-3)">炸弹 = <code>bombGun</code> + 顶层 <code>bomb</code> 块（不是炮的 bullet 列表）。
+    <div class="bb"><div class="hint u-my-1-3">炸弹 = <code>bombGun</code> + 顶层 <code>bomb</code> 块（不是炮的 bullet 列表）。
       装药 <code>explosiveType</code>（下拉）+ <code>explosiveMass</code>。改的是整份炸弹文件，同型号共享。</div>
     <div class="kv">
       ${sel('explosiveType','装药类型 explosiveType',EXPLOSIVE_TYPES)}

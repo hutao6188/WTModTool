@@ -89,16 +89,16 @@ async function openSettingsDialog(){
       ${fullList?'':'<p class="hint" style="margin:var(--sp-3) 0 0">当前服务暂不支持国旗清单（还没重启，或归档还在启动），先只列出 10 面主国旗；服务就绪 / 重启后可选全部 86 面（含子国家 / 历史国旗）。</p>'}
       <div id="st_flagprev" class="settings-preview"></div>
     </div>
-    <div class="settings-sec" style="margin-top:var(--sp-7)">
+    <div class="settings-sec u-mt-7">
       <h4>游戏目录</h4>
       <p class="hint" style="margin:0 0 var(--sp-5)">不同版本 / 安装位置请在此指定游戏根目录。判定标准：目录下存在 <code>client\\aces.vromfs.bin</code>。</p>
       <label for="gd_path" style="display:block;margin-bottom:var(--sp-3);font-size:12.5px">游戏根目录</label>
       <input id="gd_path" style="width:100%;box-sizing:border-box" placeholder="例如 F:\\WarThunderOffline" value="${esc(cur)}">
       <p class="hint" style="margin:var(--sp-4) 0 0">保存后写入 <code>config.json</code>，需<b>重启服务</b>（关闭后重新用「网页版」启动）才会生效。</p>
     </div>
-    <div class="settings-sec" style="margin-top:var(--sp-7)">
+    <div class="settings-sec u-mt-7">
       <h4>便捷更新</h4>
-      <p class="hint" style="margin:0 0 var(--sp-4)">当前版本 <b id="st_ver">…</b>。一键从 GitHub 检查并更新到最新版；只覆盖代码文件（.py/.html/.bat 等），
+      <p class="hint u-mb-4">当前版本 <b id="st_ver">…</b>。一键从 GitHub 检查并更新到最新版；只覆盖代码文件（.py/.html/.bat 等），
         <code>config.json</code> / <code>cache</code> / <code>work</code> 备份 / 日志一律保留，更新前自动备份、失败自动回滚。</p>
       <div class="settings-row">
         <button class="sm" id="st_checkupd">检查更新</button>
@@ -106,7 +106,7 @@ async function openSettingsDialog(){
         <span class="hint" id="st_upd_msg">尚未检查</span>
       </div>
     </div>
-    <div class="settings-sec" style="margin-top:var(--sp-7)">
+    <div class="settings-sec u-mt-7">
       <h4>挂载权重限制</h4>
       <div class="settings-row">
         <label class="rwr-switch"><input type="checkbox" id="st_noloadoutbr">
@@ -114,16 +114,16 @@ async function openSettingsDialog(){
       </div>
       <p class="hint" id="st_noloadoutbr_msg" style="margin:var(--sp-3) 0 0">读取中…（关闭 = 原版校验，默认关闭）</p>
     </div>
-    <div class="settings-sec" style="margin-top:var(--sp-7)">
+    <div class="settings-sec u-mt-7">
       <h4>${esc(I18N.t('ui.text.11095'))}</h4>
-      <p class="hint" style="margin:0 0 var(--sp-4)">${esc(I18N.t('ui.text.11096'))}</p>
+      <p class="hint u-mb-4">${esc(I18N.t('ui.text.11096'))}</p>
       <div class="settings-row">
         <span class="hint" id="st_gp_msg">${esc(I18N.t('ui.text.11097'))}</span>
         <button class="sm" id="st_gp_apply">${esc(I18N.t('ui.text.11103'))}</button>
         <button class="sm ghost" id="st_gp_restore">${esc(I18N.t('ui.text.11104'))}</button>
       </div>
     </div>
-    <div class="settings-sec" style="margin-top:var(--sp-7)">
+    <div class="settings-sec u-mt-7">
       <h4>${esc(I18N.t('ui.text.10032'))}</h4>
       <div class="settings-row">
         <button class="sm" id="st_bcsync">${esc(I18N.t('ui.text.10033'))}</button>
@@ -131,7 +131,7 @@ async function openSettingsDialog(){
       </div>
       <p class="hint" style="margin:var(--sp-3) 0 0">${esc(I18N.t('ui.text.10035'))}</p>
     </div>
-    <div class="settings-sec" style="margin-top:var(--sp-7)">
+    <div class="settings-sec u-mt-7">
       <h4>日本語表記</h4>
       <div class="settings-row">
         <select id="st_ja_notation" aria-label="日本語表記">
@@ -141,9 +141,9 @@ async function openSettingsDialog(){
         <span class="hint">航空术语的表记方式，切换后刷新页面生效（仅日语模式）。</span>
       </div>
     </div>
-    <div class="settings-sec" style="margin-top:var(--sp-7)">
+    <div class="settings-sec u-mt-7">
       <h4>aces 权限自动修复</h4>
-      <p class="hint" style="margin:0 0 var(--sp-4)">游戏（尤其以管理员身份）重建资源包后，
+      <p class="hint u-mb-4">游戏（尤其以管理员身份）重建资源包后，
         <code>client/aces.vromfs.bin</code> 可能变成只有管理员可读 → 工具打不开 / 装机写不进去。
         注入补丁后会写进游戏的 <code>tools/rebuild_mod_resources.py</code>，以后每次重建自动把权限修回普通用户可读。</p>
       <div class="settings-row">
@@ -153,9 +153,9 @@ async function openSettingsDialog(){
         <button class="sm ghost" id="st_aces_restore">还原补丁</button>
       </div>
     </div>
-    <div class="settings-sec" style="margin-top:var(--sp-7)">
+    <div class="settings-sec u-mt-7">
       <h4>排障</h4>
-      <p class="hint" style="margin:0 0 var(--sp-4)">接口报「内部错误（id=…）」时，完整 traceback 只写在本机工具目录的
+      <p class="hint u-mb-4">接口报「内部错误（id=…）」时，完整 traceback 只写在本机工具目录的
         <code>_server_errors.log</code>，不会返回给页面（避免泄露本地路径/源码）。点下面按钮就能看。</p>
       <div class="settings-row">
         <label class="rwr-switch"><input type="checkbox" id="st_apidebug" ${API_DEBUG_ON()?'checked':''}>

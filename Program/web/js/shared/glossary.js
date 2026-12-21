@@ -153,7 +153,7 @@ function _ensureModal() {
   m.style.cssText = 'position:fixed;inset:0;z-index:100006;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.55);padding:16px;box-sizing:border-box';
   m.innerHTML = '<div id="glossaryPanel" role="dialog" aria-modal="true" style="width:min(1040px,96vw);max-height:88vh;display:flex;flex-direction:column;background:var(--color-bg-surface,#1a2230);color:var(--color-text-primary,#e8eef5);border:1px solid var(--line,var(--viz-slate));border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.5);overflow:hidden">'
     + '<div style="display:flex;align-items:center;gap:var(--sp-5);padding:var(--sp-7) var(--sp-8);border-bottom:1px solid var(--line,var(--viz-slate));flex-wrap:wrap">'
-    + '<b id="glossaryTitle" style="font-size:16px"></b><span id="glossaryCount" class="hint"></span><span class="sp" style="flex:1"></span>'
+    + '<b id="glossaryTitle" style="font-size:16px"></b><span id="glossaryCount" class="hint"></span><span class="sp u-flex-1"></span>'
     + '<input id="glossarySearch" type="search" autocomplete="off" style="width:min(360px,60vw);padding:var(--sp-3) var(--sp-5);border-radius:8px;border:1px solid var(--line,var(--viz-slate));background:var(--color-bg-canvas,#101720);color:inherit">'
     + '<button type="button" id="glossaryClose" class="ghost sm"></button></div>'
     + '<div id="glossaryDomains" style="display:flex;gap:var(--sp-3);flex-wrap:wrap;padding:var(--sp-5) var(--sp-8);border-bottom:1px solid var(--line,var(--viz-slate))"></div>'
@@ -181,7 +181,7 @@ function _renderDomainChips(doc) {
   if (!box) return;
   const all = [{ id: 'all', cn: tr('ui.text.11179', '全部') }].concat((doc.domains || []).map(d => ({ id: d.id, cn: _domainLabel(d) })));
   box.innerHTML = all.map(d => `<button type="button" class="sm ${_activeDomain === d.id ? 'primary' : 'ghost'}" data-gloss-domain="${_esc(d.id)}">${_esc(d.cn)}</button>`).join('')
-    + `<span class="hint" style="margin-left:var(--sp-3)">${_esc(tr('ui.text.11204', '参数词典 · 按域检索'))}</span>`;
+    + `<span class="hint u-ml-3">${_esc(tr('ui.text.11204', '参数词典 · 按域检索'))}</span>`;
 }
 function _renderList() {
   const doc = _data || { entries: [], domains: [] };
@@ -209,7 +209,7 @@ function _renderList() {
       + `<span class="tag ${e.tier === 'basic' ? 'ok' : 'warn'}" title="${_esc(tr(tierKey, tierZh))}">${_esc(tr(tierKey, tierZh))}</span>`
       + `<span class="tag">${_esc(_domainLabel(d))}</span>`
       + (e.unit ? `<span class="hint">${_esc(tr('ui.text.11203', '单位'))}：${_esc(e.unit)}</span>` : '')
-      + `<span class="sp" style="flex:1"></span><button type="button" class="sm ghost" data-gloss-copy="${_esc(e.id)}">${_esc(tr('ui.text.11193', '复制变量名'))}</button></div>`
+      + `<span class="sp u-flex-1"></span><button type="button" class="sm ghost" data-gloss-copy="${_esc(e.id)}">${_esc(tr('ui.text.11193', '复制变量名'))}</button></div>`
       + `<div style="margin-top:var(--sp-2);line-height:1.55">${_esc(e.desc || tr('ui.text.11190', '暂无说明'))}</div>`
       + `<div class="hint" style="margin-top:3px">${_esc(tr('ui.text.11191', '示例'))}：<code>${_esc(ex)}</code>　·　${_esc(tr('ui.text.11192', '安全范围'))}：${_esc(rg)}${e.aliases && e.aliases.length ? '　·　别名：' + _esc(e.aliases.join(', ')) : ''}</div>`
       + `</div>`;
@@ -320,7 +320,7 @@ function _cardHtml(doc, domain) {
   try { pending = (typeof window.dirtyCount === 'function') ? Number(window.dirtyCount() || 0) : 0; } catch (_) { pending = 0; }
   const dname = DOMAIN_NAME_CN[domain] || domain;
   return `<h3 style="display:flex;align-items:center;gap:var(--sp-4);flex-wrap:wrap;margin:0 0 var(--sp-3)"><span>${_esc(tr('ui.text.11188', '常用参数（置顶）'))}</span><span class="tag">${_esc(dname)}</span>`
-    + `<span class="tag ${pending ? 'warn' : ''}" id="glossaryPendingTag">${_esc(tr('ui.text.11189', '待安装 {t1} 项', { t1: pending }))}</span><span class="sp" style="flex:1"></span>`
+    + `<span class="tag ${pending ? 'warn' : ''}" id="glossaryPendingTag">${_esc(tr('ui.text.11189', '待安装 {t1} 项', { t1: pending }))}</span><span class="sp u-flex-1"></span>`
     + `<button type="button" class="sm ghost" data-glossary-open="${_esc(domain)}">${_esc(tr('ui.text.11177', '参数词典'))}</button></h3>`
     + `<div style="display:flex;flex-wrap:wrap;gap:var(--sp-3)">${keys.map(chip).join('') || '<span class="hint">—</span>'}</div>`
     + (recents.length ? `<div class="hint" style="margin-top:var(--sp-3);display:flex;flex-wrap:wrap;gap:var(--sp-3);align-items:center"><span>${_esc(tr('ui.text.11198', '最近修改'))}：</span>${recents.map(k => `<button type="button" class="sm ghost" data-gc-jump="${_esc(k)}" style="padding:1px 7px">${_esc(map[k].cn || map[k].id)}</button>`).join('')}</div>` : '')

@@ -40,7 +40,7 @@ async function crossNationDialog(){
     <div class="kv">
       <div><label>显示名（留空 = 沿用母体名）</label><input id="cn_name" placeholder="例如：豹 2A8 (US)"></div>
     </div>
-    <div style="margin-top:var(--sp-5)"><b>已有的跨国副本</b></div>
+    <div class="u-mt-5"><b>已有的跨国副本</b></div>
     <div id="cn_list">${listHtml}</div>
     <div class="foot"><button class="ghost" data-close>关闭</button><button class="primary" id="cn_go">复制一份</button></div>`;
   $('#dlg').classList.add('open');$('#mask').classList.add('open');
@@ -90,7 +90,7 @@ async function duplicateDialog(){
       <div><label>复制几辆（1-10）</label><input id="dup_count" type="number" min="1" max="10" value="1"></div>
       <div><label>金币价（仅 0.9.5 旧版生效）</label><input id="dup_gold" type="number" min="1" max="1000000" value="10000"></div>
     </div>
-    <div style="margin-top:var(--sp-5)"><b>已有的复制副本</b></div>
+    <div class="u-mt-5"><b>已有的复制副本</b></div>
     <div id="dup_list">${listHtml}</div>
     <div class="foot"><button class="ghost" data-close>关闭</button><button class="primary" id="dup_go">开始复制</button></div>`;
   $('#dlg').classList.add('open');$('#mask').classList.add('open');

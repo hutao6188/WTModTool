@@ -38,7 +38,7 @@ function newBeltDialog(blk, gunName){
     <div class="hint">${esc(I18N.t('ui.text.10650',{t1:srcBelt.id}))}</div>
     <div class="kv"><div><label>新弹链名</label><input id="nb_name" placeholder="例如 88mm_kwk43_chain_user"></div>
       <div><label>设为弹链供弹</label><label class="rwr-switch"><input type="checkbox" id="nb_belt"${beltDefault?' checked':''}> isBulletBelt</label></div></div>
-    <div style="max-height:38vh;overflow:auto"><table style="width:100%"><thead><tr><th>弹种（bulletName）</th><th>类型</th><th>数量</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div style="max-height:38vh;overflow:auto"><table class="u-w100"><thead><tr><th>弹种（bulletName）</th><th>类型</th><th>数量</th></tr></thead><tbody>${rows}</tbody></table></div>
     <div class="foot"><button class="ghost" data-close>取消</button><button class="primary" id="nb_go"${noSection?' disabled':''}>创建弹链</button></div>`;
   $('#dlg').classList.add('open'); $('#dlg').classList.remove('wide'); $('#mask').classList.add('open');
   $$('#dlg button[data-close]').forEach(b=>b.onclick=closeDlg);
@@ -58,7 +58,7 @@ function newBeltDialog(blk, gunName){
       register:true, label:nm}]});   // 默认登记进 wpcost（否则游戏里看不到新弹链）
     const r=(j.results||[])[0]||{};
     if(!j.ok||!r.ok){ toast('失败：'+esc(r.error||''),8000); return; }
-    appliedChanges++; closeDlg();
+    addApplied(1); closeDlg();
     const _wr=r.wpcostRegister;
     const _parts=[I18N.t('ui.text.10652',{t1:r.name||nm,t2:(r.bullets||0)})];
     if(r.autoSuffix) _parts.push(I18N.t('ui.text.10653'));
@@ -134,12 +134,12 @@ function newBulletDialog(){
   $('#dlg').innerHTML=`<h3>新增弹种（deepcopy 真实节点）</h3>
     <div class="hint">选一个炮文件里的弹种 → 复制 → 改名（自动加 _user）→ 补 lang → 可选并入弹链。</div>
     <div class="kv">
-      <div style="grid-column:1/-1"><label>源弹种</label><select id="nb_src" style="width:100%">${opts.join('')}</select></div>
-      <div><label>新 id（留空=源名_user）</label><input id="nb_id" class="wide" style="width:100%"></div>
-      <div><label>显示名（中文）</label><input id="nb_label" class="wide" style="width:100%"></div>
-      <div><label>短名</label><input id="nb_short" style="width:100%"></div>
-      <div><label>放到哪条弹链（留空＝自动新建同名 section）</label><select id="nb_belt" style="width:100%"><option value="">不合并</option></select></div>
-      <div><label>子弹数 bulletCount</label><input id="nb_cnt" style="width:100%" placeholder="留空＝沿用源弹"></div>
+      <div class="u-gc-all"><label>源弹种</label><select id="nb_src" class="u-w100">${opts.join('')}</select></div>
+      <div><label>新 id（留空=源名_user）</label><input id="nb_id" class="wide u-w100"></div>
+      <div><label>显示名（中文）</label><input id="nb_label" class="wide u-w100"></div>
+      <div><label>短名</label><input id="nb_short" class="u-w100"></div>
+      <div><label>放到哪条弹链（留空＝自动新建同名 section）</label><select id="nb_belt" class="u-w100"><option value="">不合并</option></select></div>
+      <div><label>子弹数 bulletCount</label><input id="nb_cnt" class="u-w100" placeholder="留空＝沿用源弹"></div>
     </div>
     <div class="foot"><button class="ghost" data-close>取消</button>
       <button class="primary" id="nb_go">创建</button></div>`;

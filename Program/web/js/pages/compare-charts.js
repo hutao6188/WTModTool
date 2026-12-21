@@ -92,7 +92,7 @@ export function cmpKlineBody(a,b,dist){
   const pb=pb0?{v:pb0.v*cb.coef,src:pb0.src,tip:pb0.tip}:null;
   const legend='<div class="cmp-legend"><span><i style="background:var(--viz-blue)"></i>A · '+esc(a.label)+'</span>'+
     '<span><i style="background:var(--viz-orange)"></i>B · '+esc(b.label)+'</span>'+
-    '<span style="color:var(--dim)">距离 '+Math.round(dist)+' m（hitpower ×'+cmpN(ca.coef,2)+' / ×'+cmpN(cb.coef,2)+'）</span></div>';
+    '<span class="u-color-dim">距离 '+Math.round(dist)+' m（hitpower ×'+cmpN(ca.coef,2)+' / ×'+cmpN(cb.coef,2)+'）</span></div>';
   if(!pa||!pb){
     const who=[!pa?esc(a.label):'',!pb?esc(b.label):''].filter(Boolean).join('、');
     return legend+
@@ -211,8 +211,8 @@ function cmpKlineDiffHtml(a,b,dist){
   g+='<text x="12" y="'+cym+'" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity=".7" transform="rotate(-90 12 '+cym+')">A − B</text>';
   return '<div class="cmp-chart cmp-kdiff" data-cmp-kdiff="1" data-w="'+W+'" data-h="'+H+
     '" data-ml="'+ml+'" data-mr="'+mr+'" data-mt="'+mt+'" data-mb="'+mb+'" data-ymax="'+ymax+'">'+
-    '<div class="cmp-legend" style="margin:var(--sp-3) 0 var(--sp-1)"><span><i style="background:var(--viz-purple)"></i>差值曲线 A − B（0 以上 = A 更厚，0 以下 = B 更厚）</span>'+
-      '<span style="color:var(--dim)">纵轴按最大差值放大到 ±'+cmpN(ymax,1)+'</span></div>'+
+    '<div class="cmp-legend u-my-3-1"><span><i style="background:var(--viz-purple)"></i>差值曲线 A − B（0 以上 = A 更厚，0 以下 = B 更厚）</span>'+
+      '<span class="u-color-dim">纵轴按最大差值放大到 ±'+cmpN(ymax,1)+'</span></div>'+
     '<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="A−B 穿深差值曲线（入射角）">'+g+'</svg>'+
     '<div class="cmp-chart-tip"></div></div>';
 }
@@ -274,7 +274,7 @@ function cmpLineSvg(series,opt){
 
 export function cmpLegendHtml(series,sub){
   return '<div class="cmp-legend">'+series.map(s=>'<span><i style="background:'+s.color+'"></i>'+esc(s.label)+'</span>').join('')+
-    (sub?'<span style="color:var(--dim)">'+esc(sub)+'</span>':'')+'</div>';
+    (sub?'<span class="u-color-dim">'+esc(sub)+'</span>':'')+'</div>';
 }
 
 export function cmpChartCard(title,sub,series,opt,note){
@@ -364,8 +364,8 @@ function cmpLineDiffHtml(series,opt,title){
   CMP_LINEDIFFS.push({series,opt,title,xmax,ymax,W,H,ml,mr,mt,mb});
   return '<div class="cmp-chart cmp-kdiff" data-cmp-lindiff="'+idx+'" data-w="'+W+'" data-h="'+H+
     '" data-ml="'+ml+'" data-mr="'+mr+'" data-mt="'+mt+'" data-mb="'+mb+'" data-ymax="'+ymax+
-    '"><div class="cmp-legend" style="margin:var(--sp-3) 0 var(--sp-1)"><span><i style="background:var(--viz-purple)"></i>'+
-    esc(title)+' 差值 A − B（0 以上 = A 更大）</span><span style="color:var(--dim)">纵轴按最大差值放大到 ±'+cmpN(ymax,1)+'</span></div>'+
+    '"><div class="cmp-legend u-my-3-1"><span><i style="background:var(--viz-purple)"></i>'+
+    esc(title)+' 差值 A − B（0 以上 = A 更大）</span><span class="u-color-dim">纵轴按最大差值放大到 ±'+cmpN(ymax,1)+'</span></div>'+
     '<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+esc(title)+' A−B 差值曲线">'+g+'</svg>'+
     '<div class="cmp-chart-tip"></div></div>';
 }
@@ -430,7 +430,7 @@ function cmpNormSection(cols,dist){
     const x=cal>0?cal/armor:null;
     if(!m){
       return '<tr><td>'+esc(r.label)+'</td><td class="mono">'+(preset?esc(preset):'—')+
-        '</td><td>'+(x!=null?cmpN(x,2):'—')+'</td><td colspan="4" style="color:var(--dim)">无 slopeEffect 数据（HE/HEAT/ATGM 等），用几何 cos</td></tr>';
+        '</td><td>'+(x!=null?cmpN(x,2):'—')+'</td><td colspan="4" class="u-color-dim">无 slopeEffect 数据（HE/HEAT/ATGM 等），用几何 cos</td></tr>';
     }
     return '<tr><td>'+esc(r.label)+'</td><td class="mono">'+esc(m.preset||'—')+
       '</td><td>'+(x!=null?cmpN(x,2):'—')+'</td><td>'+cmpN(m.M,2)+

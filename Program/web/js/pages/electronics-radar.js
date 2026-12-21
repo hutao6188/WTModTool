@@ -43,7 +43,7 @@ function avionicsHtml(d){
     const kit=kits.find(k=>k.stem===stem)||kits[0];
     if(!kit) return '';
     const fields=kit.fields||[];
-    if(!fields.length) return `<div class="hint" style="margin:var(--sp-2) 0">该 kit（<code>${esc(kit.stem)}</code>）没有本工具可编辑的标量参数。</div>`;
+    if(!fields.length) return `<div class="hint u-my-2">该 kit（<code>${esc(kit.stem)}</code>）没有本工具可编辑的标量参数。</div>`;
     const groups={};
     fields.forEach(f=>{(groups[f.group]=groups[f.group]||[]).push(f)});
     const rows=Object.keys(groups).map(g=>{
@@ -58,9 +58,9 @@ function avionicsHtml(d){
       }).join('');
       return `<div class="cm-grp"><b>${esc(g)}</b><div class="kv">${items}</div></div>`;
     }).join('');
-    return `<div class="hint" style="margin:var(--sp-2) 0">改的是<b>全局 kit 文件</b> <code>${esc(kit.stem)}.blk</code>（影响所有用该 kit 的载具）。逐项可改，缺字段的 kit 不显示对应输入框。</div>
+    return `<div class="hint u-my-2">改的是<b>全局 kit 文件</b> <code>${esc(kit.stem)}.blk</code>（影响所有用该 kit 的载具）。逐项可改，缺字段的 kit 不显示对应输入框。</div>
       ${rows}
-      <div style="margin:var(--sp-2) 0"><button class="sm primary" data-cmapply="${key}" data-cmk="${esc(kit.stem)}">写入 ${esc(key==='ecm'?'ECM':'IRCM')} kit 参数</button></div>`;
+      <div class="u-my-2"><button class="sm primary" data-cmapply="${key}" data-cmk="${esc(kit.stem)}">写入 ${esc(key==='ecm'?'ECM':'IRCM')} kit 参数</button></div>`;
   };
   const cmSourceSuffix=(obj)=>{
     const detail=obj&&obj.detail;
@@ -84,7 +84,7 @@ function avionicsHtml(d){
         <select data-avsel="ecm">${cmSel('ecm')}</select>
         <span class="ee-detail">${ecmDetail}</span>
       </label>
-      <details class="fold" style="grid-column:1/-1" ${d.ecm&&d.ecm.equipped?'open':''}>
+      <details class="fold u-gc-all" ${d.ecm&&d.ecm.equipped?'open':''}>
         <summary>ECM kit 参数（干扰程序 angle/distance/dopplerSpeed 噪声）</summary>
         ${cmKitFieldHtml('ecm')}
       </details>
@@ -94,7 +94,7 @@ function avionicsHtml(d){
         <select data-avsel="ircm">${cmSel('ircm')}</select>
         <span class="ee-detail">${ircmDetail}</span>
       </label>
-      <details class="fold" style="grid-column:1/-1" ${d.ircm&&d.ircm.equipped?'open':''}>
+      <details class="fold u-gc-all" ${d.ircm&&d.ircm.equipped?'open':''}>
         <summary>IRCM kit 参数（frequency/azimuth/覆盖扇区/欺骗频段）</summary>
         ${cmKitFieldHtml('ircm')}
       </details>`;
@@ -114,7 +114,7 @@ function avionicsHtml(d){
         <select data-avsel="rwr">${rwrSel}</select>
         <span class="ee-detail">${rwr.current?esc(rwr.current.name):'未装'}</span>
       </label>
-      <details class="fold" style="grid-column:1/-1" ${rwr.equipped?'open':''}>
+      <details class="fold u-gc-all" ${rwr.equipped?'open':''}>
         <summary>RWR 参数（雷达告警能力，改的是复制出来的 _user 传感器文件）</summary>
         <div class="hint" style="margin:var(--sp-3) 0 var(--sp-4)">RWR＝雷达告警接收机：被敌方雷达照射时提示你。下面四项决定「听多远、同时报几个、能听哪些频段、能不能判断已被锁定」。</div>
         <div class="kv">
@@ -124,7 +124,7 @@ function avionicsHtml(d){
           <div><label>同时跟踪威胁数</label>
             <input data-rwrp="trackedTargetsMax" value="${rwr.current&&rwr.current.trackedTargetsMax!=null?num(rwr.current.trackedTargetsMax):12}">
             <span class="hint">屏幕上最多同时显示几个威胁目标。12 是常见值。</span></div>
-          <div style="grid-column:1/-1"><label>可侦测频段</label>
+          <div class="u-gc-all"><label>可侦测频段</label>
             <span class="rwr-bands">${[2,3,4,5,6,7,8,9].map(i=>`<label class="rwr-band"><input type="checkbox" data-rwr-band="${i}" ${i>=4?'checked':''}> band${i}</label>`).join('')}</span>
             <span class="hint">频段＝雷达的工作波段。常用 C~J 段对应 band4~band9；只有老式低频雷达才需要 band2/3。</span></div>
           <div><label class="rwr-switch"><input type="checkbox" data-rwrp-bool="detectTracking" checked> 判定「已被锁定」</label>
@@ -171,11 +171,11 @@ function radarFieldsPanelHtml(radar){
         <label title="${esc(f.id)}"><span class="rf-lbl">${esc(l10n(f))}</span>${f.curated?' <span class="tag ok">'+esc(I18N.t('ui.text.9970'))+'</span>':''}
           <code class="rf-raw">${esc(f.id)}</code></label>
         <input data-rf="${esc(f.id)}" data-kind="${esc(f.kind)}" value="${num(f.value)}" data-orig="${num(f.value)}" placeholder="${esc(f.id)}" inputmode="decimal"></div>`;
-  return `<div data-rs-host style="grid-column:1/-1">${radarSimpleHtml(radar||{})}</div>` +
-  `<details class="fold" style="grid-column:1/-1" data-avrf>
+  return `<div data-rs-host class="u-gc-all">${radarSimpleHtml(radar||{})}</div>` +
+  `<details class="fold u-gc-all" data-avrf>
     <summary>${esc(I18N.t('ui.text.9966'))}（${fs.length}）</summary>
     <div class="alert warn" style="margin:var(--sp-3) 0 var(--sp-4)">${esc(I18N.t('ui.text.9967',{t1:relBlk}))}</div>
-    <div class="alert info" style="margin:0 0 var(--sp-4)">${esc(I18N.t('ui.text.9968',{t1:(radar.categoryCn||radar.category||'—'),t2:groups.size,t3:known,t4:dl}))}</div>
+    <div class="alert info u-mb-4">${esc(I18N.t('ui.text.9968',{t1:(radar.categoryCn||radar.category||'—'),t2:groups.size,t3:known,t4:dl}))}</div>
     <div style="display:flex;gap:var(--sp-5);align-items:center;flex-wrap:wrap;margin:var(--sp-1) 0 var(--sp-4)">
       <input type="search" data-avrf-search placeholder="${esc(I18N.t('ui.text.9969'))}" autocomplete="off" style="max-width:340px;flex:1 1 220px">
       <label class="hint" style="display:flex;gap:var(--sp-2);align-items:center"><input type="checkbox" data-avrf-onlydl> ${esc(I18N.t('ui.text.9971'))}（${dl}）</label>
@@ -187,7 +187,7 @@ function radarFieldsPanelHtml(radar){
       <div class="hint" data-avrf-empty style="display:none;grid-column:1/-1">${esc(I18N.t('ui.text.9972'))}</div>
     </div>
     <div style="margin:var(--sp-4) 0 var(--sp-1)"><button type="button" class="sm primary" data-avrf-apply="1">${esc(I18N.t('ui.text.9973'))}</button>
-      <span class="hint" style="margin-left:var(--sp-3)">${esc(I18N.t('ui.text.9974'))}</span></div>
+      <span class="hint u-ml-3">${esc(I18N.t('ui.text.9974'))}</span></div>
   </details>`;
 }
 
@@ -250,7 +250,7 @@ function bindRadarFieldsPanel(box){
     if(j&&j.ok){
       const okN=((j.results||[]).filter(r=>r.ok)).length||changes.length;
       targets.forEach(inp=>{ inp.dataset.orig=inp.value.trim(); });  // 写成功后同步基准值，避免重复提交同一项
-      appliedChanges+=okN; updateDirtyBadge();
+      addApplied(okN); updateDirtyBadge();
       toast('已写入 '+okN+' 项雷达参数（记得点保存并安装到游戏）',5000);
     }else{
       const errs=(((j&&j.results)||[]).filter(r=>!r.ok)).map(r=>r.error).filter(Boolean);

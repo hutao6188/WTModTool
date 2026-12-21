@@ -99,7 +99,7 @@ function airEngineAdvHtml(d){
     <div class="hint">油耗两项二选一：<b>绝对值</b> fuelBurn 把 4 个 FuelConsumptionOn* 直接设成该数；
       <b>倍率</b> fuelBurnMult 在当前值上乘系数。两项都填 → 绝对值覆盖倍率结果。
       油量倍率会同步放大所有油箱容量（保证合计 = MaxFuelMass0）；只改 MaxFuelMass0 一个数，游戏会按小的那个卡油量。</div>
-    <div style="margin-top:var(--sp-4)"><button class="sm primary" id="ae_apply" onclick="applyAirEngineAdv()"
+    <div class="u-mt-4"><button class="sm primary" id="ae_apply" onclick="applyAirEngineAdv()"
       title="把本组「非空且已改动」的参数写入服务端内存（不装机、不写盘）；生成一条 air_engine 改动，之后点顶栏「保存并安装到游戏」才落地">
       应用本组到内存</button> <span class="hint" id="ae_state"></span></div>
   </details>`;
@@ -186,7 +186,7 @@ async function applyAirEngineAdv(){
     if(raw!=='') inp.dataset.orig=raw;
     inp.classList.remove('ae-bad','changed');
   });
-  appliedChanges++; updateDirtyBadge();
+  addApplied(1); updateDirtyBadge();
   try{ await refetchData(); }catch(_){}
   try{ airEngineAdvHints(); }catch(_){}
   const wrote=(Array.isArray(res.wrote)&&res.wrote.length)
@@ -261,7 +261,7 @@ function airAutoTw(){
         <option value="mass">只调质量</option>
       </select></div>
     </div>
-    <div style="margin-top:var(--sp-5)"><h4 style="margin:0 0 var(--sp-3)">联动预览</h4><div id="atw_prev" class="hint">填目标推重比后点「预览」看逐项改动</div></div>
+    <div class="u-mt-5"><h4 style="margin:0 0 var(--sp-3)">联动预览</h4><div id="atw_prev" class="hint">填目标推重比后点「预览」看逐项改动</div></div>
     <div class="foot"><button class="ghost" data-close>取消</button>
       <button class="ghost" id="atw_prevbtn">预览</button>
       <button class="primary" id="atw_go">执行并标注</button></div>`;
@@ -284,7 +284,7 @@ function airAutoTw(){
     if(!(target>0)){ toast('目标推重比必须大于 0'); return; }
     const r=preview(target);
     const okR=(r.kt>=0.05&&r.kt<=20&&r.km>=0.05&&r.km<=20);
-    $('#atw_prev').innerHTML=`<table style="width:100%"><tbody>
+    $('#atw_prev').innerHTML=`<table class="u-w100"><tbody>
       <tr><td>推力系数 / 质量系数</td><td><b>×${r.kt.toFixed(4)}</b> / <b>×${r.km.toFixed(4)}</b></td></tr>
       <tr><td>推重比</td><td>${num(curTw)} → <b>${num(r.tw)}</b></td></tr>
       <tr><td>起飞质量</td><td>${curMass==null?'—':num(curMass)} → <b>${r.m==null?'—':num(r.m)} kg</b></td></tr>
@@ -301,12 +301,12 @@ function airAutoTw(){
     const j=await post('/api/save',{changes:[{kind:'air_tw',unit:curUnit,ratio:target,mode}]});
     const r=(j.results||[])[0]||{};
     if(!j.ok||!r.ok){ toast('失败：'+esc(r.error||j.error||''),9000); return; }
-    appliedChanges++;
+    addApplied(1);
     const rows=r.rows||[];
     $('#atw_prev').innerHTML=(r.summary?`<div class="alert ok">推重比 ${r.summary.twBefore} → <b>${r.summary.twAfter}</b>
       · 起飞质量 ${r.summary.massBefore} → <b>${r.summary.massAfter}</b> kg
       · 静态推力 ${r.summary.thrustBefore} → <b>${r.summary.thrustAfter}</b> kgf</div>`:'')+
-      '<table style="width:100%"><thead><tr><th>字段</th><th>原值</th><th>新值</th><th>说明</th></tr></thead><tbody>'+
+      '<table class="u-w100"><thead><tr><th>字段</th><th>原值</th><th>新值</th><th>说明</th></tr></thead><tbody>'+
       rows.map(x=>`<tr><td class="mono">${esc(x.field)}</td><td>${x.before==null?'—':num(x.before)}</td><td><b>${x.after==null?'—':num(x.after)}</b></td><td class="hint">${esc(x.note||'')}</td></tr>`).join('')+
       '</tbody></table>';
     toast(`已按推重比联动 ${rows.length} 项，记得「保存并安装」`,8000);
@@ -336,9 +336,9 @@ function airAutoTune(){
       power:p,thrust:(t>0?t:null)}]});
     const r=(j.results||[])[0]||{};
     if(!j.ok||!r.ok){ toast('失败：'+esc(r.error||''),8000); return; }
-    appliedChanges++;
+    addApplied(1);
     const rows=r.rows||[];
-    $('#at_res').innerHTML='<table style="width:100%"><thead><tr><th>字段</th><th>原值</th><th>新值</th><th>说明</th></tr></thead><tbody>'+
+    $('#at_res').innerHTML='<table class="u-w100"><thead><tr><th>字段</th><th>原值</th><th>新值</th><th>说明</th></tr></thead><tbody>'+
       rows.map(x=>`<tr><td class="mono">${esc(x.field)}</td><td>${x.before==null?'—':num(x.before)}</td><td><b>${x.after==null?'—':num(x.after)}</b></td><td class="hint">${esc(x.note||'')}</td></tr>`).join('')+
       '</tbody></table>';
     toast(`已联动调整 ${rows.length} 项，记得「应用改动 → 保存并安装」`,7000);

@@ -116,8 +116,8 @@ export function v3Shell(){
     </div>
     <div class="card" style="margin-bottom:var(--sp-6)"><h3>批量 ERA（爆反）厚度/显示值 <span class="sub">勾选「装甲」页签里的 ERA 组，这里一键批量写</span></h3>
       <div class="toolbar">
-        <label title="${esc(I18N.t('ui.text.10690'))}">${esc(I18N.t('ui.text.10790'))} <input id="v3_era_th" style="width:60px" placeholder="留空不改"></label>
-        <label title="${esc(I18N.t('ui.text.10692'))}">${esc(I18N.t('ui.text.10693'))} <input id="v3_era_hp" style="width:60px" placeholder="留空不改"></label>
+        <label title="${esc(I18N.t('ui.text.10690'))}">${esc(I18N.t('ui.text.10790'))} <input id="v3_era_th" class="u-w60" placeholder="留空不改"></label>
+        <label title="${esc(I18N.t('ui.text.10692'))}">${esc(I18N.t('ui.text.10693'))} <input id="v3_era_hp" class="u-w60" placeholder="留空不改"></label>
         <label title="${esc(I18N.t('ui.text.10694'))}">${esc(I18N.t('ui.text.10695'))} <input id="v3_era_sc" style="width:56px" placeholder="留空不改"></label>
         <label title="${esc(I18N.t('ui.text.10696'))}">${esc(I18N.t('ui.text.10697'))} <select id="v3_era_sh" style="width:78px"><option value="">—</option><option value="1">${esc(I18N.t('ui.text.10698'))}</option><option value="0">${esc(I18N.t('ui.text.10699'))}</option></select></label>
         <button class="primary" id="btnV3EraBatch">应用到勾选的 ERA 组</button>
@@ -126,7 +126,7 @@ export function v3Shell(){
         <span class="sp"></span>
         <span class="hint" id="v3_era_sel_cnt">已选 ${BATCH_ERA.size} 个 ERA 组</span>
       
-        <div class="hint" style="margin-top:var(--sp-3)">${esc(I18N.t('ui.text.10791'))}</div></div>
+        <div class="hint u-mt-3">${esc(I18N.t('ui.text.10791'))}</div></div>
     </div>
     <div id="v3d-wrap">
       <div>
@@ -153,7 +153,7 @@ function deFxBoxHtml(s){
   const fx=a.effects||{}, fb=a.forcedBy||[];
   if(!Object.keys(fx).length && !fb.length) return '';
   /* fix334：受击强制切断改为可编辑（shared/damage-effects.js；快捷/删除按钮 POST 后本页重取 /api/mesh） */
-  return `<div class="de-fx-box" style="margin-top:var(--sp-5)"><h4 style="margin:var(--sp-4) 0 var(--sp-2)">${esc(I18N.t('ui.text.11113'))}</h4>
+  return `<div class="de-fx-box u-mt-5"><h4 style="margin:var(--sp-4) 0 var(--sp-2)">${esc(I18N.t('ui.text.11113'))}</h4>
     <div class="hint">${esc(I18N.t('ui.text.11114'))}</div>${window.__WTSHARED.damageEffects.deFxEditorHtml(s.part||s.name, s.cn||s.name, fx, fb)}</div>`;
 }
 
@@ -176,17 +176,17 @@ const v3RackHtml=(s)=>{
     :(mis==='capacity>bullets'
       ?`本组弹药架合计 ${rk.capacity} > 总弹量 ${rk.bullets}：战局按总弹量封顶，多余容量空着。`
       :'');
-  return `<div class="row" style="margin-top:var(--sp-4)"><label>弹药架</label>
+  return `<div class="row u-mt-4"><label>弹药架</label>
       <div class="mono">${esc(rk.stow)}/${esc(rk.group)} · 第 ${rk.slotIndex+1}/${rk.slotTotal} 格（${esc(rk.dm)}）${rk.blocks>1?` · ${rk.blocks} 块`:''} ${tag}</div></div>
     <div class="row"><label title="该格容量 count（弹药架容量 = 各格 count 之和）。只改这一格，其它格不动">本格数量 count</label>
       <input data-stow-slot="${esc(rk.stow+'|'+rk.group+'|'+rk.dm)}" value="${num(rk.count)}" data-orig="${num(rk.count)}" placeholder="留空不改" title="该格能装几发；只改这一格"></div>
     <div class="row"><label>本组合计 / 总弹量</label>
       <div class="mono">${rk.capacity} / ${rk.bullets} 发 <span class="hint">（总弹量=HUD 显示；实际可装填 = min(总弹量, 弹药架合计)）</span></div></div>
     ${note?`<div class="hint" style="color:var(--warn);margin:var(--sp-2) 0">${esc(note)}</div>`:''}
-    <div style="margin:var(--sp-3) 0"><button type="button" class="sm" id="v3_stow_sync"
+    <div class="u-my-3"><button type="button" class="sm" id="v3_stow_sync"
         title="把本车所有弹药架的 shells/charges 各格重新分配，使各组合计 = 总弹量（保留格数与 firstStage 标记；改装件 effects 覆写同步）">按总弹量同步本车弹药架</button>
       <span class="hint">本格数量改完点右上角「保存并安装到游戏」；点按钮=按总弹量重分配（写入内存后同样要保存安装）</span></div>
-    <div class="hint" style="margin:var(--sp-1) 0">弹药架只有勾了「X 光内部模块」（?xray）才会出现；不勾时点不到弹药架子块。</div>`;
+    <div class="hint u-my-1">弹药架只有勾了「X 光内部模块」（?xray）才会出现；不勾时点不到弹药架子块。</div>`;
 };
   const bindV3Rack=()=>{
   const b=$('#v3_stow_sync');
@@ -198,7 +198,7 @@ const v3RackHtml=(s)=>{
       const rr=(r.results||[])[0]||{};
       if(!r.ok||rr.ok===false){ toast('同步失败：'+esc(rr.error||r.error||''),12000,true); b.disabled=false; return; }
       const its=(rr.stowage||{}).items||[];
-      appliedChanges++;
+      addApplied(1);
       toast('已按总弹量同步弹药架：'+its.length+' 架（'+(rr.changed?'已重分配各格 count':'本来一致')+'）——点「保存并安装到游戏」生效',12000);
       V3=null; V3KEY=null; V3SEL=null; V3SHOWN=null;
       await renderMesh();
@@ -267,7 +267,7 @@ const v3RackHtml=(s)=>{
       <div class="row"><label>maxRPM</label><input id="v3_eng_rpm" data-eng="maxRPM"
         value="${num(e.maxRPM)}" data-orig="${num(e.maxRPM)}" placeholder="留空不改"></div>
       ${s.armor?`<div class="row"><label title="${esc(ARMOR_TIPS.hp)}">生命值 hp</label><input data-g="${esc(s.group||'')}" data-n="${esc(s.part||s.name)}" data-f="hp" data-link="armor|${esc(s.group||'')}|${esc(s.part||s.name)}|hp" value="${num(s.armor.hp)}" data-orig="${num(s.armor.hp)}" placeholder="留空不改" title="${esc(ARMOR_TIPS.hp)}"></div>`:''}
-      <div class="hint" style="margin-top:var(--sp-3)">${esc(eng.note||'')}</div>`+deFxBoxHtml(s)+rackHtml;
+      <div class="hint u-mt-3">${esc(eng.note||'')}</div>`+deFxBoxHtml(s)+rackHtml;
     bindV3PanelInputs();          // 必须等 innerHTML 落进 DOM 之后才能挂监听
     bindV3Rack();
     return;
@@ -291,7 +291,7 @@ const v3RackHtml=(s)=>{
     <div class="row"><label title="${esc(ARMOR_TIPS.hp)}">生命值 hp</label>${inp('hp',a.hp,'留空不改',ARMOR_TIPS.hp)}</div>
     <div class="row"><label title="${esc(ARMOR_TIPS.armorEffectiveThicknessMax)}">有效上限</label>${inp('max',a.max,'留空不改',ARMOR_TIPS.armorEffectiveThicknessMax)}</div>
     <div class="row"><label>有效抗穿</label><div class="mono" id="v3-eff" title="有效抗穿 ≈ 标称厚度 × 装甲质量（未含角度修正）">${eff}</div></div>
-    <div class="hint" style="margin-top:var(--sp-4)">★ = 真正乘到抗穿上的系数。厚度只影响 X 光显示。
+    <div class="hint u-mt-4">★ = 真正乘到抗穿上的系数。厚度只影响 X 光显示。
       ${a.inherited&&a.inherited.quality?'<br>当前质量是<b>继承组值</b>，填数会写在这块板自己的节点上。':''}</div>`+deFxBoxHtml(s)+rackHtml;
   bindV3PanelInputs();            // 同上：先落 DOM 再挂监听
   bindV3Rack();
@@ -564,7 +564,7 @@ export function bindV3Shell(){
     }
     const r=await post('/api/save',{changes:[{kind:'era_batch',unit:curUnit,groups:[...BATCH_ERA],
       thickness:th||null,hp:hp||null,stopChance:sc||null,shatters:(sh===''?null:(sh==='1'))}]});
-    if(r.ok){toast('已批量写入 '+r.results[0].wrote.length+' 处（内存）');appliedChanges++}
+    if(r.ok){toast('已批量写入 '+r.results[0].wrote.length+' 处（内存）');addApplied(1)}
     else toast('失败：'+esc(r.results?.[0]?.error||r.error));
   };
   const ba=$('#btnV3EraAll'); if(ba) ba.onclick=()=>{eraGroups().forEach(g=>BATCH_ERA.add(g));updEraCnt()};

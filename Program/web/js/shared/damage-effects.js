@@ -94,7 +94,7 @@ export function deFxEditorHtml(name, cn, fx, forcedBy){
     : `<div class="hint">${esc(T('ui.text.11124'))}</div>`;
   const inRows = forcedBy.map(fb => deIncomingRow(name, fb)).join('');
   const inTbl = inRows
-    ? `<div class="hint" style="margin:var(--sp-3) 0 var(--sp-1)">${esc(T('ui.text.11116'))}</div><table><thead><tr>` +
+    ? `<div class="hint u-my-3-1">${esc(T('ui.text.11116'))}</div><table><thead><tr>` +
       `<th>${esc(T('ui.text.11127'))}</th><th>${esc(T('ui.text.11117'))}</th><th>${esc(T('ui.text.11118'))}</th>` +
       `<th>${esc(T('ui.text.11120'))}</th></tr></thead><tbody>${inRows}</tbody></table>`
     : '';
@@ -177,7 +177,7 @@ async function deClick(ev){
     try{
       // 与服务端 pending 计数保持一致：appliedChanges 是 legacy 顶层 let → 只能经全局词法环境加
       // eslint-disable-next-line no-eval
-      (0, eval)('if (typeof appliedChanges === "number") appliedChanges++;');
+      (0, eval)('if (typeof addApplied === "function") addApplied(1);');
     }catch(e){ /* 忽略：仅影响角标数字 */ }
     try{ if (_onDone) await _onDone(); }catch(e){ /* 页面自己重画失败由页面处理 */ }
   }catch(e){

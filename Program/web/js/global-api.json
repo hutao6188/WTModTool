@@ -749,7 +749,7 @@
   "ammo": 2291,
   "armor": 407,
   "backup": 123,
-  "changelog": 736,
+  "changelog": 747,
   "compare": 2541,
   "economy": 37,
   "electronics": 898,
@@ -815,7 +815,7 @@
   },
   "/js/legacy/03-app-main.js": {
    "kind": "legacy",
-   "lines": 3081,
+   "lines": 3087,
    "page": null,
    "module": false,
    "exports": [],
@@ -958,6 +958,7 @@
     "_slowTick",
     "_staleLinksForTab",
     "_toastNext",
+    "addApplied",
     "afterSave",
     "ammoEffect",
     "api",
@@ -1038,9 +1039,11 @@
     "revertPendingAll",
     "revertPendingOne",
     "scheduleDirtySync",
+    "setApplied",
     "setBtnBusy",
     "setHtml",
     "setMode",
+    "setModsPending",
     "setText",
     "setView",
     "shotFreqShort",
@@ -1720,7 +1723,7 @@
   },
   "/js/pages/changelog.js": {
    "kind": "page",
-   "lines": 736,
+   "lines": 747,
    "page": "changelog",
    "module": true,
    "exports": [
@@ -3265,6 +3268,28 @@
    "owner": "/js/legacy/03-app-main.js",
    "kind": "legacy",
    "usedBy": [
+    "/js/pages/ammo.js"
+   ]
+  },
+  "MODS_PENDING": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "dirtySeeded": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "setApplied": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
+  },
+  "addApplied": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": [
     "/js/pages/air-dialogs.js",
     "/js/pages/air-engine.js",
     "/js/pages/air-hardpoints.js",
@@ -3280,17 +3305,12 @@
     "/js/pages/power.js"
    ]
   },
-  "MODS_PENDING": {
+  "setModsPending": {
    "owner": "/js/legacy/03-app-main.js",
    "kind": "legacy",
    "usedBy": [
     "/js/legacy/06-collect.js"
    ]
-  },
-  "dirtySeeded": {
-   "owner": "/js/legacy/03-app-main.js",
-   "kind": "legacy",
-   "usedBy": []
   },
   "FILTER": {
    "owner": "/js/legacy/03-app-main.js",
@@ -6390,11 +6410,11 @@
    "to": "/js/legacy/06-collect.js",
    "symbols": [
     "$",
-    "MODS_PENDING",
     "api",
     "cmCalStore",
     "hpStore",
     "mode",
+    "setModsPending",
     "toast",
     "updateDirtyBadge"
    ]
@@ -6421,8 +6441,8 @@
     "$",
     "AMMO_CAT",
     "AMMO_PICK_CATS",
+    "addApplied",
     "api",
-    "appliedChanges",
     "changeFieldCount",
     "closeDlg",
     "cnLabel",
@@ -6445,7 +6465,7 @@
     "$",
     "AE_RULES",
     "AE_TIP",
-    "appliedChanges",
+    "addApplied",
     "closeDlg",
     "esc",
     "flushPendingEdits",
@@ -6465,8 +6485,8 @@
     "HP_INFO",
     "HP_META",
     "HP_VIEWS",
+    "addApplied",
     "api",
-    "appliedChanges",
     "changeFieldCount",
     "esc",
     "num",
@@ -6491,8 +6511,8 @@
     "PAY_TIP",
     "RACK_LIB",
     "_openSeq",
+    "addApplied",
     "api",
-    "appliedChanges",
     "bumpDirtyNow",
     "cmCalShow",
     "esc",
@@ -6522,8 +6542,8 @@
     "UNIT_CACHE",
     "_ammoMore",
     "_ammoScroll",
+    "addApplied",
     "api",
-    "appliedChanges",
     "clearSaveError",
     "closeDlg",
     "esc",
@@ -6546,8 +6566,8 @@
     "$",
     "AMMO_CAT",
     "RACK_LIB",
+    "addApplied",
     "api",
-    "appliedChanges",
     "closeDlg",
     "esc",
     "mode",
@@ -6566,7 +6586,7 @@
    "symbols": [
     "$",
     "EXPLOSIVES",
-    "appliedChanges",
+    "addApplied",
     "closeDlg",
     "esc",
     "loadExplosives",
@@ -6601,6 +6621,7 @@
     "DART_LIMITS_DEF",
     "DART_MATERIALS",
     "_openSeq",
+    "addApplied",
     "api",
     "appliedChanges",
     "beltNameCn",
@@ -6632,8 +6653,8 @@
     "OPT",
     "V3OPT",
     "WANTPART",
+    "addApplied",
     "api",
-    "appliedChanges",
     "closeDlg",
     "esc",
     "flushPendingEdits",
@@ -6781,8 +6802,8 @@
    "to": "/js/pages/electronics-radar.js",
    "symbols": [
     "$",
+    "addApplied",
     "api",
-    "appliedChanges",
     "esc",
     "num",
     "post",
@@ -6797,8 +6818,8 @@
     "$",
     "RADAR_MODE",
     "RADAR_SIMPLE_PRESETS",
+    "addApplied",
     "api",
-    "appliedChanges",
     "bumpDirtyNow",
     "currentKind",
     "esc",
@@ -6827,8 +6848,8 @@
     "V3SEL",
     "V3SHOWN",
     "WANTPART",
+    "addApplied",
     "api",
-    "appliedChanges",
     "esc",
     "flushPendingEdits",
     "hpShow",
@@ -6856,8 +6877,8 @@
    "symbols": [
     "$",
     "HP_FACTOR",
+    "addApplied",
     "api",
-    "appliedChanges",
     "closeDlg",
     "esc",
     "hpShow",
