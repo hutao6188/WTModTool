@@ -728,10 +728,47 @@ class CrossModsMixin:
 
     # ---- fix302：跨国/复制车 UI 图（资料卡大图/小图标/HUD 图标）随建随拷
     def _cross_mod_sync_ui(self, unit_ids):
-        """给刚写入 Mod/wt_cross_nation 的副本补三张 loose UI 图（从 modBase 拷；幂等）。"""
+        """给刚写入 Mod/wt_cross_nation 的副本补三张 loose UI 图（从母体拷；幂等）。
+
+        fix366：原来只调 sync_mod_ui_images(unit_ids=ids) —— 它读的是 work/mod-runtime/registry.json，
+        刚 add 出来的副本还不在 registry 里（要等游戏启动 / mod_loader.prepare 才写）→ want 过滤后
+        units=0 → 一张图都不拷（玩家反馈：跨国 3485 改 编组/列表没有坦克小图）。
+        现在再对每个 id 从 vehicles.json 取母体(src) 直接 copy_unit_ui_images。
+        """
         try:
-            from ...kinds.modui import sync_mod_ui_images
-            return sync_mod_ui_images(self, unit_ids=[str(x) for x in (unit_ids or []) if x])
+            from ...kinds.modui import sync_mod_ui_images, copy_unit_ui_images
+            ids = [str(x) for x in (unit_ids or []) if x]
+            try:
+                out = sync_mod_ui_images(self, unit_ids=ids)
+            except Exception as _e0:
+                out = {"ok": True, "copied": [], "skipped": [], "warnings": ["registry 补齐失败：%r" % (_e0,)]}
+            for k in ("copied", "skipped", "warnings"):
+                if not isinstance(out.get(k), list):
+                    out[k] = []
+            ents = {}
+            try:
+                for e in (self._cross_mod_load() or []):
+                    if isinstance(e, dict) and e.get("id"):
+                        ents[str(e["id"]).lower()] = e
+            except Exception:
+                ents = {}
+            for uid in ids:
+                ent = ents.get(uid.lower())
+                if not ent:
+                    continue
+                try:
+                    spec = self._cross_mod_spec(ent)
+                    src = str(spec.get("src") or ent.get("base") or "").strip()
+                    if not src:
+                        continue
+                    rep = copy_unit_ui_images(uid, src)
+                    out["copied"].extend(rep.get("copied") or [])
+                    out["skipped"].extend(rep.get("skipped") or [])
+                    out["warnings"].extend(rep.get("warnings") or [])
+                except Exception as exc:
+                    out["warnings"].append("%s UI 图拷贝失败：%r" % (uid, exc))
+            out["copiedCount"] = len(out.get("copied") or [])
+            return out
         except Exception as exc:
             note("跨国车 UI 图补齐失败（不影响复制）：%r" % (exc,))
             return {"ok": False, "error": repr(exc)[:160]}
