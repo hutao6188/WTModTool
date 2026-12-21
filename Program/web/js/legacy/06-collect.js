@@ -130,7 +130,7 @@ function collectChanges(){
   }
 
   // ---- 弹药（坦克「弹药」+ 舰船「武器」+ 飞机「武器挂载」机炮 共用同一套 data-bf/data-kf/data-am 属性）
-  if((tab==='ammo'&&M)||(tab==='air_ammo'&&M)||(tab==='ship_weapon'&&A&&A.shipWeapons)||(tab==='air_payload'&&M)||mode==='ammo'){
+  if((tab==='ammo'&&M)||(tab==='air_ammo'&&M)||(tab==='ship_weapon'&&A&&A.shipWeapons)||(tab==='air_payload'&&M)||(tab==='air_cm'&&M)||mode==='ammo'){
     const per={};   // blk|belt|idx → {fields,shatter,hitpower,kinetic}
     const touch=(blk,belt,ci)=>per[`${blk}|${belt}|${ci}`]||(per[`${blk}|${belt}|${ci}`]={blk,belt,index:+ci});
     $$('#tabbox input[data-bf], #tabbox select[data-bf]').forEach(inp=>{
@@ -349,7 +349,7 @@ function collectChanges(){
   }
 
   // ---- 飞机（装甲材质 / 部件 hp / 气动 / 挂载：三个页签共用同一套 data-* 属性）
-  if((tab==='air_armor'||tab==='air_aero'||tab==='air_payload')&&AIR){
+  if((tab==='air_armor'||tab==='air_aero'||tab==='air_payload'||tab==='air_cm')&&AIR){
     const parts={};
     $$('#tabbox input[data-ap]').forEach(inp=>{
       if(inp.value===inp.dataset.orig) return;

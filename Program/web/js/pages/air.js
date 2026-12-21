@@ -457,11 +457,7 @@ export function renderAirPayload(){
     $('#tabbox').innerHTML=airHeadHtml(d)+
       hardpointsHtml(M,d)+
       loadoutLimitHtml(d)+
-      `<div class="card"><h3>干扰物发射器 · 热焰弹/箔条 <span class="sub">countermeasure_*.blk（发射器文件，同型号共享）</span></h3>
-      <div class="alert info"><b class="tag bad">改发射器文件 = 全局生效</b>（同型号共享）。
-        各字段含义<b>悬停在输入框上</b>看 tooltip；<b>普通</b> ↔ <b>大口径</b>（发射器名含 <code>large</code>）已自动标注排序。</div>
-      <div class="alert warn">${esc(I18N.t('ui.text.10921'))}</div>
-      ${countermeasuresHtml(M)}</div>`+
+      `<div class="hint">干扰物发射器（热焰弹 / 箔条）已独立为「<b>干扰措施</b>」页签（在「武器挂载」右边）。</div>`+
       `<div class="card"><h3>挂载预设 · 挂点分组 / 质量 <span class="sub">来源 char/config/wpcost.blk → units/${esc(d.unit)}/weapons</span></h3>
       <div class="alert info">只列<b>实际生效</b>字段：<code>weaponmask</code>（挂点分组，决定预设能挂哪些挂点）、挂载质量（影响飞行性能）。
       经济/备弹组数已折叠，点开可改。</div>
@@ -484,6 +480,37 @@ export function renderAirPayload(){
       else M=m;
       renderBody();
     }).catch(e=>{ if(_seq!==_openSeq||curUnit!==_uid) return; toast('机炮读取失败：'+esc((e&&e.message)||e),8000,true); });
+    return;
+  }
+  renderBody();
+}
+
+export function renderAirCm(){
+  if(!loadAirThen(renderAirCm)) return;
+  const d=AIR;
+  const renderBody=()=>{
+    const cms=(M&&M.countermeasures)||[];
+    $('#tabbox').innerHTML=airHeadHtml(d)+
+      `<div class="card"><h3>干扰措施 · 干扰物发射器（热焰弹 / 箔条） <span class="sub">countermeasure_*.blk（发射器文件，同型号共享）</span></h3>
+      <div class="alert info"><b class="tag bad">改发射器文件 = 全局生效</b>（同型号共享）。
+        各字段含义<b>悬停在输入框上</b>看 tooltip；<b>普通</b> ↔ <b>大口径</b>（发射器名含 <code>large</code>）已自动标注排序。</div>
+      <div class="alert warn">${esc(I18N.t('ui.text.10921'))}</div>
+      <div class="hint">本机共 ${cms.length} 种干扰物发射器；下面每条的「挂载配额」来自挂载预设的 countermeasures 计数（只读）。改完记得「保存并安装到游戏」。</div>
+      ${countermeasuresHtml(M)}</div>`;
+  };
+  if(!M){
+    const _uid=curUnit, _seq=_openSeq;
+    $('#tabbox').innerHTML='<div class="hint">读取干扰措施数据中…</div>';
+    api('/api/ammo/'+encodeURIComponent(_uid)).then(m=>{
+      if(_seq!==_openSeq || curUnit!==_uid) return;
+      if(m && m.error){
+        toast('干扰措施读取失败：'+esc(m.error));
+        if(!AIR) return;
+        M={name:AIR.name,unit:AIR.unit,kind:'air',weapons:[],cannons:[],hardpoints:[],wpcostKey:null};
+      }else if(m && m.unit && String(m.unit)!==String(curUnit)) return;
+      else M=m;
+      renderBody();
+    }).catch(e=>{ if(_seq!==_openSeq||curUnit!==_uid) return; toast('干扰措施读取失败：'+esc((e&&e.message)||e),8000,true); });
     return;
   }
   renderBody();
@@ -730,6 +757,7 @@ window.cmKindOf = cmKindOf;
 window.countermeasureHtml = countermeasureHtml;
 window.countermeasuresHtml = countermeasuresHtml;
 window.renderAirPayload = renderAirPayload;
+window.renderAirCm = renderAirCm;
 window.airSimpleHtml = airSimpleHtml;
 window.bindAirSimple = bindAirSimple;
 window.renderAirAero = renderAirAero;

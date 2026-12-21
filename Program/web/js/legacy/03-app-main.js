@@ -377,7 +377,7 @@ const post=(url,body)=>api(url,{method:'POST',headers:{'Content-Type':'applicati
    aero（气动）、power（动力）。 */
 const LINK_PANEL_REFRESH={
   ammo(){ if(tab==='ammo') renderAmmo(); },
-  cm(){ if(tab==='air_payload') renderAirPayload(); },
+  cm(){ if(tab==='air_payload') renderAirPayload(); else if(tab==='air_cm') renderAirCm(); },
   armor(){ if(tab==='armor'||tab==='ship_armor') renderArmor(); },
   radar(){ try{ if(typeof refreshRadarFieldsPanel==='function') refreshRadarFieldsPanel(); }catch(e){} },
   aero(){ if(tab==='air_aero') renderAirAero(); },
@@ -385,7 +385,7 @@ const LINK_PANEL_REFRESH={
 };
 /* fix356（P-01）：跨页联动 —— 保存后受影响的组若不在当前页签，记进 _STALE_LINKS；
    切到对应页签时先 refetchData()（让 A/M/AIR 反映刚写入的新值）再 renderTab()。 */
-const LINK_GROUP_TABS={ammo:['ammo','air_ammo'],cm:['air_payload'],armor:['armor','ship_armor'],radar:null,aero:['air_aero'],power:['air_power']};
+const LINK_GROUP_TABS={ammo:['ammo','air_ammo'],cm:['air_payload','air_cm'],armor:['armor','ship_armor'],radar:null,aero:['air_aero'],power:['air_power']};
 const _STALE_LINKS=new Set();
 function _staleLinksForTab(t){
   for(const g of _STALE_LINKS){ const ts=LINK_GROUP_TABS[g]; if(ts===null||(ts&&ts.indexOf(t)>=0)) return true; }
@@ -707,8 +707,8 @@ const hpStore=v=>(v===null||v===undefined||String(v).trim()==='')?null:(parseFlo
 /* ---- 页签随 kind 变化（context-aware）：只显示该类型相关的页签，命名清晰不重复 ---- */
 const KIND_TABS={
   tank:[['overview','总览'],['armor','装甲'],['ammo','弹药'],['power','动力'],['smoke','烟雾'],['electronics','电子模块'],['economy','经济'],['br','权重'],['mesh','3D']],
-  air:[['overview','总览'],['air_power','动力'],['air_armor','装甲'],['air_payload','武器挂载'],['air_ammo','弹药'],['air_aero','气动'],['electronics','电子模块'],['economy','经济'],['br','权重'],['mesh','3D']],
-  helicopter:[['overview','总览'],['air_power','动力'],['air_armor','装甲'],['air_payload','武器挂载'],['air_ammo','弹药'],['air_aero','气动'],['electronics','电子模块'],['economy','经济'],['br','权重'],['mesh','3D']],
+  air:[['overview','总览'],['air_power','动力'],['air_armor','装甲'],['air_payload','武器挂载'],['air_cm','干扰措施'],['air_ammo','弹药'],['air_aero','气动'],['electronics','电子模块'],['economy','经济'],['br','权重'],['mesh','3D']],
+  helicopter:[['overview','总览'],['air_power','动力'],['air_armor','装甲'],['air_payload','武器挂载'],['air_cm','干扰措施'],['air_ammo','弹药'],['air_aero','气动'],['electronics','电子模块'],['economy','经济'],['br','权重'],['mesh','3D']],
   ship:[['overview','总览'],['ship_armor','装甲'],['ship_weapon','武器'],['electronics','电子模块'],['economy','经济'],['br','权重'],['mesh','3D']],
   human:[['overview','总览'],['ammo','弹药'],['electronics','电子模块']],
 };
@@ -718,7 +718,7 @@ const KIND_TABS={
 const TAB_GROUPS=[
   {k:'drive',name:'动力',tabs:['power','air_power']},
   {k:'armor',name:'装甲',tabs:['armor','mesh','air_armor','ship_armor']},
-  {k:'fire', name:'火力',tabs:['ammo','air_ammo','air_payload','ship_weapon','electronics']},
+  {k:'fire', name:'火力',tabs:['ammo','air_ammo','air_payload','air_cm','ship_weapon','electronics']},
   {k:'other',name:'其它',tabs:['overview','br','smoke','air_aero']},
   {k:'economy',name:'经济',tabs:['economy']},
 ];
@@ -2028,6 +2028,7 @@ function renderTab(){ if(!A)return;
   if(tab==='armor')renderArmor(); else if(tab==='ammo')renderAmmo();
   else if(tab==='mesh')renderMesh();
   else if(tab==='air_armor')renderAirArmor(); else if(tab==='air_payload')renderAirPayload();
+  else if(tab==='air_cm')renderAirCm();
   else if(tab==='air_ammo')renderAmmo();
   else if(tab==='air_aero')renderAirAero();
   else if(tab==='air_power')renderAirPower();

@@ -173,6 +173,7 @@
     "reloadAirPayload",
     "renderAirAero",
     "renderAirArmor",
+    "renderAirCm",
     "renderAirPayload",
     "renderAirPower",
     "skinMatHtml"
@@ -745,7 +746,7 @@
   "/js/shared/state.js"
  ],
  "pageTotals": {
-  "air": 2595,
+  "air": 2623,
   "ammo": 2291,
   "armor": 407,
   "backup": 123,
@@ -815,7 +816,7 @@
   },
   "/js/legacy/03-app-main.js": {
    "kind": "legacy",
-   "lines": 3087,
+   "lines": 3088,
    "page": null,
    "module": false,
    "exports": [],
@@ -1437,7 +1438,7 @@
   },
   "/js/pages/air.js": {
    "kind": "page",
-   "lines": 741,
+   "lines": 769,
    "page": "air",
    "module": true,
    "exports": [
@@ -1465,6 +1466,7 @@
     "reloadAirPayload",
     "renderAirAero",
     "renderAirArmor",
+    "renderAirCm",
     "renderAirPayload",
     "renderAirPower",
     "skinMatHtml"
@@ -1511,6 +1513,7 @@
     "reloadAirPayload",
     "renderAirAero",
     "renderAirArmor",
+    "renderAirCm",
     "renderAirPayload",
     "renderAirPower",
     "skinMatHtml"
@@ -4849,6 +4852,13 @@
     "/js/legacy/03-app-main.js"
    ]
   },
+  "renderAirCm": {
+   "owner": "/js/pages/air.js",
+   "kind": "module-page",
+   "usedBy": [
+    "/js/legacy/03-app-main.js"
+   ]
+  },
   "airSimpleHtml": {
    "owner": "/js/pages/air.js",
    "kind": "module-page",
@@ -7141,6 +7151,7 @@
    "symbols": [
     "renderAirAero",
     "renderAirArmor",
+    "renderAirCm",
     "renderAirPayload",
     "renderAirPower"
    ]
@@ -8271,6 +8282,13 @@
    "page": "air"
   },
   "window.renderAirPayload": {
+   "owner": "/js/pages/air.js",
+   "kind": "shim",
+   "usedBy": [],
+   "module": true,
+   "page": "air"
+  },
+  "window.renderAirCm": {
    "owner": "/js/pages/air.js",
    "kind": "shim",
    "usedBy": [],

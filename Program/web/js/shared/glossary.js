@@ -11,7 +11,7 @@ const TAB_DOMAIN = {
   ammo: 'firepower', air_ammo: 'firepower', ship_weapon: 'firepower',
   armor: 'armor', air_armor: 'armor', ship_armor: 'armor',
   power: 'power', air_power: 'power',
-  electronics: 'avionics', air_payload: 'loadout', economy: 'economy'
+  electronics: 'avionics', air_payload: 'loadout', air_cm: 'loadout', economy: 'economy'
 };
 /* glossary 字段 → 页面现有控件选择器（按当前 DOM 找；找不到就点开词典）。 */
 const FIELD_SEL = {
