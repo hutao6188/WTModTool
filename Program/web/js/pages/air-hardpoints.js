@@ -145,7 +145,7 @@ function hpMatrixExpHtml(preset, meta){
     const a=assn[s.index];
     const blk=(a&&a.blks&&a.blks[0])||'';
     const it=blk?HP_INFO[blk]:null;
-    const _swc=hpAmmoCount(meta, s.index, a.preset||'', blk);
+    const _swc=hpAmmoCount(meta, s.index, (a&&a.preset)||'', blk);
     const n=(_swc!=null)?_swc:((a&&a.blks&&a.blks.length>1)?a.blks.length:1);
     if(a&&blk){
       const icon=hpItemIcon(it,blk);
@@ -207,7 +207,7 @@ function hpMatrixHtml(m){
       const a=assn[s.index];
       const blk=(a&&a.blks&&a.blks[0])||'';
       const it=blk?HP_INFO[blk]:null;
-      const _swc=hpAmmoCount(meta, s.index, a.preset||'', blk);
+      const _swc=hpAmmoCount(meta, s.index, (a&&a.preset)||'', blk);
       const n=(_swc!=null)?_swc:((a&&a.blks&&a.blks.length>1)?a.blks.length:1);
       if(a&&blk){
         const icon=hpItemIcon(it,blk);
