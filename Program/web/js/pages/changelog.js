@@ -118,8 +118,19 @@ $('#clDlgClose').onclick=clDetailClose;     // 右上 ✕ 关
    「上一页 / 下一页」按版本翻页，翻页自动收起详情并回到顶部。
    数据按 新 → 旧 排；正文沿用原来的 .changelog h4 / h5 / ul 结构，详情里的表格用 .cld-body table。 */
 const CHANGELOG_PAGES=[
+  {v:'v3.9.11', body:`
+    <h4>v3.9.11 · 2026-12-21 <span class="tag ok">最新</span></h4>
+    <p>本版重点：<b>挂载/吊舱修复</b>（空挂点崩溃、干扰吊舱、机炮吊舱）、<b>飞机「干扰措施」独立页签</b>、<b>一键还原数据源修复</b>。</p>
+    <ul>
+      <li><b>机炮读取失败（fix360）</b>：挂载矩阵/展开视图里空挂点 <code>a</code> 为 undefined 时仍读 <code>a.preset</code> → TypeError（fix351 回归）→ 改 <code>(a&amp;&amp;a.preset)||''</code>。</li>
+      <li><b>干扰措施独立页签（fix361）</b>：飞机/直升机新增 <code>air_cm</code> 页签（火力组，武器挂载右边）；<code>renderAirCm</code> 独立读数据；武器挂载页只留一行提示。</li>
+      <li><b>换干扰吊舱没功能（fix362）</b>：只换 blk 没改 trigger → 补 <code>trigger=countermeasures</code>、<code>bullets/bulletsCartridge</code>、<code>external/separate</code>、emitter；<code>weapon_trigger</code> 加 countermeasure 映射；wpcost <code>hasCountermeasures</code>。</li>
+      <li><b>机炮吊舱同款（fix363）</b>：<code>weapon_trigger</code> gunpod→<code>additional gun</code>；<code>_apply_gunpod_entry</code> 从同机同 blk 模板抄 spread/dm/flash/bullets；无模板回退。</li>
+      <li><b>一键还原（fix364）</b>：快照解码持 <code>aces.lock</code>（zstd dctx 竞态 ComposeError）；表条目 blkPath 必须 == unit blk 本体（703 条 fm/performance 子块不再误用）；extract_original_spec 同 stem 只认本体。</li>
+    </ul>
+`},
   {v:'v3.9.10', body:`
-    <h4>v3.9.10 · 2026-12-21 <span class="tag ok">最新</span></h4>
+    <h4>v3.9.10 · 2026-12-21</h4>
     <p>本版重点：<b>内联 style → utility class</b> + <b>保存计数单一写入入口</b>。</p>
     <ul>
       <li><b>utility class（fix359）</b>：index.html 新增 22 个 <code>.u-*</code>（<code>!important</code> 保持 inline 优先级）；JS 里 213 处高频 <code>style</code> 改 class（<code>width:100%</code> / <code>grid-column:1/-1</code> / margin / padding / 颜色 …）；剩 ~298 处多声明 / 一次性的未动。</li>

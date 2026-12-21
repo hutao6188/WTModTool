@@ -1,8 +1,8 @@
 /*!
  * WT 改模工具 · 更新日志译文（俄文）
  * ---------------------------------------------------------------------
- * 与 index.html 里 CHANGELOG_PAGES 同序、同 30 页：
- *   v3.9.10 v3.9.9 v3.9.8 v3.9.7 v3.9.6.3.dev v3.9.3 v3.9.2 v3.9.1 v3.9.0 v3.8.9 v3.8.8 v3.8.7 v3.8.6 v3.8.0 v3.7.1 v3.7.0 v3.6.9 v3.6.8 v3.6.7 v3.6.6 v3.6.5 v3.6.4 v3.6.3 v2.9.0 v2.8.0 v2.5.2 v2.2.0 v2.0.4 v2.0.1 v1.1.2
+ * 与 index.html 里 CHANGELOG_PAGES 同序、同 31 页：
+ *   v3.9.11 v3.9.10 v3.9.9 v3.9.8 v3.9.7 v3.9.6.3.dev v3.9.3 v3.9.2 v3.9.1 v3.9.0 v3.8.9 v3.8.8 v3.8.7 v3.8.6 v3.8.0 v3.7.1 v3.7.0 v3.6.9 v3.6.8 v3.6.7 v3.6.6 v3.6.5 v3.6.4 v3.6.3 v2.9.0 v2.8.0 v2.5.2 v2.2.0 v2.0.4 v2.0.1 v1.1.2
  * 只翻文字：<h4>/<h5>/<ul>/<li>/<b>/<div class="announce">/<span class="tag ok"> 等标签与类名
  * 原样保留；<code> 里的路径 / 文件名 / 字段名不翻；版本号、日期、BR、数值不翻。
  * 由 index.html 的 clPageBody() / clPageDetail() 读取；中文模式不读本文件；
@@ -10,6 +10,7 @@
  * 术语沿用 i18n/data-ru.js 的既有译法（载具 / 弹药 / 挂载 / 穿深 / 科技树 / 改装件 / 备弹 / 权重 …）。
  */
 window.__I18N_CHANGELOG_RU=[
+null,
 null,
 null,
 null,
@@ -336,6 +337,7 @@ null,
 ];
 /* 同一页的「详情」二级弹窗正文（只有 v3.6.3 有详情），其余页为 null；与 CHANGELOG_PAGES 同序 */
 window.__I18N_CHANGELOG_DETAIL_RU=[
+null,
 null,
 null,
 null,
