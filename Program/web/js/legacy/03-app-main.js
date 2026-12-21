@@ -781,14 +781,20 @@ function changeFieldCount(changes){
 }
 /* 页面自检（免费声明水印哈希）失败 → 硬禁用安装；轮询不能把它再打开 */
 let INTEGRITY_BROKEN='';
-function dirtyCount(){
+/* fix357（P-03）：保存计数统一汇总入口 dirtyParts() —— 徽章/禁用原因/离开确认/空闲 flush 都只认这个 total，
+   不再各自拼 appliedChanges + 未写入 + MODS_PENDING。
+   applied = 已进内存待安装（服务端 /api/pending 校准后）；unsaved = 当前页还没进内存的输入框改动；
+   mods = Mod/ 目录待生效（重启游戏后生效）。b.dataset.parts 给调试/自动化看。 */
+function dirtyParts(){
   let unsaved=0;
   try{
     const chs=collectChanges();
     unsaved=changeFieldCount(chs)||chs.length;
   }catch(e){ unsaved=0; }
-  return appliedChanges + unsaved + MODS_PENDING;
+  const held=Math.max(0,appliedChanges||0), mods=Math.max(0,MODS_PENDING||0);
+  return {applied:held, unsaved:unsaved, mods:mods, total:held+unsaved+mods};
 }
+function dirtyCount(){ return dirtyParts().total; }
 function installDisabledReason(N){
   if(INTEGRITY_BROKEN) return ['hard','页面自检失败（'+INTEGRITY_BROKEN+'）——安装已锁死'];
   const msg=window._status&&window._status.busy;
@@ -797,13 +803,14 @@ function installDisabledReason(N){
   return ['',''];
 }
 function updateDirtyBadge(){
-  const N=dirtyCount();
+  const _dp=dirtyParts(); const N=_dp.total;
   // 分包统计：内存改动（需要打包安装） vs Mod/ 目录改动（写盘即生效，游戏启动时重建资源）
   const modsN=Math.min(N, MODS_PENDING||0);
   const pkgN=Math.max(0, N-modsN);
   const modsOnly=(modsN>0 && pkgN===0);
   const b=$('#dirtyBadge');
-  if(b){ b.textContent=N?(window.I18N&&I18N.t('ui.js.115',{t1:N})):(window.I18N&&I18N.t('ui.text.012')); b.className=N?'badge warn':'badge'; }
+  if(b){ b.textContent=N?(window.I18N&&I18N.t('ui.js.115',{t1:N})):(window.I18N&&I18N.t('ui.text.012')); b.className=N?'badge warn':'badge';
+    try{ b.dataset.parts=_dp.applied+','+_dp.unsaved+','+_dp.mods; b.title='已进内存 '+_dp.applied+' 项 · 本页未写入 '+_dp.unsaved+' 项 · Mod 待生效 '+_dp.mods+' 项（合计 '+N+'）'; }catch(e){} }
   const busy=!!(window._status&&window._status.busy);
   const hardBroken=!!INTEGRITY_BROKEN;
   const btn=$('#btnInstall');

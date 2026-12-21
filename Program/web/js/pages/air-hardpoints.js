@@ -752,3 +752,4 @@ window.hpApplyView = hpApplyView;
 window.hpBindView = hpBindView;
 window.renderHardpointMap = renderHardpointMap;
 window.bindHardpoints = bindHardpoints;
+window.hpAmmoCount = hpAmmoCount;

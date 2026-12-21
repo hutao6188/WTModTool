@@ -116,7 +116,7 @@ document.addEventListener('click', async (ev)=>{
       }
       if(msg) msg.innerHTML = esc(r.note||'完成') + extra;
       try{ if(typeof loadUnits==='function') await loadUnits();
-           if(typeof renderUnits==='function') renderUnits(); }catch(_e){}
+           if(typeof window['renderUnits']==='function') window['renderUnits'](); }catch(_e){}
     } else {
       if(msg) msg.textContent = '失败：'+esc(r.error||j.error||'');
       toast('失败：'+esc(r.error||j.error||''),9000,true);

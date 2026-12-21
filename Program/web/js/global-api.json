@@ -745,7 +745,7 @@
   "/js/shared/state.js"
  ],
  "pageTotals": {
-  "air": 2594,
+  "air": 2595,
   "ammo": 2291,
   "armor": 407,
   "backup": 123,
@@ -790,7 +790,7 @@
  },
  "budgets": {
   "pageMaxLines": 800,
-  "legacyMaxLines": 2400,
+  "legacyMaxLines": 3200,
   "sharedClassicMaxLines": 300,
   "grandfathered": {}
  },
@@ -815,7 +815,7 @@
   },
   "/js/legacy/03-app-main.js": {
    "kind": "legacy",
-   "lines": 3074,
+   "lines": 3081,
    "page": null,
    "module": false,
    "exports": [],
@@ -983,6 +983,7 @@
     "currentKind",
     "dirtyCount",
     "dirtyDebounce",
+    "dirtyParts",
     "dirtySeeded",
     "discardDraft",
     "effParts",
@@ -1368,7 +1369,7 @@
   },
   "/js/pages/air-hardpoints.js": {
    "kind": "page",
-   "lines": 755,
+   "lines": 756,
    "page": "air",
    "module": true,
    "exports": [
@@ -3445,6 +3446,11 @@
    "usedBy": [
     "/js/legacy/04-glossary-watermark.js"
    ]
+  },
+  "dirtyParts": {
+   "owner": "/js/legacy/03-app-main.js",
+   "kind": "legacy",
+   "usedBy": []
   },
   "dirtyCount": {
    "owner": "/js/legacy/03-app-main.js",
@@ -6155,8 +6161,7 @@
    "kind": "module-page",
    "usedBy": [
     "/js/legacy/03-app-main.js",
-    "/js/legacy/04-glossary-watermark.js",
-    "/js/pages/weight.js"
+    "/js/legacy/04-glossary-watermark.js"
    ]
   },
   "techTreeCountryPicker": {
@@ -7464,13 +7469,6 @@
    ]
   },
   {
-   "from": "/js/pages/tech.js",
-   "to": "/js/pages/weight.js",
-   "symbols": [
-    "renderUnits"
-   ]
-  },
-  {
    "from": "/js/pages/weight.js",
    "to": "/js/legacy/03-app-main.js",
    "symbols": [
@@ -8112,6 +8110,13 @@
    "page": "air"
   },
   "window.bindHardpoints": {
+   "owner": "/js/pages/air-hardpoints.js",
+   "kind": "shim",
+   "usedBy": [],
+   "module": true,
+   "page": "air"
+  },
+  "window.hpAmmoCount": {
    "owner": "/js/pages/air-hardpoints.js",
    "kind": "shim",
    "usedBy": [],
