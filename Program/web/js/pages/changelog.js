@@ -118,8 +118,16 @@ $('#clDlgClose').onclick=clDetailClose;     // 右上 ✕ 关
    「上一页 / 下一页」按版本翻页，翻页自动收起详情并回到顶部。
    数据按 新 → 旧 排；正文沿用原来的 .changelog h4 / h5 / ul 结构，详情里的表格用 .cld-body table。 */
 const CHANGELOG_PAGES=[
+  {v:'v3.9.10', body:`
+    <h4>v3.9.10 · 2026-12-21 <span class="tag ok">最新</span></h4>
+    <p>本版重点：<b>内联 style → utility class</b> + <b>保存计数单一写入入口</b>。</p>
+    <ul>
+      <li><b>utility class（fix359）</b>：index.html 新增 22 个 <code>.u-*</code>（<code>!important</code> 保持 inline 优先级）；JS 里 213 处高频 <code>style</code> 改 class（<code>width:100%</code> / <code>grid-column:1/-1</code> / margin / padding / 颜色 …）；剩 ~298 处多声明 / 一次性的未动。</li>
+      <li><b>P-03 唯一入口（fix359）</b>：新增 <code>setApplied</code> / <code>addApplied</code> / <code>setModsPending</code>；03-app-main 12 处 + 15 个文件 41 处改写；全站除 helper 外不再直接写 <code>appliedChanges</code> / <code>MODS_PENDING</code>（selftest 正则兜底）。</li>
+    </ul>
+`},
   {v:'v3.9.9', body:`
-    <h4>v3.9.9 · 2026-12-21 <span class="tag ok">最新</span></h4>
+    <h4>v3.9.9 · 2026-12-21</h4>
     <p>本版重点：<b>导弹调参向导</b>、<b>UI / 交互优化第二批</b>（toast 队列、二级弹窗焦点圈定、缓存失效集中、跨页联动、按钮 busy 统一）、<b>静态门禁全绿</b>、<b>颜色令牌化</b>。</p>
     <ul>
       <li><b>导弹调参向导（fix354）</b>：弹药页导弹 →「导引头/制导/气动全量参数」顶部新增 4 组向导（转弯/过载、射程/能量、雷达/半主动导引头、红外导引头）37 项：字段 + 参考值（R-77-1 / AIM-120 / AIM-9M）+ 建议范围 + 「定位」跳转；按文档修订误导描述（CyMaxAoA 不是角度 / finsAoa 虚拟来流偏置 / finsLatAccel 是 Kfin 系数 / wingAreaMult 同时改 Sw·力臂·Kfin / fov 全角 / gateWidth 90° 不缩门…），新增 trackResetTimeMax、active 等。</li>

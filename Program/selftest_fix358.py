@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""fix358 自测：3.9.8→3.9.9 版本 + 颜色/间距 token 化（--viz-* / --sp-*）.
+"""fix358 自测：3.9.8→3.9.10 版本 + 颜色/间距 token 化（--viz-* / --sp-*）.
 
 纯静态。用法：runtime\\python\\python.exe selftest_fix358.py
 """
@@ -23,12 +23,12 @@ def main():
     w = (root / "wtlib.py").read_text(encoding="utf-8")
     js_files = [p for p in (root / "web/js").rglob("*.js") if "i18n" not in p.as_posix()]
 
-    chk("版本 3.9.9：wtlib TOOL_VERSION + badge + __WTV", 'TOOL_VERSION = "3.9.9"' in w
-        and '<span class="badge">v3.9.9</span>' in h and "v3.9.9" in (root / "web/js/legacy/01-boot-version-errbar.js").read_text(encoding="utf-8"))
-    chk("index.html ?v=3.9.9 且无 ?v=3.9.8 残留", "?v=3.9.9" in h and "?v=3.9.8" not in h)
-    chk("changelog：29 页 + v3.9.9 页 + 仅 1 个「最新」",
-        (root / "web/js/pages/changelog.js").read_text(encoding="utf-8").count("{v:'v") == 29
-        and "v3.9.9" in (root / "web/js/pages/changelog.js").read_text(encoding="utf-8")
+    chk("版本 3.9.10：wtlib TOOL_VERSION + badge + __WTV", 'TOOL_VERSION = "3.9.10"' in w
+        and '<span class="badge">v3.9.10</span>' in h and "v3.9.10" in (root / "web/js/legacy/01-boot-version-errbar.js").read_text(encoding="utf-8"))
+    chk("index.html ?v=3.9.10 且无 ?v=3.9.8 残留", "?v=3.9.10" in h and "?v=3.9.8" not in h)
+    chk("changelog：30 页 + v3.9.10 页 + 仅 1 个「最新」",
+        (root / "web/js/pages/changelog.js").read_text(encoding="utf-8").count("{v:'v") == 30
+        and "v3.9.10" in (root / "web/js/pages/changelog.js").read_text(encoding="utf-8")
         and (root / "web/js/pages/changelog.js").read_text(encoding="utf-8").count('class="tag ok">最新') == 1)
 
     chk("--viz-* 色板 token 定义在 :root（14 色）",

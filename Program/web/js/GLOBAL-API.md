@@ -40,7 +40,7 @@
 | `/js/pages/ammo.js` | page | 619 | `ammoBeltShared`、`ammoBeltStats`、`ammoBeltUsable`、`ammoGunHasModTree`、`ammoUnlockToggle`、`ammoWeaponCards`、`beltHtml`、`bindDarts`、`bulletEditorHtml`、`collectDarts`、`dartBlockHtml`、`dartLimits`、`dartMaterialCn`、`guidanceNeedTags`、`loPenetration`、`renderAmmo`、`stowageCardHtml` |
 | `/js/pages/armor.js` | page | 407 | `ARMOR_LIMIT`、`armorGroupRow`、`armorPartRow`、`batchDialog`、`cnPart`、`isNoisePart`、`partWeight`、`pushKinds`、`renderArmor`、`treeHtml` |
 | `/js/pages/backup.js` | page | 123 | `crossNationDialog`、`duplicateDialog` |
-| `/js/pages/changelog.js` | page | 747 | `CHANGELOG_PAGES`、`CL_DETAIL_RETURN`、`CL_PAGE`、`clDetailClose`、`clDetailOpen`、`clDetailOpen_`、`clGoPage`、`clI18nArr`、`clI18nText`、`clLang`、`clPageBody`、`clPageDetail`、`renderChangelog`、`showChangelog` |
+| `/js/pages/changelog.js` | page | 755 | `CHANGELOG_PAGES`、`CL_DETAIL_RETURN`、`CL_PAGE`、`clDetailClose`、`clDetailOpen`、`clDetailOpen_`、`clGoPage`、`clI18nArr`、`clI18nText`、`clLang`、`clPageBody`、`clPageDetail`、`renderChangelog`、`showChangelog` |
 | `/js/pages/compare-3d.js` | page | 394 | `bindCmp3dHover`、`closeCmpBig`、`cmpBigRotate`、`cmpSurfSection`、`cmpSurface3d`、`cmpSurface3dOverlay`、`cmpSurfaceBars`、`openCmpBig` |
 | `/js/pages/compare-charts.js` | page | 622 | `cmpAngChart`、`cmpAngleBar`、`cmpChartCard`、`cmpDistBar`、`cmpDistChart`、`cmpKlineBody`、`cmpKlineDiffHtml`、`cmpKlineSection`、`cmpLegendHtml`、`cmpLineDiffHtml`、`cmpLineSvg`、`cmpNormSection`、`cmpTrajChart`、`renderCmpBody`、`scheduleCmpBody`、`syncCmpDistUI` |
 | `/js/pages/compare-data.js` | page | 658 | `addCmpSel`、`cmp3dAttrs`、`cmp3dGeom`、`cmpBest`、`cmpCandList`、`cmpCoefAt`、`cmpCountryOfBelt`、`cmpDistMax`、`cmpFirstNum`、`cmpHeatColor`、`cmpHeatText`、`cmpHeatmap`、`cmpHitpoints`、`cmpIcon`、`cmpMaxDistOf`、`cmpN`、`cmpNiceMax`、`cmpNormalize`、`cmpNum`、`cmpNumRow`、`cmpPen`、`cmpPenAt`、`cmpRowHtml`、`cmpSeriesColor`、`cmpSlopeGroups`、`cmpSlopeM`、`cmpSlopeModel`、`cmpSlopePreset`、`cmpSurfCtx`、`cmpTextRow`、`cmpTraj`、`delCmpSel`、`ensureCmpPool`、`ensureCmpSlope`、`renderCmpCands`、`renderCmpSel`、`updateCmpAngle` |
@@ -76,7 +76,7 @@
 | `ammo` | 5 | 2291 |
 | `armor` | 1 | 407 |
 | `backup` | 1 | 123 |
-| `changelog` | 1 | 747 |
+| `changelog` | 1 | 755 |
 | `compare` | 5 | 2541 |
 | `economy` | 1 | 37 |
 | `electronics` | 2 | 898 |
