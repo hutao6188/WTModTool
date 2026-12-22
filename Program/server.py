@@ -630,7 +630,11 @@ class Handler(GetRoutesMixin, PostRoutesMixin, BaseHTTPRequestHandler):
     def do_GET(self):
         p = unquote(urlparse(self.path).path)
         # P0：未经就绪的 /api/ 读接口统一返回结构化 503（别让玩家把环境问题误判成"某机型坏了"）
-        if p.startswith("/api/") and not STORE.ready and p not in self._NOT_READY_ALLOW:
+        # fix367：装机收尾会重开归档（STORE.ready 短暂 false）→ 轮询 /api/jobs 撞上 503「服务未就绪」
+        # → 前端把还在跑的 job 当成 failed，弹「安装失败」。jobs 查询只读内存 job 表，不需要就绪 → 放行。
+        _allow_jobs = (p == "/api/jobs" or p.startswith("/api/jobs/"))
+        if (p.startswith("/api/") and not STORE.ready and p not in self._NOT_READY_ALLOW
+                and not _allow_jobs):
             return self._send(503, self._not_ready_payload())
         try:
             _r = _dispatch(self, p, _GET_ROUTES)

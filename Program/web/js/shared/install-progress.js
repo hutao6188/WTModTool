@@ -217,6 +217,13 @@ export async function runJob(jobIdArg) {
       const r = await fetch('/api/jobs/' + encodeURIComponent(jid), { cache: 'no-store' });
       job = await r.json().catch(() => ({}));
       if (!r.ok) {
+        const _em = String((job && job.error) || '');
+        // fix367：装机收尾「重开归档」期间 STORE.ready=false → /api/jobs 可能回 503「服务未就绪」
+        // （服务端已放行 /api/jobs；这是旧服务/双保险）→ 当瞬时错误重试，别把还在跑的 job 判成 failed。
+        if (r.status === 503 && (_em.indexOf('未就绪') >= 0 || _em.indexOf('not ready') >= 0)) {
+          netErr += 1;
+          if (netErr < 60) { await new Promise(r2 => setTimeout(r2, 700)); continue; }
+        }
         job = { id: jid, state: 'failed', stage: 0, percent: 0, message: '', error: (job && job.error) || ('HTTP ' + r.status), steps: [] };
         netErr = 0;
       } else {

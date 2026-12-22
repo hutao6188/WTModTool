@@ -2589,7 +2589,7 @@
   },
   "/js/shared/install-progress.js": {
    "kind": "shim",
-   "lines": 301,
+   "lines": 308,
    "page": null,
    "module": true,
    "exports": [

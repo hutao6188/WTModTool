@@ -63,7 +63,7 @@
 | `/js/shared/dom.js` | shim | 54 | `$`、`$$`、`esc`、`num`、`setHtml`、`setText`、`toast`、`visible` |
 | `/js/shared/glossary.js` | shim | 425 | `DOMAIN_KEYS`、`DOMAIN_NAME_CN`、`FIELD_SEL`、`TAB_DOMAIN`、`_activeDomain`、`_bindOnce`、`_bumpRecent`、`_byKey`、`_cardHtml`、`_cardTimer`、`_currentDomain`、`_currentTab`、`_data`、`_decorateInputs`、`_domainLabel`、`_ensureModal`、`_esc`、`_favs`、`_find`、`_jumpTo`、`_lastCardSig`、`_listenersBound`、`_loadPromise`、`_query`、`_recents`、`_renderDomainChips`、`_renderList`、`_saveList`、`_store`、`_updateCard`、`_validateGlossEl`、`_valueOf`、`_visibleControls`、`closeGlossary`、`initGlossary`、`loadGlossary`、`openGlossary`、`tr` |
 | `/js/shared/i18n.js` | shim | 40 | `apply`、`lang`、`setLang`、`t` |
-| `/js/shared/install-progress.js` | shim | 301 | `$id`、`L`、`LABELS`、`_escHtml`、`close`、`closeTimer`、`ensureJobButtons`、`jobActive`、`jobCancelWanted`、`jobId`、`lastBusy`、`lastStage`、`open`、`openedAt`、`paint`、`paintJob`、`runJob`、`setJobButtons`、`showJobError`、`update` |
+| `/js/shared/install-progress.js` | shim | 308 | `$id`、`L`、`LABELS`、`_escHtml`、`close`、`closeTimer`、`ensureJobButtons`、`jobActive`、`jobCancelWanted`、`jobId`、`lastBusy`、`lastStage`、`open`、`openedAt`、`paint`、`paintJob`、`runJob`、`setJobButtons`、`showJobError`、`update` |
 | `/js/shared/state.js` | shim | 44 | `filter`、`kind`、`opt`、`readGlobal`、`tab`、`unit`、`units`、`valueOf` |
 | `/js/shared-classic/ammo-utils.js` | shared-classic | 288 | `ammoPickCat`、`bindAmmo`、`bombEditorHtml`、`missileEditorHtml`、`reloadAmmo` |
 | `/js/shared-classic/armor-utils.js` | shared-classic | 84 | `armorEff`、`bindAirInputs`、`cssq`、`kindOfArmorPart`、`kindOfSub`、`kindsFromLayersBuckets`、`part3dTag`、`sortParts` |
