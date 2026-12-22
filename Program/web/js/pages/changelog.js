@@ -118,8 +118,19 @@ $('#clDlgClose').onclick=clDetailClose;     // 右上 ✕ 关
    「上一页 / 下一页」按版本翻页，翻页自动收起详情并回到顶部。
    数据按 新 → 旧 排；正文沿用原来的 .changelog h4 / h5 / ul 结构，详情里的表格用 .cld-body table。 */
 const CHANGELOG_PAGES=[
+  {v:'v3.9.13', body:`
+    <h4>v3.9.13 · 2026-12-22 <span class="tag ok">最新</span></h4>
+    <p>本版重点：<b>跨国副本 UI 图 / 装甲质量</b>、<b>安装假失败</b>、<b>3D 页与受击规则表排版</b>。</p>
+    <ul>
+      <li><b>跨国副本没有坦克小图（fix366）</b>：_cross_mod_sync_ui 只查 registry（新副本还没进）→ 再按 vehicles.json 的母体(src) 直接 copy_unit_ui_images 三张图。</li>
+      <li><b>安装成功却弹「安装失败·服务未就绪」（fix367）</b>：装机重开归档短暂 not-ready 时 /api/jobs 回 503 → 前端把 running job 判 failed。服务端未就绪放行 /api/jobs；runJob 对 503 未就绪重试。</li>
+      <li><b>装甲质量没啥用（fix368）</b>：armorQuality 这版游戏坦克件不读（80 台/6092 块 0 块有）→ 「质量」改写 genericArmorQuality + cumulativeArmorQuality，读侧 KE→CE→旧。</li>
+      <li><b>受击规则表「跨部件目标」竖排（fix369）</b>：.mono 的 word-break:break-all + inline-flex 压缩 → 目标名 span nowrap。</li>
+      <li><b>3D 页排版（fix370→回滚，fix371）</b>：保持 340px 数据 + 3D 并排；只把「受击强制切断」挪到 3D 下方整宽（#v3fx-bottom）。</li>
+    </ul>
+`},
   {v:'v3.9.12', body:`
-    <h4>v3.9.12 · 2026-12-22 <span class="tag ok">最新</span></h4>
+    <h4>v3.9.12 · 2026-12-22</h4>
     <p>本版重点：<b>跨国副本改动回写修复</b>（工具里改副本的装甲/参数/弹药后「保存并安装」，游戏里不生效）。</p>
     <ul>
       <li><b>跨国副本回写（fix365）</b>：<code>_cross_flush_native()</code> 原来在 <code>Installer.run()</code> 清空 <code>edited</code> 之后才跑 → 永远回写 0 个 → 改副本装甲「没用」。改为装机前 <code>_cross_pending_native()</code> 先抓待回写字节（树用 <code>W.enc</code> 序列化），装完按快照写回 <code>Mod/wt_cross_nation/native/*.blk</code>。</li>
