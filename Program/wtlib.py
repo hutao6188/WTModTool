@@ -2756,7 +2756,13 @@ def armor_parts(tree, kind="tank"):
                 return ""
 
             th = own.get("armorThickness", pdef.get("armorThickness"))
-            qu = own.get("armorQuality", pdef.get("armorQuality"))
+            # fix368：优先读真正生效的 KE/CE 系数（genericArmorQuality → cumulativeArmorQuality）；
+            # 都没有才退回旧 armorQuality（这版游戏坦克件不读它，旧编辑残留的 10 不要盖过新值）
+            qu = own.get("genericArmorQuality", pdef.get("genericArmorQuality"))
+            if qu is None:
+                qu = own.get("cumulativeArmorQuality", pdef.get("cumulativeArmorQuality"))
+            if qu is None:
+                qu = own.get("armorQuality", pdef.get("armorQuality"))
             cl = own.get("armorClass", pdef.get("armorClass"))
             mx = own.get("armorEffectiveThicknessMax", pdef.get("armorEffectiveThicknessMax"))
             hp = own.get("hp", pdef.get("hp"))
@@ -2773,7 +2779,7 @@ def armor_parts(tree, kind="tank"):
                 "container": ("/" in name),
                 "inherited": {
                     "thickness": "armorThickness" not in own,
-                    "quality": "armorQuality" not in own,
+                    "quality": not ("armorQuality" in own or "genericArmorQuality" in own or "cumulativeArmorQuality" in own),
                     "class": "armorClass" not in own,
                     "max": "armorEffectiveThicknessMax" not in own,
                     "hp": "hp" not in own,

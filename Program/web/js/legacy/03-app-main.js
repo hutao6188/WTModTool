@@ -437,7 +437,7 @@ try{
 const ARMOR_TIPS={
   armorClass:"装甲板所用材质，决定基础系数；CHA_tank=铸造匀质 0.94 / RHA_tank=轧制匀质 1.0",
   armorThickness:"显示厚度，只影响 X 光显示，不参与穿深",
-  armorQuality:"真正决定抗穿的系数，有效抗穿 = 标称厚度 × 装甲质量",
+  armorQuality:"装甲质量（fix368 起写到 genericArmorQuality + cumulativeArmorQuality；旧的 armorQuality 字段这版游戏坦克件不读）— 有效抗穿 = 标称厚度 × 此值",
   armorEffectiveThicknessMax:"有效抗穿最多按多少算，超出截断",
   genericArmorQuality:"动能弹（KE，AP/APFSDS）抗穿系数，有效 KE = 厚度 × 此值",
   cumulativeArmorQuality:"化学能（CE，HEAT/破甲）抗穿系数，有效 CE = 厚度 × 此值",

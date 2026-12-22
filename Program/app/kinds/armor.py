@@ -22,7 +22,14 @@ def armor(store, ch):
     for it in ch.get("items") or []:
         # P1-3：容器里的部件名带前缀（submodule/ex_armor_01_dm），按 "/" 逐级定位
         p = W.damage_part_node(dmg, it["group"], it["name"])
-        for f, key in (("thickness", "armorThickness"), ("quality", "armorQuality"),
+        # fix368：「装甲质量」不再写 armorQuality —— 实测这版游戏坦克装甲件不读它
+        # （80 台/6092 块装甲：armorQuality 0 块；真正有的是 genericArmorQuality / cumulativeArmorQuality /
+        #  armorEffectiveThicknessMax）。写这两条系数才是游戏算「等效装甲厚度」用的（KE 动能 / CE 化学能）。
+        if it.get("quality") not in (None, ""):
+            _qv = float(it["quality"])
+            _set_float_checked(p, "genericArmorQuality", _qv)
+            _set_float_checked(p, "cumulativeArmorQuality", _qv)
+        for f, key in (("thickness", "armorThickness"),
                        ("max", "armorEffectiveThicknessMax"), ("hp", "hp"),
                        ("ke", "genericArmorQuality"), ("ce", "cumulativeArmorQuality"),
                        ("keEra", "kineticProtectionEquivalent"), ("ceEra", "cumulativeProtectionEquivalent")):
@@ -43,7 +50,12 @@ def armor_group(store, ch):
     g = W.first(dmg, ch["group"])
     if not isinstance(g, dict):
         raise KeyError(f"分组不存在 {ch['group']}")
-    for f, key in (("thickness", "armorThickness"), ("quality", "armorQuality"),
+    # fix368：同 armor —— 「质量」写 genericArmorQuality + cumulativeArmorQuality（armorQuality 游戏不读）
+    if ch.get("quality") not in (None, ""):
+        _qv = float(ch["quality"])
+        _set_float_checked(g, "genericArmorQuality", _qv)
+        _set_float_checked(g, "cumulativeArmorQuality", _qv)
+    for f, key in (("thickness", "armorThickness"),
                    ("max", "armorEffectiveThicknessMax"), ("hp", "hp"),
                    ("ke", "genericArmorQuality"), ("ce", "cumulativeArmorQuality"),
                    ("keEra", "kineticProtectionEquivalent"), ("ceEra", "cumulativeProtectionEquivalent")):
