@@ -43,8 +43,8 @@ function deRuleRow(part, mode, idx, r){
   const tg = Object.entries(r.targets || {});
   const tgtHtml = tg.length ? tg.map(([k, v]) => {
     const ov = deFmtNum(v);
-    return `<span style="display:inline-flex;align-items:center;gap:3px;margin-right:var(--sp-3)">` +
-      `${deTargetInput(base, k, ov, ov)}<span class="mono">${esc(k)}</span>` +
+    return `<span style="display:inline-flex;align-items:center;gap:3px;margin-right:var(--sp-3);flex-wrap:wrap">` +
+      `${deTargetInput(base, k, ov, ov)}<span class="mono" style="white-space:nowrap;overflow-wrap:normal;word-break:normal;flex:0 0 auto">${esc(k)}</span>` +
       `<button type="button" class="sm ghost" data-de-delt="${esc(base)}|${esc(k)}" title="${esc(T('ui.text.11136'))}" style="padding:0 var(--sp-2)">×</button></span>`;
   }).join('') : '<span class="hint">—</span>';
   const oth = Object.entries(r.others || {}).map(([k, v]) => `${k}=${typeof v === 'number' ? deFmtNum(v) : String(v)}`).join(' ') || '—';
@@ -68,7 +68,7 @@ function deIncomingRow(name, fb){
     <td class="mono">${esc(fb.part)}</td>
     <td>${esc(fb.mode)}</td>
     <td>${deInput(base, 'damage', dm, dm, T('ui.text.11138'), 74)}${fb.damageType ? ` <span class="hint">${esc(String(fb.damageType))}</span>` : ''}</td>
-    <td>${deTargetInput(base, name, ov, ov)} <span class="mono">${esc(name)}</span>
+    <td>${deTargetInput(base, name, ov, ov)} <span class="mono" style="white-space:nowrap;overflow-wrap:normal;word-break:normal;flex:0 0 auto">${esc(name)}</span>
       <button type="button" class="sm ghost" data-de-delt="${esc(base)}|${esc(name)}" title="${esc(T('ui.text.11136'))}" style="padding:0 var(--sp-2)">×</button></td>
   </tr>`;
 }
