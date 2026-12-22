@@ -754,7 +754,7 @@
   "compare": 2541,
   "economy": 37,
   "electronics": 898,
-  "mesh": 701,
+  "mesh": 717,
   "overview": 280,
   "power": 182,
   "settings": 455,
@@ -2176,7 +2176,7 @@
   },
   "/js/pages/mesh.js": {
    "kind": "page",
-   "lines": 701,
+   "lines": 717,
    "page": "mesh",
    "module": true,
    "exports": [

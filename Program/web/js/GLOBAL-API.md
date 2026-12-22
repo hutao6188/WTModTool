@@ -49,7 +49,7 @@
 | `/js/pages/economy.js` | page | 37 | `F`、`T`、`fmt`、`renderEconomy` |
 | `/js/pages/electronics-radar.js` | page | 289 | `avionicsHtml`、`bindRadarFieldsPanel`、`radarFieldsPanelHtml`、`refreshRadarFieldsPanel` |
 | `/js/pages/electronics.js` | page | 609 | `apsHtml`、`bindRadarSimple`、`devicesHtml`、`electronicsHtml`、`fillRadarSources`、`radarSimpleHtml`、`refreshElectronicsRow`、`renderElectronics`、`restoreSensors` |
-| `/js/pages/mesh.js` | page | 701 | `bindV3PanelInputs`、`bindV3Shell`、`layerTag`、`qColor`、`renderMesh`、`syncV3Chips`、`v3Legend`、`v3List`、`v3Panel`、`v3PushFilters`、`v3Select`、`v3Shell`、`wait3D` |
+| `/js/pages/mesh.js` | page | 717 | `bindV3PanelInputs`、`bindV3Shell`、`layerTag`、`qColor`、`renderMesh`、`syncV3Chips`、`v3Legend`、`v3List`、`v3Panel`、`v3PushFilters`、`v3Select`、`v3Shell`、`wait3D` |
 | `/js/pages/overview.js` | page | 280 | `renderOverview`、`unitCardDialog` |
 | `/js/pages/power.js` | page | 182 | `overheatDialog`、`powerFieldsHtml`、`renderPower`、`zoOpt` |
 | `/js/pages/settings.js` | page | 455 | `flagCodeOfCountry`、`flagGridHtml`、`loadFlagList`、`openSettingsDialog`、`saveTreeFlag`、`treeFlagCode`、`viewErrorLog` |
@@ -80,7 +80,7 @@
 | `compare` | 5 | 2541 |
 | `economy` | 1 | 37 |
 | `electronics` | 2 | 898 |
-| `mesh` | 1 | 701 |
+| `mesh` | 1 | 717 |
 | `overview` | 1 | 280 |
 | `power` | 1 | 182 |
 | `settings` | 1 | 455 |

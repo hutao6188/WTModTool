@@ -141,6 +141,7 @@ export function v3Shell(){
         ${v3Legend()}
       </div>
     </div>
+    <div id="v3fx-bottom"></div>
   </div>`;
 }
 
@@ -156,6 +157,17 @@ function deFxBoxHtml(s){
   return `<div class="de-fx-box u-mt-5"><h4 style="margin:var(--sp-4) 0 var(--sp-2)">${esc(I18N.t('ui.text.11113'))}</h4>
     <div class="hint">${esc(I18N.t('ui.text.11114'))}</div>${window.__WTSHARED.damageEffects.deFxEditorHtml(s.part||s.name, s.cn||s.name, fx, fb)}</div>`;
 }
+
+  /* fix371：受击强制切断（DamageEffects）不再挤在 340px 的 3D 面板里 → 挪到 3D 区下方、占整宽 */
+  function v3FxBottom(){
+    try{
+      const box=$('#v3fx-bottom'); if(!box) return;
+      const fx=$('#v3d-panel .de-fx-box');
+      if(!fx){ box.innerHTML=''; return; }
+      box.innerHTML='';
+      box.appendChild(fx);
+    }catch(e){}
+  }
 
   const p=$('#v3d-panel'); if(!p) return;
   const s=V3SEL, d=A, st=(V3&&V3.stats)||{};
@@ -234,6 +246,7 @@ const v3RackHtml=(s)=>{
       <div class="row"><label>损毁部件</label><div class="mono">${st.destroyed??0} 个（默认藏 ${st.hiddenByDefault??0}）
         ${st.onlyDestroyed?`· 仅损毁可用 ${st.onlyDestroyed}`:''}</div></div>
       <div class="row"><label>发动机</label><div class="mono">${esc(eng.note||'—')}</div></div>`;
+    v3FxBottom();
     return;
   }
   const a=s.armor;
@@ -270,6 +283,7 @@ const v3RackHtml=(s)=>{
       <div class="hint u-mt-3">${esc(eng.note||'')}</div>`+deFxBoxHtml(s)+rackHtml;
     bindV3PanelInputs();          // 必须等 innerHTML 落进 DOM 之后才能挂监听
     bindV3Rack();
+    v3FxBottom();
     return;
   }
   if(!a){
@@ -278,6 +292,7 @@ const v3RackHtml=(s)=>{
       ${s.structure?'没有找到对应 DamageParts 记录（可能是纯视觉/挂点节点），暂无 hp 可改。':'没有可以在这里改的装甲值。'}<br>
       要改车体首上/炮塔正面的装甲，请到「装甲」页签的表格里改（那才是真正生效的地方）。</div>`+rackHtml;
     bindV3Rack();
+    v3FxBottom();
     return;
   }
   const g=s.group||'', n=s.part||s.name;
@@ -295,6 +310,7 @@ const v3RackHtml=(s)=>{
       ${a.inherited&&a.inherited.quality?'<br>当前质量是<b>继承组值</b>，填数会写在这块板自己的节点上。':''}</div>`+deFxBoxHtml(s)+rackHtml;
   bindV3PanelInputs();            // 同上：先落 DOM 再挂监听
   bindV3Rack();
+  v3FxBottom();
 }
 
 export function bindV3PanelInputs(){
