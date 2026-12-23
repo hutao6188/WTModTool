@@ -1524,6 +1524,9 @@ h1{display:flex;align-items:center;gap:8px;font-size:18px;letter-spacing:.3px}
 .hdr-tools{gap:8px}
 #btnMore{min-height:34px;border-color:var(--color-border-subtle);background:var(--color-bg-subtle);border-radius:10px}
 #btnMore:hover{background:var(--color-bg-muted)}
+#btnToolbox{min-height:34px;border-color:color-mix(in srgb,var(--color-brand-primary) 32%,var(--color-border-subtle));
+  background:var(--color-brand-subtle);color:var(--color-brand-primary);border-radius:10px;font-weight:600}
+#btnToolbox:hover{background:color-mix(in srgb,var(--color-brand-subtle) 68%,var(--color-brand-primary) 12%);border-color:var(--color-brand-primary)}
 #btnTheme{width:34px;height:34px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:10px;border-color:transparent;background:transparent}
 #btnTheme:hover{background:var(--color-bg-subtle)}
 .hdr-end{margin-left:auto}
@@ -1698,10 +1701,9 @@ html.dark .tfb>i{opacity:.2}
       </div>
     </div>
     <div class="hdr-grp">
-      <div class="more-wrap" id="moreWrap">
-        <button id="btnMore" class="ghost more-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="moreMenu" title="更多操作：更新日志 / 复制载具（设置已移到左侧图标栏底部）">⚙ 更多</button>
-        <div id="moreMenu" class="more-menu" role="menu" aria-label="更多操作" hidden>
-          <button id="btnChangelog" class="ghost" role="menuitem" title="查看更新日志">更新日志</button>
+      <div class="more-wrap" id="toolboxWrap">
+        <button id="btnToolbox" class="ghost more-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="toolboxMenu" title="工具箱：参数词典 / 复制载具 / 字体 / 权限与数据修复 / 历史年份模组">🧰 工具箱</button>
+        <div id="toolboxMenu" class="more-menu toolbox-menu" role="menu" aria-label="工具箱" hidden>
           <button id="btnGlossary" class="ghost" role="menuitem" title="参数词典：按域检索变量名 / 中文名 / 说明（常用置顶卡、基础/高级分层同源）">参数词典</button>
           <button id="btnDup" class="ghost" role="menuitem" title="把当前载具在本国复制 N 份到高级载具栏">复制载具</button>
           <label class="more-font" title="切换界面中文字体">字体
@@ -1721,6 +1723,12 @@ html.dark .tfb>i{opacity:.2}
           <button id="btnFixCrew" class="ghost" role="menuitem" title="乘员经验/技能点越界修复（clamp 到 1e7）">修复乘员经验溢出</button>
           <button id="btnHistBrHdr" class="ghost" role="menuitem" title="生成 / 刷新「真实历史 / 真实年份 · 特殊模式」模组（Mod/historical_br）：真实历史按服役年份分段；真实年份 1935=1.0 每年前进一档、1946 起从 6.0 继续。只有这些模式用对应表；普通街机 / 历史 / 全真 BR 不动">同步真实历史 / 真实年份模组</button>
           <button id="btnRestoreBrHdr" class="ghost" role="menuitem" title="停用「真实历史 / 真实年份 · 特殊模式」模组（Mod/config.json → enabled.historical_br=false）：重开游戏后这些模式消失；普通 BR 没被改过，不受影响">停用真实历史 / 真实年份模组</button>
+        </div>
+      </div>
+      <div class="more-wrap" id="moreWrap">
+        <button id="btnMore" class="ghost more-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="moreMenu" title="更多操作：更新日志 / 停止（设置已移到左侧图标栏底部）">⚙ 更多</button>
+        <div id="moreMenu" class="more-menu" role="menu" aria-label="更多操作" hidden>
+          <button id="btnChangelog" class="ghost" role="menuitem" title="查看更新日志">更新日志</button>
           <button id="btnStop" class="ghost menu-danger" role="menuitem" title="结束本工具进程（server.py，8850 端口）">停止</button>
         </div>
         <!-- 设置入口已移到左侧图标栏底部（唯一入口）；这里保留 id 供旧脚本/快捷方式调用，不显示不占位 -->

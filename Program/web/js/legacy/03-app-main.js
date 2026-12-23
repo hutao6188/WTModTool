@@ -55,16 +55,43 @@ $('#btnTheme').onclick=()=>applyTheme(!document.documentElement.classList.contai
   apply(sel.value);
   sel.onchange=()=>apply(sel.value);
 })();
-/* 顶栏「⚙ 更多」下拉：收纳低频操作（更新日志 / 游戏目录 / 主题 / 停止），点外部或 Esc 关闭 */
+/* 顶栏下拉：🧰 工具箱（参数/复制/字体/权限/数据/历史年份）+ ⚙ 更多（更新日志/停止）；
+   两个菜单互斥，点外部或 Esc 关闭。 */
 (function(){
-  const wrap=$('#moreWrap'), btn=$('#btnMore'), menu=$('#moreMenu');
-  if(!wrap||!btn||!menu) return;
-  const close=()=>{ menu.hidden=true; btn.setAttribute('aria-expanded','false'); };
-  const open=()=>{ menu.hidden=false; btn.setAttribute('aria-expanded','true'); };
-  btn.onclick=e=>{ e.stopPropagation(); menu.hidden?open():close(); };
-  menu.addEventListener('click',e=>{ if(e.target.closest('button')) close(); });  // 选中任一项后收起
-  document.addEventListener('click',e=>{ if(!wrap.contains(e.target)) close(); });
-  document.addEventListener('keydown',e=>{ if(e.key==='Escape') close(); });
+  const menus=[];
+  for(const [w,b,m] of [['#toolboxWrap','#btnToolbox','#toolboxMenu'],
+                        ['#moreWrap','#btnMore','#moreMenu']]){
+    const wrap=$(w), btn=$(b), menu=$(m);
+    if(wrap&&btn&&menu) menus.push({wrap,btn,menu});
+  }
+  if(!menus.length) return;
+  const close=it=>{
+    it.menu.hidden=true;
+    it.menu.style.transform='';        // 清掉窄屏自动平移，避免下次以旧位置计算
+    it.btn.setAttribute('aria-expanded','false');
+  };
+  const closeAll=()=>{ menus.forEach(close); };
+  /* 顶栏换行/窄屏时，右对齐菜单可能跑到视口左侧外；按实际 rect 做一次水平平移。 */
+  const position=it=>{
+    it.menu.style.transform='';
+    const r=it.menu.getBoundingClientRect(), pad=8;
+    let dx=0;
+    if(r.left<pad) dx=pad-r.left;
+    else if(r.right>innerWidth-pad) dx=innerWidth-pad-r.right;
+    if(dx) it.menu.style.transform='translateX('+Math.round(dx)+'px)';
+  };
+  menus.forEach(it=>{
+    it.btn.onclick=e=>{
+      e.stopPropagation();
+      const willOpen=it.menu.hidden;
+      closeAll();                    // 打开一个时收起另一个
+      if(willOpen){ it.menu.hidden=false; it.btn.setAttribute('aria-expanded','true'); position(it); }
+    };
+    it.menu.addEventListener('click',e=>{ if(e.target.closest('button')) close(it); });  // 选中按钮后收起
+  });
+  document.addEventListener('click',e=>{ menus.forEach(it=>{ if(!it.wrap.contains(e.target)) close(it); }); });
+  document.addEventListener('keydown',e=>{ if(e.key==='Escape') closeAll(); });
+  addEventListener('resize',closeAll);
 })();
 /* fix355（P-04）：toast 队列 —— 以前单例节点，后一条直接覆盖前一条（长错误可能被冲掉）。
    现在：逐条排队显示；isErr 错误 toast 插队优先（role=alert / aria-live=assertive 保留）；
