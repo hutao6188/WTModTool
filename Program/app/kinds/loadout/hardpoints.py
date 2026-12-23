@@ -3,6 +3,7 @@
 
 from ...registry import register_kind
 from ...services import for_kind
+from .seeker_optics import ensure_seeker_optics
 _JETTISON_TRIGGERS = ("bombs", "rockets", "aam", "atgm", "torpedoes")
 
 
@@ -545,12 +546,17 @@ def hardpoint_add_ammo(store, ch):
                         note(f"wpcost 整机预设字段校正失败（不影响挂载本身）：{_e3!r}")
                     ws2[Name.of(new_id)] = [np]
         svc.pkg.char.put(W.WPC, wc)
+    # ---- d) 光学制导武器的载具导引头 optics：见 seeker_optics.py
+    # GROM-B→JH-7 的反馈：只挂武器/改 emitter 不够；载具缺 gunnerOpticFps/TV2
+    # (name=GROM_B) 时导引头相机看到机身/全黑。这里自动从同弹原生载具补。
+    optics = ensure_seeker_optics(store, unit, new_rel, source_rel=src_rel)
     return {"blk": src_rel, "newRel": new_rel, "newId": new_id,
             "attached": attached, "wpcost": wkey, "newBlk": new_rel, "presetName": (new_id if attached else None),
             # 这次挂载写进了游戏挂载列表（aces 预设 + char wpcost）
             "mountedPoints": max(1, mount_count),
             "mountState": "已挂载 %d 个挂点（游戏内可见）" % max(1, mount_count),
-            "containerState": "已写入容器"}
+            "containerState": "已写入容器",
+            "optics": optics}
 
 
 @register_kind('hardpoint_remove_ammo', groups=('ammo',), needs=('catalog', 'effects', 'pkg', 'unit'))
@@ -849,5 +855,7 @@ def hardpoint_replace(store, ch):
                 sw[Name.of(new_key)] = list(sw.get(Name.of(old_key)) or [])
                 sw.pop(Name.of(old_key), None)
         svc.pkg.char.put(W.WPC, wc)
+    # 换挂架/换弹同样要保证新弹的光学 seeker 有载具 optics；见 seeker_optics.py。
+    optics = ensure_seeker_optics(store, unit, new_blk, source_rel=new_blk)
     return {"blk": urel, "old": old_blk, "new": new_blk, "replaced": replaced,
-            "oldKey": old_key, "newKey": new_key}
+            "oldKey": old_key, "newKey": new_key, "optics": optics}

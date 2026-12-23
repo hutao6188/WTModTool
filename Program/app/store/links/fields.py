@@ -52,6 +52,12 @@ class FieldsMixin:
         # emitter：必须在模型节点里（或至少是该机现有预设用过的 emitter）
         existing = self._unit_emitters(unit_tree) if isinstance(unit_tree, dict) else set()
         nodes = self._model_node_names(unit)
+        # seeker_optics（导引头视角修复）在同一轮 save 里还要用同一份模型节点表；
+        # 模型解码不便宜，把刚算出的结果留给同轮 helper 复用（不参与任何判断）。
+        try:
+            self._last_model_nodes = (str(unit), nodes)
+        except Exception:
+            pass
         for pt in (holders or []):
             for w in W.all_of(pt, "Weapon"):
                 if not isinstance(w, dict):
