@@ -118,8 +118,16 @@ $('#clDlgClose').onclick=clDetailClose;     // 右上 ✕ 关
    「上一页 / 下一页」按版本翻页，翻页自动收起详情并回到顶部。
    数据按 新 → 旧 排；正文沿用原来的 .changelog h4 / h5 / ul 结构，详情里的表格用 .cld-body table。 */
 const CHANGELOG_PAGES=[
+  {v:'v3.9.14', body:`
+    <h4>v3.9.14 · 2026-12-23 <span class="tag ok">最新</span></h4>
+    <p>本版重点：<b>挂光学制导武器自动补导引头 optics（fix372）</b>、<b>顶栏新增「🧰 工具箱」按钮（fix373）</b>。</p>
+    <ul>
+      <li><b>GROM-B 导引头视角（fix372）</b>：挂载/换弹时自动检查弹体 gunnerOpticsName 与载具 gunnerOpticFps 是否匹配；目标没有同名 optics 时，从原生同弹载具复制（JH-7 ← J-22M1A/TV2），并校验 head 在目标模型里；不改 emitter/ShowNodes/trigger。已有坏档重新挂一次即可。</li>
+      <li><b>顶栏工具箱（fix373）</b>：参数词典、复制载具、字体、修复权限、一键同步改装件账本、修复乘员经验溢出、真实历史/真实年份模组，从「⚙ 更多」迁入高亮「🧰 工具箱」；窄屏菜单自动防出屏，两菜单互斥。</li>
+    </ul>
+`},
   {v:'v3.9.13', body:`
-    <h4>v3.9.13 · 2026-12-22 <span class="tag ok">最新</span></h4>
+    <h4>v3.9.13 · 2026-12-22</h4>
     <p>本版重点：<b>跨国副本 UI 图 / 装甲质量</b>、<b>安装假失败</b>、<b>3D 页与受击规则表排版</b>。</p>
     <ul>
       <li><b>跨国副本没有坦克小图（fix366）</b>：_cross_mod_sync_ui 只查 registry（新副本还没进）→ 再按 vehicles.json 的母体(src) 直接 copy_unit_ui_images 三张图。</li>
